@@ -82,8 +82,12 @@ var Custos = (function () {
         var ps = passagens(fx, a.animal_id, D);
         // A alocação de antes da primeira passagem do animal (o parto ou a entrada corrigidos para depois da data de referência do
         // rateio: o rateio fica desatualizado, o alerta BASE_RATEIO, e nunca é refeito em silêncio) continua do animal — o custeio
-        // alocado é a soma das alocações (07, 2.1, visão 3) — e vai para a primeira passagem dele até D (fuzz das Fases 1 a 4).
-        var p = Conciliacao.passagemNaLista(ps, l, r) || ps[0] || null;
+        // alocado é a soma das alocações (07, 2.1, visão 3) — e vai para a primeira passagem dele até D (fuzz das Fases 1 a 4). Não
+        // o custo de aquisição, que é da passagem que o registro de negócio abriu (sem ela, fica fora, como na identidade), nem o
+        // lançamento anterior ao marco zero, que é da passagem histórica (semente 4600061: a compra antiga do touro do rebanho
+        // inicial ia para a passagem do marco zero, de custo desconhecido).
+        var p = Conciliacao.passagemNaLista(ps, l, r);
+        if (!p && l.natureza !== 'AQUISICAO_ANIMAIS' && l.pre_marco_zero !== true) p = ps[0] || null;
         (out[a.animal_id] = out[a.animal_id] || []).push({ l: l, r: r, a: a, passagem: p });
       });
     });

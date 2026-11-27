@@ -5296,10 +5296,15 @@ especificações novas.
   desatualizado: o alerta `BASE_RATEIO`, nunca o recálculo em silêncio); `Custos.alocacoesEm` não achava passagem que começasse até a
   data de referência do rateio, e o custeio alocado a ele saía de toda passagem — do custo por animal e do bloco H da ficha —, embora
   continuasse alocado (fora do "não alocado"): centavos sumiam da visão 3 (07, 2.1: o custeio alocado é a soma das alocações, de
-  qualquer competência). Agora a alocação sem passagem até a data de referência vai para a primeira passagem do animal até D (antes
-  da entrada dele, o animal não está na lista de D). `Conciliacao.passagemNaLista` não mudou: na identidade, o custo de aquisição sem
-  passagem continua acusado (`sem_permanencia`). Teste do caminho em `tests/fase4.fuzz.regressoes.test.js` (a rota e a ficha com o
-  custeio e o `BASE_RATEIO`), escrito antes do conserto e conferido falhando sem ele.
+  qualquer competência). Agora a alocação de custeio, de receita ou de despesa de venda sem passagem até a data de referência vai
+  para a primeira passagem do animal até D (antes da entrada dele, o animal não está na lista de D); o custo de aquisição continua
+  só na passagem que o registro de negócio abriu, e o lançamento anterior ao marco zero, na passagem histórica. A leva de confirmação
+  achou o primeiro conserto largo demais (semente 4600061, `CUSTOS:AQUISICAO_X_PROJECAO`: a compra antiga, de antes do marco zero,
+  do touro do rebanho inicial, importada, ia para a passagem do marco zero, e o custo desconhecido do rebanho inicial virava
+  R$ 3.333,33). `Conciliacao.passagemNaLista` não mudou: na identidade, o custo de aquisição sem passagem continua acusado
+  (`sem_permanencia`). Testes do caminho em `tests/fase4.fuzz.regressoes.test.js` (a rota e a ficha com o custeio e o
+  `BASE_RATEIO`; a compra antiga importada, pela sequência mínima de 4 comandos), escritos antes de cada conserto e conferidos
+  falhando sem ele.
 - **A correção sem mudança do rateio pelo valor digitado era recusada depois de um fato retroativo** (semente 4500198; assinatura
   `CORRECAO:B1:RECUSA:RATEIO`, o oráculo da correção, seção 50): o MANUAL entre os escolhidos e, depois, a morte de um deles lançada
   com data antes da data-base; a correção com as mesmas entradas recusava com `FORA_DO_ESCOPO`, porque `Correcao.congelado(

@@ -82,7 +82,12 @@ const { createGas } = require('./harness');
 // Fase 4, E4.3: com o rateio no sorteio, nenhuma das anteriores chegava ao encontro de contas; a 503 chega.
 // Fase 4, E4.6: com os preços e o valor de abertura pela tabela no sorteio (gerador à parte, que troca alguns comandos), nenhuma
 // das anteriores chegava a aceitar um tratamento nem a uma venda que entrasse na carência; a 273 e a 267 chegam.
-const FIXAS = [20261115, 11, 47, 101, 2718, 3001, 3107, 3213, 3318, 9001, 9055, 1009, 1111, 1234, 4242, 777, 57, 8, 1, 31, 56, 262, 29, 445, 505, 611, 503, 273, 267];
+// Fuzz das Fases 1 a 4, passada 1: com as interações da Fase 4 no sorteio (gerador à parte, que troca alguns comandos), nenhuma das
+// anteriores chegava a aceitar uma primeira identificação nem uma correção de cadastro, a uma venda que entrasse na carência, à baixa
+// transportada na correção, ao parâmetro do fechamento, aos títulos a vencer nem à correção tardia com o cadastro mudado: a 5022 (a
+// primeira identificação e o parâmetro do fechamento), a 5032 (a correção de cadastro e a venda na carência), a 5003 (os títulos a
+// vencer), a 5014 (a baixa transportada) e a 5051 (a correção tardia com o cadastro mudado) chegam.
+const FIXAS = [20261115, 11, 47, 101, 2718, 3001, 3107, 3213, 3318, 9001, 9055, 1009, 1111, 1234, 4242, 777, 57, 8, 1, 31, 56, 262, 29, 445, 505, 611, 503, 273, 267, 5022, 5032, 5003, 5014, 5051];
 const PASSOS = Number(process.env.FUZZ_PASSOS || 60);
 const N = Number(process.env.FUZZ_SEMENTES || 0);
 const INICIO = process.env.FUZZ_INICIO !== undefined ? Number(process.env.FUZZ_INICIO) : Date.now() % 1000000000;
