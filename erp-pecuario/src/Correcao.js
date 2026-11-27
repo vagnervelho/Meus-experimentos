@@ -793,8 +793,11 @@ var Correcao = (function () {
       }
       return limpo_(v);
     });
-    // O modo do valor de abertura (03b, seção 2.6): o gravado no evento.
-    if (ev.event_type === 'ENTRADA_INICIAL') origem.valor_abertura_origem = nulo_((ev.payload_json || {}).valor_abertura_origem);
+    // O modo do valor de abertura (03b, seção 2.6): o gravado no evento; sem modo gravado (o rebanho inicial sem nenhum valor
+    // de abertura), INFORMADO — o modo em que o valor de cada animal é opcional, o que o evento é. Vazio, a tela poria o padrão
+    // dela e a revisão acusaria uma alteração que não houve ("de vazio para Informado em cada animal"); o servidor só grava o modo
+    // no payload com valor digitado ou pela tabela (EventService.abertura_), e a correção sem mudança fica igual ao original.
+    if (ev.event_type === 'ENTRADA_INICIAL') origem.valor_abertura_origem = nulo_((ev.payload_json || {}).valor_abertura_origem) || 'INFORMADO';
   }
   /**
    * A entrada sem mudança do evento `ev` (os dados de evento.corrigir, sem `event_id` e `justificativa`): {tipo, subtipo,

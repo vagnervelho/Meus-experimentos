@@ -2562,6 +2562,9 @@ var Registro = (function () {
       if (c.id === 'event_date' || !d.campos || Util.vazio(d.campos[c.id])) return;
       if (s.tipo === 'TRANSFERENCIA' && (c.id === 'pasto_origem_id' || c.id === 'pasto_destino_id')) return;
       if (historico && c.id === 'pasto_destino_id') return; // registro histórico: a cria não ocupa pasto
+      // O modo do valor de abertura (Fase 4, E4.6) só vira linha quando diz algo: pela tabela, ou com o valor digitado em algum
+      // animal (o total vem do servidor, nos impactos). "Informado" sem nenhum valor é o rebanho inicial sem valor de abertura.
+      if (c.id === 'valor_abertura_origem' && d.campos[c.id] === 'INFORMADO' && !(d.animais || []).some(function (a) { return !Util.vazio(a.valor_abertura); })) return;
       var val = d.campos[c.id];
       if (c.tipo === 'ref:PROPRIEDADES') { var p = Store.propriedade(val); val = p ? p.nome : val; }
       else if (c.tipo === 'ref:EVENTOS') val = s.rotulos[val] || 'evento escolhido';

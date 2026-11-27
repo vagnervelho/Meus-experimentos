@@ -2609,3 +2609,52 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   aparece nos estoques no custo e na ponte, fora do resultado; o custo diário e a margem por arroba são razões arredondadas ao
   centavo e rotuladas; a posse e a área do pasto são cadastro sem vigência (exceção documentada da viagem no tempo).
   `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
+
+## 27/11/2026 — Fase 4, E4.7: o fechamento do período financeiro e os alertas financeiros
+
+- O fechamento passou a ser um comando auditado: `financeiro.fechamento` (rota extra; `Fechamento.comando`) fecha um mês (o
+  `fin_bloqueio_ate` vai ao último dia dele; cumulativo: fechar outubro fecha tudo até 31/10) ou reabre (volta à véspera do mês, ou a
+  nenhum mês fechado antes do marco zero), sempre com a justificativa, que fica na AUDITORIA ao lado do valor de antes e do novo. Sem
+  evento: é a alteração auditada do parâmetro (03a, seção 4.12). Recusas: o mês em andamento (`DATA_FUTURA`), o já fechado
+  (`JA_FECHADO`), reabrir o aberto (`PERIODO_ABERTO`), sem a justificativa (`CAMPO_OBRIGATORIO`), o mês ou a ação mal escritos. Um
+  caminho só: `config.salvar` com `fin_bloqueio_ate` passa pela mesma regra (`Fechamento.conferir`), e Configurações mostram a data só
+  para leitura, com o caminho para o Financeiro. A consulta `financeiro.periodos` (rota extra) dá os meses do marco zero até hoje com a
+  situação, o resultado e o caixa do mês (a conciliação pedida hoje), os títulos do mês em aberto, o que fechar e reabrir fariam (a
+  mesma conta do comando) e o histórico. Fechar e reabrir não mudam número nenhum.
+- A política do período fechado (PERIODO_BLOQUEADO com justificativa, a política de `avisos_politica` aplicada) em todo caminho novo da
+  fase, pela trava única (`AuditService.avisosDaTrava`): o avulso (registro, retroativo, mesmo dia, correção, correção do substituto,
+  estorno com e sem dependente, estorno da correção), a baixa, o desfazer e a baixa em parte, a divisão da parcela no dia fechado, o
+  rateio que vale na data do fechamento, o preço de referência com vigência até ela (por `preco.salvar` ou por qualquer comando que
+  grave a tabela) e o valor de abertura do rebanho inicial (o lançamento do saldo de abertura nasce no marco zero). O aviso vem na mesma
+  confirmação dos avisos do próprio comando (`UnitOfWork.avisosDaTravaAntecipados_`; achado do teste aleatório, semente 10300005).
+- Alertas financeiros calculados na leitura (`Caixa.alertas`, no `alerta.listar`: o Início e a aba Alertas do Financeiro), cada um
+  pela mesma conta da tela a que leva: títulos vencidos (`PARCELA_VENCIDA`) e a vencer até `alerta_parcela_a_vencer_dias`
+  (`PARCELA_A_VENCER`, padrão 7), sem as deduções descontadas pelo comprador; saldo de caixa projetado negativo
+  (`SALDO_PROJETADO_NEGATIVO`, as funções do fluxo de caixa; sem o saldo inicial informado, "não avaliado", só no Financeiro); rateio
+  desatualizado (`RATEIO_DESATUALIZADO`, a mesma função do alerta BASE_RATEIO da verificação; nunca refeito sozinho); lançamento sem
+  conta no plano (`LANCAMENTO_SEM_CONTA`, de ERRO: a planilha mexida à mão). No Início, cada um tem a ação para o Financeiro.
+- Telas (sob demanda, no módulo Financeiro): Alertas e Fechamento; a folha do fechamento mostra a frase do servidor. Página inicial
+  368 KB de 450 KB; Financial 81 KB de 150 KB.
+- Testes: `tests/financeiro.fechamento.test.js` (novo, 14 testes pela api: o comando e as recusas, a auditoria, o parâmetro pela mesma
+  regra, a tela dos meses, nenhum número mudado, a política em cada caminho com BLOQUEIA e IGNORA, os alertas por todo caminho, o
+  painel e o bootstrap, as rotas, a confirmação única), `tests/ui/fase4.fechamento.test.js` (novo, Playwright a 1280 e 360 px),
+  `tests/config.test.js`, `tests/financeiro.caixa.test.js`, `tests/financeiro.rateio.test.js`, `tests/fase2.fuzz.regressoes.test.js`,
+  `tests/fase3.fuzz.regressoes.test.js` e `tests/ui/importacao-periodo.test.js` (o parâmetro com a justificativa que a regra pede).
+  Teste aleatório: `escolherFechamento` no gerador (o comando do mês, o parâmetro com e sem justificativa, o saldo inicial do caixa),
+  os oráculos `oraculoFechamento` e `oraculoAlertas`, `oraculoPeriodo` com a divisão no dia fechado e o preço, e os grupos `alert` e
+  `per` no b4 da correção; as sementes fixas exigem que os oráculos novos confiram.
+- Executado na retomada desta etapa (27/11/2026), com o código final do servidor e do oráculo: `npm test` antes de mexer, 1.002 testes,
+  1.002 aprovados, 0 falhas (1.410 s, com o teste aleatório da etapa paralela rodando ao lado; as 29 sementes fixas: 989 aceitos, 550
+  recusados, 0 falhas). Teste aleatório com 105 sementes novas × 100 passos (10700000 a 10700104, 3 processos de 35): 6.043 aceitos,
+  3.544 recusados, **0 falhas**; os números de cada oráculo estão em CONTRATOS, seção 59.7. `npm run ui:check`: estática verde
+  (página inicial 368 KB de 450 KB; sob demanda, Financial 81 KB, Events 31 KB, Settings 41 KB, Import 48 KB, Weights 64 KB, Health 24
+  KB e Reproduction 67 KB, de 150 KB cada) e 240 testes de navegador, 237 aprovados e 3 falhas, todas da etapa paralela (E4.6, ainda
+  em andamento): o campo novo `valor_abertura_origem` da ENTRADA_INICIAL aparece como "de vazio para Informado em cada animal" na
+  correção sem mudança do rebanho inicial semeado sem ele (`tests/ui/telas.test.js`, "estornar e corrigir uma entrada…", a 1280 e a
+  360 px, esperam uma diferença só) e a linha a mais na revisão põe o "Ver os animais" sob os botões a 360 px
+  (`tests/ui/interface.test.js`, "leiaute a 360 px"). Conferido numa cópia de trabalho à parte: sem esse campo do catálogo, os três
+  passam. Não foram consertados aqui (são da outra etapa).
+- Decisões (CONTRATOS, seção 59.6): o fechamento é a alteração auditada do parâmetro, sem evento; cumulativo; a justificativa nos dois
+  sentidos; o mês em andamento não fecha; o preço de referência e a divisão da parcela entram na política pela trava; "lançamento sem
+  conta" é a conta vazia ou fora do plano; o saldo projetado segue a regra do fluxo; as duas rotas extras ficam documentadas.
+  `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.

@@ -4911,7 +4911,19 @@ conciliação em 5.771 passos; 3.821 correções sem mudança aceitas e conferid
 comando do mês tratado como comando novo; o b4 dos alertas pela ordem dos identificadores), consertados; a leva 10200000 a 10200104 (com
 o código de antes do conserto da confirmação única) deu 6.020 aceitos, 3.426 recusados e 0 falhas.
 
-## 60. Fase 4, E4.6: preços de referência e patrimônio — `Patrimonio` (novo), `EventService` (`abertura_` com o modo, `aberturaPelaTabela_`, `planejarCorrecao`), `EventCatalog` (ENTRADA_INICIAL: `valor_abertura_origem`, `rotulos_opcoes`, a leitura de TABELA_PRECOS), `Correcao` (`ENTRADA_INICIAL.valor_tabela`; a entrada sem mudança com o modo), `AuditService` (FK: o valor manual de animal anulado), `Api` (rotas), `Financial` (Patrimônio), `Components` (`atualizarGrupos`: os campos de cada animal pelo cabeçalho); `tests/patrimonio.test.js`, `tests/ui/fase4.patrimonio.test.js`, `tests/apoio-fuzz.js` (`escolherPatrimonio`, `gerarPreco`, `gerarAbertura`, `efeitoAbertura`, `conferirAberturaPelaTabela`, `oraculoPatrimonio`, o grupo `pat` da viagem no tempo e do b4, o preço novo no marco zero do ensaio da correção), `tests/fase2.fuzz.test.js`, `tests/correcao.contrato.test.js`, `tests/telas.test.js`, `tests/api.test.js`, `tests/financeiro.caixa.test.js`
+**Retomada (27/11/2026, depois da pausa pelo limite de uso).** O código da etapa estava inteiro; mudou só o comentário de
+`AuditService.avisosDaTrava` (estava solto acima de `avisoDasBaixas_` e passou a dizer a ordem dos quatro caminhos sem lançamento
+mexido: a baixa e a divisão, o rateio e o preço). Executado de novo, com o código de agora: `npm test` antes de mexer, 1.002 de 1.002;
+o teste aleatório com 105 sementes novas × 100 passos (10700000 a 10700104, 3 processos de 35), 6.043 aceitos, 3.544 recusados e **0
+falhas** — os alertas conferidos em 5.665 passos (3.234 com títulos vencidos, 381 com títulos a vencer, 223 com o saldo projetado —
+28 com o saldo negativo —, 52 com o rateio desatualizado), o comando do mês aceito 22 vezes (19 fechar, 3 reabrir) e recusado 30 (17
+PERIODO_ABERTO, 5 DATA_FUTURA, 5 CAMPO_OBRIGATORIO, 2 VALOR_FORA_DA_LISTA, 1 JA_FECHADO), o parâmetro com a justificativa aceito 12
+vezes, o período fechado pedido pelo preço de referência 31 vezes, a conciliação em 5.665 passos (53.555 fins de mês), 3.657
+correções sem mudança aceitas e conferidas (184.899 consultas conferidas depois delas, com os grupos `alert` e `per`), 1.402 mudanças
+de um campo, e a viagem no tempo comparou 835.663 unidades. A divisão da parcela no dia fechado (o parâmetro em hoje) não saiu nesta
+leva; fica com o teste do caminho (`tests/financeiro.fechamento.test.js`).
+
+## 60. Fase 4, E4.6: preços de referência e patrimônio — `Patrimonio` (novo), `EventService` (`abertura_` com o modo, `aberturaPelaTabela_`, `planejarCorrecao`), `EventCatalog` (ENTRADA_INICIAL: `valor_abertura_origem`, `rotulos_opcoes`, a leitura de TABELA_PRECOS), `Correcao` (`ENTRADA_INICIAL.valor_tabela`; a entrada sem mudança com o modo), `AuditService` (FK: o valor manual de animal anulado), `Api` (rotas), `Financial` (Patrimônio), `Components` (`atualizarGrupos`: os campos de cada animal pelo cabeçalho); `tests/patrimonio.test.js`, `tests/ui/fase4.patrimonio.test.js`, `tests/apoio-fuzz.js` (`escolherPatrimonio`, `gerarPreco`, `gerarAbertura`, `efeitoAbertura`, `conferirAberturaPelaTabela`, `oraculoPatrimonio`, o grupo `pat` da viagem no tempo e do b4, o preço novo no marco zero do ensaio da correção), `tests/fase2.fuzz.test.js`, `tests/correcao.contrato.test.js`, `tests/telas.test.js`, `tests/api.test.js`, `tests/financeiro.caixa.test.js`; na retomada, `AuditService` (`conferirPrecos_`), `Patrimonio` (`problemasDaLinha`, a cobertura com `peso_medido`), `Custos` (`passagens` em D), `Conciliacao` (`fatos`: a passagem histórica), `Correcao` (`entrada`: o modo INFORMADO), `Components` (`resumoLocal`), `Financial` (as colunas da cobertura na série), `tests/financeiro.custos.test.js`, `tests/ui/fase4.patrimonio.test.js`
 
 O desenho: 03a, seção 4.14 (TABELA_PRECOS), 07, seções 6 e 7 (o valor de abertura em massa pela tabela de D0 e o patrimônio), 03b,
 seção 2.6 (`valor_abertura_origem`: INFORMADO · TABELA_PRECOS; um evento usa um modo só), 05, RN-085 a RN-087, e 08, seções 3 e 16.
@@ -5024,7 +5036,11 @@ event_ids? (só estes rebanhos iniciais), justificativa_aviso? (o período finan
   valor"): o preço gravado depois na tabela não muda o lançamento (b1); a correção que muda o peso, o sexo, o nascimento, a castração
   ou as crias de um animal refaz só ele, com a tabela de hoje (b3). A aplicação de novo (`recalcularAbertura`) não usa o congelado.
 - **A entrada sem mudança** (`Correcao.entrada`): o modo vem do payload em `campos.valor_abertura_origem`; com TABELA_PRECOS, o valor
-  por animal fica vazio (é do servidor), e a correção sem mudança grava os mesmos valores pelo congelado.
+  por animal fica vazio (é do servidor), e a correção sem mudança grava os mesmos valores pelo congelado. Sem modo no payload (o rebanho
+  inicial sem nenhum valor de abertura), a entrada traz INFORMADO — o modo em que o valor de cada animal é opcional, o que o evento
+  é —, e não o vazio, que a tela trocaria pelo padrão dela; o servidor só grava o modo no payload com valor digitado ou pela tabela,
+  e a correção sem mudança fica igual ao original. Na revisão (`Components`, `resumoLocal`), a linha do modo só aparece quando diz
+  algo: pela tabela, ou com valor digitado em algum animal.
 - **A origem do custo** já seguia o payload (`Timeline.custo_`, `Conciliacao.ponta_`, `Custos`): ABERTURA_ESTIMADA.
 
 ### 60.6 Integridade e trava
@@ -5045,7 +5061,7 @@ event_ids? (só estes rebanhos iniciais), justificativa_aviso? (o período finan
 
 ### 60.7 Testes e teste aleatório
 
-- `tests/patrimonio.test.js` (13): os exemplos do 03a e do 07 (boi por arroba R$ 5.990,40; novilho por kg R$ 2.310,00 e, com a
+- `tests/patrimonio.test.js` (14): os exemplos do 03a e do 07 (boi por arroba R$ 5.990,40; novilho por kg R$ 2.310,00 e, com a
   pesagem vencida, R$ 3.630,00 pelo peso de referência; touro pelo valor manual e, vencido, pela categoria); a cobertura e os grupos;
   P9; `preco.salvar` (a substituição pelo mesmo início, o fim da vigência, o rendimento gravado, as recusas, a duplicidade, a
   auditoria); a regra de tempo (o depois de D não muda D; a pesagem e o preço retroativos mudam só o que alcançam; a série; o caminho
@@ -5060,7 +5076,8 @@ event_ids? (só estes rebanhos iniciais), justificativa_aviso? (o período finan
   abertura), com o cadastro mudado depois (o peso de referência e o preço do marco zero) e a correção sem mudança que mantém cada
   valor gravado (b1), e a aplicação de novo que refaz pela tabela de hoje. A cobertura com `peso_medido` (a frase e cada ponto
   da série = a cobertura do dia). A integridade da tabela de preços (60.6: a linha mexida à mão é achada; a trava recusa o comando
-  que gravasse uma linha assim, sem gravar nada).
+  que gravasse uma linha assim, sem gravar nada). A entrada sem mudança do rebanho inicial sem valor de abertura (o modo INFORMADO;
+  corrigir com ela não muda o payload nem o financeiro).
 - `tests/ui/fase4.patrimonio.test.js` (4, a 1280 e a 360 px): a tela, o preço novo pela folha, a aplicação e o desfazer com a prévia,
   e o modo no formulário do rebanho inicial.
 - **Teste aleatório** (`tests/apoio-fuzz.js`, gerador à parte `rp`): `escolherPatrimonio` (o rebanho inicial pela tabela e, raro, com
@@ -5088,6 +5105,12 @@ event_ids? (só estes rebanhos iniciais), justificativa_aviso? (o período finan
   quem tem passagem em D, nada muda. Teste do caminho em `tests/financeiro.custos.test.js`, escrito antes do conserto e conferido
   falhando sem ele; a semente passa depois.
 - **A linha da tabela de preços sem conferência de domínio** (60.6).
+- **A correção do rebanho inicial sem valor de abertura acusava uma alteração que não houve** (`tests/ui/telas.test.js`, a 1280 e a
+  360 px, e `tests/ui/interface.test.js`, a 360 px; da primeira parte desta etapa): a entrada sem mudança trazia o modo vazio, a tela
+  punha o padrão (INFORMADO) e a revisão dizia "Valor de abertura: de vazio para Informado em cada animal"; e a linha "Valor de
+  abertura: Informado em cada animal" do rebanho inicial sem valor empurrava o "Ver os animais" para baixo da barra de botões a 360 px.
+  Conserto em `Correcao.entrada` e na revisão (60.5); os testes de tela falhavam antes e passam depois, e
+  `tests/patrimonio.test.js` ganhou o caso no servidor (escrito antes e conferido falhando sem o conserto).
 - **No gerador do teste aleatório, não no servidor** (semente 9710033): `escolherPatrimonio` refazia os dados de todo rebanho
   inicial pela especificação, também da cópia de um comando já enviado — a mesma chave com outro conteúdo voltava ao conteúdo do
   original, o servidor a tratava (certo) como duplicada, e o oráculo esperava IDEMPOTENCY_MISMATCH. A cópia (o reenvio, a mesma

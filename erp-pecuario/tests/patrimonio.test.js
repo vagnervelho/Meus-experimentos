@@ -534,3 +534,15 @@ test('a integridade confere a tabela de preços (o que preco.salvar grava, pela 
   assert.ok(codigos(r.erro).indexOf('INTEGRIDADE_FINANCEIRO') >= 0, JSON.stringify(r.erro));
   assert.equal(s.tabela('TABELA_PRECOS').length, linhas);
 });
+
+test('a entrada sem mudança do rebanho inicial sem valor de abertura traz o modo da tela (INFORMADO, o valor de cada animal opcional), e não um modo vazio que a tela trocaria pelo padrão: corrigir com ela, sem mexer, não muda o modo, o payload nem o financeiro', () => {
+  const s = A.montar('2026-01-05');
+  const ini = s.ok('evento.registrar', S.entradaInicial([S.bicho({ brinco: '90' }), S.bicho({ brinco: '91' })], { event_date: S.D0 }));
+  const ent = s.consulta('evento.obter', { event_id: ini.event_id }).correcao;
+  assert.equal(ent.campos.valor_abertura_origem, 'INFORMADO', 'o modo em que o evento foi lançado (sem valor digitado)');
+  const payload = (id) => { const ev = s.tabela('EVENTOS').find((e) => e.event_id === id); return typeof ev.payload_json === 'string' ? JSON.parse(ev.payload_json) : ev.payload_json; };
+  const c = s.ok('evento.corrigir', Object.assign({ event_id: ini.event_id, justificativa: 'Conferência' }, { tipo: ent.tipo, campos: ent.campos, animais: ent.animais }));
+  assert.equal((payload(c.event_id) || {}).valor_abertura_origem, undefined, 'sem valor digitado, o modo não vai para o payload (como no original)');
+  assert.deepEqual(s.tabela('FINANCEIRO').filter((f) => f.status === 'ATIVO'), []);
+  assert.equal(s.consulta('evento.obter', { event_id: c.event_id }).correcao.campos.valor_abertura_origem, 'INFORMADO');
+});
