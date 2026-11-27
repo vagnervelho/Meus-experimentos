@@ -2578,7 +2578,9 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   9980092): a correção de cadastro que apagou o pai e mudou o nascimento, corrigida para tirar o pai, grava só o nascimento — a
   certeza do pai, apagada junto com ele, fica com o pai (seção 54, achado 12); o oráculo de "tirar o dado" esperava a certeza
   apagada sem o dado e passou a tirá-la com ele. O contrato do servidor ficou escrito em `tests/convergencia2.r2.test.js`; a
-  semente falhava antes do conserto do oráculo e passa depois.
+  semente falhava antes do conserto do oráculo e passa depois. Na tela: o link "Ver o custo de todos os animais" do bloco H ficava
+  colado aos botões da paginação dos lançamentos do animal (0 px de respiro a 360 px); `tests/ui/compra.test.js` e
+  `tests/ui/venda.test.js` (360 px) falhavam e passam com o link numa barra de ações (`.acoes`, 16 px).
 - Testes: `tests/financeiro.custos.test.js` (novo), `tests/financeiro.resultado.test.js` (novo, o CT-19 inteiro pela api, também
   depois de estornar a venda), `tests/apoio-ct19.js` (novo: o caso do 07, seção 2.2, comando a comando), `tests/conciliacao.test.js`
   (a ponte, o demonstrativo do 2.2 e 400 bases sorteadas), `tests/ui/fase4.custos.test.js` (novo, Playwright a 1280 e 360 px),

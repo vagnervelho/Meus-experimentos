@@ -4680,7 +4680,9 @@ acumulado, o custeio por dia, a receita, as despesas de venda, o resultado e a m
 pasto (de, até; os totais por posse e o custeio sem pasto; a tabela com a posse e o arrendador, a área, o custo, o alocado, o sem
 alocar, os animais-dia, o R$/ha e o R$/animal-dia; os lançamentos dos pastos com o link para o detalhe, onde se rateia de novo). O
 **bloco H** da ficha mostra as classes do custeio, os dias e o custeio por dia e a margem por arroba, e leva ao custo de todos. Todo
-número vem do servidor (`tests/cliente.naocalcula.test.js` vale); a página inicial cresce só o bloco H.
+número vem do servidor (`tests/cliente.naocalcula.test.js` vale); a página inicial cresce só o bloco H. O link do bloco H para o
+custo de todos fica numa barra de ações (`.acoes`), com o respiro de 16 px da paginação da tabela acima (alvo de toque a 360 px;
+`tests/ui/compra.test.js` e `tests/ui/venda.test.js` falhavam com o link colado aos botões "Anterior" e "Próxima").
 
 ### 58.6 Decisões
 
