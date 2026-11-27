@@ -821,7 +821,9 @@ var Timeline = (function () {
     if (ativo) {
       var rat = tx.repo.por('RATEIOS', 'financial_id', r.financial_id)[0];
       var alocs = rat ? tx.repo.por('ALOCACOES_FINANCEIRAS', 'rateio_id', rat.rateio_id) : [];
-      if (rat && rat.criterio === 'DIRETO' && alocs.length === 1) animal = alocs[0].animal_id;
+      // A alocação direta é a do valor inteiro do lançamento (03b, seção 14, invariante 12): o DIRETO de uma parte (o rateio
+      // de parte do valor a um animal só) aloca pelo rateio e deixa o lançamento sem animal direto (fuzz das Fases 1 a 4).
+      if (rat && rat.criterio === 'DIRETO' && alocs.length === 1 && alocs[0].valor_alocado === r.valor) animal = alocs[0].animal_id;
     }
     return {
       status: ativo ? 'ATIVO' : 'CANCELADO',
