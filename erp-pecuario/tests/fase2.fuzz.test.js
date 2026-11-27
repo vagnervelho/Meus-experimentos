@@ -52,6 +52,13 @@
  * pasto arrendado, cada critério × escopo, o re-rateio, a venda, a pesagem e a transferência retroativas sob o rateio, o estorno com
  * parcela paga, o período fechado, a correção do registro rateado, o avulso com o registro a que se refere e em parcelas digitadas).
  *
+ * Fuzz das Fases 1 a 4, passada 2 (CONTRATOS, seção 62): as interações que faltavam (o encontro de contas da venda, o título
+ * dividido corrigido e estornado, o rateio antigo da cadeia estornado e corrigido, a morte, a pesagem e a transferência que mudam a
+ * base do rateio depois dele, o valor de abertura pela tabela com o marco zero no período fechado, a aplicação do período fechado
+ * estornada e corrigida); os oráculos novos conferem a recusa que a interação manda, os títulos iguais na correção sem mudança, a
+ * cadeia do rateio, o custo por animal e por pasto numa data passada pelo modelo e os números do financeiro numa data antes e
+ * depois de todo comando que só mexe em cadastro.
+ *
  * Em falha, o teste imprime a semente e a sequência mínima (encolhida automaticamente), pronta para virar um caso de
  * tests/fase2.fuzz.regressoes.test.js (ou de tests/fase3.fuzz.regressoes.test.js).
  *

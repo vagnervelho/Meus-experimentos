@@ -2778,3 +2778,101 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   conta no vermelho: RN-075 vale para os valores dos lançamentos, das parcelas, das baixas, dos preços e dos rateios); `parcela.baixar`
   é o comando-modelo das quedas da Fase 4. Nenhuma rota nova (78: 51 canônicas e 27 extras). `docs/fase-0/` não mudou. Esta etapa
   não fez commit nem push.
+
+## 27/11/2026 — Fuzz das Fases 1 a 4, passada 1: o modelo das três visões, as interações da Fase 4 e três consertos do servidor
+
+- **O que o gerador não gerava** (lido em `tests/apoio-fuzz.js` antes de mexer): o avulso só com parcelas iguais (nunca com os valores
+  digitados) e nunca com o registro a que se refere (`ref_event_id`); o rateio quase nunca pela carcaça, pelo valor de cada um, pelo
+  digitado entre os escolhidos ou por qualquer critério na categoria; o re-rateio e o estorno dele só por acaso; o arrendamento sem
+  pasto arrendado nem arrendador (todos os pastos da montagem eram próprios); e nenhuma das interações pedidas — a venda depois do
+  rateio, a pesagem e a transferência retroativas sob o rateio, o estorno da compra com parcela paga, a aplicação de insumo no período
+  fechado, a correção do lançamento rateado. A baixa (inteira, em parte, em lote, com juros e desconto), o desfazer, o desdobramento,
+  o encontro de contas, o preço e o valor de abertura e o fechamento e a reabertura já eram gerados (E4.2, E4.6, E4.7). Nos oráculos:
+  a conciliação conferia a identidade pelo próprio servidor (`fecha`) e só os termos de hoje contra as linhas cruas; as alocações, só
+  o rateio de hoje (não os substituídos, que valem nas datas passadas); o rateio desatualizado, o alerta contra a verificação (o
+  servidor contra ele mesmo); o custo por pasto, as somas entre consultas; e a viagem no tempo deixava a conciliação fora da
+  comparação depois de qualquer mudança no plano de contas.
+- **Gerador** (CONTRATOS, seção 61.3): `escolherFase4` num gerador à parte (`r4`; as sequências não mudam até o primeiro comando
+  trocado) troca perto de 1 em 7 passos por uma das 13 interações — o pasto arrendado e a posse revista, o arrendamento ao arrendador
+  rateado pelos dias, cada critério × escopo (17 combinações), o re-rateio e o estorno dele, a venda depois do rateio (também dentro
+  do período dos dias), a pesagem retroativa sob o rateio pelo peso, a transferência retroativa para dentro e para fora do pasto do
+  rateio, o estorno do registro com parcela paga e o desfazer da baixa antes, a aplicação de insumo e a venda retroativa no período
+  fechado, a baixa e o desfazer no período fechado, a correção e o estorno do registro rateado e a correção do rateio, o avulso com o
+  registro a que se refere e o avulso em parcelas digitadas — ou pelo preparo do que falta (o arrendador, o pasto arrendado, o gado
+  nele, o rateio, a pesagem, a baixa, o mês fechado).
+- **Oráculos** (seções 61.1 e 61.2): o modelo independente das três visões (a identidade como função pura, `identidadeDasVisoes`; a
+  competência por período mês a mês e dentro do mês; o custo de aquisição de quem saiu pela passagem de cada alocação) conferido em
+  todo fim de mês contra a conciliação do servidor (os nove termos, o caixa e o resultado de cada mês, cada linha do resultado do
+  período), com a identidade do modelo fechando em cada data e os meses somando o período; o custo por pasto pelo modelo (a
+  competência no período, o custeio sem pasto, os animais-dia pelas estadas, os totais por posse); as alocações imutáveis e ao centavo
+  pelo maior resto em todo rateio que vale, também os substituídos; o rateio desatualizado refeito das linhas cruas contra o
+  `BASE_RATEIO`, nos dois sentidos; o estorno e a correção com parcela paga e com rateio dependente (a recusa certa, e só ela) e a
+  baixa transportada na correção; e o cadastro, o parâmetro, o fechamento, o preço e o anexo que não mudam número nenhum das visões
+  nem do custo de cada animal.
+- **Achados do sistema** (seção 61.4), cada um com o teste do caminho em `tests/fase4.fuzz.regressoes.test.js` (novo), escrito antes
+  do conserto e conferido falhando sem ele:
+  1. o rateio de parte do lançamento a um animal só (DIRETO parcial) era recusado pela trava (`INTEGRIDADE_ALOCACAO_DIRETA`): o
+     projetor do lançamento (`Timeline.projetarLancamento_`) punha o animal direto sem conferir que a alocação era do valor inteiro
+     (03b, 14, invariante 12) — semente 4400205, na prova do gerador;
+  2. a alocação de antes da primeira passagem do animal (o parto corrigido para depois da data-base do rateio) sumia do custo por
+     animal e da ficha (`Custos.alocacoesEm`) — semente 4500182 (`CUSTOS:MODELO`); o primeiro conserto, largo demais, levava também a
+     compra antiga (de antes do marco zero) do animal do rebanho inicial para a passagem do marco zero, e a leva de confirmação o
+     achou — semente 4600061 (`CUSTOS:AQUISICAO_X_PROJECAO`, sequência mínima de 4 comandos): agora só o custeio, a receita e a
+     despesa de venda vão para a primeira passagem;
+  3. a correção sem mudança do rateio pelo valor digitado era recusada (`FORA_DO_ESCOPO`) depois da morte retroativa de um escolhido:
+     o MANUAL não tinha a base gravada na correção (`Correcao`, `RATEIO.bases`) — semente 4500198 (`CORRECAO:B1:RECUSA:RATEIO`).
+  Nenhuma falha do modelo do teste.
+- **Medido com mutações** (numa cópia do projeto, `src/` errado de propósito, 6 a 12 sementes cada): sem o alerta do rateio por dias
+  desatualizado, 2 de 6 sementes falham (`RATEIO:DESATUALIZADO`); com o custo de aquisição pelo rateio de hoje numa data passada, 1 de
+  6 (`VISOES:TERMO:RESULTADO_ACUMULADO`); com os centavos de dentro do mês para os últimos dias, 1 de 12 (o mesmo termo, em hoje); com
+  o desempate do maior resto da competência para o mês mais novo, 0 de 6 (o empate de resto só aparece em meses de mesmo tamanho com o
+  valor certo; o desempate do servidor tem o teste próprio em `tests/conciliacao.test.js`); e sem a conferência da parcela paga no
+  estorno da compra, 0 de 18 — a trava recusa o estorno do mesmo jeito (`INTEGRIDADE_FINANCEIRO`: o lançamento cancelado com parcela
+  paga), e o oráculo só acusa a recusa por `PARCELA_LIQUIDADA` sem motivo ou o estorno aceito.
+- Testes: `tests/fase4.fuzz.regressoes.test.js` (novo, 8 testes: o modelo das três visões contra os números do 07, seções 1.1 e 2.2, e
+  as seis sequências dos achados — o DIRETO parcial pelo registro, pela correção com a simulação e pelo estorno do re-rateio, o parto
+  corrigido depois da data-base, o MANUAL corrigido sem mudança e a compra antiga importada); `tests/fase2.fuzz.test.js` (as sementes
+  fixas 5022, 5032, 5003, 5014 e 5051 — com o gerador novo, nenhuma das 29 anteriores chegava a uma primeira identificação, a uma
+  correção de cadastro, à venda na carência, à baixa transportada, ao parâmetro do fechamento, aos títulos a vencer nem à correção
+  tardia com o cadastro mudado — e 21 contadores novos exigidos nelas: o modelo das visões, as alocações, o rateio desatualizado, as
+  dependências, o cadastro sem número mudado, o custo por pasto pelo modelo, o pasto arrendado e as interações da Fase 4).
+- Teste aleatório: a leva da etapa, 500 sementes novas × 100 passos (4500000 a 4500499, 4 processos de 125): 31.021 aceitos, 14.826
+  recusados, **2 falhas** (os achados 2 e 3; o 1 saiu das levas de prova do gerador, 27 sementes de 4400000 a 4400301) — a conciliação
+  conferida em 29.187 passos contra o modelo (289.054 fins de mês), 97.958 rateios conferidos ao centavo, 18.890 rateios
+  desatualizados conferidos pelo modelo (3.430 acusados), 310 estornos recusados pela parcela paga (30 da compra), 181 estornos e 187
+  correções recusados pelo rateio dependente, 132 baixas transportadas conferidas, 5.799 comandos só de cadastro sem número mudado,
+  2.849 conferências do pasto arrendado com custo, 1.427 rateios aceitos conferidos pelo modelo (as 17 combinações), 115 avulsos com o
+  registro a que se refere; a viagem no tempo comparou 4.055.786 unidades e 17.690 correções sem mudança foram aceitas e conferidas.
+  As 43 recusas da trava da leva foram conferidas uma a uma: todas das Fases 1 a 3 e de regras que ela guarda por desenho (a
+  genealogia, o marco zero com registro antigo, a mãe da desmama). Depois dos consertos 1 a 3, a leva de confirmação, 300 sementes
+  novas × 100 passos (4600000 a 4600299, 3 processos de 100): 18.908 aceitos, 8.915 recusados, **1 falha** (4600061: o primeiro
+  conserto do achado 2, largo demais; consertado com a sequência mínima fixada). Depois, a leva final, com o código final congelado:
+  300 sementes novas × 100 passos (4700500 a 4700799, 3 processos de 100): 18.412 aceitos, 9.074 recusados, **0 falhas** — a
+  conciliação conferida em 17.345 passos contra o modelo (168.831 fins de mês), 62.014 rateios conferidos ao centavo, 12.648 rateios
+  desatualizados conferidos pelo modelo (2.227 acusados), 220 estornos recusados pela parcela paga (25 da compra), 129 estornos e 155
+  correções recusados pelo rateio dependente, 90 baixas transportadas conferidas, 3.510 comandos só de cadastro sem número mudado,
+  1.142 pastos com custo e animais-dia conferidos pelo modelo e 1.523 conferências do pasto arrendado com custo, 857 rateios aceitos
+  conferidos pelo modelo; das interações, 244 rateios por critério × escopo, 114 arrendamentos, 107 transferências e 34 pesagens
+  retroativas sob o rateio, 98 vendas depois do rateio, 100 correções ou estornos do registro rateado, 87 estornos com parcela paga,
+  74 re-rateios, 71 aplicações e 43 baixas no período fechado, 59 avulsos com o registro a que se refere e 94 em parcelas digitadas,
+  38 posses revistas; a viagem no tempo comparou 2.440.226 unidades e 10.417 correções sem mudança foram aceitas e conferidas; as 26
+  recusas da trava, todas das Fases 1 a 3 e por desenho. O `src/` e o motor do teste não mudaram durante a leva (conferido pelo resumo
+  dos arquivos).
+- Executado com o código final: `npm test` antes de mexer, 1.013 testes, 1.013 aprovados, 0 falhas (1.147 s); no fim, **1.021 testes,
+  1.021 aprovados, 0 falhas** (1.483 s, com a leva final do teste aleatório rodando ao lado; as 34 sementes fixas × 60 passos: 1.292
+  aceitos, 583 recusados, 0 falhas). `npm run ui:check`: estática verde (página inicial montada com 369 KB de 450 KB; sob demanda,
+  Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 81 KB, Events 31 KB e Settings 41 KB, de 150 KB cada) e
+  **240 testes de navegador, 240 aprovados, 0 falhas** (601 s). A primeira execução, com a leva final do teste aleatório nos outros
+  três processadores, deu 239 de 240: "importar pesagens" a 360 px leu a pré-visualização ainda em "Buscando as linhas…" (o tempo, não
+  o código: a tela da importação não mudou); o arquivo sozinho passou (3 de 3), e a execução inteira de novo, sem a leva ao lado, deu
+  240 de 240. Nenhuma tela mudou nesta etapa.
+- Decisões (CONTRATOS, seção 61): o modelo das três visões é do teste (funções puras do motor do teste, sem o código do servidor) e
+  repete as decisões documentadas do servidor que o desenho deixou abertas (dentro do mês, os centavos da competência por período para
+  os primeiros dias; a passagem de cada alocação pelo registro de negócio ou pela data de referência do rateio); o custeio alocado
+  antes da primeira passagem do animal vai para a primeira (a alocação é do animal; a de aquisição sem passagem continua acusada na
+  identidade); o MANUAL também fica com a base gravada na correção com a mesma entrada (o mesmo valor em cada animal); o DIRETO
+  parcial aloca pelo rateio sem animal direto no lançamento. A morte ou a saída retroativa num mês fechado muda o custo de aquisição
+  de quem saiu naquele mês sem pedir o aviso do período fechado — RN-082 fala de lançamento e baixa, não de saída sem lançamento —
+  (conferido pela api: com março fechado, a morte de 10/03 do garrote de R$ 3.000,00 é aceita sem a confirmação, e o resultado de
+  março passa a −R$ 3.000,00): fica registrado como lacuna do desenho (pendência), sem mudança nesta etapa. Nenhuma rota nova (78).
+  `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
