@@ -96,8 +96,8 @@ const { createGas } = require('./harness');
 // vencer), a 5014 (a baixa transportada) e a 5051 (a correção tardia com o cadastro mudado) chegam.
 // Fuzz das Fases 1 a 4, passada 2: com as interações novas no sorteio, nenhuma das anteriores chegava a uma primeira identificação;
 // a 5241 chega; a 5103 dá o encontro de contas (com a retida baixada sozinha, recusada) e o título dividido corrigido, a 5102 o
-// estorno do rateio antigo da cadeia e a 5114 o fato retroativo sob o rateio.
-const FIXAS = [20261115, 11, 47, 101, 2718, 3001, 3107, 3213, 3318, 9001, 9055, 1009, 1111, 1234, 4242, 777, 57, 8, 1, 31, 56, 262, 29, 445, 505, 611, 503, 273, 267, 5022, 5032, 5003, 5014, 5051, 5241, 5103, 5102, 5114];
+// estorno do rateio antigo da cadeia, a 5114 o fato retroativo sob o rateio e a 5451 o valor de abertura pela tabela desfeito.
+const FIXAS = [20261115, 11, 47, 101, 2718, 3001, 3107, 3213, 3318, 9001, 9055, 1009, 1111, 1234, 4242, 777, 57, 8, 1, 31, 56, 262, 29, 445, 505, 611, 503, 273, 267, 5022, 5032, 5003, 5014, 5051, 5241, 5103, 5102, 5114, 5451];
 const PASSOS = Number(process.env.FUZZ_PASSOS || 60);
 const N = Number(process.env.FUZZ_SEMENTES || 0);
 const INICIO = process.env.FUZZ_INICIO !== undefined ? Number(process.env.FUZZ_INICIO) : Date.now() % 1000000000;
