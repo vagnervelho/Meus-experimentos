@@ -3668,7 +3668,7 @@ tabela são as do código (`Correcao.tabela()`), e `tests/correcao.contrato.test
 | `AJUSTE.valor_anterior` | DERIVADO | o cadastro do animal antes do ajuste (e as regras que o cadastro de hoje quebraria: VALOR_IGUAL, as regras entre campos, o par do dado e da certeza; no brinco lançado errado, as conferências pelo brinco de hoje) | o animal, o campo, o valor novo e a data | AJUSTES.valor_anterior (também a certeza apagada junto) |
 | `VENDA.bases_estimadas` | DERIVADO | a última pesagem de cada animal até a data (ou a divisão por cabeça, quando algum não tinha pesagem: seção 54) | os animais, a data, a modalidade, o peso vivo total | RATEIOS e ALOCACOES_FINANCEIRAS; EVENTO_ANIMAIS.valor_individual |
 | `PARCELAS.baixa` | COPIA | a baixa da parcela paga do original (data, valor pago, juros e multa, desconto, forma) | o lançamento, o valor e o vencimento da parcela | PARCELAS (status, data_pagamento, valor_pago, juros_multa, desconto, forma_pagamento) |
-| `RATEIO.bases` | DERIVADO | a base de cada animal na data-base ou no período (Rateio.bases: a contagem, o peso vigente, os dias de permanência; Fase 4, E4.3, seção 57) | o lançamento, o critério, o escopo e a referência, o período, a data-base, os animais escolhidos | ALOCACOES_FINANCEIRAS.base_valor; RATEIOS.base_total (os valores saem da base pelo maior resto) |
+| `RATEIO.bases` | DERIVADO | a base de cada animal na data-base ou no período (Rateio.bases: a contagem, o peso vigente, os dias de permanência, o valor digitado; Fase 4, E4.3, seção 57) | o lançamento, o critério, o escopo e a referência, o período, a data-base, os animais escolhidos (no MANUAL, com o valor de cada um; seção 61.4) | ALOCACOES_FINANCEIRAS.base_valor; RATEIOS.base_total (os valores saem da base pelo maior resto) |
 | `VENDA.rotulo_deducao` | COPIA | LISTAS (TIPO_DEDUCAO_VENDA).rotulo | o tipo da dedução | FINANCEIRO.descricao (dedução) |
 | `RATEIO.descricao` | COPIA | o nome do lançamento (a descrição ou a conta), do pasto, da categoria e do evento na descrição do rateio (Fase 4; achado do teste aleatório da E4.4, seção 58) | o lançamento, o critério pedido, o escopo e a referência, o período, a data-base | EVENTOS.description |
 | `ENTRADA_INICIAL.valor_tabela` | DERIVADO | TABELA_PRECOS vigente no marco zero: o valor estimado do animal nesse dia, no rebanho inicial com o valor de abertura pela tabela (Fase 4, E4.6, seção 60) | a categoria e o peso vigente do animal no marco zero, com o original e com o substituto (o sexo, o nascimento, a castração, o reprodutor, os partos, as crias, o peso da entrada); a aplicação de novo (`preco.aplicarAbertura`) não usa o congelado | EVENTO_ANIMAIS.valor_individual; o lançamento do saldo de abertura, o rateio e as alocações |
@@ -4568,7 +4568,7 @@ aquisição gravado no cadastro são os de hoje.
 - **Correção** do RATEIO: a entrada do servidor (`Correcao.entradaRateio_`: o lançamento, o critério pedido, o escopo, o pasto e a
   categoria e o período só quando diferem do lançamento, a data-base só quando difere da competência, o valor só quando é parte, a
   justificativa sem o prefixo da base zero, a lista). Com as entradas iguais (o lançamento, o critério, o escopo e a referência, o
-  período, a data-base, os animais escolhidos; não no MANUAL), a base de cada animal é a gravada pelo original
+  período, a data-base, os animais escolhidos; no MANUAL, também o valor digitado de cada um — seção 61.4), a base de cada animal é a gravada pelo original
   (`Correcao.congelado('RATEIO.bases')`, DERIVADO na tabela B da seção 50.4, que passa a ter 25 valores: 13 COPIA, 7 DERIVADO e 5
   REGRA): a pesagem ou a transferência lançada depois não reprecifica o rateio em silêncio. Mudada uma entrada, a conta é a de hoje.
 - **Estorno do RATEIO**: volta a valer o rateio anterior do lançamento (o do próprio registro ou o de um RATEIO mais antigo); a
@@ -5202,10 +5202,10 @@ event_ids? (só estes rebanhos iniciais), justificativa_aviso? (o período finan
   original, o servidor a tratava (certo) como duplicada, e o oráculo esperava IDEMPOTENCY_MISMATCH. A cópia (o reenvio, a mesma
   chave com outro conteúdo) agora fica como foi gerada; o sorteio é tirado igual, e as sequências das sementes não mudam.
 
-## 61. Fuzz das Fases 1 a 4, passada 1 — `tests/apoio-fuzz.js` (o modelo das três visões, os oráculos novos e o gerador `r4`), `tests/fase4.fuzz.regressoes.test.js` (novo), `tests/fase2.fuzz.test.js`; `Timeline` (`projetarLancamento_`)
+## 61. Fuzz das Fases 1 a 4, passada 1 — `tests/apoio-fuzz.js` (o modelo das três visões, os oráculos novos e o gerador `r4`), `tests/fase4.fuzz.regressoes.test.js` (novo), `tests/fase2.fuzz.test.js`; `Timeline` (`projetarLancamento_`), `Custos` (`alocacoesEm`), `Correcao` (`RATEIO.bases`)
 
 O teste aleatório (seção 36) passa a cobrir as interações da Fase 4 entre si e com as Fases 1 a 3, e ganha um modelo independente
-das três visões. Nenhuma rota, tela ou contrato de módulo muda; o único conserto do servidor é o da seção 61.4.
+das três visões. Nenhuma rota nem tela muda; os consertos do servidor estão na seção 61.4.
 
 ### 61.1 O modelo das três visões (07, seção 2.1), das linhas cruas
 
@@ -5281,7 +5281,7 @@ preparo dela, e a próxima tende a voltar a ela (como a passada 2 das Fases 1 a 
 O avulso do gerador comum ganhou o registro a que se refere (`s.ref`, `ref_event_id`; o efeito confere o gravado), usado só pelas
 especificações novas.
 
-### 61.4 Achado do sistema — `Timeline.projetarLancamento_`
+### 61.4 Achados do sistema — `Timeline.projetarLancamento_`, `Custos.alocacoesEm`, `Correcao` (`RATEIO.bases`)
 
 - **O rateio de parte do lançamento a um animal só era recusado pela trava** (semente 4400205, na prova do gerador; CONFLICT
   `INTEGRIDADE_ALOCACAO_DIRETA`): o RATEIO com o valor a ratear menor que o lançamento e um animal só na base vira DIRETO (invariante
@@ -5291,3 +5291,20 @@ especificações novas.
   `tests/fase4.fuzz.regressoes.test.js` (o registro, a correção do rateio de dois animais para um com a simulação, o estorno do
   re-rateio que devolve o DIRETO parcial e o re-rateio datado antes do rateio que valia), escritos antes do conserto e conferidos
   falhando sem ele.
+- **A alocação de antes da primeira passagem sumia do custo do animal** (semente 4500182; assinatura `CUSTOS:MODELO`, o oráculo da
+  E4.4): o bezerro rateado por cabeça na data-base teve o parto corrigido para depois dela (o fato retroativo deixa o rateio
+  desatualizado: o alerta `BASE_RATEIO`, nunca o recálculo em silêncio); `Custos.alocacoesEm` não achava passagem que começasse até a
+  data de referência do rateio, e o custeio alocado a ele saía de toda passagem — do custo por animal e do bloco H da ficha —, embora
+  continuasse alocado (fora do "não alocado"): centavos sumiam da visão 3 (07, 2.1: o custeio alocado é a soma das alocações, de
+  qualquer competência). Agora a alocação sem passagem até a data de referência vai para a primeira passagem do animal até D (antes
+  da entrada dele, o animal não está na lista de D). `Conciliacao.passagemNaLista` não mudou: na identidade, o custo de aquisição sem
+  passagem continua acusado (`sem_permanencia`). Teste do caminho em `tests/fase4.fuzz.regressoes.test.js` (a rota e a ficha com o
+  custeio e o `BASE_RATEIO`), escrito antes do conserto e conferido falhando sem ele.
+- **A correção sem mudança do rateio pelo valor digitado era recusada depois de um fato retroativo** (semente 4500198; assinatura
+  `CORRECAO:B1:RECUSA:RATEIO`, o oráculo da correção, seção 50): o MANUAL entre os escolhidos e, depois, a morte de um deles lançada
+  com data antes da data-base; a correção com as mesmas entradas recusava com `FORA_DO_ESCOPO`, porque `Correcao.congelado(
+  'RATEIO.bases')` deixava o MANUAL de fora e a lista era conferida de novo contra os fatos de hoje — nos outros critérios a base é a
+  gravada (o rateio fica desatualizado, e o caminho é ratear de novo). Agora o MANUAL também fica com a base gravada quando a entrada
+  é a mesma, com o mesmo valor digitado em cada animal; mudado um valor, a conta é a de hoje (e o morto antes da data-base é recusado).
+  Teste do caminho em `tests/fase4.fuzz.regressoes.test.js`, escrito antes do conserto e conferido falhando sem ele; o oráculo do
+  efeito do rateio (`efeitoRateio`) espera a base gravada também no MANUAL igual.

@@ -248,15 +248,19 @@ var Correcao = (function () {
     // ainda que um fato lançado depois a mudasse (isso é o alerta "rateio desatualizado", e o caminho é ratear de novo);
     // mudar uma delas refaz a base pela conta de hoje.
     'RATEIO.bases': {
-      tipo: 'RATEIO', natureza: 'DERIVADO', de: 'a base de cada animal na data-base ou no período (Rateio.bases)', depende: 'financial_id, criterio, escopo_tipo e a referência, periodo_inicio, periodo_fim, data_base, os animais escolhidos', grava: 'ALOCACOES_FINANCEIRAS.base_valor; RATEIOS.base_total',
+      tipo: 'RATEIO', natureza: 'DERIVADO', de: 'a base de cada animal na data-base ou no período (Rateio.bases)', depende: 'financial_id, criterio, escopo_tipo e a referência, periodo_inicio, periodo_fim, data_base, os animais escolhidos (no MANUAL, com o valor digitado de cada um)', grava: 'ALOCACOES_FINANCEIRAS.base_valor; RATEIOS.base_total',
       valor: function (c, n) {
         if (c.original.event_type !== 'RATEIO' || !c.cru) return null;
         var r = linhas_(c, 'RATEIOS')[0];
-        if (!r || r.financial_id !== n.financial_id || n.criterio === 'MANUAL') return null;
+        if (!r || r.financial_id !== n.financial_id) return null;
         var g = Rateio.specGravado(c.cru, r);
-        var ids = function (l) { return (l || []).map(function (x) { return x.animal_id; }).sort().join('|'); };
+        // No MANUAL, a entrada é também o valor digitado de cada animal (a base dele): o mesmo valor em cada um dá a base gravada, e
+        // a lista não é conferida de novo contra os fatos lançados depois (fuzz das Fases 1 a 4: a morte retroativa de um escolhido
+        // recusava a correção sem mudança); mudado um valor, a conta é a de hoje.
+        var manual = n.criterio === 'MANUAL';
+        var ids = function (l) { return (l || []).map(function (x) { return x.animal_id + (manual ? ':' + x.valor : ''); }).sort().join('|'); };
         var mesmo = g.criterio === n.criterio && g.escopo_tipo === n.escopo_tipo && nulo_(g.escopo_ref) === nulo_(n.escopo_ref) && nulo_(g.periodo_inicio) === nulo_(n.periodo_inicio)
-          && nulo_(g.periodo_fim) === nulo_(n.periodo_fim) && nulo_(g.data_base) === nulo_(n.data_base) && ids(g.animais) === ids(n.escopo_tipo === 'LISTA' ? n.animais : []);
+          && nulo_(g.periodo_fim) === nulo_(n.periodo_fim) && nulo_(g.data_base) === nulo_(n.data_base) && ids(g.animais) === ids(n.escopo_tipo === 'LISTA' || manual ? n.animais : []);
         if (!mesmo) return null;
         var allocs = c.cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', r.rateio_id);
         var m0 = /^Base zero: (.*?)\.(?: |$)/.exec(r.justificativa || '');

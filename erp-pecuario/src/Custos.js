@@ -79,7 +79,12 @@ var Custos = (function () {
       if (!r) return;
       r.alocacoes.forEach(function (a) {
         if (so && !so[a.animal_id]) return;
-        (out[a.animal_id] = out[a.animal_id] || []).push({ l: l, r: r, a: a, passagem: Conciliacao.passagemNaLista(passagens(fx, a.animal_id, D), l, r) });
+        var ps = passagens(fx, a.animal_id, D);
+        // A alocação de antes da primeira passagem do animal (o parto ou a entrada corrigidos para depois da data de referência do
+        // rateio: o rateio fica desatualizado, o alerta BASE_RATEIO, e nunca é refeito em silêncio) continua do animal — o custeio
+        // alocado é a soma das alocações (07, 2.1, visão 3) — e vai para a primeira passagem dele até D (fuzz das Fases 1 a 4).
+        var p = Conciliacao.passagemNaLista(ps, l, r) || ps[0] || null;
+        (out[a.animal_id] = out[a.animal_id] || []).push({ l: l, r: r, a: a, passagem: p });
       });
     });
     return out;
