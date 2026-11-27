@@ -19,7 +19,7 @@ const S = require('./apoio-sistema');
 const FIXTURE = require('./fixtures/coercao.json');
 
 const { js, USUARIO } = S;
-const CENARIOS = ['PREPARO', 'CT-09', 'CT-01', 'CT-02', 'CT-03', 'CT-04', 'CT-05', 'CT-06', 'SANIDADE', 'ESTOQUE', 'REPRODUCAO', 'CT-07', 'CT-08', 'CT-13', 'CT-14', 'CT-17', 'CT-18', 'CT-10', 'CT-12', 'RESTAURACAO', 'CT-20', 'CT-11', 'ISOLAMENTO'];
+const CENARIOS = ['PREPARO', 'CT-09', 'CT-01', 'CT-02', 'CT-03', 'CT-04', 'CT-05', 'CT-06', 'SANIDADE', 'ESTOQUE', 'REPRODUCAO', 'CT-07', 'CT-08', 'CT-13', 'CT-14', 'CT-17', 'CT-18', 'CT-15', 'CT-19', 'FINANCEIRO', 'PATRIMONIO', 'CT-10', 'CT-12', 'RESTAURACAO', 'CT-20', 'CT-11', 'ISOLAMENTO'];
 /**
  * Passos que ainda não rodam (peça de fase posterior ou só na conta do dono), com a situação esperada. O CT-09 roda
  * inteiro desde a venda e o CT-12 com a reconciliação (Fase 2); ficam o resultado gerencial (CT-03, Fase 4) e o que só a
@@ -27,7 +27,6 @@ const CENARIOS = ['PREPARO', 'CT-09', 'CT-01', 'CT-02', 'CT-03', 'CT-04', 'CT-05
  * do CT-10, o dia da venda do CT-17 (b) e a massa do CT-18.
  */
 const FORA = {
-  'CT-03': { 4: 'NAO_SE_APLICA' },
   'CT-10': { 6: 'PENDENTE_NA_CONTA_DO_DONO' },
   'CT-20': { 2: 'NAO_SE_APLICA' },
 };
@@ -163,7 +162,7 @@ test('base de demonstração (TEST_PLAN = DEMO): a composição de 09, seção 7
   assert.deepEqual(d.totais, { d0: 240, nascimentos: 255, partos: d.totais.partos, natimortos: d.totais.natimortos, compras: 70, vendas: 240, mortes: 15, descartes: 5, divergencias: 1, ativos: 304 });
   assert.ok(d.totais.natimortos > 0 && d.totais.partos >= 250, 'partos com natimortos e gêmeos');
   assert.deepEqual(d.saidas, { VENDIDO: 240, MORTO: 15, DESCARTADO: 5, BAIXADO_AJUSTE: 1 }, 'as saídas conferidas no cadastro pelo servidor');
-  assert.deepEqual(d.fora_desta_fase.map((x) => x.fase), [4, 4], 'o que da seção 7 chega na Fase 4 fica listado (os manejos sanitários entraram na E3.3; as estações de monta, na E3.4)');
+  assert.deepEqual(d.fora_desta_fase, [], 'nada da seção 7 fica para depois: desde a Fase 4, os lançamentos avulsos com rateio e as parcelas em todos os estados estão no ano financeiro');
   const demo = s.props().DEMO_SPREADSHEET_ID;
   assert.ok(demo && demo !== s.banco());
   assert.match(s.gas.drive.arquivo(demo).name, /BASE DE TESTE/);
@@ -282,6 +281,49 @@ test('base de demonstração (TEST_PLAN = DEMO): a composição de 09, seção 7
   assert.equal(custos.itens.length, Object.keys(proj).length, 'uma linha por animal no rebanho');
   assert.deepEqual(custos.itens.filter((x) => x.aquisicao !== proj[x.animal_id]).map((x) => x.codigo_interno), [], 'o custo de aquisição da lista = o da projeção');
   assert.ok(custos.totais.custeio > 0 && custos.itens.some((x) => x.sanitario > 0), 'a base aloca custeio aos animais (as aplicações)');
+  // Fase 4, aceitação: o ano financeiro da demonstração (os 12 meses inteiros antes do fim), só por comandos e sem recusa —
+  // salários, diesel, energia, sal da recria, contabilidade, roçada, o arrendamento rateado pelos dias, os rateios dos custos
+  // compartilhados, as baixas em lote nos dias 10 e 25 (de toda a demonstração), um título pago em parte, um dividido, um desfeito
+  // e pago de novo, juros e desconto, a tabela de preços do mês e o fechamento — e a conciliação fechando em todo mês.
+  const f = d.financeiro;
+  const fin = s.tabela('FINANCEIRO', demo);
+  const plano = Object.fromEntries(s.tabela('PLANO_CONTAS', demo).map((c) => [c.conta_id, c.codigo]));
+  const avulsos = vig.filter((e) => e.event_type === 'LANCAMENTO_FINANCEIRO');
+  const porConta = {};
+  fin.filter((l) => avulsos.some((e) => e.event_id === l.event_id)).forEach((l) => { porConta[plano[l.conta_id]] = (porConta[plano[l.conta_id]] || 0) + 1; });
+  assert.ok(f.de && f.ate && f.de < f.ate && avulsos.every((e) => e.event_date >= f.de && e.event_date <= f.ate), 'os avulsos no ano financeiro');
+  assert.deepEqual([porConta.MAO_DE_OBRA >= 12, porConta.COMBUSTIVEL, porConta.ENERGIA, porConta.ALIMENTACAO, porConta.CONTABILIDADE, porConta.MANUTENCAO_PASTOS, porConta.ARRENDAMENTO_PASTO >= 1], [true, 12, 12, 12, 4, 4, true], JSON.stringify(porConta));
+  const rateios = s.tabela('RATEIOS', demo).filter((r) => vig.some((e) => e.event_id === r.event_id && e.event_type === 'RATEIO'));
+  const pastoArrendado = s.tabela('PASTOS', demo).find((p) => p.posse === 'ARRENDADO');
+  assert.ok(pastoArrendado.arrendador_id, 'o pasto arrendado com o arrendador');
+  const arrend = rateios.filter((r) => r.criterio === 'DIAS_PERMANENCIA' && r.escopo_ref === pastoArrendado.pasture_id);
+  assert.equal(arrend.length, porConta.ARRENDAMENTO_PASTO, 'cada arrendamento rateado pelos dias no pasto arrendado');
+  assert.ok(arrend.every((r) => r.base_total > 0 && r.total_alocado === fin.find((l) => l.financial_id === r.financial_id).valor), 'o arrendamento inteiro nos animais que estiveram no pasto');
+  assert.ok(rateios.filter((r) => r.criterio === 'CABECAS' && r.escopo_tipo === 'PASTO').length >= 10 && rateios.some((r) => r.criterio === 'DIAS_PERMANENCIA' && r.escopo_tipo === 'PASTO' && r.escopo_ref !== pastoArrendado.pasture_id), 'o sal da recria por cabeça e a roçada pelos dias');
+  const parcelas = s.tabela('PARCELAS', demo);
+  const estados = new Set(parcelas.map((p) => p.status));
+  assert.deepEqual(['ABERTA', 'LIQUIDADA', 'CANCELADA'].map((x) => estados.has(x)), [true, true, true], 'parcelas em todos os estados');
+  assert.ok(parcelas.some((p) => p.juros_multa > 0) && parcelas.some((p) => p.desconto > 0), 'juros e desconto em baixas');
+  const divididas = parcelas.filter((p) => p.parcela_origem_id);
+  assert.ok(divididas.length >= 4, 'a baixa em parte (a paga e a que resta) e o desdobramento (duas): ' + divididas.length);
+  const ops = s.tabela('OPERACOES', demo).filter((o) => o.status === 'CONFIRMADA');
+  const comandos = new Set(ops.map((o) => o.comando));
+  ['parcela.baixar', 'parcela.desfazerBaixa', 'parcela.desdobrar', 'financeiro.fechamento', 'preco.salvar'].forEach((c) => assert.ok(comandos.has(c), 'comando ' + c + ' na base: ' + [...comandos].filter((x) => /parcela|financeiro|preco/.test(x))));
+  const pagas = parcelas.filter((p) => p.status === 'LIQUIDADA').length;
+  assert.ok(pagas >= 140, 'as baixas de toda a demonstração: ' + pagas + ' parcelas pagas');
+  // O relatório traz os números do servidor: a conciliação de cada mês, o resultado e o caixa do ano, o patrimônio mensal.
+  assert.deepEqual([f.meses_conciliados, f.fechado_ate], [conc.data.meses.length, pedir('financeiro.periodos', {}).fechado_ate]);
+  const ano = pedir('financeiro.resultado', { de: f.de, ate: f.ate });
+  assert.deepEqual([ano.fecha, ano.resultado.total, ano.custeio_nao_alocado.total, ano.caixa.colunas.reduce((x, c) => x + c.liquido, 0)], [true, f.resultado, f.custeio_nao_alocado, f.caixa]);
+  assert.ok(f.custeio_nao_alocado > 0 && f.custeio_nao_alocado < f.custeio, 'parte do custeio alocada aos animais, parte não (salários, energia, diesel)');
+  const serie = pedir('financeiro.patrimonio', { data: f.ate, serie_meses: 12 }).serie;
+  assert.deepEqual(f.patrimonio, serie.map((x) => [x.mes, x.valor, x.pct]), 'o patrimônio mensal no relatório');
+  assert.ok(serie.every((x) => x.valor > 0 && x.pct >= 90), 'o patrimônio de cada mês do ano com valor e cobertura: ' + JSON.stringify(serie.map((x) => x.pct)));
+  // Nenhum rateio fica desatualizado e nenhum título fica vencido há mais de um mês.
+  const integ = pedir('sistema.integridade', {});
+  assert.deepEqual(integ.achados.filter((a) => a.checagem === 'BASE_RATEIO'), [], 'nenhum rateio desatualizado');
+  const vencidos = pedir('financeiro.titulos', { situacao: 'VENCIDOS' }).itens.filter((x) => !x.retida_pelo_comprador);
+  assert.ok(vencidos.every((x) => x.dias_atraso <= 30), JSON.stringify(vencidos.map((x) => [x.lancamento, x.dias_atraso])));
   // Determinismo: rodar de novo não grava nada novo (mesmas chaves seed:<n>, mesmo conteúdo).
   const rel2 = js(s.gas.exec(() => s.G.runAcceptanceTests()));
   assert.deepEqual([rel2.ok, rel2.demonstracao.cabecas], [true, 304]);

@@ -182,11 +182,11 @@ var TestRunner = (function () {
     t.evento = function (id) { return t.ok(t.api('evento.obter', { event_id: id }), 'evento.obter').evento; };
     t.animal = function (id) { return t.tabela('ANIMAIS').filter(function (a) { return a.animal_id === id; })[0] || null; };
     /** Recusa que não grava nada: código esperado, abas idênticas, versão igual e chave livre. */
-    t.recusa = function (rota, dados, code, nome) {
+    t.recusa = function (rota, dados, code, nome, avisos) {
       var antes = t.contagens();
       var v0 = t.versao();
       var chave = t.chave(nome);
-      var e = t.erro(t.api(rota, dados, { chave: chave }), code, nome);
+      var e = t.erro(t.api(rota, dados, { chave: chave, avisos: avisos || [] }), code, nome);
       igual_(t.contagens(), antes, nome + ': nenhuma linha gravada');
       igual_(t.versao(), v0, nome + ': a versão dos dados não muda');
       igual_(t.ok(t.api('operacao.status', { chave: chave }), 'status').situacao, 'INEXISTENTE', nome + ': a chave não foi consumida');
@@ -514,6 +514,15 @@ var TestRunner = (function () {
           custos: [{ tipo: 'FRETE', valor: 120000, partner_id: t1, data_vencimento: t.dia(40), forma_pagamento: 'PIX' }],
         };
         var chave = 'ct03-compra';
+        // O resultado gerencial do mês da compra antes dela (a base é compartilhada: o passo 4 confere a diferença).
+        var mesCompra = t.dia(35).slice(0, 7);
+        var resultadoDoMes = function () {
+          var r = t.ok(t.api('financeiro.resultado', { mes: mesCompra }), 'financeiro.resultado');
+          var fora = {};
+          r.fora_do_resultado.forEach(function (x) { fora[x.chave] = x.total; });
+          return { total: r.resultado.total, aquisicao: fora.AQUISICAO, fecha: r.fecha };
+        };
+        var antes = resultadoDoMes();
         t.passo('1', 'Parcelas de 25.000,00 e 24.000,00 para 50.000,00: VALIDATION, nada gravado', function () {
           var errado = JSON.parse(JSON.stringify(dados));
           errado.parcelas[1].valor = 2400000;
@@ -545,7 +554,10 @@ var TestRunner = (function () {
         t.passo('3', 'Inventário do Pasto 2: 0 em D0+34 e 20 em D0+35', function () {
           igual_([t.noPasto(P['Pasto 2'], t.dia(34)), t.noPasto(P['Pasto 2'], t.dia(35))], [0, 20], 'Pasto 2');
         });
-        t.naoSeAplica('4', 'Resultado gerencial do mês da compra: 0,00 (compra não é custeio)', 'O resultado gerencial chega com o módulo Financeiro (Fase 4); a compra já grava os lançamentos com a natureza que ele usa.');
+        t.passo('4', 'Resultado gerencial do mês da compra: a compra soma 0,00 (compra não é custeio); os R$ 51.200,00 ficam fora do resultado, como aquisição de animais, e o resultado do mês fecha com a ponte', function () {
+          var depois = resultadoDoMes();
+          igual_([depois.total - antes.total, depois.aquisicao - antes.aquisicao, depois.fecha], [0, 5120000, true], 'resultado, aquisição fora do resultado e a ponte do mês');
+        });
         t.passo('fim', 'Projeção = reconstrução e financeiro sem divergência', function () { return t.integra('CT-03'); });
       },
     },
@@ -1084,6 +1096,20 @@ var TestRunner = (function () {
           igual_(t.ok(t.api('financeiro.lancamento', { financial_id: fr.financial_id }), 'financeiro.lancamento').rateio.event_id, r.event_id, 'vale o re-rateio');
           igual_(alocadoPor(novo.rateio_id, mapa_(a.animais, 'animal_id', 'brinco')), { 1301: 5000, 1302: 2500, 1303: 2500 }, 'o valor digitado de cada animal');
         });
+        t.passo('sorteios', '1.000 sorteios com semente fixa (09, CT-13): a soma fecha ao centavo e a entrada em outra ordem dá a cada animal o mesmo valor (a conta do servidor, FinancialService.ratear)', function () {
+          var rnd = sorteio_(20261127);
+          for (var k = 0; k < 1000; k++) {
+            var n = 1 + Math.floor(rnd() * 9);
+            var valor = 1 + Math.floor(rnd() * 5000000);
+            var itens = [];
+            for (var i = 0; i < n; i++) itens.push({ animal_id: 'a' + i, chave: 'A-' + String(100 + i), base: rnd() < 0.25 ? 1 : Math.round(rnd() * 5000) / 10 + 0.1 });
+            var r1 = FinancialService.ratear(valor, 'PESO_VIVO', itens);
+            var r2 = FinancialService.ratear(valor, 'PESO_VIVO', itens.slice().reverse());
+            verificar_(soma_(r1.itens, 'valor') === valor, 'sorteio ' + k + ': a soma não fecha (' + soma_(r1.itens, 'valor') + ' de ' + valor + ')');
+            igual_(r2.itens.slice().reverse().map(function (x) { return [x.animal_id, x.valor]; }), r1.itens.map(function (x) { return [x.animal_id, x.valor]; }), 'sorteio ' + k + ': a ordem da entrada mudou a saída');
+          }
+          return '1.000 sorteios';
+        });
         t.passo('fim', 'Projeção = reconstrução e financeiro sem divergência', function () { return t.integra('CT-13'); });
       },
     },
@@ -1258,6 +1284,334 @@ var TestRunner = (function () {
           t.recusa('evento.corrigir', { tipo: 'ENTRADA_INICIAL', campos: {}, event_id: sub.event_id, justificativa: 'Tirar o 1803', animais: [item(m['1801'], '1801'), item(m['1812'], '1812')] }, 'CONFLICT', 'ct18-tirar-entrada');
         });
         t.passo('fim', 'Projeção = reconstrução e financeiro sem divergência', function () { return t.integra('CT-18'); });
+      },
+    },
+    {
+      id: 'CT-15', titulo: 'Estorno × parcela liquidada: a baixa não se perde nem é atropelada (o valor pago que não fecha, a baixa, o estorno recusado, a correção que transporta a baixa, a parcela paga que não muda, o desfazer antes do estorno)',
+      executar: function (t) {
+        var P = t.pastos('CT-15', ['Pasto']);
+        var f = t.parceiro('Fornecedor (CT-15)', ['FORNECEDOR'], 'ct15-f');
+        var tr = t.parceiro('Transportes (CT-15)', ['TRANSPORTADOR'], 'ct15-t');
+        var brincos = ['1501', '1502', '1503'];
+        var compra = function (frete, ids, parcelas) {
+          return {
+            tipo: 'COMPRA', campos: { event_date: t.dia(150), partner_id: f, pasto_destino_id: P.Pasto, finalidade: 'RECRIA_ENGORDA', modalidade: 'CABECA', preco_unitario: 300000, valor_animais: 900000 },
+            animais: brincos.map(function (b, i) { var a = garrote_(b); if (ids) a.animal_id = ids[i]; return a; }),
+            parcelas: parcelas || [{ data_vencimento: t.dia(180), valor: 450000 }, { data_vencimento: t.dia(210), valor: 450000 }],
+            custos: [{ tipo: 'FRETE', valor: frete, partner_id: tr, data_vencimento: t.dia(150) }],
+          };
+        };
+        /** As parcelas que valem do lançamento dos animais (o de 9.000,00) do evento, pelo número. */
+        var parcelas = function (ev) {
+          var fin = t.doEvento('FINANCEIRO', ev).filter(function (x) { return x.valor === 900000; })[0];
+          return t.tabela('PARCELAS').filter(function (p) { return p.financial_id === fin.financial_id && p.status !== 'CANCELADA'; }).sort(function (a, b) { return a.parcela_num - b.parcela_num; });
+        };
+        var custos = function (ids) { return ids.map(function (id) { return t.animal(id).custo_aquisicao; }); };
+        var r;
+        var ids;
+        var c;
+        t.passo('massa', 'Compra de 1501 a 1503 por R$ 9.000,00 em 2 parcelas de R$ 4.500,00 e o frete lançado como R$ 30,00: custo de aquisição de R$ 3.010,00 por animal', function () {
+          r = t.cmd('evento.registrar', compra(3000), 'ct15-compra');
+          ids = r.animais.map(function (a) { return a.animal_id; });
+          igual_(custos(ids), [301000, 301000, 301000], 'custo de aquisição');
+          igual_(parcelas(r.event_id).map(function (p) { return [p.valor, p.status]; }), [[450000, 'ABERTA'], [450000, 'ABERTA']], 'as duas parcelas em aberto');
+        });
+        t.passo('1', 'Baixar a parcela 2 com R$ 45,00 de juros e valor pago de R$ 4.500,00: VALIDATION (exige R$ 4.545,00), nada gravado', function () {
+          var e = t.recusa('parcela.baixar', { parcela_id: parcelas(r.event_id)[1].parcela_id, data_pagamento: t.dia(211), juros_multa: 4500, valor_pago: 450000 }, 'VALIDATION', 'ct15-1');
+          igual_((e.details || []).map(function (x) { return x.codigo; }), ['VALOR_PAGO_DIVERGENTE'], 'o código');
+          verificar_(/4\.545,00/.test(e.message + ' ' + (e.details || []).map(function (x) { return x.mensagem; }).join(' ')), 'a mensagem diz o valor certo: ' + e.message);
+        });
+        t.passo('2', 'parcela.baixar da parcela 1: LIQUIDADA, com o valor pago e a data', function () {
+          t.cmd('parcela.baixar', { parcela_id: parcelas(r.event_id)[0].parcela_id, data_pagamento: t.dia(180), forma_pagamento: 'PIX' }, 'ct15-2');
+          igual_(parcelas(r.event_id).map(function (p) { return [p.status, p.data_pagamento || null, p.valor_pago || null]; }), [['LIQUIDADA', t.dia(180), 450000], ['ABERTA', null, null]], 'as parcelas');
+        });
+        t.passo('3', 'evento.estornar da compra com a parcela paga: CONFLICT, nada gravado', function () {
+          t.recusa('evento.estornar', { event_id: r.event_id, justificativa: 'Compra lançada errada (CT-15)' }, 'CONFLICT', 'ct15-3');
+        });
+        t.passo('4', 'evento.corrigir com o frete de R$ 300,00: aceito; a baixa é transportada e o custo vai de R$ 3.010,00 a R$ 3.100,00 por animal', function () {
+          var dados = compra(30000, ids);
+          dados.event_id = r.event_id;
+          dados.justificativa = 'Frete conferido na nota (CT-15)';
+          c = t.cmd('evento.corrigir', dados, 'ct15-4');
+          igual_(t.evento(r.event_id).status, 'ESTORNADO', 'o original');
+          igual_(custos(ids), [310000, 310000, 310000], 'custo de aquisição');
+          igual_(parcelas(c.event_id).map(function (p) { return [p.valor, p.status, p.data_pagamento || null]; }), [[450000, 'LIQUIDADA', t.dia(180)], [450000, 'ABERTA', null]], 'a baixa transportada para o substituto');
+          var frete = t.doEvento('FINANCEIRO', c.event_id).filter(function (x) { return x.valor === 30000; })[0];
+          verificar_(frete && t.tabela('PARCELAS').filter(function (p) { return p.financial_id === frete.financial_id; }).every(function (p) { return p.status === 'ABERTA'; }), 'o frete de R$ 300,00 nasce em aberto');
+        });
+        t.passo('5', 'evento.corrigir com a parcela 1 (a paga) em R$ 5.000,00: CONFLICT (PARCELA_LIQUIDADA), nada gravado', function () {
+          var dados = compra(30000, ids, [{ data_vencimento: t.dia(180), valor: 500000 }, { data_vencimento: t.dia(210), valor: 400000 }]);
+          dados.event_id = c.event_id;
+          dados.justificativa = 'Parcela renegociada (CT-15)';
+          var e = t.recusa('evento.corrigir', dados, 'CONFLICT', 'ct15-5');
+          verificar_((e.details || []).some(function (x) { return x.codigo === 'PARCELA_LIQUIDADA'; }), 'o código: ' + curto_(e.details, 200));
+        });
+        t.passo('6', 'parcela.desfazerBaixa e o estorno: aceitos; os animais ficam ANULADO e nenhum título do fornecedor fica em aberto', function () {
+          t.cmd('parcela.desfazerBaixa', { parcela_id: parcelas(c.event_id)[0].parcela_id, justificativa: 'Para estornar a compra (CT-15)' }, 'ct15-6a');
+          igual_(parcelas(c.event_id).map(function (p) { return p.status; }), ['ABERTA', 'ABERTA'], 'a baixa desfeita');
+          t.cmd('evento.estornar', { event_id: c.event_id, justificativa: 'Compra desfeita (CT-15)' }, 'ct15-6b');
+          verificar_(ids.every(function (id) { return t.animal(id).situacao_cadastral === 'ANULADO'; }), 'os três ANULADO');
+          var tit = t.ok(t.api('financeiro.titulos', { partner_id: f }), 'títulos do fornecedor');
+          igual_([tit.total, tit.totais.a_pagar], [0, 0], 'nada em aberto com o fornecedor');
+        });
+        t.passo('fim', 'Projeção = reconstrução e financeiro sem divergência', function () { return t.integra('CT-15'); });
+      },
+    },
+    {
+      id: 'CT-19', titulo: 'Conciliação caixa × resultado (07, seção 2.2): compra, vacina em estoque, arrendamento rateado pelos dias, morte, venda por arroba com a taxa retida; o resultado mês a mês, por animal e a identidade nas três datas, também depois de estornar a venda',
+      executar: function (t) {
+        // Os meses do caso do 07 ("março" a "dezembro"): M0 a M0+9, os primeiros que cabem no ano da base de teste (do dia 10
+        // de M0, depois do marco zero, ao último dia de M0+9, até hoje), com o mês do arrendamento (M0+3, o "junho") de 30 dias
+        // ou mais: o período do arrendamento vai do dia 1 ao dia 30, como no 07. A base é compartilhada: cada número é a
+        // diferença entre a consulta de antes do caso e a de depois (os outros cenários não gravam no meio).
+        var hoje = t.hoje();
+        var m0 = null;
+        for (var k = 0; k < 4 && !m0; k++) {
+          var cand = Utils.somaMeses(t.estado.d0.slice(0, 7) + '-01', k);
+          var junho = Utils.somaMeses(cand, 3);
+          if (Utils.somaDias(cand, 9) >= t.estado.d0 && Utils.somaDias(Utils.somaMeses(cand, 10), -1) <= hoje && Utils.diffDias(junho, Utils.somaMeses(cand, 4)) >= 30) m0 = cand;
+        }
+        verificar_(m0, 'o caso do 07 não coube nos meses da base de teste');
+        var M = function (n, d) { return Utils.somaDias(Utils.somaMeses(m0, n), d - 1); };
+        var fim = function (n) { return Utils.somaDias(Utils.somaMeses(m0, n + 1), -1); };
+        var datas = [fim(3), fim(8), fim(9)];
+        var contaDe = function (codigo) { return t.tabela('PLANO_CONTAS').filter(function (c) { return c.codigo === codigo; })[0].conta_id; };
+        var resultado = function () {
+          var r = t.ok(t.api('financeiro.resultado', { de: M(0, 1), ate: fim(9) }), 'financeiro.resultado');
+          return { resultado: r.resultado.valores, caixa: r.caixa.colunas.map(function (x) { return x.liquido; }) };
+        };
+        var termos = function () {
+          return datas.map(function (d) {
+            var c = t.ok(t.api('financeiro.conciliacao', { ate: d }), 'financeiro.conciliacao');
+            verificar_(c.fecha === true, 'a conciliação da base não fecha em ' + br_(d) + ': ' + curto_(c.problemas, 300));
+            return c.periodo.termos;
+          });
+        };
+        var menos = function (a, b) { return a.map(function (x, i) { return x - b[i]; }); };
+        var diferenca = function (t1, t0, nome) { return t1.map(function (x, i) { return x[nome] - t0[i][nome]; }); };
+        var P = { A: t.pastos('CT-19', ['Pasto 1'])['Pasto 1'] };
+        var viz = t.parceiro('Vizinho do Pasto 2 (CT-19)', ['ARRENDADOR'], 'ct19-viz');
+        P.B = t.cmd('pasto.salvar', { campos: { property_id: t.estado.prop, nome: 'Pasto 2 (CT-19)', posse: 'ARRENDADO', arrendador_id: viz, area_hectares: 20, status: 'ATIVO' } }, 'ct19-pasto-2').pasture_id;
+        var forn = t.parceiro('Recriador (CT-19)', ['FORNECEDOR'], 'ct19-forn');
+        var frig = t.parceiro('Frigorífico (CT-19)', ['COMPRADOR'], 'ct19-frig');
+        var r0 = resultado();
+        var c0 = termos();
+        var id = {};
+        var fin = {};
+        var ev = {};
+        var parcelasDe = function (fid) { return t.tabela('PARCELAS').filter(function (p) { return p.financial_id === fid && p.status !== 'CANCELADA'; }).sort(function (a, b) { return a.parcela_num - b.parcela_num; }); };
+        /** O custo por animal de A1, A2 e A3 no fim de M0+9 (a busca pelo número; o código interno que contém o número fica de fora). */
+        var doCaso = function () {
+          return t.ok(t.api('financeiro.custosAnimal', { data: fim(9), busca: '190' }), 'financeiro.custosAnimal').itens.filter(function (x) { return ['1901', '1902', '1903'].indexOf(x.brinco) >= 0; });
+        };
+        t.passo('massa', 'O caso do 07, seção 2.2, mês a mês: compra de A1, A2 e A3 (1901 a 1903) no dia 10 de M0 com o frete por cabeça, frasco e vacina, as parcelas (a 2ª com R$ 45,00 de juros), a ida para o Pasto 2 arrendado, o arrendamento de R$ 600,00 rateado pelos dias, a morte de A3, a contabilidade, a venda de A1 e A2 por arroba de carcaça com a taxa retida e o recebimento', function () {
+          var g = function (b, v) { return { brinco: b, sexo: 'M', castrado: true, reprodutor: false, idade_meses: 20, valor_individual: v }; };
+          var cp = t.cmd('evento.registrar', { tipo: 'COMPRA', campos: { event_date: M(0, 10), partner_id: forn, pasto_destino_id: P.A, finalidade: 'RECRIA_ENGORDA', modalidade: 'CABECA', valor_animais: 900000 }, animais: [g('1901', 300000), g('1902', 310000), g('1903', 290000)], parcelas: [{ data_vencimento: M(1, 9), valor: 450000 }, { data_vencimento: M(2, 9), valor: 450000 }], custos: [{ tipo: 'FRETE', valor: 10000, data_vencimento: M(0, 10) }] }, 'ct19-compra');
+          ev.compra = cp.event_id;
+          cp.animais.forEach(function (a) { id[a.brinco] = a.animal_id; });
+          var fc = t.doEvento('FINANCEIRO', cp.event_id).sort(function (a, b) { return b.valor - a.valor; });
+          fin.F1 = fc[0].financial_id;
+          fin.F2 = fc[1].financial_id;
+          t.cmd('evento.registrar', { tipo: 'RATEIO', campos: { event_date: M(0, 10), financial_id: fin.F2, criterio: 'CABECAS', escopo_tipo: 'EVENTO', justificativa_rateio: 'Frete por cabeça, como no conhecimento (CT-19)' } }, 'ct19-frete-rateio');
+          t.cmd('parcela.baixar', { parcela_id: parcelasDe(fin.F2)[0].parcela_id, data_pagamento: M(0, 10), forma_pagamento: 'PIX' }, 'ct19-frete-pago');
+          var produto = t.cmd('produto.salvar', { campos: { nome: 'Vacina (CT-19)', categoria: 'VACINA', unidade: 'dose', controla_estoque: true, custo_unitario: 3 } }, 'ct19-produto').product_id;
+          var est = t.cmd('evento.registrar', { tipo: 'ESTOQUE', subtipo: 'ENTRADA', campos: { event_date: M(1, 2), product_id: produto, quantidade: 10, valor: 3000, vencimento: M(1, 2) } }, 'ct19-frasco');
+          fin.F3 = t.doEvento('FINANCEIRO', est.event_id)[0].financial_id;
+          t.cmd('parcela.baixar', { parcela_id: parcelasDe(fin.F3)[0].parcela_id, data_pagamento: M(1, 2), forma_pagamento: 'PIX' }, 'ct19-frasco-pago');
+          var vac = t.cmd('evento.registrar', { tipo: 'SANIDADE', subtipo: 'VACINACAO', campos: { event_date: M(1, 5), produto_id: produto, modo_dose: 'POR_CABECA', dose_referencia: 1 }, animais: ['1901', '1902', '1903'].map(function (b) { return { animal_id: id[b] }; }) }, 'ct19-vacina');
+          fin.F4 = t.doEvento('FINANCEIRO', vac.event_id)[0].financial_id;
+          t.cmd('parcela.baixar', { parcela_id: parcelasDe(fin.F1)[0].parcela_id, data_pagamento: M(1, 9), forma_pagamento: 'PIX' }, 'ct19-parcela-1');
+          t.cmd('parcela.baixar', { parcela_id: parcelasDe(fin.F1)[1].parcela_id, data_pagamento: M(2, 24), juros_multa: 4500, forma_pagamento: 'PIX' }, 'ct19-parcela-2');
+          t.cmd('evento.registrar', transf_(M(3, 1), P.A, P.B, [id['1901'], id['1903']]), 'ct19-transf-1');
+          var arr = t.cmd('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: M(3, 1), conta_id: contaDe('ARRENDAMENTO_PASTO'), valor: 60000, pasture_id: P.B, partner_id: viz, competencia_inicio: M(3, 1), competencia_fim: M(3, 30), descricao: 'Arrendamento do Pasto 2 (CT-19)' }, parcelas: [{ data_vencimento: M(3, 5), pago_em: M(3, 5) }] }, 'ct19-arrendamento');
+          fin.F5 = t.doEvento('FINANCEIRO', arr.event_id)[0].financial_id;
+          t.cmd('evento.registrar', transf_(M(3, 11), P.A, P.B, [id['1902']]), 'ct19-transf-2');
+          t.cmd('evento.registrar', { tipo: 'MORTE', campos: { event_date: M(3, 16), causa: 'DOENCA' }, animais: [{ animal_id: id['1903'] }] }, 'ct19-morte');
+          var ctb = t.cmd('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: M(3, 30), conta_id: contaDe('CONTABILIDADE'), valor: 20000, descricao: 'Contabilidade (CT-19)' }, parcelas: [{ data_vencimento: M(3, 30), pago_em: M(3, 30) }] }, 'ct19-contabilidade');
+          fin.F6 = t.doEvento('FINANCEIRO', ctb.event_id)[0].financial_id;
+          var rat = t.cmd('evento.registrar', { tipo: 'RATEIO', campos: { event_date: M(4, 1), financial_id: fin.F5 } }, 'ct19-arrendamento-rateio');
+          var ra = t.doEvento('RATEIOS', rat.event_id)[0];
+          igual_([ra.criterio, ra.escopo_tipo, ra.base_total, ra.total_alocado], ['DIAS_PERMANENCIA', 'PASTO', 65, 60000], 'o arrendamento pelos dias no Pasto 2 (30, 20 e 15)');
+          var vd = t.cmd('evento.registrar', { tipo: 'VENDA', campos: { event_date: M(8, 20), partner_id: frig, finalidade: 'ABATE', modalidade: 'ARROBA', base_peso: 'CARCACA', preco_unitario: 32000, valor_bruto: 1184000 }, animais: [{ animal_id: id['1901'], peso: 540, peso_carcaca_kg: 285 }, { animal_id: id['1902'], peso: 520, peso_carcaca_kg: 270 }], parcelas: [{ data_vencimento: M(9, 20) }], deducoes: [{ tipo: 'TAXA_FRIGORIFICO', valor: 17760, retida_pelo_comprador: true }] }, 'ct19-venda');
+          ev.venda = vd.event_id;
+          var fv = t.doEvento('FINANCEIRO', vd.event_id).sort(function (a, b) { return b.valor - a.valor; });
+          fin.F7 = fv[0].financial_id;
+          fin.F8 = fv[1].financial_id;
+          t.cmd('parcela.baixar', { parcela_id: parcelasDe(fin.F7)[0].parcela_id, data_pagamento: M(9, 20), forma_pagamento: 'TRANSFERENCIA' }, 'ct19-recebimento');
+          igual_(parcelasDe(fin.F8).map(function (p) { return [p.status, p.data_pagamento || null]; }), [['LIQUIDADA', M(9, 20)]], 'a taxa retida quitada junto com o recebimento (encontro de contas)');
+          var al = mapa_(t.tabela('ALOCACOES_FINANCEIRAS').filter(function (x) { return x.rateio_id === ra.rateio_id; }), function (x) { return t.animal(x.animal_id).brinco; }, 'valor_alocado');
+          igual_(al, { 1901: 27692, 1902: 18462, 1903: 13846 }, 'arrendamento por animal: 276,92; 184,62; 138,46');
+          return 'meses de ' + br_(M(0, 1)) + ' a ' + br_(fim(9));
+        });
+        t.passo('mes', 'Resultado gerencial mês a mês: M0 0,00 (compra não é custeio), M0+1 −9,00, M0+2 −45,00, M0+3 −3.733,33, M0+8 +5.495,73, M0+9 0,00; o caixa ao lado: −100,00, −4.530,00, −4.545,00, −800,00 e +11.662,40', function () {
+          var r1 = resultado();
+          igual_(menos(r1.resultado, r0.resultado), [0, -900, -4500, -373333, 0, 0, 0, 0, 549573, 0], 'resultado de cada mês');
+          igual_(menos(r1.caixa, r0.caixa), [-10000, -453000, -454500, -80000, 0, 0, 0, 0, 0, 1166240], 'caixa de cada mês');
+        });
+        t.passo('animal', 'Por animal (visão 3): 2.675,54; 2.352,65; −3.074,79 (Σ 1.953,40 = 1.708,40 + 200,00 de custeio não alocado + 45,00 de juros)', function () {
+          igual_(mapa_(doCaso(), 'brinco', function (x) { return x.resultado.valor; }), { 1901: 267554, 1902: 235265, 1903: -307479 }, 'resultado realizado de cada animal');
+        });
+        var c1;
+        t.passo('ident', 'A identidade das três visões fecha ao centavo em ' + 'fim de M0+3, M0+8 e M0+9: resultado acumulado de −3.787,33, 1.708,40 e 1.708,40 = caixa + a receber − a pagar + custo do rebanho ativo + insumos em estoque', function () {
+          c1 = termos();
+          igual_(diferenca(c1, c0, 'resultado_acumulado'), [-378733, 170840, 170840], 'resultado acumulado');
+          igual_(diferenca(c1, c0, 'caixa_acumulado'), [-997500, -997500, 168740], 'caixa acumulado');
+          igual_(diferenca(c1, c0, 'a_receber'), [0, 1184000, 0], 'a receber');
+          igual_(diferenca(c1, c0, 'a_pagar'), [0, 17760, 0], 'a pagar');
+          igual_(diferenca(c1, c0, 'custo_rebanho_ativo'), [616667, 0, 0], 'custo de aquisição do rebanho ativo');
+          igual_(diferenca(c1, c0, 'insumos_estoque'), [2100, 2100, 2100], 'insumos em estoque (as 7 doses)');
+          igual_(['despesa_antecipada', 'saldo_abertura', 'nao_operacional'].map(function (n) { return diferenca(c1, c0, n); }), [[0, 0, 0], [0, 0, 0], [0, 0, 0]], 'despesa antecipada, abertura e não operacional');
+        });
+        t.passo('estorno', 'Estornada a venda (antes, desfeita a baixa do recebimento): o resultado de M0+8 some; a identidade continua fechando (−3.787,33 nas três datas); A1 e A2 voltam ao rebanho sem resultado; A3 segue −3.074,79', function () {
+          t.cmd('parcela.desfazerBaixa', { parcela_id: parcelasDe(fin.F7)[0].parcela_id, justificativa: 'Venda desfeita (CT-19)' }, 'ct19-desfaz-recebimento');
+          t.cmd('evento.estornar', { event_id: ev.venda, justificativa: 'Venda desfeita (CT-19)' }, 'ct19-estorno-venda');
+          var r2 = resultado();
+          igual_(menos(r2.resultado, r0.resultado), [0, -900, -4500, -373333, 0, 0, 0, 0, 0, 0], 'resultado de cada mês sem a venda');
+          var c2 = termos();
+          igual_(diferenca(c2, c0, 'resultado_acumulado'), [-378733, -378733, -378733], 'resultado acumulado sem a venda');
+          igual_(mapa_(doCaso(), 'brinco', function (x) { return [x.situacao, x.resultado.valor]; }), { 1901: ['NO_REBANHO', null], 1902: ['NO_REBANHO', null], 1903: ['MORTO', -307479] }, 'por animal sem a venda');
+        });
+        t.passo('fim', 'Projeção = reconstrução e financeiro sem divergência', function () { return t.integra('CT-19'); });
+      },
+    },
+    {
+      id: 'FINANCEIRO', titulo: 'Casos de regra do financeiro (09, seção 4.1, e RN-081 a RN-083): a baixa com data futura, antes da competência, repetida e com desconto que não cabe; a baixa em parte, o desdobramento, os juros e o desconto, o desfazer e a nova baixa; o período fechado (RN-082: a baixa no dia 15 com o mês fechado pede PERIODO_BLOQUEADO com justificativa); a natureza decide o resultado (o aporte fica fora); o fluxo de caixa e os títulos',
+      executar: function (t) {
+        var posto = t.parceiro('Posto (FINANCEIRO)', ['FORNECEDOR'], 'fin-posto');
+        var coop = t.parceiro('Cooperativa (FINANCEIRO)', ['COMPRADOR'], 'fin-coop');
+        var contaDe = function (codigo) { return t.tabela('PLANO_CONTAS').filter(function (c) { return c.codigo === codigo; })[0].conta_id; };
+        // O mês X: o primeiro cujo dia 5 já é depois do marco zero (o fechamento e a reabertura voltam ao que era: nenhum mês fechado).
+        var X = t.estado.d0.slice(0, 7) + '-01';
+        if (Utils.somaDias(X, 4) < t.estado.d0) X = Utils.somaMeses(X, 1);
+        var dia = function (n, d) { return Utils.somaDias(Utils.somaMeses(X, n), d - 1); };
+        var fimX = function (n) { return Utils.somaDias(Utils.somaMeses(X, n + 1), -1); };
+        var abertas = function (fid) { return t.tabela('PARCELAS').filter(function (p) { return p.financial_id === fid && p.status !== 'CANCELADA'; }).sort(function (a, b) { return a.data_vencimento < b.data_vencimento ? -1 : a.data_vencimento > b.data_vencimento ? 1 : a.parcela_id < b.parcela_id ? -1 : 1; }); };
+        var lancar = function (codigo, data, valor, descricao, parcelas, nome, extra) {
+          var campos = { event_date: data, conta_id: contaDe(codigo), valor: valor, descricao: descricao };
+          Object.keys(extra || {}).forEach(function (k) { campos[k] = extra[k]; });
+          var r = t.cmd('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: campos, parcelas: parcelas }, nome);
+          return t.doEvento('FINANCEIRO', r.event_id)[0].financial_id;
+        };
+        var resultadoDe = function () {
+          var r = t.ok(t.api('financeiro.resultado', { de: dia(0, 1), ate: fimX(2) }), 'financeiro.resultado');
+          return { resultado: r.resultado.valores, caixa: r.caixa.colunas.map(function (x) { return x.liquido; }) };
+        };
+        var naoOperacional = function () { return t.ok(t.api('financeiro.conciliacao', { ate: fimX(2) }), 'financeiro.conciliacao').periodo.termos.nao_operacional; };
+        var r0 = resultadoDe();
+        var n0 = naoOperacional();
+        var fluxo0 = t.ok(t.api('financeiro.fluxoCaixa', { agrupar: 'MES', de: dia(0, 1), ate: fimX(2) }), 'financeiro.fluxoCaixa');
+        var energia;
+        var combustivel;
+        var receita;
+        var aporte;
+        t.passo('lancar', 'Energia (R$ 450,00, vence no dia 15 de X), combustível (R$ 1.000,00 no posto, vence no dia 25) e a venda de esterco à cooperativa (R$ 300,00 a receber no dia 20), e o aporte do dono (R$ 5.000,00, não operacional) já recebido', function () {
+          energia = lancar('ENERGIA', dia(0, 10), 45000, 'Energia do mês (FINANCEIRO)', [{ data_vencimento: dia(0, 15) }], 'fin-energia');
+          combustivel = lancar('COMBUSTIVEL', dia(0, 5), 100000, 'Diesel do trator (FINANCEIRO)', [{ data_vencimento: dia(0, 25) }], 'fin-combustivel', { partner_id: posto });
+          receita = lancar('OUTRAS_RECEITAS_OPERACIONAIS', dia(0, 8), 30000, 'Venda de esterco (FINANCEIRO)', [{ data_vencimento: dia(0, 20) }], 'fin-esterco', { partner_id: coop });
+          aporte = lancar('APORTES', dia(0, 12), 500000, 'Aporte do dono (FINANCEIRO)', [{ data_vencimento: dia(0, 12), pago_em: dia(0, 12) }], 'fin-aporte');
+        });
+        t.passo('081', 'RN-081: a baixa com data futura, antes da data do lançamento, já paga e com o desconto do tamanho da parcela é recusada, nada gravado', function () {
+          var p = abertas(energia)[0].parcela_id;
+          var cod = function (e) { return (e.details || []).map(function (x) { return x.codigo; }); };
+          igual_(cod(t.recusa('parcela.baixar', { parcela_id: p, data_pagamento: Utils.somaDias(t.hoje(), 1) }, 'VALIDATION', 'fin-081-futura')), ['DATA_FUTURA'], 'data futura');
+          igual_(cod(t.recusa('parcela.baixar', { parcela_id: p, data_pagamento: dia(0, 9) }, 'VALIDATION', 'fin-081-antes')), ['PAGAMENTO_ANTES_DA_COMPETENCIA'], 'antes da competência');
+          igual_(cod(t.recusa('parcela.baixar', { parcela_id: p, data_pagamento: dia(0, 15), desconto: 45000 }, 'VALIDATION', 'fin-081-desconto')), ['VALOR_FORA_DA_FAIXA'], 'desconto do tamanho da parcela');
+          igual_(cod(t.recusa('parcela.baixar', { parcela_id: abertas(aporte)[0].parcela_id, data_pagamento: dia(0, 13) }, 'VALIDATION', 'fin-081-paga')), ['PARCELA_JA_PAGA'], 'já paga');
+        });
+        t.passo('082', 'RN-082 (09, seção 4.1): com o mês X fechado, a baixa no dia 15 pede PERIODO_BLOQUEADO (sem gravar); sem a justificativa, recusada; com o aceite e a justificativa, gravada; reabrir volta a nenhum mês fechado', function () {
+          var f = t.cmd('financeiro.fechamento', { acao: 'FECHAR', mes: X.slice(0, 7), justificativa: 'Conferido com o extrato (FINANCEIRO)' }, 'fin-082-fechar');
+          igual_(f.fechado_ate, fimX(0), 'fechado até o fim de X');
+          var p = abertas(energia)[0].parcela_id;
+          var e = t.recusa('parcela.baixar', { parcela_id: p, data_pagamento: dia(0, 15) }, 'NEEDS_CONFIRMATION', 'fin-082-pede');
+          verificar_((e.details || []).some(function (x) { return x.codigo === 'PERIODO_BLOQUEADO'; }), 'o aviso PERIODO_BLOQUEADO: ' + curto_(e.details, 200));
+          var e2 = t.recusa('parcela.baixar', { parcela_id: p, data_pagamento: dia(0, 15) }, 'VALIDATION', 'fin-082-sem-justificativa', ['PERIODO_BLOQUEADO']);
+          verificar_(e2 && (e2.details || []).some(function (x) { return x.codigo === 'CAMPO_OBRIGATORIO'; }), 'a justificativa é obrigatória: ' + curto_(e2.details, 200));
+          t.cmd('parcela.baixar', { parcela_id: p, data_pagamento: dia(0, 15), justificativa_aviso: 'Conta paga no dia, lançada depois do fechamento (FINANCEIRO)' }, 'fin-082-baixa', { avisos: ['PERIODO_BLOQUEADO'] });
+          igual_(abertas(energia).map(function (x) { return [x.status, x.data_pagamento]; }), [['LIQUIDADA', dia(0, 15)]], 'a energia paga no dia 15');
+          var r = t.cmd('financeiro.fechamento', { acao: 'REABRIR', mes: t.estado.d0.slice(0, 7), justificativa: 'Volta da aceitação (FINANCEIRO)' }, 'fin-082-reabrir');
+          igual_(r.fechado_ate, null, 'nenhum mês fechado');
+          igual_(t.ok(t.api('financeiro.periodos', {}), 'financeiro.periodos').fechado_ate, null, 'financeiro.periodos');
+        });
+        t.passo('baixas', 'O combustível pago em parte (R$ 400,00 no dia 25), o resto dividido em duas (R$ 300,00 nos dias 25 de X+1 e X+2), a primeira com R$ 15,00 de juros e a segunda com R$ 10,00 de desconto; a receita recebida, desfeita e recebida de novo', function () {
+          t.cmd('parcela.baixar', { parcela_id: abertas(combustivel)[0].parcela_id, data_pagamento: dia(0, 25), valor: 40000, forma_pagamento: 'PIX' }, 'fin-parcial');
+          igual_(abertas(combustivel).map(function (x) { return [x.valor, x.status]; }).sort(), [[40000, 'LIQUIDADA'], [60000, 'ABERTA']], 'a baixa em parte: a paga e a que resta');
+          var resto = abertas(combustivel).filter(function (x) { return x.status === 'ABERTA'; })[0];
+          t.cmd('parcela.desdobrar', { parcela_id: resto.parcela_id, parcelas: [{ data_vencimento: dia(1, 25), valor: 30000 }, { data_vencimento: dia(2, 25), valor: 30000 }], justificativa: 'Renegociado com o posto (FINANCEIRO)' }, 'fin-desdobrar');
+          var duas = abertas(combustivel).filter(function (x) { return x.status === 'ABERTA'; });
+          igual_(duas.map(function (x) { return [x.valor, x.data_vencimento]; }), [[30000, dia(1, 25)], [30000, dia(2, 25)]], 'o desdobramento');
+          t.cmd('parcela.baixar', { parcela_id: duas[0].parcela_id, data_pagamento: dia(1, 28), juros_multa: 1500, valor_pago: 31500 }, 'fin-juros');
+          t.cmd('parcela.baixar', { parcela_id: duas[1].parcela_id, data_pagamento: dia(2, 20), desconto: 1000 }, 'fin-desconto');
+          var p = abertas(receita)[0].parcela_id;
+          t.cmd('parcela.baixar', { parcela_id: p, data_pagamento: dia(0, 20) }, 'fin-receita');
+          t.cmd('parcela.desfazerBaixa', { parcela_id: p, justificativa: 'O depósito voltou (FINANCEIRO)' }, 'fin-receita-desfaz');
+          t.cmd('parcela.baixar', { parcela_id: p, data_pagamento: dia(0, 22) }, 'fin-receita-de-novo');
+          var tit = t.ok(t.api('financeiro.titulos', { partner_id: posto, situacao: 'PAGOS' }), 'títulos pagos do posto');
+          igual_(tit.itens.map(function (x) { return [x.valor, x.valor_pago, x.data_pagamento]; }).sort(function (a, b) { return a[2] < b[2] ? -1 : 1; }), [[40000, 40000, dia(0, 25)], [30000, 31500, dia(1, 28)], [30000, 29000, dia(2, 20)]], 'as três baixas do combustível');
+          igual_(t.ok(t.api('financeiro.titulos', { partner_id: posto }), 'títulos do posto').total, 0, 'nada em aberto com o posto');
+        });
+        t.passo('083', 'RN-083: o resultado de X a X+2 muda só pelo custeio, pela outra receita e pelos juros e descontos (−450,00 − 1.000,00 + 300,00 em X; −15,00 em X+1; +10,00 em X+2); o aporte entra no caixa e fica fora do resultado (não operacional +5.000,00)', function () {
+          var r1 = resultadoDe();
+          igual_(r1.resultado.map(function (x, i) { return x - r0.resultado[i]; }), [-115000, -1500, 1000], 'resultado de cada mês');
+          igual_(r1.caixa.map(function (x, i) { return x - r0.caixa[i]; }), [500000 - 45000 - 40000 + 30000, -31500, -29000], 'caixa de cada mês');
+          igual_(naoOperacional() - n0, 500000, 'o aporte no termo não operacional da identidade');
+          var fluxo1 = t.ok(t.api('financeiro.fluxoCaixa', { agrupar: 'MES', de: dia(0, 1), ate: fimX(2) }), 'financeiro.fluxoCaixa');
+          igual_(fluxo1.periodos.map(function (p, i) { return p.realizado.liquido - fluxo0.periodos[i].realizado.liquido; }), [445000, -31500, -29000], 'o fluxo de caixa realizado = o caixa do resultado');
+        });
+        t.passo('fim', 'Projeção = reconstrução, financeiro sem divergência e a conciliação fechando', function () {
+          var c = t.ok(t.api('financeiro.conciliacao', {}), 'financeiro.conciliacao');
+          verificar_(c.fecha === true, 'a conciliação não fecha: ' + curto_(c.problemas, 300));
+          return t.integra('FINANCEIRO');
+        });
+      },
+    },
+    {
+      id: 'PATRIMONIO', titulo: 'Casos de regra do patrimônio (09, seção 4.1; RN-085 a RN-087): o valor manual com mais de 180 dias cai para o preço da categoria; sem referência, fica fora da soma e é contado; a pesagem vencida vale como peso estimado; o total com a cobertura; o estimado, o custo e o negociado separados; o preço geral que entra depois vale para a data em que já valia',
+      executar: function (t) {
+        var P = t.pastos('PATRIMONIO', ['Pasto']);
+        var f = t.parceiro('Fornecedor (PATRIMONIO)', ['FORNECEDOR'], 'pat-f');
+        var cli = t.parceiro('Comprador (PATRIMONIO)', ['COMPRADOR'], 'pat-c');
+        var D1 = t.dia(120);
+        var D2 = t.dia(220);
+        var boi = function (b, nasc, peso, valor) { return { brinco: b, sexo: 'M', castrado: true, reprodutor: false, data_nascimento: t.dia(nasc), data_nascimento_confianca: 'ESTIMADA', peso: peso, metodo_pesagem: 'BALANCA', valor_individual: valor }; };
+        var ids;
+        var pat = function (D) { return t.ok(t.api('financeiro.patrimonio', { data: D, pasture_id: P.Pasto, serie_meses: 0, animais: true }), 'financeiro.patrimonio em ' + D); };
+        var valores = function (r) { return mapa_(r.animais, 'brinco', 'valor'); };
+        t.passo('massa', 'Compra em D0+20 de 8501 e 8502 (bois de 500,0 e 450,0 kg), 8503 (vaca de 420,0 kg) e 8504 (boi de 480,0 kg), por cabeça; o preço do boi por kg vivo (R$ 10,00) e o valor manual de 8502 (R$ 6.000,00), desde D0+20; 8504 vendido em D0+150 por R$ 5.000,00', function () {
+          var vaca = { brinco: '8503', sexo: 'F', partos_previos: 2, data_nascimento: t.dia(-1800), data_nascimento_confianca: 'ESTIMADA', peso: 420, metodo_pesagem: 'BALANCA', valor_individual: 300000 };
+          var r = t.cmd('evento.registrar', { tipo: 'COMPRA', campos: { event_date: t.dia(20), partner_id: f, pasto_destino_id: P.Pasto, finalidade: 'RECRIA_ENGORDA', modalidade: 'CABECA', valor_animais: 1530000 }, animais: [boi('8501', -1200, 500, 400000), boi('8502', -1300, 450, 420000), vaca, boi('8504', -1250, 480, 410000)], parcelas: [{ data_vencimento: t.dia(50) }] }, 'pat-compra');
+          ids = mapa_(r.animais, 'brinco', 'animal_id');
+          var catBoi = t.tabela('CATEGORIAS').filter(function (c) { return c.codigo === 'BOI'; })[0].category_id;
+          t.cmd('preco.salvar', { campos: { escopo: 'CATEGORIA', category_id: catBoi, base: 'KG_VIVO', valor: 1000, vigencia_inicio: t.dia(20), fonte: 'Aceitação (PATRIMONIO)' } }, 'pat-preco-boi');
+          t.cmd('preco.salvar', { campos: { escopo: 'ANIMAL', animal_id: ids['8502'], base: 'CABECA', valor: 600000, vigencia_inicio: t.dia(20), fonte: 'Avaliação do comprador (PATRIMONIO)' } }, 'pat-preco-8502');
+          t.cmd('evento.registrar', { tipo: 'VENDA', campos: { event_date: t.dia(150), partner_id: cli, finalidade: 'RECRIA_ENGORDA', modalidade: 'CABECA', preco_unitario: 500000, valor_bruto: 500000 }, animais: [{ animal_id: ids['8504'] }], parcelas: [{ data_vencimento: t.dia(150) }] }, 'pat-venda');
+        });
+        t.passo('085', 'RN-085 em D0+120: 8502 pelo valor manual (R$ 6.000,00); 8501 e 8504 pelo preço da categoria × a pesagem recente (R$ 5.000,00 e R$ 4.800,00); a vaca sem referência fica fora da soma (null) e é contada: R$ 15.800,00, "3 de 4 cabeças valoradas (75,0%)"', function () {
+          var r = pat(D1);
+          igual_(valores(r), { 8501: 500000, 8502: 600000, 8503: null, 8504: 480000 }, 'valor de cada animal');
+          igual_([r.estimado.valor, r.estimado.parcial, r.cobertura.cabecas, r.cobertura.valoradas, r.cobertura.por_manual, r.cobertura.por_categoria, r.cobertura.sem_referencia, r.cobertura.peso_medido], [1580000, true, 4, 3, 1, 2, 1, 2], 'total e cobertura');
+          igual_(r.cobertura.rotulo, '3 de 4 cabeças valoradas (75,0%): 1 por valor manual, 2 pela tabela; 2 com pesagem recente; 1 sem valor de referência.', 'a frase da cobertura');
+          verificar_(r.animais.filter(function (a) { return a.brinco === '8503'; })[0].motivo === 'SEM_VALOR_DE_REFERENCIA', 'a vaca sem referência: SEM_VALOR_DE_REFERENCIA');
+        });
+        t.passo('086', 'RN-085 e RN-086 em D0+220: o valor manual de 8502 venceu (200 dias) e cai para o preço da categoria; as pesagens de 200 dias valem como peso estimado: R$ 9.500,00, 2 com peso estimado, 1 com o valor manual vencido', function () {
+          var r = pat(D2);
+          igual_(valores(r), { 8501: 500000, 8502: 450000, 8503: null }, 'valor de cada animal (8504 já vendido)');
+          igual_([r.estimado.valor, r.cobertura.valoradas, r.cobertura.por_manual, r.cobertura.por_categoria, r.cobertura.peso_estimado, r.cobertura.peso_medido, r.cobertura.manual_vencido, r.cobertura.sem_referencia], [950000, 2, 0, 2, 2, 0, 1, 1], 'total e cobertura');
+          verificar_(r.animais.filter(function (a) { return a.brinco === '8501'; })[0].peso_estimado === true, 'a pesagem vencida vale como peso estimado');
+        });
+        t.passo('087', 'RN-087: o estimado, o custo (o custo de aquisição do rebanho ativo) e o negociado (as vendas do período) com rótulos distintos, nunca somados', function () {
+          var r1 = pat(D1);
+          var r2 = pat(D2);
+          igual_([r1.estimado.rotulo, r1.custo.rotulo, r1.negociado.rotulo], ['estimado', 'custo', 'negociado'], 'os três rótulos');
+          igual_([r1.custo.valor, r1.negociado.valor, r2.custo.valor, r2.negociado.valor, r2.negociado.cabecas], [1530000, 0, 1120000, 500000, 1], 'o custo e o negociado em cada data');
+          verificar_(r2.estimado.valor !== r2.custo.valor + r2.negociado.valor && r2.estimado.valor === 950000, 'o estimado não soma o custo nem o negociado');
+        });
+        t.passo('geral', 'O preço geral (R$ 3.000,00 por cabeça) gravado agora com início em D0+20 vale para as datas em que já valia: a vaca passa a ser valorada nas duas datas (o fato retroativo muda o que alcança)', function () {
+          t.cmd('preco.salvar', { campos: { escopo: 'GERAL', base: 'CABECA', valor: 300000, vigencia_inicio: t.dia(20), fonte: 'Aceitação (PATRIMONIO)' } }, 'pat-preco-geral');
+          var r1 = pat(D1);
+          var r2 = pat(D2);
+          igual_([r1.estimado.valor, r1.cobertura.valoradas, r1.cobertura.por_geral, r2.estimado.valor, r2.cobertura.valoradas, r2.cobertura.pct], [1880000, 4, 1, 1250000, 3, 100], 'com o preço geral');
+        });
+        t.passo('fim', 'Projeção = reconstrução e financeiro sem divergência', function () { return t.integra('PATRIMONIO'); });
       },
     },
     {
@@ -1592,11 +1946,14 @@ var TestRunner = (function () {
   var DEMO_FIM = 1090;
   /** A composição de 09, seção 7: 240 em D0 + 255 nascidos + 70 comprados − 240 vendidos − 15 mortos − 5 descartados − 1 baixa na contagem. */
   var DEMO_META = { d0: 240, nascimentos: 255, compras: 70, vendas: 240, mortes: 15, descartes: 5, divergencias: 1, ativos: 304 };
-  /** O que 09, seção 7, pede e chega em fase posterior (o relatório da demonstração lista, com a fase). */
-  var DEMO_FORA = [
-    { item: 'Lançamentos avulsos com rateio (evento RATEIO)', fase: 4 },
-    { item: 'Parcelas em todos os estados (baixa, baixa parcial, desfazer baixa)', fase: 4 },
-  ];
+  /**
+   * O que 09, seção 7, pede e chega em fase posterior (o relatório da demonstração lista, com a fase). Desde a Fase 4 nada: os
+   * lançamentos avulsos com rateio e as parcelas em todos os estados estão no ano financeiro da demonstração.
+   */
+  var DEMO_FORA = [];
+  /** As contas dos lançamentos avulsos do ano financeiro da demonstração e as categorias com preço de referência próprio. */
+  var CONTAS_DEMO = ['ALIMENTACAO', 'ENERGIA', 'COMBUSTIVEL', 'MAO_DE_OBRA', 'CONTABILIDADE', 'MANUTENCAO_PASTOS', 'ARRENDAMENTO_PASTO'];
+  var CATEGORIAS_DEMO = ['BEZERRO', 'BEZERRA', 'TOURO', 'VACA'];
   /** Início das três estações de monta da demonstração (D0+30, D0+395, D0+760; 90 dias de touro cada). */
   var DEMO_ESTACOES = [30, 395, 760];
   var DIAS_DESMAMA = 240;
@@ -1869,7 +2226,16 @@ var TestRunner = (function () {
     emitir('preco-geral-cabeca', { campos: { escopo: 'GERAL', base: 'CABECA', valor: 250000, vigencia_inicio: dia(0), fonte: 'Base de demonstração' } }, { rota: 'preco.salvar' });
     emitir('preco-geral-kg', { campos: { escopo: 'GERAL', base: 'KG_VIVO', valor: 1050, vigencia_inicio: dia(180), fonte: 'Base de demonstração' } }, { rota: 'preco.salvar' });
     var porDia = {};
-    var no = function (d, classe, fn) { ((porDia[d] = porDia[d] || [[], [], []])[classe]).push(fn); };
+    var no = function (d, classe, fn) { ((porDia[d] = porDia[d] || [[], [], [], []])[classe]).push(fn); };
+    // Fase 4: os títulos que o plano gravou e ainda não pagou (cada parcela de cada lançamento, pelo comando que a gravou, o
+    // tipo, o número e o vencimento); as baixas dos dias de pagamento os quitam (seção 8, abaixo).
+    var pendentes = [];
+    var titulo = function (cmd, tipo, num, vd, extra) {
+      var x = { n: cmd.n, tipo: tipo, num: num, vd: vd, venc: dia(vd) };
+      Object.keys(extra || {}).forEach(function (k) { x[k] = extra[k]; });
+      pendentes.push(x);
+      return x;
+    };
     compras.forEach(function (c, j) {
       no(c.dia, 0, function () {
         var itens = c.animais.map(function (k) {
@@ -1892,8 +2258,11 @@ var TestRunner = (function () {
           fix.custos[0].valor = 45000;
           fix.event_id = '@e:' + cmd.n;
           fix.justificativa = 'Frete conferido na nota (demonstração)';
-          emitir('compra-3-corrigida', fix, { rota: 'evento.corrigir' });
+          cmd = emitir('compra-3-corrigida', fix, { rota: 'evento.corrigir' });
         }
+        titulo(cmd, 'D', 1, c.dia + 30);
+        titulo(cmd, 'D', 2, c.dia + 60);
+        titulo(cmd, 'D', 1, c.dia);
       });
     });
     no(estornada.entrada, 0, function () {
@@ -1962,7 +2331,7 @@ var TestRunner = (function () {
     no(DIA_CASTRACAO_GARROTES, 1, function () {
       var ks = garrotes.filter(function (k) { return ativo[k] && !A[k].castrado; });
       if (!ks.length) return;
-      emitir('castracao-garrotes', { tipo: 'CASTRACAO', campos: { event_date: dia(DIA_CASTRACAO_GARROTES), metodo: 'Cirúrgica', custo_valor: 30000, custo_conta_id: '@m:conta_veterinario', custo_partner_id: '@f:veterinario' }, animais: ks.map(function (k) { return { animal_id: ref(k) }; }) });
+      titulo(emitir('castracao-garrotes', { tipo: 'CASTRACAO', campos: { event_date: dia(DIA_CASTRACAO_GARROTES), metodo: 'Cirúrgica', custo_valor: 30000, custo_conta_id: '@m:conta_veterinario', custo_partner_id: '@f:veterinario' }, animais: ks.map(function (k) { return { animal_id: ref(k) }; }) }), 'D', 1, DIA_CASTRACAO_GARROTES);
       ks.forEach(function (k) { A[k].castrado = true; });
     });
     // Ocorrências do curral (lista TIPO_OCORRENCIA): os animais escolhidos entre os presentes no dia, sempre na mesma ordem.
@@ -1995,7 +2364,7 @@ var TestRunner = (function () {
       no(d, 1, function () {
         var ks = ordem.filter(function (k) { return ativo[k]; });
         if (!ks.length) return;
-        emitir('vacina-entrada-' + d, { tipo: 'ESTOQUE', subtipo: 'ENTRADA', campos: { event_date: dia(d), product_id: '@m:vacina', quantidade: ks.length + 10, valor: (ks.length + 10) * 150, partner_id: '@f:fornecedor', vencimento: dia(d + 30) } });
+        titulo(emitir('vacina-entrada-' + d, { tipo: 'ESTOQUE', subtipo: 'ENTRADA', campos: { event_date: dia(d), product_id: '@m:vacina', quantidade: ks.length + 10, valor: (ks.length + 10) * 150, partner_id: '@f:fornecedor', vencimento: dia(d + 30) } }), 'D', 1, d + 30);
         emitir('vacina-' + d, { tipo: 'SANIDADE', subtipo: 'VACINACAO', campos: { event_date: dia(d), produto_id: '@m:vacina', protocol_id: '@m:protocolo', modo_dose: 'POR_CABECA', dose_referencia: 1, via_aplicacao: 'SUBCUTANEA', lote: 'DEMO-' + d }, animais: ks.map(function (k) { return { animal_id: ref(k) }; }) });
       });
     });
@@ -2003,6 +2372,9 @@ var TestRunner = (function () {
       no(d + 1, 1, function () {
         var ks = ordem.filter(function (k) { return ativo[k] && PASTOS_PESADOS.indexOf(pasto[k]) >= 0; });
         if (!ks.length) return;
+        // Fase 4: a compra do vermífugo da campanha (a dose de 5 mL de cada animal e 50 mL a mais), paga em 30 dias.
+        var ml = ks.length * 5 + 50;
+        titulo(emitir('vermifugo-compra-' + (d + 1), { tipo: 'ESTOQUE', subtipo: 'ENTRADA', campos: { event_date: dia(d + 1), product_id: '@m:vermifugo', quantidade: ml, valor: ml * 4, partner_id: '@f:fornecedor', vencimento: dia(d + 31) } }), 'D', 1, d + 31);
         emitir('vermifugo-' + (d + 1), { tipo: 'SANIDADE', subtipo: 'VERMIFUGACAO', campos: { event_date: dia(d + 1), produto_id: '@m:vermifugo', protocol_id: '@m:protocolo_vermifugo', modo_dose: 'POR_CABECA', dose_referencia: 5, via_aplicacao: 'SUBCUTANEA' }, animais: ks.map(function (k) { return { animal_id: ref(k) }; }) });
       });
     });
@@ -2045,8 +2417,11 @@ var TestRunner = (function () {
           fix.deducoes[0].valor = Math.round(fix.campos.valor_bruto * 0.02);
           fix.event_id = '@e:' + cmd.n;
           fix.justificativa = 'Preço por kg conferido com o comprador (demonstração)';
-          emitir('venda-' + (j + 1) + '-corrigida', fix, { rota: 'evento.corrigir' });
+          cmd = emitir('venda-' + (j + 1) + '-corrigida', fix, { rota: 'evento.corrigir' });
         }
+        titulo(cmd, 'R', 1, vd.dia + 30);
+        if (vd.tipo === 'BOIS') titulo(cmd, 'R', 2, vd.dia + 60);
+        if (vd.tipo === 'VACAS' || vd.tipo === 'BEZERROS') titulo(cmd, 'D', 1, vd.dia);
       });
     });
     mortes.forEach(function (mt, j) {
@@ -2060,7 +2435,8 @@ var TestRunner = (function () {
       no(ds.dia, 2, function () {
         var campos = { event_date: dia(ds.dia), destino: ds.destino, motivo: ds.motivo };
         if (ds.receita) campos.receita_valor = ds.receita;
-        emitir('descarte-' + (j + 1), { tipo: 'DESCARTE', campos: campos, animais: [{ animal_id: ref(ds.animal) }] });
+        var cmd = emitir('descarte-' + (j + 1), { tipo: 'DESCARTE', campos: campos, animais: [{ animal_id: ref(ds.animal) }] });
+        if (ds.receita) titulo(cmd, 'R', 1, ds.dia);
         ativo[ds.animal] = false;
         pasto[ds.animal] = null;
       });
@@ -2088,7 +2464,131 @@ var TestRunner = (function () {
         }) });
       });
     });
+    // 8. Fase 4: o ano financeiro (os 12 meses inteiros antes do fim da demonstração) e as baixas da demonstração inteira, com
+    // sorteio próprio (a sequência do resto do plano não muda). Cada mês: o sal proteinado da recria (no dia 1, com o pasto,
+    // rateado por cabeça entre os animais do Pasto da Recria), a energia, o diesel, os salários (e o 13º em dezembro); a cada
+    // trimestre, a contabilidade e a roçada e cerca de um pasto (com o período do trimestre, rateada pelos dias no pasto no dia
+    // 1 do trimestre seguinte); o arrendamento do pasto do vizinho no mês que começa com gado nele (o período do mês, rateado
+    // pelos dias no dia 1 do mês seguinte, 07, seção 3.3); o preço de referência por kg de cada mês e os das categorias no
+    // começo do ano. As baixas: nos dias 10 e 25 de cada mês, num lote, os títulos que venceram até ali (os recebimentos
+    // também); um pago em parte, um dividido em dois antes de vencer, um pago, desfeito e pago de novo, um com juros e um com
+    // desconto. No fim, o mês anterior ao último fechado (financeiro.fechamento).
+    var rf = sorteio_(20261127);
+    var entreF = function (a, b) { return a + Math.floor(rf() * (b - a + 1)); };
+    var off = function (data) { return Utils.diffDias(d0, data); };
+    var mes1 = function (k) { return Utils.somaMeses(d0.slice(0, 7) + '-01', k); };
+    var ultimo = function (m) { return Utils.somaDias(Utils.somaMeses(m, 1), -1); };
+    var noDia = function (m, d) { return Utils.somaDias(m, d - 1); };
+    var ocupado = function (p) { return ordem.some(function (k) { return ativo[k] && pasto[k] === p; }); };
+    var K = -1;
+    while (off(mes1(K + 2)) <= DEMO_FIM) K += 1;
+    var anoFin = [];
+    for (var km = K - 11; km <= K; km++) anoFin.push(mes1(km));
+    var marca = function (x, letra) { return '@' + letra + ':' + x.n + ':' + x.tipo + ':' + x.num + ':' + x.venc; };
+    var pagar = function (p) {
+      return function () {
+        var vez = pendentes.filter(function (x) { return x.vd <= p && (x.pagarEm === undefined || x.pagarEm <= p); });
+        if (!vez.length) return;
+        pendentes = pendentes.filter(function (x) { return vez.indexOf(x) < 0; });
+        var itens = vez.map(function (x) {
+          var it = { parcela_id: marca(x, 't'), forma_pagamento: x.tipo === 'R' ? 'TRANSFERENCIA' : 'PIX' };
+          if (x.parcial) it.valor = x.parcial;
+          if (x.juros) it.juros_multa = x.juros;
+          if (x.desconto) it.desconto = x.desconto;
+          return it;
+        });
+        emitir('baixas-' + dia(p), { data_pagamento: dia(p), itens: itens }, { rota: 'parcela.baixar', estado: true });
+        vez.forEach(function (x) {
+          // A baixa em parte deixa o resto em aberto (o mesmo número e vencimento): vai na baixa seguinte.
+          if (x.parcial) pendentes.push({ n: x.n, tipo: x.tipo, num: x.num, vd: x.vd, venc: x.venc, pagarEm: p + 1 });
+          if (x.desfazer) {
+            emitir('desfaz-baixa-' + dia(p), { parcela_id: marca(x, 'u'), justificativa: x.desfazer }, { rota: 'parcela.desfazerBaixa', estado: true });
+            pendentes.push({ n: x.n, tipo: x.tipo, num: x.num, vd: x.vd, venc: x.venc, pagarEm: p + 1 });
+          }
+        });
+      };
+    };
+    for (var kp = 0; kp <= K + 1; kp++) {
+      [10, 25].forEach(function (dd) {
+        var p = off(noDia(mes1(kp), dd));
+        if (p >= 1 && p <= DEMO_FIM) no(p, 3, pagar(p));
+      });
+    }
+    var avulso = function (nome, codigo, data, valor, descricao, venc, extra) {
+      var campos = { event_date: data, conta_id: '@k:' + codigo, valor: valor, descricao: descricao };
+      Object.keys(extra || {}).forEach(function (k) { campos[k] = extra[k]; });
+      var c = emitir(nome, { tipo: 'LANCAMENTO_FINANCEIRO', campos: campos, parcelas: [{ data_vencimento: venc }] });
+      return { cmd: c, titulo: titulo(c, 'D', 1, off(venc)) };
+    };
+    var nomeMes = function (m) { return ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(m.slice(5, 7)) - 1] + ' de ' + m.slice(0, 4); };
+    var PASTOS_ROCADOS = [0, 1, 2, 3];
+    anoFin.forEach(function (m, i) {
+      var prox = Utils.somaMeses(m, 1);
+      var sal = entreF(1500, 2300) * 100;
+      var energia = entreF(400, 700) * 100;
+      var diesel = entreF(900, 1600) * 100;
+      var kgPreco = entreF(1020, 1150);
+      no(off(m), 3, function () {
+        if (i === 0) {
+          // Os preços das categorias valem do começo do ano: as crias e o touro por cabeça, a vaca por arroba (50%).
+          [['BEZERRO', 'CABECA', 180000], ['BEZERRA', 'CABECA', 160000], ['TOURO', 'CABECA', 1400000], ['VACA', 'ARROBA', 28000]].forEach(function (x) {
+            var campos = { escopo: 'CATEGORIA', category_id: '@c:' + x[0], base: x[1], valor: x[2], vigencia_inicio: m, fonte: 'Cotação da região (demonstração)' };
+            if (x[1] === 'ARROBA') campos.rendimento_carcaca_pct = 50;
+            emitir('preco-' + x[0].toLowerCase(), { campos: campos }, { rota: 'preco.salvar' });
+          });
+        }
+        emitir('preco-kg-' + m.slice(0, 7), { campos: { escopo: 'GERAL', base: 'KG_VIVO', valor: kgPreco, vigencia_inicio: m, fonte: 'Cotação do boi magro (demonstração)' } }, { rota: 'preco.salvar' });
+        var s1 = avulso('sal-' + m.slice(0, 7), 'ALIMENTACAO', m, sal, 'Sal proteinado da recria (' + nomeMes(m) + ')', noDia(m, 25), { partner_id: '@f:fornecedor', pasture_id: '@p:4' });
+        if (i === 9) s1.titulo.desconto = 2500;
+        if (ocupado(4)) emitir('sal-' + m.slice(0, 7) + '-rateio', { tipo: 'RATEIO', campos: { event_date: m, financial_id: '@l:' + s1.cmd.n + ':0', criterio: 'CABECAS', escopo_tipo: 'PASTO', pasture_id: '@p:4', data_base: m } });
+        if (i % 3 === 0) {
+          var pr = PASTOS_ROCADOS[(i / 3) % PASTOS_ROCADOS.length];
+          var fimTri = ultimo(Utils.somaMeses(m, 2));
+          var ro = avulso('rocada-' + m.slice(0, 7), 'MANUTENCAO_PASTOS', m, entreF(1800, 3200) * 100, 'Roçada e cerca do ' + PASTOS_DEMO[pr].nome + ' (trimestre)', noDia(m, 25), { pasture_id: '@p:' + pr, competencia_inicio: m, competencia_fim: fimTri });
+          if (ocupado(pr)) {
+            no(off(Utils.somaMeses(m, 3)), 3, function () {
+              emitir('rocada-' + m.slice(0, 7) + '-rateio', { tipo: 'RATEIO', campos: { event_date: Utils.somaMeses(m, 3), financial_id: '@l:' + ro.cmd.n + ':0', criterio: 'DIAS_PERMANENCIA', escopo_tipo: 'PASTO', pasture_id: '@p:' + pr, periodo_inicio: m, periodo_fim: fimTri } });
+            });
+          }
+        }
+        if (ocupado(5)) {
+          var ar = avulso('arrendamento-' + m.slice(0, 7), 'ARRENDAMENTO_PASTO', m, 210000, 'Arrendamento do ' + PASTOS_DEMO[5].nome + ' (' + nomeMes(m) + ')', noDia(m, 10), { pasture_id: '@p:5', partner_id: '@f:arrendador', competencia_inicio: m, competencia_fim: ultimo(m) });
+          no(off(prox), 3, function () {
+            emitir('arrendamento-' + m.slice(0, 7) + '-rateio', { tipo: 'RATEIO', campos: { event_date: prox, financial_id: '@l:' + ar.cmd.n + ':0' } });
+          });
+        }
+      });
+      no(off(noDia(m, 5)), 3, function () {
+        var en = avulso('energia-' + m.slice(0, 7), 'ENERGIA', noDia(m, 5), energia, 'Energia da sede (' + nomeMes(m) + ')', noDia(m, 25), { partner_id: '@f:energia' });
+        if (i === 7) en.titulo.parcial = 20000;
+      });
+      no(off(noDia(m, 15)), 3, function () {
+        var di = avulso('diesel-' + m.slice(0, 7), 'COMBUSTIVEL', noDia(m, 15), diesel, 'Diesel do trator e da caminhonete (' + nomeMes(m) + ')', noDia(prox, 10), { partner_id: '@f:posto' });
+        if (i === 8) { di.titulo.juros = 2200; di.titulo.pagarEm = off(noDia(prox, 25)); }
+        if (i === 5) {
+          // Renegociado com o posto antes de vencer: dividido em dois, nos dias 10 dos dois meses seguintes.
+          no(off(noDia(m, 25)), 3, function () {
+            pendentes = pendentes.filter(function (x) { return x !== di.titulo; });
+            var metade = Math.floor(diesel / 2);
+            var v1 = noDia(prox, 10);
+            var v2 = noDia(Utils.somaMeses(m, 2), 10);
+            emitir('diesel-' + m.slice(0, 7) + '-dividido', { parcela_id: marca(di.titulo, 't'), parcelas: [{ data_vencimento: v1, valor: metade }, { data_vencimento: v2, valor: diesel - metade }], justificativa: 'Renegociado com o posto em duas vezes (demonstração)' }, { rota: 'parcela.desdobrar', estado: true });
+            titulo(di.cmd, 'D', 1, off(v1));
+            titulo(di.cmd, 'D', 1, off(v2));
+          });
+        }
+      });
+      if (m.slice(5, 7) === '12') no(off(noDia(m, 20)), 3, function () { avulso('decimo-terceiro-' + m.slice(0, 4), 'MAO_DE_OBRA', noDia(m, 20), 520000, '13º salário dos dois vaqueiros (' + m.slice(0, 4) + ')', noDia(m, 25)); });
+      no(off(ultimo(m)), 3, function () {
+        var sa = avulso('salarios-' + m.slice(0, 7), 'MAO_DE_OBRA', ultimo(m), 520000, 'Salários dos dois vaqueiros (' + nomeMes(m) + ')', noDia(prox, 10));
+        if (i === 2) sa.titulo.desfazer = 'Pago pela conta errada; refeito no dia 25 (demonstração)';
+        if (i % 3 === 2) avulso('contabilidade-' + m.slice(0, 7), 'CONTABILIDADE', ultimo(m), 90000, 'Escritório de contabilidade (trimestre até ' + nomeMes(m) + ')', noDia(prox, 10), { partner_id: '@f:contador' });
+      });
+    });
     for (var d = 1; d <= DEMO_FIM; d++) if (porDia[d]) porDia[d].forEach(function (classe) { classe.forEach(function (fn) { fn(); }); });
+    // O fechamento: o penúltimo mês do ano financeiro, conferido (nenhum comando do plano vem depois dele).
+    var fechadoAte = ultimo(anoFin[10]);
+    emitir('fechamento-' + anoFin[10].slice(0, 7), { acao: 'FECHAR', mes: anoFin[10].slice(0, 7), justificativa: 'Mês conferido com o extrato do banco (demonstração)' }, { rota: 'financeiro.fechamento' });
     // A chave de cada animal criado pelo plano, para achá-lo na base (reexecução): brinco de origem ou mãe e nascimento.
     var animais = {};
     ordem.forEach(function (k) { var a = A[k]; animais[k] = a.tipo === 'NASCIDO' ? { mae: a.mae, data_nascimento: dia(a.nasc), sexo: a.sexo } : { brinco: k }; });
@@ -2099,7 +2599,8 @@ var TestRunner = (function () {
     totais.ativos = totais.d0 + totais.nascimentos + totais.compras - totais.vendas - totais.mortes - totais.descartes - totais.divergencias;
     var porTipo = {};
     cmds.forEach(function (c) { var t = c.rota === 'evento.registrar' ? c.dados.tipo : c.rota.replace('evento.', ''); porTipo[t] = (porTipo[t] || 0) + 1; });
-    return { d0: d0, comandos: cmds, animais: animais, totais: totais, comandos_por_tipo: porTipo, lotes: lotes, total_ativos: totais.ativos };
+    var financeiro = { de: anoFin[0], ate: ultimo(anoFin[11]), meses: anoFin.length, fechado_ate: fechadoAte, titulos_em_aberto: pendentes.length };
+    return { d0: d0, comandos: cmds, animais: animais, totais: totais, comandos_por_tipo: porTipo, lotes: lotes, total_ativos: totais.ativos, financeiro: financeiro };
   }
 
   /** Resolve os marcadores do plano ('@a:', '@p:', '@f:', '@e:', '@m:' — produtos e protocolo da sanidade) no momento de gravar. */
@@ -2111,11 +2612,11 @@ var TestRunner = (function () {
       if (valor.charAt(1) === 'f') return t.estado.parceiros[resto];
       if (valor.charAt(1) === 'm') return t.estado.sanidade[resto];
       if (valor.charAt(1) === 's') return t.estado.estacoes[Number(resto)];
-      if (valor.charAt(1) === 'e') {
-        var s = t.ok(t.api('operacao.status', { chave: 'seed:' + resto }), 'operacao.status');
-        verificar_(s.situacao === 'CONFIRMADA' && s.resumo && s.resumo.event_id, 'o lançamento seed:' + resto + ' devia estar gravado');
-        return s.resumo.event_id;
-      }
+      if (valor.charAt(1) === 'k') return t.estado.contas[resto];
+      if (valor.charAt(1) === 'c') return t.estado.categorias[resto];
+      if (valor.charAt(1) === 'e') return eventoDemo_(t, memo, resto);
+      if (valor.charAt(1) === 'l') return lancamentoDemo_(t, memo, resto);
+      if (valor.charAt(1) === 't' || valor.charAt(1) === 'u') return parcelaDemo_(t, memo, valor.charAt(1) === 't' ? 'ABERTOS' : 'PAGOS', resto);
     }
     if (Array.isArray(valor)) return valor.map(function (x) { return resolverDemo_(t, gen, memo, x); });
     if (valor && typeof valor === 'object') {
@@ -2124,6 +2625,34 @@ var TestRunner = (function () {
       return out;
     }
     return valor;
+  }
+  /** O event_id do comando `seed:<n>` do plano (fixo: guardado na memória da execução). */
+  function eventoDemo_(t, memo, n) {
+    if (memo.eventos[n]) return memo.eventos[n];
+    var s = t.ok(t.api('operacao.status', { chave: 'seed:' + n }), 'operacao.status');
+    verificar_(s.situacao === 'CONFIRMADA' && s.resumo && s.resumo.event_id, 'o lançamento seed:' + n + ' devia estar gravado');
+    memo.eventos[n] = s.resumo.event_id;
+    return s.resumo.event_id;
+  }
+  /** '@l:<n>:<i>': o financial_id do i-ésimo lançamento (na ordem em que foi gravado) do evento do comando n, pelo evento.obter. */
+  function lancamentoDemo_(t, memo, resto) {
+    var p = resto.split(':');
+    var fin = t.ok(t.api('evento.obter', { event_id: eventoDemo_(t, memo, p[0]) }), 'evento.obter').detalhes.FINANCEIRO[Number(p[1])];
+    verificar_(fin, 'o lançamento ' + resto + ' da demonstração não foi achado');
+    return fin.financial_id;
+  }
+  /**
+   * '@t:<n>:<R|D>:<número>:<vencimento>' (em aberto) e '@u:…' (pago): o parcela_id do título do evento do comando n com o tipo,
+   * o número e o vencimento, pelos títulos do servidor (financeiro.titulos; uma consulta por comando). Tem de haver um só.
+   */
+  function parcelaDemo_(t, memo, situacao, resto) {
+    var p = resto.split(':');
+    if (!memo.titulos[situacao]) memo.titulos[situacao] = t.ok(t.api('financeiro.titulos', { situacao: situacao }), 'financeiro.titulos').itens;
+    var ev = eventoDemo_(t, memo, p[0]);
+    var tipo = p[1] === 'R' ? 'RECEITA' : 'DESPESA';
+    var achados = memo.titulos[situacao].filter(function (x) { return x.event_id === ev && x.tipo === tipo && x.parcela_num === Number(p[2]) && x.data_vencimento === p[3]; });
+    verificar_(achados.length === 1, 'o título ' + resto + ' da demonstração (' + situacao + '): ' + achados.length + ' achados');
+    return achados[0].parcela_id;
   }
   /** animal_id de um animal do plano: da memória da execução, senão pela base (brinco de origem; cria pela mãe, data e sexo). */
   function idDemo_(t, gen, memo, k) {
@@ -2145,6 +2674,13 @@ var TestRunner = (function () {
   }
   /** Grava um comando do plano e guarda os animal_id que ele criou (por brinco ou, na cria, pelo sexo). */
   function gravarDemo_(t, gen, memo, c) {
+    // O comando de título (baixa, desfazer, dividir) acha a parcela pelo estado de agora: já gravado, não se refaz (a parcela
+    // dele já não está como estava; o reenvio só repetiria a chave).
+    if (c.estado) {
+      var st = t.ok(t.api('operacao.status', { chave: 'seed:' + c.n }), 'operacao.status');
+      if (st.situacao === 'CONFIRMADA') return st.resumo;
+    }
+    memo.titulos = {};
     var dados = resolverDemo_(t, gen, memo, c.dados);
     var r = t.ok(t.api(c.rota, dados, { chave: 'seed:' + c.n }), c.nome);
     if (c.criados) {
@@ -2187,6 +2723,39 @@ var TestRunner = (function () {
     });
     return { gmd: { valor: gmd.valor, n: gmd.n }, estacoes: estacoes, protocolos: protocolos };
   }
+  /**
+   * Os números da Fase 4 na base de demonstração, lidos do servidor e conferidos (nada recalculado aqui): a conciliação das três
+   * visões fecha no fim de cada mês, do marco zero a hoje; o resultado do ano financeiro fecha (a ponte de cada mês) e traz o
+   * custeio e o custeio não alocado; o patrimônio mensal do ano (a série de 12 pontos) tem valor em todo mês; o fechamento ficou
+   * no penúltimo mês do ano; restam títulos em aberto (os que vencem depois) e nenhum título vencido há mais de 30 dias. Número
+   * fora derruba a conferência como um comando recusado. Vai para o relatório (`demonstracao.financeiro`).
+   */
+  function financeiroDemo_(t, g) {
+    var f = g.financeiro;
+    var conc = t.ok(t.api('financeiro.conciliacao', {}), 'conciliação');
+    verificar_(conc.fecha === true && conc.problemas.length === 0, 'a conciliação da base de demonstração não fecha: ' + curto_(conc.problemas, 300));
+    verificar_(conc.meses.length >= 36, 'a conciliação conferiu só ' + conc.meses.length + ' meses');
+    var res = t.ok(t.api('financeiro.resultado', { de: f.de, ate: f.ate }), 'resultado do ano financeiro');
+    verificar_(res.fecha === true, 'o resultado do ano financeiro não fecha: ' + curto_(res.problemas, 300));
+    var ct = res.secoes.filter(function (x) { return x.chave === 'CT'; })[0];
+    var contas = {};
+    ct.grupos.forEach(function (gr) { gr.contas.forEach(function (c) { contas[c.codigo] = c.total; }); });
+    CONTAS_DEMO.forEach(function (c) { verificar_(contas[c] > 0, 'o ano financeiro da demonstração sem custeio na conta ' + c); });
+    var pat = t.ok(t.api('financeiro.patrimonio', { data: f.ate, serie_meses: 12 }), 'patrimônio mensal');
+    verificar_(pat.serie.length === 12 && pat.serie.every(function (x) { return x.valor !== null && x.valor > 0; }), 'o patrimônio mensal do ano sem valor em algum mês: ' + curto_(pat.serie, 300));
+    var per = t.ok(t.api('financeiro.periodos', {}), 'períodos');
+    igual_(per.fechado_ate, f.fechado_ate, 'o fechamento da demonstração');
+    var tit = t.ok(t.api('financeiro.titulos', {}), 'títulos');
+    var hoje = t.hoje();
+    var atrasados = tit.itens.filter(function (x) { return x.data_vencimento < Utils.somaDias(hoje, -30) && !x.retida_pelo_comprador; });
+    verificar_(atrasados.length === 0, 'a demonstração deixou títulos vencidos há mais de 30 dias: ' + curto_(atrasados.map(function (x) { return x.lancamento + ' ' + x.data_vencimento; }), 300));
+    verificar_(tit.totais.a_receber > 0 && tit.totais.a_pagar > 0, 'a demonstração sem títulos a vencer: ' + curto_(tit.totais, 200));
+    return {
+      meses_conciliados: conc.meses.length, de: f.de, ate: f.ate, resultado: res.resultado.total, custeio: ct.total, custeio_nao_alocado: res.custeio_nao_alocado.total,
+      caixa: res.caixa.colunas.reduce(function (s, x) { return s + x.liquido; }, 0), fechado_ate: per.fechado_ate,
+      a_pagar: tit.totais.a_pagar, a_receber: tit.totais.a_receber, patrimonio: pat.serie.map(function (x) { return [x.mes, x.valor, x.pct]; }),
+    };
+  }
   /** Os passos do seed: um por comando do plano (o cursor guarda o número), e a conferência no fim. */
   function passosDemo_(gen) {
     var passos = gen.comandos.map(function (c) {
@@ -2204,7 +2773,7 @@ var TestRunner = (function () {
       var pat = t.ok(t.api('financeiro.patrimonio', { serie_meses: 3 }), 'patrimônio');
       igual_(pat.cobertura.cabecas, pos.cabecas, 'cabeças no patrimônio');
       verificar_(pat.estimado.valor !== null && pat.cobertura.valoradas > 0, 'patrimônio da base de demonstração sem valor: ' + curto_(pat.cobertura, 200));
-      t.estado.resultado = { cabecas: pos.cabecas, por_pasto: pos.por_pasto.length, saidas: saidas, totais: g.totais, comandos: g.comandos.length, comandos_por_tipo: g.comandos_por_tipo, integridade: 'sem erro', fora_desta_fase: DEMO_FORA, manejo: manejoDemo_(t), patrimonio: { estimado: pat.estimado.valor, cobertura: pat.cobertura.rotulo } };
+      t.estado.resultado = { cabecas: pos.cabecas, por_pasto: pos.por_pasto.length, saidas: saidas, totais: g.totais, comandos: g.comandos.length, comandos_por_tipo: g.comandos_por_tipo, integridade: 'sem erro', fora_desta_fase: DEMO_FORA, manejo: manejoDemo_(t), patrimonio: { estimado: pat.estimado.valor, cobertura: pat.cobertura.rotulo }, financeiro: financeiroDemo_(t, g) };
     } });
     return passos;
   }
@@ -2217,18 +2786,30 @@ var TestRunner = (function () {
     var marco = boot.configuracoes.itens.filter(function (i) { return i.chave === 'data_marco_zero'; })[0];
     var d0 = marco && !vazio_(marco.valor) ? marco.valor : Utils.somaDias(t.hoje(), -1095);
     var prop = t.ok(t.api('propriedade.salvar', { campos: { nome: 'Fazenda Demonstração', localizacao: 'Rondônia', area_total_ha: 600, status: 'ATIVO' } }, { chave: 'seed:prop' }), 'propriedade');
+    var parceiro = function (nome, tipos, chave) { return t.ok(t.api('parceiro.salvar', { campos: { nome: nome, tipos: tipos } }, { chave: chave }), nome).partner_id; };
+    // Fase 4: o dono do pasto arrendado (o arrendador do pasto e do lançamento do arrendamento).
+    var arrendador = parceiro('Vizinho do pasto arrendado (demonstração)', ['ARRENDADOR'], 'seed:arrendador');
     var pastos = PASTOS_DEMO.map(function (x, i) {
       var campos = { property_id: prop.property_id, nome: x.nome, area_hectares: x.area_hectares, capacidade_estimada_ua_ha: x.capacidade_estimada_ua_ha, posse: x.posse || 'PROPRIO', status: 'ATIVO' };
+      if (x.posse === 'ARRENDADO') campos.arrendador_id = arrendador;
       return t.ok(t.api('pasto.salvar', { campos: campos }, { chave: 'seed:pasto:' + i }), 'pasto ' + x.nome).pasture_id;
     });
     t.ok(t.api('config.salvar', { valores: { data_marco_zero: d0, propriedade_padrao_id: prop.property_id } }, { chave: 'seed:config' }), 'marco zero');
-    var parceiro = function (nome, tipos, chave) { return t.ok(t.api('parceiro.salvar', { campos: { nome: nome, tipos: tipos } }, { chave: chave }), nome).partner_id; };
     t.estado.parceiros = {
       fornecedor: parceiro('Fazenda Vizinha (demonstração)', ['FORNECEDOR'], 'seed:parceiro'),
       comprador: parceiro('Recriador da Região (demonstração)', ['COMPRADOR'], 'seed:comprador'),
       frigorifico: parceiro('Frigorífico da Região (demonstração)', ['COMPRADOR'], 'seed:frigorifico'),
       veterinario: parceiro('Veterinária da Região (demonstração)', ['VETERINARIO'], 'seed:veterinario'),
+      arrendador: arrendador,
+      posto: parceiro('Posto da Cidade (demonstração)', ['FORNECEDOR'], 'seed:posto'),
+      energia: parceiro('Companhia de Energia (demonstração)', ['FORNECEDOR'], 'seed:energia'),
+      contador: parceiro('Escritório de Contabilidade (demonstração)', ['OUTRO'], 'seed:contador'),
     };
+    // Fase 4: as contas dos lançamentos avulsos e as categorias dos preços de referência, pelo código.
+    t.estado.contas = {};
+    boot.contas.forEach(function (c) { if (CONTAS_DEMO.indexOf(c.codigo) >= 0) t.estado.contas[c.codigo] = c.conta_id; });
+    t.estado.categorias = {};
+    boot.categorias.forEach(function (c) { if (CATEGORIAS_DEMO.indexOf(c.codigo) >= 0) t.estado.categorias[c.codigo] = c.category_id; });
     // Sanidade (Fase 3): a vacina com estoque controlado e o protocolo dela; o vermífugo sem controle de estoque (PR-10).
     var vacina = t.ok(t.api('produto.salvar', { campos: { nome: 'Vacina (demonstração)', categoria: 'VACINA', unidade: 'dose', custo_unitario: 1.5, controla_estoque: true } }, { chave: 'seed:produto-vacina' }), 'produto vacina').product_id;
     t.estado.sanidade = {
@@ -2305,7 +2886,7 @@ var TestRunner = (function () {
       var gen = geracaoDemo_(run.estado.d0);
       var passos = passosDemo_(gen);
       // Memória da execução (não vai para o cursor): animal_id já conhecidos e o índice da base, lido uma vez.
-      var memo = { ids: {}, indice: null };
+      var memo = { ids: {}, indice: null, eventos: {}, titulos: {} };
       while (run.proximo - 1 < passos.length) {
         if (feitos > 0 && clock.agoraMs() - inicio > limite) {
           return { plano: plano, completo: false, proximo: passos[run.proximo - 1].nome, feitos: run.proximo - 1, total: passos.length, mensagem: 'Pausado perto do limite de tempo. Rode runAcceptanceTests de novo para continuar a base de demonstração.' };
