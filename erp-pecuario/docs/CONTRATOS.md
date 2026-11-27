@@ -5076,3 +5076,19 @@ event_ids? (só estes rebanhos iniciais), justificativa_aviso? (o período finan
   nenhum alvo pela tabela) — sem ele, uma recusa errada passaria, porque o oráculo da recusa só confere que nada mudou; e, no
   efeito, aplicar de novo um rebanho inicial que já estava pela tabela muda o valor de algum animal (nenhuma correção vazia: a
   escolha dos alvos e o valor gravado fazem a mesma conta). O modelo da cobertura conta `peso_medido`.
+
+### 60.8 Achados da etapa (retomada) — `Custos` (`passagens` em D), `Conciliacao` (`fatos`: a passagem histórica), `AuditService` (60.6)
+
+- **O custo numa data de quem só existia no histórico** (teste aleatório, semente 9700001; anterior a esta etapa, da E4.4): a cria
+  nascida antes do marco zero (só no histórico) e comprada depois de D tinha, em `financeiro.custosAnimal` na data D, a passagem
+  histórica até a compra ser lançada; depois, nenhuma (`historica` true → false, o animal sumia do detalhe de D). `Conciliacao.fatos`
+  só montava a passagem histórica de quem não tinha passagem do marco zero em diante, e `Custos.passagens` não olhava a data. Agora
+  a passagem histórica é montada também para quem entrou depois (das linhas anteriores ao marco zero), e `Custos.passagens(fx, id, D)`
+  usa as passagens que começaram até D, e só sem nenhuma a histórica — a mesma regra em `passagemEm` e em `alocacoesEm`. Hoje, e para
+  quem tem passagem em D, nada muda. Teste do caminho em `tests/financeiro.custos.test.js`, escrito antes do conserto e conferido
+  falhando sem ele; a semente passa depois.
+- **A linha da tabela de preços sem conferência de domínio** (60.6).
+- **No gerador do teste aleatório, não no servidor** (semente 9710033): `escolherPatrimonio` refazia os dados de todo rebanho
+  inicial pela especificação, também da cópia de um comando já enviado — a mesma chave com outro conteúdo voltava ao conteúdo do
+  original, o servidor a tratava (certo) como duplicada, e o oráculo esperava IDEMPOTENCY_MISMATCH. A cópia (o reenvio, a mesma
+  chave com outro conteúdo) agora fica como foi gerada; o sorteio é tirado igual, e as sequências das sementes não mudam.

@@ -48,6 +48,7 @@ for (const largura of [1280, 360]) {
     await page.waitForSelector('[data-grafico-id="patrimonio-serie"]');
     const serie = await textoTela(page, '[data-tabela="patrimonio-serie"], #patrimonio-serie, [data-id="patrimonio-serie"]').catch(() => textoTela(page, '#conteudo'));
     resp.serie.filter((p) => p.valor !== null).forEach((p) => assert.ok(serie.indexOf(p.data.slice(8, 10) + '/' + p.data.slice(5, 7) + '/' + p.data.slice(0, 4)) >= 0, 'o ponto ' + p.data + ' na tabela da série'));
+    assert.match(serie, /Com pesagem recente.*Com peso estimado/, 'a cobertura do peso em cada mês, como o servidor deu');
     assert.match(await textoTela(page, '[data-secao="patrimonio-grupos"]'), /Pasto A.*Pasto B/);
     assert.match(await textoTela(page, '[data-secao="patrimonio-animais"]'), /0457.*preço geral, R\$ 2\.000,00 por cabeça/);
     assert.match(await textoTela(page, '[data-secao="patrimonio-tabela"]'), /Todo o rebanho \(geral\).*R\$ 2\.000,00 por cabeça.*desde 01\/01\/2026.*cotação regional.*vale/);

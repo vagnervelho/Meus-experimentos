@@ -7112,9 +7112,15 @@ function escolherPatrimonio(sis, S, rp, cmd) {
   if (!S.marco) return;
   const x = rp();
   if (cmd.rota === 'evento.registrar' && cmd.spec && cmd.spec.tipo === 'ENTRADA_INICIAL') {
+    // A cópia de um comando já enviado (o reenvio, a mesma chave com outro conteúdo) fica como foi gerada: refazer os dados dela
+    // pela especificação apagaria o conteúdo mudado (semente 9710033: a mesma chave com o mesmo conteúdo, aceita como duplicada,
+    // e o oráculo esperava IDEMPOTENCY_MISMATCH) ou mudaria o reenvio. O sorteio é tirado igual, para as sequências não mudarem.
+    const copia = !!(cmd.reenvio || cmd.outraChave || cmd.chaveDe !== undefined || cmd.chaveFixa);
     if (x < 0.35) {
+      const comValor = rp() < 0.1;
+      if (copia) return;
       cmd.spec.tabela = true;
-      if (rp() < 0.1) cmd.spec.tabelaComValor = true;
+      if (comValor) cmd.spec.tabelaComValor = true;
       cmd.dados = montarDados(sis, cmd.spec);
       cmd.rotulo = 'ENTRADA_INICIAL pela tabela';
     }
