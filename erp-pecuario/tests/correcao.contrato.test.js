@@ -95,8 +95,9 @@ test('a tabela B do contrato (CONTRATOS, 50.4) é a do código: cada valor que a
   // Segunda convergência, rodada 1 (achado 10): entrou REPRODUCAO.estacao (REGRA: a estação do original só com a mesma data).
   // Fase 4, E4.2 (seção 56.3): entrou PARCELAS.baixa (COPIA: a baixa da parcela paga do original vai para a correspondente).
   // Fase 4, E4.3 (seção 57): entrou RATEIO.bases (DERIVADO: a base gravada pelo rateio fica na correção com as mesmas entradas).
-  assert.equal(doCodigo.length, 25);
+  // Fase 4, E4.4 (seção 58): entrou RATEIO.descricao (COPIA: a frase com os nomes do cadastro de então; achado do teste aleatório).
+  assert.equal(doCodigo.length, 26);
   assert.deepEqual(doContrato, doCodigo);
   const natureza = (n) => doCodigo.filter((x) => x.endsWith(' ' + n)).length;
-  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [13, 7, 5], 'as contagens que o contrato e o registro de alterações citam');
+  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [14, 7, 5], 'as contagens que o contrato e o registro de alterações citam');
 });

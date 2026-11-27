@@ -3575,6 +3575,7 @@ tabela são as do código (`Correcao.tabela()`), e `tests/correcao.contrato.test
 | `PARCELAS.baixa` | COPIA | a baixa da parcela paga do original (data, valor pago, juros e multa, desconto, forma) | o lançamento, o valor e o vencimento da parcela | PARCELAS (status, data_pagamento, valor_pago, juros_multa, desconto, forma_pagamento) |
 | `RATEIO.bases` | DERIVADO | a base de cada animal na data-base ou no período (Rateio.bases: a contagem, o peso vigente, os dias de permanência; Fase 4, E4.3, seção 57) | o lançamento, o critério, o escopo e a referência, o período, a data-base, os animais escolhidos | ALOCACOES_FINANCEIRAS.base_valor; RATEIOS.base_total (os valores saem da base pelo maior resto) |
 | `VENDA.rotulo_deducao` | COPIA | LISTAS (TIPO_DEDUCAO_VENDA).rotulo | o tipo da dedução | FINANCEIRO.descricao (dedução) |
+| `RATEIO.descricao` | COPIA | o nome do lançamento (a descrição ou a conta), do pasto, da categoria e do evento na descrição do rateio (Fase 4; achado do teste aleatório da E4.4, seção 58) | o lançamento, o critério pedido, o escopo e a referência, o período, a data-base | EVENTOS.description |
 
 ### 50.5 Recalcular quando a entrada muda
 
@@ -4592,7 +4593,7 @@ fixas: 968 aceitos, 490 recusados, 0 falhas). `npm run ui:check`: 227 testes de 
 arquivos .html dentro do orçamento — a página inicial montada com 367 KB de 450 KB; sob demanda, Import 48 KB, Weights 64 KB,
 Health 24 KB, Reproduction 67 KB, Financial 33 KB, Events 31 KB e Settings 40 KB, de 150 KB cada.
 
-## 58. Fase 4, E4.4 e E4.5: custo por animal e por pasto, resultado por animal e resultado gerencial com a conciliação — `Custos` (novo), `Conciliacao` (`fatos` estendido, `passagemNaLista`, `rateioEm`, `posicao`/`termosEm` com `em`, `colunas`, `competenciaEntre`, `ponte`, `custeioNaoAlocado`, `demonstrativo`, `consultaResultado`), `AnimalService` (bloco H por `Custos.blocoFicha`), `FinancialService` (`blocoFicha` saiu), `Timeline` (a origem do custo de aquisição pelo evento de negócio), `Api` (rotas), `Financial` (Resultado, Custos), `Animals` (bloco H); `tests/financeiro.custos.test.js`, `tests/financeiro.resultado.test.js`, `tests/apoio-ct19.js`, `tests/conciliacao.test.js`, `tests/ui/fase4.custos.test.js`, `tests/apoio-fuzz.js` (`oraculoCustos`, grupos `res`, `resD`, `custo`, `custoA` e `custoP` da viagem no tempo, `res`, `custo` e `custoP` no b4 da correção), `tests/fase2.fuzz.test.js`, `tests/acceptance.test.js`, `tests/animals.test.js`, `tests/api.test.js`, `tests/financeiro.caixa.test.js`
+## 58. Fase 4, E4.4 e E4.5: custo por animal e por pasto, resultado por animal e resultado gerencial com a conciliação — `Custos` (novo), `Conciliacao` (`fatos` estendido, `passagemNaLista`, `rateioEm`, `posicao`/`termosEm` com `em`, `colunas`, `competenciaEntre`, `ponte`, `custeioNaoAlocado`, `demonstrativo`, `consultaResultado`), `AnimalService` (bloco H por `Custos.blocoFicha`), `FinancialService` (`blocoFicha` saiu), `Timeline` (a origem do custo de aquisição pelo evento de negócio), `Correcao` (`RATEIO.descricao`), `EventService` (a descrição do rateio congelada), `Api` (rotas), `Financial` (Resultado, Custos), `Animals` (bloco H); `tests/financeiro.custos.test.js`, `tests/financeiro.rateio.test.js`, `tests/correcao.contrato.test.js`, `tests/financeiro.resultado.test.js`, `tests/apoio-ct19.js`, `tests/conciliacao.test.js`, `tests/ui/fase4.custos.test.js`, `tests/apoio-fuzz.js` (`oraculoCustos`, grupos `res`, `resD`, `custo`, `custoA` e `custoP` da viagem no tempo, `res`, `custo` e `custoP` no b4 da correção), `tests/fase2.fuzz.test.js`, `tests/acceptance.test.js`, `tests/animals.test.js`, `tests/api.test.js`, `tests/financeiro.caixa.test.js`
 
 **Fase.** As rotas canônicas `financeiro.custosAnimal` e `financeiro.resultado` deixam de responder `NOT_FOUND` (são consultas; nenhum
 comando novo, nenhum tipo de evento novo). `Api.rotas()` continua com 73 rotas: 51 canônicas (3 de fase futura: `preco.salvar`,
@@ -4700,3 +4701,7 @@ número vem do servidor (`tests/cliente.naocalcula.test.js` vale); a página ini
   próprio rebanho inicial (`Timeline`, `f.aquisicoes` com `ancora`). O teste do caminho falhava no código de antes.
 - A posse e a área do pasto são cadastro sem vigência (03a, 4.2), lidos como estão hoje e documentados como exceção da viagem no
   tempo (como o nome do pasto); reconstruir pela auditoria daria o que o sistema sabia num instante, não o fato da data.
+- Achado do teste aleatório fora da etapa (E4.3; semente 9970030): a correção sem mudança do RATEIO depois de renomear a conta (ou
+  o pasto, a categoria) regravava a descrição com o nome de hoje (b1). A frase é cópia do cadastro de então: `RATEIO.descricao`
+  (COPIA) entrou na tabela B da seção 50.4, que passa a ter 26 valores (14 COPIA, 7 DERIVADO e 5 REGRA); com uma entrada mudada, a
+  frase é a de hoje. O teste do caminho (`tests/financeiro.rateio.test.js`) falhava no código de antes.

@@ -2135,7 +2135,9 @@ var EventService = (function () {
     // O valor do evento é o total distribuído (03b, seção 2.5); na base zero, vazio (nada foi distribuído).
     ev.total_value = r.totalAlocado > 0 ? r.totalAlocado : null;
     if (!vazio_(fin.property_id)) ev.property_id = fin.property_id;
-    ev.description = 'Rateio de "' + nomeLancamento_(m, fin) + '" ' + Rateio.descrever({ criterio: crit, escopo_tipo: escopo, escopo_ref: spec.escopo_ref, periodo_inicio: ini, periodo_fim: fim, data_base: dataBase }, nomes);
+    // A frase cita os nomes do cadastro; na correção com as mesmas entradas, a do original (cópia congelada: 'RATEIO.descricao').
+    var descCong = Correcao.congelado(ctxEv.correcao, 'RATEIO.descricao', { financial_id: fin.financial_id, criterio: crit, escopo_tipo: escopo, escopo_ref: spec.escopo_ref, periodo_inicio: ini, periodo_fim: fim, data_base: dataBase });
+    ev.description = descCong ? descCong.v : 'Rateio de "' + nomeLancamento_(m, fin) + '" ' + Rateio.descrever({ criterio: crit, escopo_tipo: escopo, escopo_ref: spec.escopo_ref, periodo_inicio: ini, periodo_fim: fim, data_base: dataBase }, nomes);
     ctxEv.criterioPedido = r.criterio !== crit ? crit : null;
     var anteriorAnimais = anterior ? cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', anterior.rateio_id).map(function (a) { return a.animal_id; }) : [];
     if (original) cru.cruPor('RATEIOS', 'event_id', original.event_id).forEach(function (x) { cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', x.rateio_id).forEach(function (a) { anteriorAnimais.push(a.animal_id); }); });

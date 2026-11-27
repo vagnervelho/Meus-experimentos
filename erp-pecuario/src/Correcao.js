@@ -265,6 +265,21 @@ var Correcao = (function () {
         return { v: { itens: allocs.map(function (a) { return { animal_id: a.animal_id, base: a.base_valor }; }), motivo: r.total_alocado === 0 && m0 ? m0[1] : null, estimado: estimado } };
       },
     },
+    // Fase 4, achado do teste aleatório da E4.4 (semente 9970030): a descrição do rateio cita o nome do lançamento (a descrição
+    // ou a conta), do pasto, da categoria e do evento como estavam no registro; a correção sem mudança grava a mesma frase, e o
+    // nome do cadastro mudado depois (renomear a conta, o pasto) não a reescreve. Mudada uma entrada, a frase é a de hoje.
+    'RATEIO.descricao': {
+      tipo: 'RATEIO', natureza: 'COPIA', de: 'o nome do lançamento (a descrição ou a conta), do pasto, da categoria e do evento na descrição do rateio', depende: 'financial_id, o critério pedido, escopo_tipo e a referência, periodo_inicio, periodo_fim, data_base', grava: 'EVENTOS.description',
+      valor: function (c, n) {
+        if (c.original.event_type !== 'RATEIO' || !c.cru || vazio_(c.original.description)) return null;
+        var r = linhas_(c, 'RATEIOS')[0];
+        if (!r || r.financial_id !== n.financial_id) return null;
+        var crit = vazio_(c.pj.criterio_pedido) ? r.criterio : c.pj.criterio_pedido;
+        var mesmo = crit === n.criterio && r.escopo_tipo === n.escopo_tipo && nulo_(r.escopo_ref) === nulo_(n.escopo_ref) && nulo_(r.periodo_inicio) === nulo_(n.periodo_inicio)
+          && nulo_(r.periodo_fim) === nulo_(n.periodo_fim) && nulo_(r.data_base) === nulo_(n.data_base);
+        return mesmo ? { v: c.original.description } : null;
+      },
+    },
     // Todo tipo com lançamento (Fase 4, E4.2; RN-046): a baixa da parcela paga do original (03b, seção 11: "a substituição
     // transporta a baixa quando valor e vencimento da parcela não mudam"). A baixa é um fato do pagamento, gravado fora do
     // evento (parcela.baixar, ou "Já pago em" no avulso): a correção a mantém na parcela correspondente do substituto; com o

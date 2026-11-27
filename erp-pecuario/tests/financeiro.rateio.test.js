@@ -518,3 +518,22 @@ test('integridade: o rateio mexido à mão é acusado (invariante 25: o valor do
   assert.equal(c.ok, true, JSON.stringify(c.error));
   assert.equal(s.integridade().achados.filter((a) => a.severidade === 'ERRO').length, 0);
 });
+
+test('achado do teste aleatório da E4.4 (semente 9970030): a correção sem mudança do RATEIO depois de renomear a conta e o pasto mantém a descrição gravada (o nome do lançamento e do pasto de então: cópia congelada); mudado o escopo, a descrição é a de hoje', () => {
+  const s = montar();
+  const ids = rebanho(s, 2);
+  transferir(s, ids, '2026-06-01', S.PASTOS.A, S.PASTOS.B);
+  const lanc = s.ok('evento.registrar', avulso(s, { conta_id: s.conta('EQUIPAMENTOS'), valor: 30000, descricao: null, pasture_id: S.PASTOS.B }));
+  const fin = s.finDo(lanc.event_id)[0];
+  const r = s.ok('evento.registrar', rateio(fin.financial_id, { criterio: 'CABECAS', escopo_tipo: 'PASTO', pasture_id: S.PASTOS.B, data_base: '2026-06-30' }));
+  const antes = s.tabela('EVENTOS').find((e) => e.event_id === r.event_id).description;
+  assert.equal(antes, 'Rateio de "Equipamentos" por cabeça no pasto Pasto B, em 30/06/2026');
+  s.ok('conta.salvar', { conta_id: s.conta('EQUIPAMENTOS'), campos: { nome: 'Equipamentos (revista)' } });
+  s.ok('pasto.salvar', { pasture_id: S.PASTOS.B, campos: { nome: 'Pasto do Rio' }, justificativa: 'Nome novo' });
+  const ent = s.ok('evento.obter', { event_id: r.event_id }).correcao;
+  const c = s.ok('evento.corrigir', Object.assign({}, ent, { event_id: r.event_id, justificativa: 'Conferido' }));
+  assert.equal(s.tabela('EVENTOS').find((e) => e.event_id === c.event_id).description, antes, 'a correção sem mudança grava a mesma descrição');
+  // Mudada uma entrada (a data-base), a descrição é refeita pelo cadastro de hoje.
+  const c2 = s.ok('evento.corrigir', { event_id: c.event_id, justificativa: 'Data-base no fim do mês seguinte', mudanca: { campos: { data_base: '2026-07-01' } } });
+  assert.equal(s.tabela('EVENTOS').find((e) => e.event_id === c2.event_id).description, 'Rateio de "Equipamentos (revista)" por cabeça no pasto Pasto do Rio, em 01/07/2026');
+});

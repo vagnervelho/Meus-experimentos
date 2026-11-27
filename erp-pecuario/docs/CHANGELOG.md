@@ -2572,7 +2572,9 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
 - Achados, cada um com o teste do caminho escrito e conferido falhando sem o conserto: o arrendamento do mês rateado pelos dias a
   quem chegou no meio dele ficava fora do custo do animal no bloco H (a regra "competência ≥ a entrada"); o re-rateio do valor de
   abertura deixava a origem do custo de aquisição "não informado" na projeção (sementes 9950003 e 9950005; anterior à etapa, da
-  E4.3); numa data antes da venda, a margem trazia as arrobas da venda futura (sementes 9960031 e 9960035).
+  E4.3); numa data antes da venda, a margem trazia as arrobas da venda futura (sementes 9960031 e 9960035); a correção sem mudança
+  do RATEIO depois de renomear a conta regravava a descrição com o nome de hoje (semente 9970030; da E4.3): `RATEIO.descricao`
+  entrou na tabela B (cópia congelada; 26 valores: 14 COPIA, 7 DERIVADO e 5 REGRA).
 - Testes: `tests/financeiro.custos.test.js` (novo), `tests/financeiro.resultado.test.js` (novo, o CT-19 inteiro pela api, também
   depois de estornar a venda), `tests/apoio-ct19.js` (novo: o caso do 07, seção 2.2, comando a comando), `tests/conciliacao.test.js`
   (a ponte, o demonstrativo do 2.2 e 400 bases sorteadas), `tests/ui/fase4.custos.test.js` (novo, Playwright a 1280 e 360 px),
