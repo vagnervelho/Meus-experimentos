@@ -359,7 +359,7 @@ var UnitOfWork = (function () {
     if (!retrato) return [];
     var ja = {};
     (res.avisos || []).forEach(function (a) { ja[a.codigo] = true; });
-    var lista = AuditService.avisosDaTrava({ antes: txDoRepo_(est, est.repo, tx.simulacao), depois: txDoRepo_(est, retrato.repo, tx.simulacao), lote: plano.lote, jaPedidos: ja });
+    var lista = AuditService.avisosDaTrava({ antes: txDoRepo_(est, est.repo, tx.simulacao), depois: txDoRepo_(est, retrato.repo, tx.simulacao), lote: plano.lote, auditoria: plano.auditoria, jaPedidos: ja });
     var p = AuditService.politicaDosAvisos(est.repo.publico(), lista);
     conferirValidacoes_({ erros: p.erros }, []);
     return p.avisos;

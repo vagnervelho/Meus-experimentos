@@ -327,6 +327,7 @@ function oraculoGlobal(sis, S, datas) {
   const out = [];
   const { G, gas } = sis;
   const integ = sis.api('sistema.integridade', {});
+  sis.ultimaIntegridade = integ.ok ? integ.data : null;
   if (!integ.ok) out.push(falha('INTEGRIDADE:FALHOU', JSON.stringify(integ.error).slice(0, 800)));
   else if (!integ.data.ok) {
     integ.data.checagens.filter((c) => c.situacao === 'ERRO').forEach((c) => {
@@ -4426,7 +4427,8 @@ function gerarAcao(sis, S, rnd, k, acao, base) {
     const datas = S.t.FINANCEIRO.map((f) => f.data_competencia).filter(Boolean);
     const x = rnd();
     const ate = x < 0.25 ? '' : x < 0.7 && datas.length ? somaDias(sorteio(rnd, datas), sorteio(rnd, [0, 0, 1, -1])) : sorteio(rnd, [S.marco || D0, HOJE, somaDias(HOJE, -60), somaDias(D0, -10)]);
-    return Object.assign(base, { rota: 'config.salvar', dados: { valores: { fin_bloqueio_ate: ate } }, rotulo: 'período fechado' + (ate ? '' : ' aberto') });
+    // Fase 4, E4.7: toda mudança da data do fechamento diz o porquê (Fechamento.conferir, a mesma regra do comando do mês).
+    return Object.assign(base, { rota: 'config.salvar', dados: { valores: { fin_bloqueio_ate: ate }, justificativa: 'Fechamento do período' }, rotulo: 'período fechado' + (ate ? '' : ' aberto') });
   }
   // Passada 4: a política de avisos (BLOQUEIA, AVISA, IGNORA) por código, no meio da sequência.
   if (acao === 'politica') {
@@ -5804,7 +5806,7 @@ function cadastroDaCorrecao(sis, S, rnd) {
   }
   if (qual === 'bloqueio') {
     const datas = S.t.FINANCEIRO.map((f) => f.data_competencia).filter(Boolean);
-    return c('config.salvar', { valores: { fin_bloqueio_ate: datas.length && rnd() < 0.7 ? sorteio(rnd, datas) : HOJE } }, 'período fechado');
+    return c('config.salvar', { valores: { fin_bloqueio_ate: datas.length && rnd() < 0.7 ? sorteio(rnd, datas) : HOJE }, justificativa: 'Fechamento do período' }, 'período fechado');
   }
   if (qual === 'categoria') {
     const cat = sorteio(rnd, S.t.CATEGORIAS);
@@ -5976,6 +5978,169 @@ function congeladosNaData(S, e, a, b, nova, erro, ctx) {
     igual('o nome do tipo nas descrições das deduções', nomes(a), nomes(b));
   }
 }
+/**
+ * Fase 4, E4.7 (CONTRATOS, seção 59): o período fechado sorteado pelo gerador (o parâmetro `fin_bloqueio_ate` gravado direto) vira,
+ * às vezes, o comando do mês (`financeiro.fechamento`: fechar ou reabrir, o mês em andamento, o já fechado, o aberto, sem a
+ * justificativa, o mês ou a ação mal escritos); e o do parâmetro às vezes vai sem a justificativa. O sorteio é de um gerador à
+ * parte (as sequências das sementes não mudam); o comando trocado fica gravado na sequência (repetição e encolhimento).
+ */
+function escolherFechamento(S, rf, cmd) {
+  if (cmd.rota !== 'config.salvar' || !/^período fechado/.test(cmd.rotulo || '')) return;
+  const x = rf();
+  if (x < 0.08) { delete cmd.dados.justificativa; cmd.rotulo = 'período fechado sem justificativa'; return; }
+  if (x < 0.4) return;
+  const atual = S.config.get('fin_bloqueio_ate') || null;
+  const marco = S.marco || D0;
+  const meses = [];
+  for (let m = somaDias(marco, -31).slice(0, 7); m <= HOJE.slice(0, 7) && meses.length < 40; m = mesSeguinte(m)) meses.push(m);
+  const fechados = atual ? meses.filter((m) => m + '-01' <= atual) : [];
+  const y = rf();
+  const acao = y < 0.55 ? 'FECHAR' : 'REABRIR';
+  const mes = acao === 'REABRIR' && fechados.length && rf() < 0.8 ? sorteio(rf, fechados) : rf() < 0.15 ? HOJE.slice(0, 7) : sorteio(rf, meses);
+  const z = rf();
+  const dados = { acao: z < 0.02 ? 'FECHAR_TUDO' : acao, mes: z > 0.98 ? mes.slice(0, 4) + '-13' : mes };
+  if (rf() > 0.07) dados.justificativa = acao === 'FECHAR' ? 'Conferido com o extrato' : 'Nota atrasada';
+  cmd.rota = 'financeiro.fechamento';
+  cmd.dados = dados;
+  cmd.rotulo = 'fechamento ' + dados.acao.toLowerCase();
+}
+function mesSeguinte(m) {
+  const y = Number(m.slice(0, 4));
+  const mm = Number(m.slice(5, 7));
+  return mm === 12 ? (y + 1) + '-01' : y + '-' + String(mm + 1).padStart(2, '0');
+}
+function fimDoMes(m) {
+  return somaDias(mesSeguinte(m) + '-01', -1);
+}
+/**
+ * Fase 4, E4.7: o efeito e a recusa da mudança da data do fechamento pelo modelo — o comando do mês (fechar até o fim do mês;
+ * reabrir até a véspera dele, ou nenhum mês quando a véspera é antes do marco zero; o já fechado, o aberto e o mês em
+ * andamento recusados) e o parâmetro gravado direto (a data futura recusada) —, a justificativa obrigatória nos dois e gravada
+ * na auditoria da mudança.
+ */
+function oraculoFechamento(cmd, r, A, S) {
+  const d = cmd.dados || {};
+  const hoje = cmd.relogio || HOJE;
+  const atual = A.config.get('fin_bloqueio_ate') || null;
+  let esperado = null;
+  let valor = null;
+  if (cmd.rota === 'config.salvar') {
+    const v = d.valores || {};
+    if (!Object.prototype.hasOwnProperty.call(v, 'fin_bloqueio_ate') || Object.keys(v).length !== 1) return [];
+    valor = v.fin_bloqueio_ate || null;
+    if (valor === atual) return [];
+    esperado = valor && valor > hoje ? 'DATA_FUTURA' : !d.justificativa ? 'CAMPO_OBRIGATORIO' : 'OK';
+  } else if (cmd.rota === 'financeiro.fechamento') {
+    const marco = A.marco || null;
+    if (['FECHAR', 'REABRIR'].indexOf(d.acao) < 0) esperado = 'VALOR_FORA_DA_LISTA';
+    else if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(d.mes || '')) esperado = 'FORMATO_INVALIDO';
+    else if (d.acao === 'FECHAR') {
+      valor = fimDoMes(d.mes);
+      esperado = atual && atual >= valor ? 'JA_FECHADO' : valor > hoje ? 'DATA_FUTURA' : !d.justificativa ? 'CAMPO_OBRIGATORIO' : 'OK';
+    } else {
+      const vespera = somaDias(d.mes + '-01', -1);
+      valor = !marco || vespera < marco ? null : vespera;
+      esperado = !atual || atual < d.mes + '-01' ? 'PERIODO_ABERTO' : !d.justificativa ? 'CAMPO_OBRIGATORIO' : 'OK';
+    }
+  } else return [];
+  // Com uma importação em curso, todo comando de negócio é recusado antes (desenho-base 16.8).
+  if (A.emCurso.length && !r.ok && r.error.code === 'CONFLICT') return [];
+  const out = [];
+  if (esperado === 'OK') {
+    if (!r.ok) return [falha('FECHAMENTO:RECUSADO', cmd.rota + ' ' + JSON.stringify(d) + ' recusado: ' + r.error.code + ' ' + r.error.message)];
+    if ((S.config.get('fin_bloqueio_ate') || null) !== valor) out.push(falha('FECHAMENTO:DATA', cmd.rota + ' ' + JSON.stringify(d) + ': fechado até ' + S.config.get('fin_bloqueio_ate') + ', esperado ' + valor));
+    const aud = S.t.AUDITORIA.filter((l) => l.entidade === 'CONFIGURACOES' && l.entity_id === 'fin_bloqueio_ate' && l.campo === 'valor' && !A.t.AUDITORIA.some((x) => x.audit_id === l.audit_id));
+    if (aud.length !== 1 || aud[0].justificativa !== d.justificativa || (aud[0].valor_anterior || null) !== atual || (aud[0].valor_novo || null) !== valor) out.push(falha('FECHAMENTO:AUDITORIA', 'a mudança do fechamento sem a auditoria certa: ' + JSON.stringify(aud)));
+    contar(cmd.rota === 'config.salvar' ? 'fechamento: parâmetro aceito' : 'fechamento: ' + d.acao.toLowerCase() + ' aceito');
+    return out;
+  }
+  if (r.ok) return [falha('FECHAMENTO:ACEITO', cmd.rota + ' ' + JSON.stringify(d) + ' aceito, esperada a recusa ' + esperado + ' (fechado até ' + atual + ')')];
+  const cods = (r.error.details || []).map((x) => x.codigo);
+  if (cods.indexOf(esperado) < 0) out.push(falha('FECHAMENTO:CODIGO', cmd.rota + ' ' + JSON.stringify(d) + ' recusado com ' + JSON.stringify(cods) + ', esperado ' + esperado));
+  contar('fechamento: recusa ' + esperado);
+  return out;
+}
+
+/**
+ * Fase 4, E4.7 (CONTRATOS, seção 59): os alertas financeiros de `alerta.listar` contra o modelo das linhas cruas — os títulos em
+ * aberto hoje (as parcelas ABERTA dos lançamentos que valem, com competência até hoje, fora o histórico e as deduções retidas pelo
+ * comprador) vencidos e a vencer em `alerta_parcela_a_vencer_dias`, com os valores; o saldo projetado pelo saldo inicial, os
+ * pagamentos e as parcelas em aberto (o primeiro dia negativo); o rateio desatualizado = os lançamentos dos achados BASE_RATEIO da
+ * verificação de integridade do passo; e nenhum lançamento sem conta no plano.
+ */
+function oraculoAlertas(sis, S) {
+  const r = sis.api('alerta.listar', {});
+  if (!r.ok) return [falha('ALERTAS:RECUSA', 'alerta.listar recusado: ' + r.error.code + ' ' + r.error.message)];
+  const al = new Map(r.data.alertas.filter((a) => a.grupo === 'FINANCEIRO').map((a) => [a.codigo, a]));
+  const out = [];
+  const lancs = new Map(S.t.FINANCEIRO.filter((f) => S.vig.get(f.event_id) && !(S.ev.get(f.event_id) || {}).pre_marco_zero && f.data_competencia <= HOJE).map((f) => [f.financial_id, f]));
+  const dias = Number(S.config.get('alerta_parcela_a_vencer_dias') || 7);
+  const ate = somaDias(HOJE, dias);
+  const modelo = { PARCELA_VENCIDA: [], PARCELA_A_VENCER: [] };
+  const valores = { PARCELA_VENCIDA: [0, 0], PARCELA_A_VENCER: [0, 0] };
+  S.t.PARCELAS.forEach((p) => {
+    const f = lancs.get(p.financial_id);
+    if (!f || p.status !== 'ABERTA' || f.retida_pelo_comprador === true || f.retida_pelo_comprador === 'S') return;
+    const k = p.data_vencimento < HOJE ? 'PARCELA_VENCIDA' : dias > 0 && p.data_vencimento <= ate ? 'PARCELA_A_VENCER' : null;
+    if (!k) return;
+    modelo[k].push(p.parcela_id);
+    valores[k][f.tipo === 'RECEITA' ? 1 : 0] += p.valor;
+  });
+  Object.keys(modelo).forEach((k) => {
+    const a = al.get(k);
+    const ids = a ? a.ids.slice().sort() : [];
+    if (JSON.stringify(ids) !== JSON.stringify(modelo[k].slice().sort())) out.push(falha('ALERTAS:' + k, k + ': o alerta traz ' + ids.length + ' títulos e o modelo das linhas cruas, ' + modelo[k].length));
+    else if (a && (a.a_pagar !== valores[k][0] || a.a_receber !== valores[k][1])) out.push(falha('ALERTAS:' + k + ':VALOR', k + ': ' + a.a_pagar + '/' + a.a_receber + ' no alerta × ' + valores[k].join('/') + ' no modelo'));
+    if (a) contar('alertas: ' + (k === 'PARCELA_VENCIDA' ? 'títulos vencidos' : 'títulos a vencer') + ' conferidos');
+  });
+  // O saldo projetado (07, seção 2.1: o saldo só com o saldo inicial informado; a mesma conta do fluxo de caixa).
+  const v0 = S.config.get('caixa_saldo_inicial');
+  const d0 = S.config.get('caixa_saldo_inicial_data');
+  const neg = al.get('SALDO_PROJETADO_NEGATIVO');
+  const naoAval = (r.data.nao_avaliados || []).some((x) => x.codigo === 'SALDO_PROJETADO_NEGATIVO');
+  if (v0 === undefined || v0 === null || v0 === '' || !d0 || somaDias(d0, -1) > HOJE) {
+    // Sem o saldo inicial: "não avaliado" só com algo a pagar de hoje em diante (uma parcela de despesa em aberto que vence).
+    const aPagar = S.t.PARCELAS.some((p) => { const f = lancs.get(p.financial_id); return f && f.tipo === 'DESPESA' && p.status === 'ABERTA' && p.data_vencimento >= HOJE; });
+    if (naoAval !== aPagar || neg) out.push(falha('ALERTAS:SALDO_SEM_INICIAL', 'sem o saldo inicial, o saldo projetado ' + (aPagar ? 'deveria' : 'não deveria') + ' ir para os não avaliados' + (neg ? ' (e veio o alerta)' : '')));
+  } else {
+    let saldo = Math.round(Number(String(v0).replace(',', '.')) * 100);
+    S.t.PARCELAS.forEach((p) => {
+      const f = lancs.get(p.financial_id);
+      if (f && p.status === 'LIQUIDADA' && p.data_pagamento >= d0 && p.data_pagamento <= HOJE) saldo += (f.tipo === 'RECEITA' ? 1 : -1) * p.valor_pago;
+    });
+    const futuros = new Map();
+    S.t.PARCELAS.forEach((p) => {
+      const f = lancs.get(p.financial_id);
+      if (f && p.status === 'ABERTA' && p.data_vencimento >= HOJE) futuros.set(p.data_vencimento, (futuros.get(p.data_vencimento) || 0) + (f.tipo === 'RECEITA' ? 1 : -1) * p.valor);
+    });
+    let primeiro = saldo < 0 ? { data: HOJE, saldo } : null;
+    Array.from(futuros.keys()).sort().forEach((d) => { saldo += futuros.get(d); if (!primeiro && saldo < 0) primeiro = { data: d, saldo }; });
+    if (naoAval) out.push(falha('ALERTAS:SALDO_NAO_AVALIADO', 'com o saldo inicial informado, o saldo projetado não foi avaliado'));
+    else if (!!primeiro !== !!neg || (primeiro && (neg.data !== primeiro.data || neg.saldo !== primeiro.saldo))) out.push(falha('ALERTAS:SALDO_PROJETADO', 'saldo projetado: alerta ' + JSON.stringify(neg ? { data: neg.data, saldo: neg.saldo } : null) + ' × modelo ' + JSON.stringify(primeiro)));
+    contar('alertas: saldo projetado conferido');
+    if (primeiro) contar('alertas: saldo projetado negativo');
+  }
+  // O rateio desatualizado: os lançamentos dos achados BASE_RATEIO da verificação deste passo (a mesma regra, outro caminho).
+  const integ = sis.ultimaIntegridade;
+  if (integ && !integ.truncado) {
+    const fins = new Set();
+    integ.achados.filter((a) => a.checagem === 'BASE_RATEIO').forEach((a) => {
+      const rat = a.tabela === 'RATEIOS' ? S.t.RATEIOS.find((x) => x.rateio_id === a.id) : a.tabela === 'ALOCACOES_FINANCEIRAS' ? S.t.RATEIOS.find((x) => x.rateio_id === (S.t.ALOCACOES_FINANCEIRAS.find((y) => y.alloc_id === a.id) || {}).rateio_id) : null;
+      if (rat) fins.add(rat.financial_id);
+    });
+    const a = al.get('RATEIO_DESATUALIZADO');
+    const ids = a ? a.ids.slice().sort() : [];
+    if (JSON.stringify(ids) !== JSON.stringify(Array.from(fins).sort())) out.push(falha('ALERTAS:RATEIO_DESATUALIZADO', 'rateio desatualizado: o alerta traz ' + JSON.stringify(ids) + ' e a verificação acusa ' + JSON.stringify(Array.from(fins))));
+    if (a) contar('alertas: rateio desatualizado conferido');
+  }
+  const contas = new Set(S.t.PLANO_CONTAS.map((c) => c.conta_id));
+  const semConta = S.t.FINANCEIRO.filter((f) => S.vig.get(f.event_id) && (!f.conta_id || !contas.has(f.conta_id))).map((f) => f.financial_id).sort();
+  const sc = al.get('LANCAMENTO_SEM_CONTA');
+  if (JSON.stringify(sc ? sc.ids.slice().sort() : []) !== JSON.stringify(semConta)) out.push(falha('ALERTAS:LANCAMENTO_SEM_CONTA', 'lançamento sem conta: ' + JSON.stringify(sc ? sc.ids : []) + ' × ' + JSON.stringify(semConta)));
+  contar('alertas: conferidos');
+  return out;
+}
+
 /** O passo do oráculo da correção (gerador à parte: as sequências das sementes não mudam), ou null. */
 function escolherCorrecao(S, rc, k) {
   const x = rc();
@@ -6236,6 +6401,10 @@ function executar(sis, k, cmd, antesT, opcoes) {
   const d = cmd.dados || {};
   if (d.campos && d.campos.event_date) datas.push(d.campos.event_date, somaDias(d.campos.event_date, -1));
   if (!o.semGlobal) falhas.push(...oraculoGlobal(sis, S, datas));
+  // Fase 4, E4.7 (CONTRATOS, seção 59): a mudança da data do fechamento pelo modelo, e os alertas financeiros depois de todo passo
+  // que gravou (com a verificação de integridade deste passo).
+  falhas.push(...oraculoFechamento(cmd, r, A, S));
+  if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoAlertas(sis, S));
   // Fuzz das Fases 1 a 3: depois de todo comando que gravou, a agenda sanitária (hoje e na data do lançamento) = o modelo,
   // e os indicadores reprodutivos e as consultas de manejo coerentes.
   if (!o.semGlobal && gravou) {
@@ -6722,6 +6891,8 @@ function rodar(semente, passos) {
   const rt = aleatorio((semente ^ 0x6c8e9cf5) >>> 0);
   // O ensaio da correção também sai de um gerador à parte (CONTRATOS, seção 50).
   const rc = aleatorio((semente ^ 0x2f6b3a1d) >>> 0);
+  // Fase 4, E4.7: o comando do mês (financeiro.fechamento) no lugar do período fechado pelo parâmetro, num gerador à parte.
+  const rf = aleatorio((semente ^ 0x1b873593) >>> 0);
   const log = [];
   const stats = { aceitos: 0, recusados: 0, porRotulo: {}, porEvento: {} };
   let t = tabelas(sis);
@@ -6732,6 +6903,7 @@ function rodar(semente, passos) {
     S.foco = sis.foco;
     const cmd = gerar(sis, S, rnd, k);
     if (!cmd) continue;
+    escolherFechamento(S, rf, cmd);
     const tempo = escolherTempo(sis, S, rt, k);
     if (tempo) cmd.tempo = tempo;
     const correcao = escolherCorrecao(S, rc, k);

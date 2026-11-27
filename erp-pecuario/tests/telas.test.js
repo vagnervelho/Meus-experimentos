@@ -168,8 +168,10 @@ test('correção de entrada: o pré-preenchimento, convertido como o formulário
   const boi = previa.linhas.filter((l) => l.valores.brinco === '0102')[0];
   assert.deepEqual([boi.valores.castrado, boi.valores.reprodutor, boi.valores.data_entrada_confianca], [true, false, 'ESTIMADA']);
   const defs = st.tipoEvento('ENTRADA_INICIAL').campos_animal.filter((d) => d.id !== 'animal_id');
+  // Como o Registro converte cada linha (Components, Registro: o contexto é o cabeçalho com a linha; o mostrar_se do valor de
+  // abertura lê o modo do cabeçalho, Fase 4, E4.6).
   const converter = (linhas) => linhas.map((l) => {
-    const r = js(c.Formulario.converterValores(defs, JSON.parse(JSON.stringify(l.valores)), JSON.parse(JSON.stringify(l.valores))));
+    const r = js(c.Formulario.converterValores(defs, JSON.parse(JSON.stringify(l.valores)), Object.assign({}, JSON.parse(JSON.stringify(previa.campos)), JSON.parse(JSON.stringify(l.valores)))));
     assert.deepEqual(r.erros, [], l.valores.brinco);
     return Object.assign({ animal_id: l.animal_id }, r.valores);
   });

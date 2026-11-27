@@ -8,7 +8,9 @@
  */
 var InventoryService = (function () {
   /** Alertas entregues até a Fase 2 (lista fechada do desenho-base, seção 6, no recorte das fases entregues). */
-  var ALERTAS = ['ATIVO_SEM_PASTO', 'SEM_BRINCO', 'SEM_CATEGORIA', 'NAO_LOCALIZADO', 'SANITARIO_VENCIDO', 'SANITARIO_PROXIMO', 'EM_CARENCIA', 'PARTO_PREVISTO', 'PRENHEZ_VENCIDA', 'BACKUP_ATRASADO', 'INTEGRIDADE_COM_ERRO', 'IMPORTACAO_INCOMPLETA'];
+  var ALERTAS = ['ATIVO_SEM_PASTO', 'SEM_BRINCO', 'SEM_CATEGORIA', 'NAO_LOCALIZADO', 'SANITARIO_VENCIDO', 'SANITARIO_PROXIMO', 'EM_CARENCIA', 'PARTO_PREVISTO', 'PRENHEZ_VENCIDA', 'BACKUP_ATRASADO', 'INTEGRIDADE_COM_ERRO', 'IMPORTACAO_INCOMPLETA',
+    // Fase 4, E4.7: os alertas financeiros (Caixa.ALERTAS).
+    'PARCELA_VENCIDA', 'PARCELA_A_VENCER', 'SALDO_PROJETADO_NEGATIVO', 'RATEIO_DESATUALIZADO', 'LANCAMENTO_SEM_CONTA'];
   var DIA_MS = 86400000;
   /**
    * Tipos cujas linhas são movimento ou saída: o elegível em D é quem está no rebanho ao fim do dia (depois das saídas
@@ -613,12 +615,17 @@ var InventoryService = (function () {
     if (importando.length) {
       lista.push(alerta_('IMPORTACAO_INCOMPLETA', 'ERRO', 'Importação incompleta' + (importando.length > 1 ? ' (' + importando.length + ')' : '') + ': ' + importando.map(function (i) { return i.arquivo_nome || i.tipo; }).join(', ') + '. Retome ou desfaça antes de lançar outros dados.', importando.map(function (i) { return i.import_id; }), 'IMPORTACOES'));
     }
+    // Fase 4, E4.7: os alertas financeiros (títulos vencidos e a vencer, saldo projetado negativo, rateio desatualizado,
+    // lançamento sem conta), pela mesma conta das telas do Financeiro (Caixa.alertas).
+    var fin = Caixa.alertas(L.tx, L);
+    fin.alertas.forEach(function (a) { lista.push(a); });
+    fin.nao_avaliados.forEach(function (a) { nao.push(a); });
     return { data: L.hoje, geradoEm: L.tx.agora, alertas: lista, nao_avaliados: nao };
   }
   /** Consulta `alerta.listar`: `estado` como em `alertas`. */
   function consultaAlertas(estado) {
     return {
-      rota: 'alerta.listar', reads: Utils.unicos(leituras().concat(['IMPORTACOES', 'ESTACOES_MONTA'], HealthService.leiturasAgenda())), acessoCru: true,
+      rota: 'alerta.listar', reads: Utils.unicos(leituras().concat(['IMPORTACOES', 'ESTACOES_MONTA'], HealthService.leiturasAgenda(), Caixa.leiturasAlertas())), acessoCru: true,
       tratador: function (tx) { return alertas(AnimalService.leitor(tx), estado); },
     };
   }

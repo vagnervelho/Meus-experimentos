@@ -96,8 +96,10 @@ test('a tabela B do contrato (CONTRATOS, 50.4) é a do código: cada valor que a
   // Fase 4, E4.2 (seção 56.3): entrou PARCELAS.baixa (COPIA: a baixa da parcela paga do original vai para a correspondente).
   // Fase 4, E4.3 (seção 57): entrou RATEIO.bases (DERIVADO: a base gravada pelo rateio fica na correção com as mesmas entradas).
   // Fase 4, E4.4 (seção 58): entrou RATEIO.descricao (COPIA: a frase com os nomes do cadastro de então; achado do teste aleatório).
-  assert.equal(doCodigo.length, 26);
+  // Fase 4, E4.6 (seção 60): entrou ENTRADA_INICIAL.valor_tabela (DERIVADO: o valor de abertura pela tabela do marco zero fica com
+  // a mesma categoria e o mesmo peso no marco zero).
+  assert.equal(doCodigo.length, 27);
   assert.deepEqual(doContrato, doCodigo);
   const natureza = (n) => doCodigo.filter((x) => x.endsWith(' ' + n)).length;
-  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [14, 7, 5], 'as contagens que o contrato e o registro de alterações citam');
+  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [14, 8, 5], 'as contagens que o contrato e o registro de alterações citam');
 });

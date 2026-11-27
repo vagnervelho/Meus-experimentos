@@ -140,8 +140,148 @@ var TelaFinanceiro = (function () {
       { rotulo: 'Fluxo de caixa', rota: 'financeiro/fluxo', atual: atual === 'fluxo' },
       { rotulo: 'Resultado', rota: 'financeiro/resultado', atual: atual === 'resultado' },
       { rotulo: 'Custos', rota: 'financeiro/custos', atual: atual === 'custos' },
+      { rotulo: 'Alertas', rota: 'financeiro/alertas', atual: atual === 'alertas' },
+      { rotulo: 'Fechamento', rota: 'financeiro/fechamento', atual: atual === 'fechamento' },
     ]));
   }
+
+  // ------------------------------------------------------------------ alertas (Fase 4, E4.7) ----
+  /**
+   * Os alertas financeiros de hoje (alerta.listar, o mesmo do painel; CONTRATOS, seção 59): os títulos vencidos e os que vencem
+   * nos próximos dias, o saldo de caixa projetado negativo, o rateio desatualizado e o lançamento sem conta, cada um com os itens
+   * que o servidor mandou e o caminho para resolver. Nada é contado aqui: a frase, os valores e os itens vêm prontos.
+   */
+  var TITULO_ALERTA = { PARCELA_VENCIDA: 'Títulos vencidos', PARCELA_A_VENCER: 'Vencem nos próximos dias', SALDO_PROJETADO_NEGATIVO: 'Saldo de caixa projetado negativo', RATEIO_DESATUALIZADO: 'Rateio desatualizado', LANCAMENTO_SEM_CONTA: 'Lançamento sem conta' };
+  function itensDoAlerta(a) {
+    if (a.codigo === 'PARCELA_VENCIDA' || a.codigo === 'PARCELA_A_VENCER') {
+      return h('div', null, UI.tabela({
+        id: 'alerta-' + a.codigo.toLowerCase(), rotulo: TITULO_ALERTA[a.codigo], linhas: a.itens, chave: function (x) { return x.parcela_id; }, semPaginacao: true,
+        colunas: [
+          { id: 'data_vencimento', rotulo: 'Vencimento', formatar: function (x) { return Fmt.data(x.data_vencimento); } },
+          { id: 'lancamento', rotulo: 'Lançamento', valor: function (x) { return x.lancamento; }, formatar: function (x) { return link('financeiro/lancamento/' + x.financial_id, x.lancamento + (x.parcelas_do_lancamento > 1 ? ' (parcela ' + x.parcela_num + ')' : '')); } },
+          { id: 'tipo', rotulo: 'Tipo', valor: function (x) { return x.tipo === 'RECEITA' ? 'A receber' : 'A pagar'; } },
+          { id: 'parceiro', rotulo: 'Parceiro', valor: function (x) { return x.parceiro || '—'; } },
+          { id: 'valor', rotulo: 'Valor', num: true, formatar: function (x) { return Fmt.dinheiro(x.valor); } },
+          { id: 'dias_atraso', rotulo: 'Atraso', valor: function (x) { return x.dias_atraso ? x.dias_atraso + (x.dias_atraso === 1 ? ' dia' : ' dias') : '—'; } },
+        ],
+      }).el, h('div', { class: 'acoes' }, link('financeiro/titulos', 'Dar baixa em A pagar e a receber')));
+    }
+    if (a.codigo === 'SALDO_PROJETADO_NEGATIVO') {
+      return h('div', null, UI.pares([['Saldo de caixa hoje', Fmt.dinheiro(a.saldo_hoje)], ['Fica negativo em', Fmt.data(a.data) + ' (' + Fmt.dinheiro(a.saldo) + ')'], ['Menor saldo previsto', Fmt.data(a.menor.data) + ' (' + Fmt.dinheiro(a.menor.saldo) + ')']], 'resumo-revisao'),
+        h('div', { class: 'acoes' }, link('financeiro/fluxo', 'Ver o fluxo de caixa')));
+    }
+    return UI.tabela({
+      id: 'alerta-' + a.codigo.toLowerCase(), rotulo: TITULO_ALERTA[a.codigo] || a.codigo, linhas: a.itens || [], chave: function (x) { return x.financial_id; }, semPaginacao: true,
+      colunas: [
+        { id: 'lancamento', rotulo: 'Lançamento', valor: function (x) { return x.lancamento; }, formatar: function (x) { return link('financeiro/lancamento/' + x.financial_id, x.lancamento); } },
+        { id: 'data_competencia', rotulo: 'Competência', formatar: function (x) { return x.data_competencia ? Fmt.data(x.data_competencia) : '—'; } },
+        { id: 'valor', rotulo: 'Valor', num: true, formatar: function (x) { return x.valor === null ? '—' : Fmt.dinheiro(x.valor); } },
+        { id: 'mensagem', rotulo: 'O que houve', valor: function (x) { return x.mensagem || (x.conta_id ? 'A conta "' + x.conta_id + '" não está no plano de contas.' : 'Sem conta.'); } },
+      ],
+    }).el;
+  }
+  function montarAlertas(el) {
+    var vivo = true;
+    cabecalho(el, 'alertas');
+    var corpo = h('div', { dataset: { alertasFinanceiros: '1' } });
+    el.appendChild(corpo);
+    async function carregar() {
+      Util.limpar(corpo);
+      corpo.appendChild(UI.carregando('Conferindo os alertas…'));
+      try {
+        var r = (await Cliente.consulta('alerta.listar', {})).data;
+        if (!vivo) return;
+        Util.limpar(corpo);
+        var lista = (r.alertas || []).filter(function (a) { return a.grupo === 'FINANCEIRO'; });
+        var nao = (r.nao_avaliados || []).filter(function (a) { return a.grupo === 'FINANCEIRO'; });
+        corpo.appendChild(UI.nota('Os alertas de hoje (' + Fmt.data(r.data) + '), pela mesma conta das outras partes do Financeiro. Eles também aparecem no Início.', 'info'));
+        if (!lista.length) corpo.appendChild(UI.vazio({ texto: 'Nenhum alerta financeiro hoje.' }));
+        lista.forEach(function (a) {
+          corpo.appendChild(UI.secao(TITULO_ALERTA[a.codigo] || a.codigo, h('div', null, UI.nota(a.mensagem, a.nivel === 'ERRO' ? 'erro' : 'aviso'), itensDoAlerta(a)), { dado: 'alerta-' + a.codigo }));
+        });
+        nao.forEach(function (a) { corpo.appendChild(h('p', { class: 'suave', dataset: { naoAvaliado: a.codigo }, text: 'Não avaliado: ' + a.mensagem })); });
+      } catch (e) {
+        if (!vivo) return;
+        Util.limpar(corpo);
+        corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: carregar } }));
+      }
+    }
+    carregar();
+    return function () { vivo = false; };
+  }
+
+  // ------------------------------------------------------------------ fechamento (Fase 4, E4.7) ----
+  /**
+   * O fechamento do período financeiro (financeiro.periodos e financeiro.fechamento; CONTRATOS, seção 59): a data do
+   * fechamento, os meses com a situação, o resultado e o caixa de cada um, os títulos do mês em aberto, fechar e reabrir com a
+   * justificativa (a folha mostra o que o servidor diz que acontece) e o histórico. Tudo vem pronto do servidor.
+   */
+  var SITUACAO_MES = { FECHADO: 'Fechado', FECHADO_EM_PARTE: 'Fechado em parte', ABERTO: 'Aberto', EM_ANDAMENTO: 'Em andamento' };
+  function folhaFechamento(m, acao, origem, aoFim) {
+    var info = acao === 'FECHAR' ? m.fechar : m.reabrir;
+    return Cadastro.folha({
+      titulo: (acao === 'FECHAR' ? 'Fechar ' : 'Reabrir ') + m.rotulo, rota: 'financeiro.fechamento', origem: origem, idBase: 'fch', perigo: acao === 'REABRIR', verbo: acao === 'FECHAR' ? 'Fechar o mês' : 'Reabrir o mês',
+      defs: [{ id: 'justificativa', rotulo: acao === 'FECHAR' ? 'Por que fechar (fica na auditoria)' : 'Por que reabrir (fica na auditoria)', tipo: 'texto', obrigatorio: true }],
+      extra: UI.nota(info.mensagem, acao === 'FECHAR' ? 'info' : 'aviso'),
+      montar: function (v) { return { acao: acao, mes: m.mes, justificativa: v.justificativa }; },
+      sucesso: function (d) { return d && d.fechado_ate ? 'Financeiro fechado até ' + Fmt.data(d.fechado_ate) + '.' : 'Nenhum mês fica fechado.'; },
+      aoSalvar: function () { if (aoFim) aoFim(); },
+    });
+  }
+  function montarFechamento(el) {
+    var vivo = true;
+    cabecalho(el, 'fechamento');
+    var corpo = h('div', { dataset: { fechamento: '1' } });
+    el.appendChild(corpo);
+    async function carregar() {
+      Util.limpar(corpo);
+      corpo.appendChild(UI.carregando('Carregando os meses…'));
+      try {
+        var r = (await Cliente.consulta('financeiro.periodos', {})).data;
+        if (!vivo) return;
+        Util.limpar(corpo);
+        corpo.appendChild(h('div', { class: 'indicadores', role: 'list', dataset: { resumoFechamento: '1' } },
+          UI.indicador('Financeiro fechado até', r.fechado_ate ? Fmt.data(r.fechado_ate) : 'Nenhum mês', r.fechado_ate ? 'o que tem data até aqui pede justificativa para mudar' : 'tudo aberto', 'fechado-ate'),
+          r.fecha === null ? null : UI.indicador('Três visões', r.fecha ? 'Conciliadas' : 'Não conciliam', 'caixa, resultado e patrimônio até hoje', 'conciliacao')));
+        corpo.appendChild(UI.nota('Fechar um mês fecha tudo até o fim dele. Depois, lançar, cancelar, dar ou desfazer baixa, dividir parcela, ratear ou mudar preço com data até lá pede a confirmação com uma justificativa (que fica na auditoria). Reabrir devolve o fechamento à véspera do mês.', 'info'));
+        if (r.motivo) { corpo.appendChild(UI.nota(r.mensagem, 'aviso')); return; }
+        corpo.appendChild(UI.tabela({
+          id: 'fechamento-meses', rotulo: 'Meses', linhas: r.meses, chave: function (m) { return m.mes; }, semPaginacao: true,
+          colunas: [
+            { id: 'rotulo', rotulo: 'Mês', valor: function (m) { return m.mes; }, formatar: function (m) { return m.rotulo; } },
+            { id: 'situacao', rotulo: 'Situação', valor: function (m) { return SITUACAO_MES[m.situacao] || m.situacao; } },
+            { id: 'resultado', rotulo: 'Resultado', num: true, formatar: function (m) { return Fmt.dinheiro(m.resultado); } },
+            { id: 'caixa', rotulo: 'Caixa líquido', num: true, formatar: function (m) { return Fmt.dinheiro(m.caixa); } },
+            { id: 'lancamentos', rotulo: 'Lançamentos', num: true },
+            { id: 'em_aberto', rotulo: 'Títulos do mês em aberto', valor: function (m) { return m.em_aberto.n; }, formatar: function (m) { return m.em_aberto.n ? m.em_aberto.n + ' (' + [m.em_aberto.a_pagar ? Fmt.dinheiro(m.em_aberto.a_pagar) + ' a pagar' : null, m.em_aberto.a_receber ? Fmt.dinheiro(m.em_aberto.a_receber) + ' a receber' : null].filter(Boolean).join(', ') + ')' : '—'; } },
+            { id: 'acao', rotulo: 'Ação', ordenavel: false, formatar: function (m) {
+              if (m.fechar.pode) return UI.botao('Fechar', { atributos: { 'data-fechar': m.mes }, aoClicar: function (ev) { folhaFechamento(m, 'FECHAR', ev.currentTarget, carregar); } });
+              if (m.reabrir.pode) return UI.botao('Reabrir', { atributos: { 'data-reabrir': m.mes }, aoClicar: function (ev) { folhaFechamento(m, 'REABRIR', ev.currentTarget, carregar); } });
+              return h('span', { class: 'suave', text: m.situacao === 'EM_ANDAMENTO' ? 'fecha quando terminar' : '—' });
+            } },
+          ],
+        }).el);
+        corpo.appendChild(UI.secao('Histórico do fechamento', r.historico.length ? UI.tabela({
+          id: 'fechamento-historico', rotulo: 'Histórico do fechamento', linhas: r.historico, chave: function (x) { return x.instante + ':' + (x.op_id || ''); }, semPaginacao: true,
+          colunas: [
+            { id: 'instante', rotulo: 'Quando', valor: function (x) { return x.instante; }, formatar: function (x) { return Fmt.instante(x.instante); } },
+            { id: 'usuario', rotulo: 'Quem', valor: function (x) { return x.usuario || '—'; } },
+            { id: 'acao', rotulo: 'O quê', valor: function (x) { return x.acao === 'FECHOU' ? 'Fechou até ' + Fmt.data(x.para) : 'Reabriu: ' + (x.para ? 'fechado até ' + Fmt.data(x.para) : 'nenhum mês fechado') + (x.de ? ' (antes, até ' + Fmt.data(x.de) + ')' : ''); } },
+            { id: 'justificativa', rotulo: 'Justificativa', valor: function (x) { return x.justificativa || '—'; } },
+          ],
+        }).el : h('p', { class: 'suave', text: 'O financeiro ainda não foi fechado.' }), { dado: 'historico-fechamento' }));
+      } catch (e) {
+        if (!vivo) return;
+        Util.limpar(corpo);
+        corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: carregar } }));
+      }
+    }
+    carregar();
+    return function () { vivo = false; };
+  }
+  Telas.registrar('financeiro/alertas', { titulo: 'Alertas financeiros', modulo: 'FINANCEIRO', montar: montarAlertas });
+  Telas.registrar('financeiro/fechamento', { titulo: 'Fechamento do financeiro', modulo: 'FINANCEIRO', montar: montarFechamento });
+
   function montarLista(el) {
     var vivo = true;
     cabecalho(el, 'lancamentos');

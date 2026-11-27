@@ -70,10 +70,10 @@ test('roteador: rota desconhecida e rota de fase futura → NOT_FOUND; pedido ma
   const ops = s.tabela('OPERACOES').length;
   const nf = chamar(s, { rota: 'animal.apagar', dados: {} });
   assert.deepEqual([nf.error.code, /desconhecida/.test(nf.error.message)], ['NOT_FOUND', true]);
-  // Fase 4, E4.4 e E4.5 (CONTRATOS, seção 58): o resultado e os custos foram entregues; o preço de referência ainda é de etapa futura.
-  const fut = chamar(s, { rota: 'preco.salvar', dados: {} });
+  // Fase 4, E4.6 (CONTRATOS, seção 60): o preço de referência foi entregue; os relatórios continuam de fase futura.
+  const fut = chamar(s, { rota: 'relatorio.obter', dados: {} });
   assert.equal(fut.error.code, 'NOT_FOUND');
-  assert.match(fut.error.message, /Financeiro, que chega na fase 4/);
+  assert.match(fut.error.message, /Relatórios, que chega na fase 5/);
   for (const [pedido, campo] of [
     [null, null], [[1, 2], null], [{ dados: {} }, 'rota'], [{ rota: 'evento.listar', dados: [1] }, 'dados'],
     [{ rota: 'evento.listar', ambiente: 'PRODUCAO_X' }, 'ambiente'], [{ rota: 'evento.listar', avisosAceitos: 'X' }, 'avisosAceitos'],

@@ -1312,9 +1312,27 @@ var AuditService = (function () {
    * evento permite recalcular (BASE_DA_LINHA) e a base estimada da venda só com o peso do lote. Nunca recalcula em silêncio.
    */
   function conferirBaseRateio_(tx, col) {
-    var repo = tx.repo;
     col.aplicar('BASE_RATEIO');
-    if (!['FINANCEIRO', 'RATEIOS', 'ALOCACOES_FINANCEIRAS', 'PARCELAS', 'EVENTOS', 'EVENTO_ANIMAIS'].every(function (t) { return repo.carregada(t); })) return;
+    basesDesatualizadas(tx).forEach(function (a) { col.achado('BASE_RATEIO', { tabela: a.tabela, id: a.id, mensagem: a.mensagem }); });
+  }
+  /**
+   * Os rateios que valem com a base desatualizada (03b, seção 12.3; 07, seção 3.4): a mesma conta no alerta BASE_RATEIO da
+   * verificação de integridade e no alerta "rateio desatualizado" do painel e do Financeiro (Fase 4, E4.7; Caixa.alertas), uma
+   * regra só. [{tabela (RATEIOS | ALOCACOES_FINANCEIRAS), id, rateio_id, financial_id, mensagem}]. `L` (opcional) é o leitor
+   * do AnimalService que quem chama já montou.
+   */
+  function basesDesatualizadas(tx, leitor) {
+    var repo = tx.repo;
+    var out = [];
+    var col = {
+      achado: function (codigo, a) {
+        var r = a.tabela === 'RATEIOS' ? repo.porId('RATEIOS', a.id) : null;
+        var al = a.tabela === 'ALOCACOES_FINANCEIRAS' ? (tx.cru ? tx.cru.cruPorId('ALOCACOES_FINANCEIRAS', a.id) : repo.porId('ALOCACOES_FINANCEIRAS', a.id)) : null;
+        var rateio = r || (al ? repo.porId('RATEIOS', al.rateio_id) : null) || {};
+        out.push({ tabela: a.tabela, id: a.id, rateio_id: rateio.rateio_id || null, financial_id: rateio.financial_id || null, mensagem: a.mensagem });
+      },
+    };
+    if (!['FINANCEIRO', 'RATEIOS', 'ALOCACOES_FINANCEIRAS', 'PARCELAS', 'EVENTOS', 'EVENTO_ANIMAIS'].every(function (t) { return repo.carregada(t); })) return out;
     // Base de cada animal pelo critério, a partir da linha do evento (03b, seção 12.3): VALOR_INDIVIDUAL, o valor do animal
     // no evento; DIRETO, o valor do próprio lançamento; PESO_VIVO, o peso do evento; PESO_CARCACA, a carcaça do animal no
     // evento; CABECAS, 1. A base estimada (última pesagem escalada, registrada na justificativa) e a MANUAL não se
@@ -1327,7 +1345,7 @@ var AuditService = (function () {
     };
     var f = Timeline.LEITURAS.every(function (t) { return repo.carregada(t); }) ? Timeline.fonte(tx, {}) : null;
     var nomeDe = function (id) { return rotuloAnimal_(tx.cru ? tx.cru.cruPorId('ANIMAIS', id) : null, id); };
-    var L = null;
+    var L = leitor || null;
     repo.vigentes('RATEIOS').forEach(function (r) {
       // O rateio de um evento RATEIO (Fase 4, E4.3): a base refeita pela mesma conta do evento (Rateio.bases, com o critério, o
       // escopo, o período e a data-base gravados): pesagem, transferência, venda ou morte lançadas depois mudam a base.
@@ -1378,6 +1396,7 @@ var AuditService = (function () {
         }
       });
     });
+    return out;
   }
   /**
    * Tipo da linha de detalhe esperado para o evento (03a, seção 3, SUBTIPO_EVENTO; 03b, seção 2.4): null = o evento não
@@ -2464,20 +2483,51 @@ var AuditService = (function () {
     t.antes.cru.cru('PARCELAS').forEach(function (p) { velhas[p.parcela_id] = p; });
     var fechada = function (d) { return !vazio_(d) && d <= params.fin_bloqueio_ate; };
     var achada = null;
+    var dividida = null;
     t.depois.cru.cru('PARCELAS').forEach(function (p) {
       if (achada) return;
       var v = velhas[p.parcela_id] || null;
       var antes = v && v.status === 'LIQUIDADA' ? v.data_pagamento : null;
       var depois = p.status === 'LIQUIDADA' ? p.data_pagamento : null;
-      if (antes === depois && (!v || v.valor_pago === p.valor_pago)) return;
       // A parcela nova de um lançamento novo (o evento que nasce pago) já pediu o aviso pela competência do lançamento.
       if (!v && !t.antes.cru.cruPorId('FINANCEIRO', p.financial_id)) return;
+      // Fase 4, E4.7: o desdobramento (a baixa em parte ou a divisão) troca os títulos do lançamento no dia em que é registrado
+      // (Caixa.parcelasEm: a parcela dividida vale até esse dia); com o fechamento até esse dia, mexe no período fechado.
+      if (!dividida && ((v && v.status === 'ABERTA' && p.status === 'CANCELADA') || (!v && !vazio_(p.parcela_origem_id))) && fechada(t.antes.hoje)) dividida = p;
+      if (antes === depois && (!v || v.valor_pago === p.valor_pago)) return;
       if (fechada(antes) || fechada(depois)) achada = { p: p, data: fechada(antes) ? antes : depois };
     });
+    if (!achada && dividida) {
+      var origem = vazio_(dividida.parcela_origem_id) ? dividida : t.depois.cru.cruPorId('PARCELAS', dividida.parcela_origem_id) || dividida;
+      var finD = t.depois.cru.cruPorId('FINANCEIRO', dividida.financial_id) || {};
+      var aD = FinancialService.avisoPeriodo(params, t.antes.hoje, 'A divisão da parcela ' + origem.parcela_num + ' de "' + (finD.descricao || finD.natureza || 'lançamento') + '", que este comando faz hoje,');
+      return [Validation.detalhe({ codigo: aD.codigo, campo: 'justificativa_aviso', mensagem: aD.mensagem })];
+    }
     if (!achada) return [];
     var fin = t.depois.cru.cruPorId('FINANCEIRO', achada.p.financial_id) || {};
     var a = FinancialService.avisoPeriodo(params, achada.data, 'A baixa da parcela ' + achada.p.parcela_num + ' de "' + (fin.descricao || fin.natureza || 'lançamento') + '", que este comando muda,');
     return [Validation.detalhe({ codigo: a.codigo, campo: 'justificativa_aviso', mensagem: a.mensagem })];
+  }
+  /**
+   * O preço de referência do período fechado (Fase 4, E4.7; o patrimônio numa data usa o preço que valia nela: 03a, seção
+   * 4.14): o comando que grava ou muda uma linha de TABELA_PRECOS com a vigência começando até `fin_bloqueio_ate` muda o
+   * patrimônio de uma data do período fechado e pede PERIODO_BLOQUEADO, um só. Lê a linha pelo retrato de depois e, quando o
+   * comando não leu a aba, pela auditoria do plano (a tabela só cresce por `preco.salvar`, com a auditoria da criação).
+   */
+  function avisoDosPrecos_(t, params) {
+    var ids = {};
+    (t.auditoria || []).forEach(function (l) { if (l.entidade === 'TABELA_PRECOS' && !vazio_(l.entity_id)) (ids[l.entity_id] = ids[l.entity_id] || []).push(l); });
+    var achado = null;
+    Object.keys(ids).sort().forEach(function (id) {
+      if (achado) return;
+      var depois = t.depois.repo.carregada('TABELA_PRECOS') ? t.depois.cru.cruPorId('TABELA_PRECOS', id) : null;
+      var antes = t.antes.repo.carregada('TABELA_PRECOS') ? t.antes.cru.cruPorId('TABELA_PRECOS', id) : null;
+      var vig = ids[id].filter(function (l) { return l.campo === 'vigencia_inicio'; }).map(function (l) { return l.valor_novo; })[0];
+      var datas = [vig, antes && antes.vigencia_inicio, depois && depois.vigencia_inicio].filter(function (d) { return !vazio_(d); }).sort();
+      if (datas.length && datas[0] <= params.fin_bloqueio_ate) achado = { id: id, data: datas[0] };
+    });
+    if (!achado) return [];
+    return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: 'O preço de referência que este comando grava vale a partir de ' + br_(achado.data) + ', dentro do período financeiro fechado (até ' + br_(params.fin_bloqueio_ate) + '): ele muda o patrimônio de datas já fechadas. Confirme com uma justificativa.' })];
   }
   /**
    * O rateio do período fechado (RN-082; Fase 4, E4.3; CONTRATOS, seção 57): o comando que muda o rateio que vale num lançamento
@@ -2523,7 +2573,12 @@ var AuditService = (function () {
       var cancelou = !!v && v.status === 'ATIVO' && f.status === 'CANCELADO';
       if ((criou || cancelou) && !vazio_(f.data_competencia) && FinancialService.avisoPeriodo(params, f.data_competencia, '-')) mexidos.push({ f: f, criou: criou });
     });
-    if (!mexidos.length) { var baixas = avisoDasBaixas_(t, params); return baixas.length ? baixas : avisoDosRateios_(t, params); }
+    if (!mexidos.length) {
+      var baixas = avisoDasBaixas_(t, params);
+      if (baixas.length) return baixas;
+      var rateios = avisoDosRateios_(t, params);
+      return rateios.length ? rateios : avisoDosPrecos_(t, params);
+    }
     mexidos.sort(function (a, b) { return a.f.data_competencia < b.f.data_competencia ? -1 : a.f.data_competencia > b.f.data_competencia ? 1 : 0; });
     var m = mexidos[0];
     var oque = 'O lançamento "' + (m.f.descricao || m.f.natureza) + '", que este comando ' + (m.criou ? 'cria' : 'cancela') + (mexidos.length > 1 ? ' (e mais ' + (mexidos.length - 1) + ')' : '') + ',';
@@ -2553,5 +2608,6 @@ var AuditService = (function () {
     propriosDoLote: propriosDoLote,
     politicaDosAvisos: politicaDosAvisos,
     avisosDaTrava: avisosDaTrava,
+    basesDesatualizadas: basesDesatualizadas,
   };
 })();

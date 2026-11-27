@@ -137,6 +137,18 @@ var EventService = (function () {
   function leiturasEvento(tipo) {
     return Utils.unicos(EventCatalog.leituras(tipo).concat(Timeline.LEITURAS, ['ANEXOS']));
   }
+  /**
+   * Planeja, dentro do tratador de OUTRO comando, a correção de um evento com o MESMO planejamento de evento.corrigir (o pedido
+   * com `event_id`, `justificativa` e `mudanca` ou o evento inteiro), sem abrir unidade própria: o valor de abertura do rebanho
+   * inicial pela tabela de preços (Patrimonio, `preco.aplicarAbertura`), uma correção por rebanho inicial na mesma operação.
+   * opcoes: {recalcularAbertura: true — o valor de cada animal refeito pela tabela de hoje, sem o congelado do original}. O tx
+   * precisa ter lido `leiturasEvento(tipo)` e ter acesso cru; `tx.dados.justificativa` é a do comando. Devolve o resultado do
+   * tratador ({erros} ou {avisos, resumo, impactos, derivados, resposta}); com erros, nada entra no plano.
+   */
+  function planejarCorrecao(tx, dados, opcoes) {
+    var o = opcoes || {};
+    return planejarEvento_(tx, 'corrigir', { dados: dados || {}, recalcularAbertura: o.recalcularAbertura === true });
+  }
   function corrigir(ctx, pedido) {
     return UnitOfWork.run(ctx, comando('corrigir', pedido));
   }
@@ -391,6 +403,8 @@ var EventService = (function () {
     var ctxEv = { tipo: tipo, subtipo: subtipo, ev: ev, campos: campos, original: original, plano: plano, itens: [], criadosOriginal: {}, auditorias: [] };
     // O ponto único da correção: o que ela mantém do original (as cópias congeladas e os derivados; Correcao.congelado).
     ctxEv.correcao = Correcao.contexto(m.repo, original, m.tx.cru);
+    // A aplicação de novo do valor de abertura pela tabela de preços (Patrimonio): o valor de cada animal sem o congelado.
+    ctxEv.recalcularAbertura = !!(opcoes && opcoes.recalcularAbertura === true);
     m.dataEv = ev.event_date;
     if (original) {
       // A raça que o original deu a cada animal criado (os atributos da criação): a correção só a grava no cadastro quando a muda.
@@ -4207,12 +4221,20 @@ var EventService = (function () {
 
   // ------------------------------------------------------------------ valor de abertura ----
   /**
-   * Valor de abertura (03b, seções 10.3 e 13): um lançamento AQUISICAO_ANIMAIS na conta SALDO_ABERTURA_REBANHO,
-   * sem parcela (não é caixa), com rateio VALOR_INDIVIDUAL (DIRETO com um animal) e uma alocação por animal.
+   * Valor de abertura (03b, seções 2.6, 10.3 e 13): um lançamento AQUISICAO_ANIMAIS na conta SALDO_ABERTURA_REBANHO,
+   * sem parcela (não é caixa), com rateio VALOR_INDIVIDUAL (DIRETO com um animal) e uma alocação por animal. O modo do evento
+   * (`valor_abertura_origem`, um só por evento): INFORMADO (o valor digitado em cada animal; o vazio com valor digitado) ou
+   * TABELA_PRECOS (o valor de cada animal pela tabela de preços do marco zero: `aberturaPelaTabela_`).
    */
   function abertura_(m, ctxEv) {
+    var modo = nulo_(ctxEv.campos.valor_abertura_origem);
+    if (modo === 'TABELA_PRECOS') aberturaPelaTabela_(m, ctxEv);
     var com = ctxEv.itens.filter(function (it) { return it.linhaEA && typeof it.linhaEA.valor_individual === 'number'; });
-    if (!com.length) return;
+    ctxEv.aberturaOrigem = modo === 'TABELA_PRECOS' ? 'TABELA_PRECOS' : com.length ? 'INFORMADO' : null;
+    if (!com.length) {
+      if (ctxEv.aberturaTabela) ctxEv.abertura = { total: 0, animais: 0, data: ctxEv.ev.event_date, origem: 'TABELA_PRECOS', tabela: ctxEv.aberturaTabela };
+      return;
+    }
     var conta = m.repo.unico('PLANO_CONTAS', 'codigo', CONTA_ABERTURA);
     if (!conta || conta.ativo === false) throw Validation.erro('CONFIG', 'A conta "Saldo de abertura do rebanho" não está no plano de contas. Execute a configuração inicial.');
     if (m.col.temErros()) return;
@@ -4237,9 +4259,93 @@ var EventService = (function () {
       ctxEv.plano.ALOCACOES_FINANCEIRAS.push({ alloc_id: m.tx.novoId(), rateio_id: ratId, financial_id: finId, animal_id: it.animal_id, base_valor: porChave[it.codigo_interno].base, valor_alocado: porChave[it.codigo_interno].valor });
     });
     ev.total_value = total;
-    ctxEv.abertura = { total: total, animais: com.length, data: ev.event_date };
+    ctxEv.abertura = { total: total, animais: com.length, data: ev.event_date, origem: ctxEv.aberturaOrigem, tabela: ctxEv.aberturaTabela || null };
     var aviso = FinancialService.avisoPeriodo(m.params, ev.event_date, 'O valor de abertura');
     if (aviso) avisoItem_(m, null, aviso.codigo, aviso.mensagem);
+  }
+  /**
+   * O valor de abertura pela tabela de preços do marco zero (07, seção 6: "em massa pela TABELA_PRECOS de D0"; 03a, seção 4.3.3:
+   * ABERTURA_ESTIMADA): o valor de cada animal é o do patrimônio no marco zero (Patrimonio.valorDoAnimal — o valor manual do
+   * animal, o preço da categoria dele em D0 ou a linha geral; o peso vigente em D0) sobre o animal como fica com este lançamento
+   * (a mesma categoria e o mesmo peso que as consultas dão em D0 depois dele). Sem referência ou sem peso para a base, o animal
+   * fica sem valor (contado). Fato congelado: na correção, o animal cuja categoria e cujo peso no marco zero não mudam fica com o
+   * valor do original (Correcao.congelado: o preço gravado depois não muda o lançamento), salvo a aplicação de novo
+   * (`ctxEv.recalcularAbertura`, preco.aplicarAbertura). Um evento usa um modo só: o valor digitado num animal é recusado.
+   */
+  function aberturaPelaTabela_(m, ctxEv) {
+    var D0 = ctxEv.ev.event_date;
+    var t = { animais: 0, valorados: 0, sem_referencia: 0, sem_peso: 0, mantidos: 0 };
+    ctxEv.aberturaTabela = t;
+    var itens = ctxEv.itens.filter(function (it) { return it.linhaEA && it.animal_id && Number(it.linhaEA.efeito_inventario) === 1; });
+    itens.forEach(function (it) {
+      if (typeof it.dados.valor_abertura === 'number') erroItem_(m, it, 'valor_abertura', 'VALOR_ABERTURA_DA_TABELA', 'com o valor de abertura pela tabela de preços, o valor de cada animal vem da tabela: tire o valor digitado ou escolha o valor informado por animal.');
+    });
+    if (m.col.temErros() || !itens.length || !Utils.dataValida(D0)) return;
+    var T = Patrimonio.tabela(m.repo);
+    var L = leitorDaAbertura_(m, ctxEv, itens);
+    var Lo = ctxEv.original && !ctxEv.recalcularAbertura ? AnimalService.leitor(m.tx, { fonte: m.real, parametros: m.params }) : null;
+    itens.forEach(function (it) {
+      t.animais++;
+      var depois = noMarcoZero_(L, D0, animalDoLancamento_(m, L, it));
+      var cong = null;
+      if (Lo) {
+        var row = m.real.animal(it.animal_id);
+        var antes = row ? noMarcoZero_(Lo, D0, row) : null;
+        cong = Correcao.congelado(ctxEv.correcao, 'ENTRADA_INICIAL.valor_tabela', { animal_id: it.animal_id, antes: antes, depois: depois });
+      }
+      var valor;
+      if (cong) {
+        valor = cong.v;
+        t.mantidos++;
+        if (valor === null) t.sem_referencia++;
+      } else {
+        var v = Patrimonio.valorDoAnimal(T, it.animal_id, depois.category_id, D0, depois.peso, m.params);
+        valor = v.valor;
+        if (valor === null) { if (v.sem_peso) t.sem_peso++; else t.sem_referencia++; }
+      }
+      if (typeof valor === 'number') { it.linhaEA.valor_individual = valor; t.valorados++; }
+    });
+  }
+  /** A categoria e o peso vigente do animal no marco zero (as contas do patrimônio): {category_id, kg, peso}. */
+  function noMarcoZero_(L, D0, a) {
+    var cat = AnimalService.categoriaEm(L, a, D0);
+    var peso = AnimalService.pesoVigente(L, a, D0, cat);
+    return { category_id: cat ? cat.category_id : null, kg: typeof peso.kg === 'number' ? peso.kg : null, peso: peso };
+  }
+  /**
+   * O leitor do lançamento para o valor pela tabela: a fonte com as linhas, pesagens e registros dele (`leitorDoLancamento_`), a
+   * posição dele na ordem do dia (a do original, na correção) e as crias com a mãe que ele lhes dá (a fêmea parida no marco zero
+   * pela cria declarada no mesmo lançamento; os animais que ele tira do rebanho não contam).
+   */
+  function leitorDaAbertura_(m, ctxEv, itens) {
+    var L = leitorDoLancamento_(m, ctxEv);
+    var ordem = m.f.ordemSeq;
+    L.f.ordemSeq = function (id) { return id === ctxEv.ev.event_id ? ctxEv.ev.ordem_seq : ordem.call(m.f, id); };
+    var fora = {};
+    itens.forEach(function (it) { fora[it.animal_id] = true; });
+    (ctxEv.removidos || []).forEach(function (id) { fora[id] = true; });
+    var filhos = {};
+    Object.keys(L.filhosMae).forEach(function (mae) {
+      var l = L.filhosMae[mae].filter(function (c) { return !fora[c.animal_id]; });
+      if (l.length) filhos[mae] = l;
+    });
+    itens.forEach(function (it) {
+      var mae = it.genealogia ? it.genealogia.mae_id : null;
+      if (!vazio_(mae)) (filhos[mae] = filhos[mae] || []).push({ animal_id: it.animal_id, mae_id: mae, data_nascimento: it.final ? nulo_(it.final.data_nascimento) : null });
+    });
+    L.filhosMae = filhos;
+    return L;
+  }
+  /** O animal do item como fica com o lançamento: o cadastro gravado (se já existe) com a projeção sobre a fonte do lançamento. */
+  function animalDoLancamento_(m, L, it) {
+    var row = m.f.animal(it.animal_id) || {};
+    var proj = Timeline.projetarAnimal(L.f, it.animal_id).campos;
+    var a = {};
+    Object.keys(row).forEach(function (k) { a[k] = row[k]; });
+    Object.keys(proj).forEach(function (k) { a[k] = proj[k]; });
+    a.animal_id = it.animal_id;
+    if (vazio_(a.codigo_interno)) a.codigo_interno = it.codigo_interno || null;
+    return a;
   }
 
   // ------------------------------------------------------------------ avisos, plano e resposta ----
@@ -4372,7 +4478,7 @@ var EventService = (function () {
     var ev = ctxEv.ev;
     aplicarPolitica_(m);
     var extra = {
-      justificativa: ctxEv.original ? nulo_(m.tx.dados.justificativa) : null, valor_abertura_origem: ctxEv.abertura ? 'INFORMADO' : null,
+      justificativa: ctxEv.original ? nulo_(m.tx.dados.justificativa) : null, valor_abertura_origem: ctxEv.aberturaOrigem || null,
       gta_numero: ctxEv.tipo === 'TRANSFERENCIA' && typeof ctxEv.campos.gta_numero === 'string' ? nulo_(Utils.aparar(ctxEv.campos.gta_numero)) : null,
       deducoes: ctxEv.deducoes && ctxEv.deducoes.length ? ctxEv.deducoes : null,
       acao: ctxEv.tipo === 'MARCACAO' ? ctxEv.ev.payload_json.acao : null,
@@ -4872,6 +4978,7 @@ var EventService = (function () {
     leiturasEntrada: leiturasEntrada,
     planejarEventoImportado: planejarEventoImportado,
     leiturasEvento: leiturasEvento,
+    planejarCorrecao: planejarCorrecao,
     conferirRestauracao: conferirRestauracao,
     conferirEstoqueSem: conferirEstoqueSem,
     HISTORICO_IMPORTADO: HISTORICO_IMPORTADO,

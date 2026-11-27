@@ -140,7 +140,7 @@ var EventCatalog = (function () {
       l.push(a_('data_entrada_confianca', 'Chegada é', 'lista', { opcoes: CONFIANCAS, obrigatorio_se: quando_('data_entrada', true) }));
       l.push(a_('peso', 'Peso vivo', 'decimal', { unidade: 'kg', min: 0.1, max: PESO_MAX_KG, casas: 1 }));
       l.push(a_('metodo_pesagem', 'Como foi pesado', 'lista', { opcoes: ['BALANCA', 'FITA', 'ESTIMATIVA_VISUAL'], visivel_se: quando_('peso', true), obrigatorio_se: quando_('peso', true) }));
-      l.push(a_('valor_abertura', 'Valor de abertura', 'dinheiro', { min: 0.01, ajuda: 'Opcional. Custo de referência do animal no marco zero (não é caixa).' }));
+      l.push(a_('valor_abertura', 'Valor de abertura', 'dinheiro', { min: 0.01, mostrar_se: quando_('valor_abertura_origem', ['INFORMADO']), ajuda: 'Opcional. Custo de referência do animal no marco zero (não é caixa).' }));
     }
     l.push(a_('outras_identificacoes', 'Outras identificações', 'texto', { ajuda: 'Brinco do vendedor, chip (RFID), SISBOV ou tatuagem: escolha o tipo e digite o número.' }));
     l.push(a_('observacoes', 'Observações deste animal', 'texto'));
@@ -648,11 +648,15 @@ var EventCatalog = (function () {
   var DEFINICOES = {
     ENTRADA_INICIAL: {
       frequente: false, selecao_animais: 'NOVOS', filtro_elegiveis: null, modo_entrada: 'FORM', revisao: 'SERVIDOR', critico: true,
-      reads: LEITURAS_MOTOR.concat(LEITURAS_FINANCEIRO),
+      // Fase 4, E4.6: TABELA_PRECOS, o valor de abertura pela tabela de preços do marco zero (Patrimonio; 07, seção 6).
+      reads: LEITURAS_MOTOR.concat(LEITURAS_FINANCEIRO, ['TABELA_PRECOS']),
       campos: [
         c_('event_date', 'Data do inventário inicial', 'data', { default: { de: 'CONFIGURACOES.data_marco_zero' }, ajuda: 'Sempre a data do marco zero.' }),
         c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { default: { de: 'CONFIGURACOES.propriedade_padrao_id' } }),
         c_('responsible', 'Responsável pela contagem', 'texto'),
+        // O modo do valor de abertura (03b, seção 2.6: um evento usa um modo só): digitado em cada animal ou pela tabela de preços
+        // do marco zero (o servidor calcula o valor de cada animal pela categoria e pelo peso no marco zero; 07, seção 6).
+        c_('valor_abertura_origem', 'Valor de abertura', 'lista', { opcoes: ['INFORMADO', 'TABELA_PRECOS'], default: 'INFORMADO', ajuda: 'Informado em cada animal (opcional) ou pela tabela de preços do marco zero (o valor de cada animal vem da tabela).' }),
         c_('notes', 'Observações', 'texto'),
       ],
       campos_animal: camposNovoAnimal_(true),

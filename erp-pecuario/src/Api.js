@@ -132,7 +132,11 @@ var Api = (function () {
     'lista.salvar': comando_(function (ctx, p) { return Config.salvarLista(ctx, p); }),
     // Fase 4, E4.1 (CONTRATOS, seção 56): o plano de contas (criar, renomear, reordenar, desativar).
     'conta.salvar': comando_(function (ctx, p) { return Config.salvarConta(ctx, p); }),
-    'preco.salvar': futura_(4, 'Financeiro'),
+    // Fase 4, E4.6 (CONTRATOS, seção 60): o preço de referência com vigência (só de inserção) e o valor de abertura do rebanho
+    // inicial pela tabela do marco zero, aplicado em massa e desfeito (com a prévia do servidor).
+    'preco.salvar': comando_(function (ctx, p) { return Patrimonio.salvar(ctx, p); }),
+    'preco.aplicarAbertura': comando_(function (ctx, p) { return Patrimonio.aplicarAbertura(ctx, p); }),
+    'preco.simularAbertura': consulta_(function (ctx, p) { return Patrimonio.simularAbertura(ctx, { dados: p.dados, avisosAceitos: p.avisosAceitos }); }),
     'config.salvar': comando_(function (ctx, p) { return salvarConfig_(ctx, p); }),
     // Financeiro, manejo e gerencial
     // Fase 4, E4.2 (CONTRATOS, seção 56): a baixa (inteira, parcial ou em lote, com o encontro de contas), o desfazer, o
@@ -148,6 +152,9 @@ var Api = (function () {
     // competência, mês a mês, com o caixa ao lado e a ponte entre os dois (Conciliacao).
     'financeiro.resultado': consulta_(function (ctx, p) { return Conciliacao.resultadoGerencial(ctx, p.dados); }),
     'financeiro.custosAnimal': consulta_(function (ctx, p) { return Custos.custosAnimal(ctx, p.dados); }),
+    // Fase 4, E4.6 (CONTRATOS, seção 60): o patrimônio numa data — o valor estimado com a cobertura, o custo e o negociado ao
+    // lado, a série mensal e a tabela de preços (08, seção 16: a rota própria só troca a coluna de consultas).
+    'financeiro.patrimonio': consulta_(function (ctx, p) { return Patrimonio.consultar(ctx, p.dados); }),
     // Os vencimentos do "Dividir em parcelas" (o aparelho não soma dias; CONTRATOS, seção 51).
     'financeiro.vencimentos': consulta_(function (ctx, p) { return semDados_(FinancialService.vencimentos(p.dados)); }),
     // Fase 4, etapa BASE (CONTRATOS, seção 55): a lista e o detalhe dos lançamentos (tela Financeiro) e a conciliação das três
@@ -155,6 +162,10 @@ var Api = (function () {
     'financeiro.lancamentos': consulta_(function (ctx, p) { return FinancialService.listarLancamentos(ctx, p.dados); }),
     'financeiro.lancamento': consulta_(function (ctx, p) { return FinancialService.obterLancamento(ctx, p.dados); }),
     'financeiro.conciliacao': consulta_(function (ctx, p) { return Conciliacao.consultar(ctx, p.dados); }),
+    // Fase 4, E4.7 (CONTRATOS, seção 59): fechar e reabrir o mês (a data do período financeiro fechado, auditada e com a
+    // justificativa) e a tela do fechamento (os meses, o que fechar e reabrir faria, o histórico).
+    'financeiro.fechamento': comando_(function (ctx, p) { return Fechamento.fechar(ctx, p); }),
+    'financeiro.periodos': consulta_(function (ctx) { return Fechamento.periodos(ctx); }),
     'sanidade.agenda': consulta_(function (ctx, p) { return HealthService.agenda(ctx, p.dados); }),
     'reproducao.indicadores': consulta_(function (ctx, p) { return ReproductionService.indicadores(ctx, p.dados); }),
     'reproducao.matrizes': consulta_(function (ctx, p) { return ReproductionService.matrizes(ctx, p.dados); }),

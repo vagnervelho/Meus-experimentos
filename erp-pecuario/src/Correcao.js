@@ -293,6 +293,19 @@ var Correcao = (function () {
         return { v: { status: 'LIQUIDADA', data_pagamento: p.data_pagamento, valor_pago: p.valor_pago, juros_multa: nulo_(p.juros_multa), desconto: nulo_(p.desconto), forma_pagamento: nulo_(p.forma_pagamento) } };
       },
     },
+    // ENTRADA_INICIAL pela tabela de preços (Fase 4, E4.6; 07, seção 6): o valor de abertura de cada animal que o servidor tirou
+    // da tabela no marco zero. Fica o do original enquanto a categoria e o peso do animal no marco zero são os mesmos com o
+    // original e com o substituto (o preço gravado depois na tabela não muda o lançamento); o animal sem referência no original
+    // continua sem valor. A aplicação de novo pela tabela de hoje (preco.aplicarAbertura) não usa o congelado.
+    'ENTRADA_INICIAL.valor_tabela': {
+      tipo: 'ENTRADA_INICIAL', natureza: 'DERIVADO', de: 'TABELA_PRECOS vigente no marco zero (o valor estimado do animal nesse dia)', depende: 'a categoria e o peso vigente do animal no marco zero (o sexo, o nascimento, a castração, o reprodutor, os partos, as crias e o peso da entrada)', grava: 'EVENTO_ANIMAIS.valor_individual; FINANCEIRO, RATEIOS e ALOCACOES_FINANCEIRAS do saldo de abertura',
+      valor: function (c, n) {
+        if (c.pj.valor_abertura_origem !== 'TABELA_PRECOS' || !n.antes || !n.depois) return null;
+        if (n.antes.category_id !== n.depois.category_id || n.antes.kg !== n.depois.kg) return null;
+        var l = linhas_(c, 'EVENTO_ANIMAIS').filter(function (x) { return x.animal_id === n.animal_id && Number(x.efeito_inventario) === 1 && !!x.atributos_iniciais_json; })[0];
+        return l ? { v: typeof l.valor_individual === 'number' ? l.valor_individual : null } : null;
+      },
+    },
     'VENDA.rotulo_deducao': {
       tipo: 'VENDA', natureza: 'COPIA', de: 'LISTAS (TIPO_DEDUCAO_VENDA).rotulo (na descrição proposta da dedução)', depende: 'o tipo da dedução', grava: 'FINANCEIRO.descricao (dedução)',
       valor: function (c, n) {
@@ -757,6 +770,7 @@ var Correcao = (function () {
   function entradaEntrada_(L, ev, det, linhas, origem, out) {
     var idents = agrupar_(det.IDENTIFICACOES);
     var pesos = agrupar_(det.PESAGENS);
+    var pelaTabela = ev.event_type === 'ENTRADA_INICIAL' && (ev.payload_json || {}).valor_abertura_origem === 'TABELA_PRECOS';
     out.animais = linhas.filter(function (l) { return Number(l.efeito_inventario) === 1; }).map(function (l) {
       var at = l.atributos_iniciais_json;
       var ids = idents[l.animal_id] || [];
@@ -774,10 +788,13 @@ var Correcao = (function () {
       if (ev.event_type === 'ENTRADA_INICIAL') {
         var ps = (pesos[l.animal_id] || [])[0];
         v.data_entrada = at.data_entrada; v.data_entrada_confianca = at.data_entrada_confianca;
-        v.peso = l.peso; v.metodo_pesagem = ps ? ps.metodo : null; v.valor_abertura = l.valor_individual;
+        // Pela tabela de preços (Fase 4, E4.6), o valor de cada animal é do servidor (o congelado da correção): fica vazio.
+        v.peso = l.peso; v.metodo_pesagem = ps ? ps.metodo : null; v.valor_abertura = pelaTabela ? null : l.valor_individual;
       }
       return limpo_(v);
     });
+    // O modo do valor de abertura (03b, seção 2.6): o gravado no evento.
+    if (ev.event_type === 'ENTRADA_INICIAL') origem.valor_abertura_origem = nulo_((ev.payload_json || {}).valor_abertura_origem);
   }
   /**
    * A entrada sem mudança do evento `ev` (os dados de evento.corrigir, sem `event_id` e `justificativa`): {tipo, subtipo,

@@ -39,7 +39,7 @@ function semearImportacao(s, concluir) {
     ok(s, { rota: 'importacao.importarBloco', idempotencyKey: 'ui-b1', dados: { import_id: id, bloco: 1, modo: 'TOTAL' } });
     ok(s, { rota: 'importacao.concluir', idempotencyKey: 'ui-conc', dados: { import_id: id } });
   }
-  ok(s, { rota: 'config.salvar', idempotencyKey: 'ui-bloq', dados: { valores: { fin_bloqueio_ate: '2026-06-30' } } });
+  ok(s, { rota: 'config.salvar', idempotencyKey: 'ui-bloq', dados: { valores: { fin_bloqueio_ate: '2026-06-30' }, justificativa: 'Fechamento de junho' } });
   return id;
 }
 

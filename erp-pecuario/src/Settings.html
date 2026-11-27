@@ -59,8 +59,18 @@ var TelaConfig = (function () {
     if (!partes.every(function (x) { return /^\d+$/.test(x); })) return { erro: 'Use meses inteiros separados por vírgula (ex.: 12, 24, 36).' };
     return { valor: partes.map(Number) };
   }
+  /**
+   * O período financeiro fechado (Fase 4, E4.7; CONTRATOS, seção 59) não se edita aqui: fechar e reabrir o mês é no Financeiro, com
+   * a justificativa (o mesmo comando auditado). Aqui fica só a data, com o caminho.
+   */
+  function notaFechamento(it) {
+    var rota = 'financeiro/fechamento';
+    return h('p', { class: 'dado', dataset: { fechamentoConfig: '1' } }, ROTULOS.fin_bloqueio_ate + ': ' + (it.valor ? Fmt.data(it.valor) : 'nenhum mês fechado') + '. ',
+      Telas.existe(rota) ? h('a', { href: Roteador.href(rota), dataset: { rota: rota } }, 'Fechar ou reabrir o mês no Financeiro') : null);
+  }
   function grupoParametros(grupo, itens) {
-    var normais = itens.filter(function (i) { return i.chave !== 'avisos_politica'; });
+    var fechamento = itens.filter(function (i) { return i.chave === 'fin_bloqueio_ate'; })[0] || null;
+    var normais = itens.filter(function (i) { return i.chave !== 'avisos_politica' && i.chave !== 'fin_bloqueio_ate'; });
     var defs = normais.map(defParam);
     var valores = {};
     normais.forEach(function (i) { valores[i.chave] = brutoParam(i); });
@@ -108,7 +118,7 @@ var TelaConfig = (function () {
       if (!Util.vazio(just.ler())) dados.justificativa = String(just.ler()).trim();
       env.enviar(dados);
     }
-    return UI.secao(Fmt.rotulo('GRUPO_CONFIG', grupo), h('div', { class: 'formulario', dataset: { grupo: grupo } }, bloco.el, tabelaPol, just.el, h('div', { class: 'acoes' }, salvarB), status), { dado: 'grupo-' + grupo });
+    return UI.secao(Fmt.rotulo('GRUPO_CONFIG', grupo), h('div', { class: 'formulario', dataset: { grupo: grupo } }, fechamento ? notaFechamento(fechamento) : null, bloco.el, tabelaPol, just.el, h('div', { class: 'acoes' }, salvarB), status), { dado: 'grupo-' + grupo });
   }
   function secaoParametros(el) {
     var cfg = Store.dados().configuracoes || { itens: [] };

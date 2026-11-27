@@ -3576,6 +3576,7 @@ tabela são as do código (`Correcao.tabela()`), e `tests/correcao.contrato.test
 | `RATEIO.bases` | DERIVADO | a base de cada animal na data-base ou no período (Rateio.bases: a contagem, o peso vigente, os dias de permanência; Fase 4, E4.3, seção 57) | o lançamento, o critério, o escopo e a referência, o período, a data-base, os animais escolhidos | ALOCACOES_FINANCEIRAS.base_valor; RATEIOS.base_total (os valores saem da base pelo maior resto) |
 | `VENDA.rotulo_deducao` | COPIA | LISTAS (TIPO_DEDUCAO_VENDA).rotulo | o tipo da dedução | FINANCEIRO.descricao (dedução) |
 | `RATEIO.descricao` | COPIA | o nome do lançamento (a descrição ou a conta), do pasto, da categoria e do evento na descrição do rateio (Fase 4; achado do teste aleatório da E4.4, seção 58) | o lançamento, o critério pedido, o escopo e a referência, o período, a data-base | EVENTOS.description |
+| `ENTRADA_INICIAL.valor_tabela` | DERIVADO | TABELA_PRECOS vigente no marco zero: o valor estimado do animal nesse dia, no rebanho inicial com o valor de abertura pela tabela (Fase 4, E4.6, seção 60) | a categoria e o peso vigente do animal no marco zero, com o original e com o substituto (o sexo, o nascimento, a castração, o reprodutor, os partos, as crias, o peso da entrada); a aplicação de novo (`preco.aplicarAbertura`) não usa o congelado | EVENTO_ANIMAIS.valor_individual; o lançamento do saldo de abertura, o rateio e as alocações |
 
 ### 50.5 Recalcular quando a entrada muda
 

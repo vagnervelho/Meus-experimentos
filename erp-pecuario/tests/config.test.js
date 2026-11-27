@@ -70,8 +70,8 @@ test('config.salvar: vários parâmetros numa operação, com AUDITORIA, e o tip
   assert.equal(parametros(c).ua_peso_kg, 400, 'erro em qualquer parâmetro não grava nenhum');
   assert.deepEqual(codigos(c.tentar('Config.comandoSalvar', { valores: { gmd_plausivel_min_kg_dia: 2.5 } }).erro), ['FAIXA_INVALIDA']);
   assert.deepEqual(codigos(c.tentar('Config.comandoSalvar', { valores: {} }).erro), ['CAMPO_OBRIGATORIO']);
-  c.run('Config.comandoSalvar', { valores: { fin_bloqueio_ate: '2026-06-30', avisos_politica: '{"CATEGORIAS_SEM_COBERTURA":"BLOQUEIA"}' } });
-  c.run('Config.comandoSalvar', { valores: { fin_bloqueio_ate: null } });
+  c.run('Config.comandoSalvar', { valores: { fin_bloqueio_ate: '2026-06-30', avisos_politica: '{"CATEGORIAS_SEM_COBERTURA":"BLOQUEIA"}' }, justificativa: 'Fechamento do semestre' });
+  c.run('Config.comandoSalvar', { valores: { fin_bloqueio_ate: null }, justificativa: 'Reaberto para lançar a nota atrasada' });
   assert.equal(parametros(c).fin_bloqueio_ate, null, 'parâmetro opcional pode ser apagado');
   assert.deepEqual(parametros(c).avisos_politica, { CATEGORIAS_SEM_COBERTURA: 'BLOQUEIA' });
 });

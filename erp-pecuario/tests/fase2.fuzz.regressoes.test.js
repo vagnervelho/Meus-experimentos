@@ -31,7 +31,7 @@ const AVISOS = F.AVISOS;
 const importadaNoPeriodo = [
   passo(0, 'importacao.criar', criarCompras('compras-6.csv')),
   comAvisos(passo(1, 'importacao.validarBloco', { import_id: '@0.i0', bloco: 1, mapeamento: MAPA_COMPRAS }), AVISOS),
-  comAvisos(passo(2, 'config.salvar', { valores: { fin_bloqueio_ate: '2026-09-14' } }), AVISOS),
+  comAvisos(passo(2, 'config.salvar', { valores: { fin_bloqueio_ate: '2026-09-14' }, justificativa: 'Fechamento do período' }), AVISOS),
   comAvisos(passo(3, 'importacao.importarBloco', { import_id: '@0.i0', bloco: 1, modo: 'TOTAL' }), AVISOS),
   passo(4, 'importacao.concluir', { import_id: '@0.i0' }),
 ];
@@ -160,7 +160,7 @@ const CASOS = [
     nome: 'compra no período financeiro fechado sem a justificativa do aviso: recusa CAMPO_OBRIGATORIO, nada gravado',
     opcoes: { ordem: 'reverse', reuso: false, vazio: false },
     comandos: [
-      comAvisos(passo(0, 'config.salvar', { valores: { fin_bloqueio_ate: '2026-08-19' } }), AVISOS),
+      comAvisos(passo(0, 'config.salvar', { valores: { fin_bloqueio_ate: '2026-08-19' }, justificativa: 'Fechamento do período' }), AVISOS),
       Object.assign(passo(1, 'evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2026-01-01', partner_id: '@f:fornecedor', valor_animais: 498202, pasto_destino_id: '@p:B', modalidade: 'ARROBA', preco_unitario: 30646, base_peso: 'VIVO', rendimento_carcaca_pct: 50, rendimento_tipo: 'NEGOCIADO' }, animais: [{ sexo: 'F', pasto_destino_id: '@p:C', brinco: '74', data_nascimento: '2026-01-01', data_nascimento_confianca: 'ESTIMADA', peso: 487.7 }], parcelas: [{ data_vencimento: '2026-01-31', valor: 166068 }, { data_vencimento: '2026-03-02', valor: 166067 }, { data_vencimento: '2026-04-01', valor: 166067 }], custos: [] }), { simular: true, semJustAviso: true }),
     ],
     esperado: { 0: 'OK', 1: 'VALIDATION:CAMPO_OBRIGATORIO' },
@@ -171,7 +171,7 @@ const CASOS = [
     // recusado; com ela, o estorno imediato devolve tudo.
     nome: 'estorno logo depois de uma compra no período financeiro fechado: sem a justificativa, recusado; com ela, cada animal volta ao que era',
     comandos: [
-      passo(0, 'config.salvar', { valores: { fin_bloqueio_ate: '2026-01-01' } }),
+      passo(0, 'config.salvar', { valores: { fin_bloqueio_ate: '2026-01-01' }, justificativa: 'Fechamento do período' }),
       passo(1, 'evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2026-01-01', partner_id: '@f:fornecedor', valor_animais: 971311, pasto_destino_id: '@p:B', modalidade: 'ARROBA', preco_unitario: 30827, base_peso: 'VIVO', rendimento_carcaca_pct: 51.3, rendimento_tipo: 'NEGOCIADO' }, animais: [{ sexo: 'F', pasto_destino_id: '@p:A', brinco: '95', data_nascimento: '2020-04-30', data_nascimento_confianca: 'ESTIMADA', brinco_origem: 'V13', peso: 227.5 }, { sexo: 'F', pasto_destino_id: '@p:C', brinco: '64', peso: 231.5 }, { sexo: 'F', pasto_destino_id: '@p:B', brinco: '10', data_nascimento: '2022-10-01', data_nascimento_confianca: 'ESTIMADA', situacao_reprodutiva: 'PRENHA', data_prevista_parto: '2026-01-27', outras_identificacoes: [{ tipo: 'RFID', codigo: '9820000318' }], peso: 462.3 }], parcelas: [{ data_vencimento: '2026-01-31' }, { data_vencimento: '2026-03-02' }], custos: [{ tipo: 'FRETE', valor: 12345, partner_id: '@f:transportador' }] }),
       Object.assign(comAvisos(passo(2, 'evento.estornar', { event_id: '@1.e0', justificativa: 'Lançado errado' }), AVISOS), { semJustAviso: true }),
       Object.assign(comAvisos(passo(3, 'evento.estornar', { event_id: '@1.e0', justificativa: 'Lançado errado' }), AVISOS), { estornoImediato: true }),
@@ -185,7 +185,7 @@ const CASOS = [
     nome: 'estorno no período fechado de uma morte cujo animal voltaria a um pasto desativado: o comando pede a confirmação do período; a simulação já mostra a recusa da trava',
     opcoes: { ordem: 'reverse', reuso: false, vazio: false },
     comandos: [
-      {"k":70,"rota":"config.salvar","dados":{"valores":{"fin_bloqueio_ate":"2026-08-17"}},"avisos":[],"aceitar":true},
+      {"k":70,"rota":"config.salvar","dados":{"valores":{"fin_bloqueio_ate":"2026-08-17"},"justificativa":"Fechamento do período"},"avisos":[],"aceitar":true},
       {"k":80,"rota":"evento.corrigir","dados":{"tipo":"ENTRADA_INICIAL","campos":{"event_date":"2026-01-01"},"animais":[{"sexo":"F","pasto_destino_id":"@p:A","origem":"DESCONHECIDA","brinco":"1","animal_id":"@b:1","data_nascimento":"2019-03-10","data_nascimento_confianca":"ESTIMADA","data_entrada":"2019-05-01","data_entrada_confianca":"ESTIMADA","partos_previos":2},{"sexo":"F","pasto_destino_id":"@p:A","origem":"DESCONHECIDA","brinco":"2","animal_id":"@b:2","data_nascimento":"2020-07-01","data_nascimento_confianca":"ESTIMADA"},{"sexo":"F","pasto_destino_id":"@p:B","origem":"DESCONHECIDA","brinco":"3","animal_id":"@b:3","data_nascimento":"2021-02-15","data_nascimento_confianca":"ESTIMADA"},{"sexo":"M","pasto_destino_id":"@p:B","origem":"DESCONHECIDA","brinco":"4","animal_id":"@b:4","data_nascimento":"2018-01-01","data_nascimento_confianca":"ESTIMADA","castrado":false,"reprodutor":true},{"sexo":"F","pasto_destino_id":"@p:B","origem":"DESCONHECIDA","brinco":"5","animal_id":"@b:5","data_nascimento":"2024-08-01","data_nascimento_confianca":"ESTIMADA","mae_id":"@b:1","mae_confianca":"CONFIRMADA"},{"sexo":"M","pasto_destino_id":"@p:C","origem":"DESCONHECIDA","brinco":"6","animal_id":"@b:6","data_nascimento":"2024-02-01","data_nascimento_confianca":"ESTIMADA","castrado":true,"reprodutor":false},{"sexo":"M","pasto_destino_id":"@p:C","origem":"DESCONHECIDA","brinco":"7","animal_id":"@b:7","data_nascimento":"2024-03-01","data_nascimento_confianca":"ESTIMADA","castrado":true,"reprodutor":false},{"sexo":"M","pasto_destino_id":"@p:A","origem":"DESCONHECIDA","brinco":"8","animal_id":"@b:8","data_nascimento":"2026-01-01","data_nascimento_confianca":"ESTIMADA","castrado":false,"reprodutor":false,"mae_id":"@b:2","mae_confianca":"CONFIRMADA","pai_id":"@b:4","pai_confianca":"ESTIMADA"},{"sexo":"F","pasto_destino_id":"@p:C","origem":"DESCONHECIDA","brinco":"12","data_nascimento":"2020-02-18","data_nascimento_confianca":"ESTIMADA","situacao_reprodutiva":"PRENHA","data_prevista_parto":"2026-07-22"}],"event_id":"00000000-0000-4000-8000-0000000000b6","justificativa":"Corrigindo o lançamento"},"avisos":[],"aceitar":true},
       {"k":88,"rota":"evento.registrar","dados":{"tipo":"AJUSTE_INVENTARIO","subtipo":"CORRECAO_LOCALIZACAO","campos":{"event_date":"2026-01-01","justificativa":"Achado em outro pasto"},"animais":[{"animal_id":"@80.a0","pasto_destino_id":"@p:D"}]},"avisos":[],"aceitar":true},
       {"k":93,"rota":"evento.registrar","dados":{"tipo":"MORTE","campos":{"event_date":"2026-07-04","causa":"PICADA_COBRA"},"animais":[{"animal_id":"@b:4"},{"animal_id":"@80.a0"}]},"avisos":AVISOS,"aceitar":true,"simular":true},

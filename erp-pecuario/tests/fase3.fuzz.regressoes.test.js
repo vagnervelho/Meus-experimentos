@@ -40,7 +40,7 @@ const CASOS = [
     // regra) antes de pedir a justificativa — o comando e a simulação dão a mesma resposta.
     nome: 'correção no período fechado sem a justificativa do aviso: a simulação chega à trava, o comando para na justificativa',
     comandos: [
-      passo(27, 'config.salvar', { valores: { fin_bloqueio_ate: '2026-11-13' } }),
+      passo(27, 'config.salvar', { valores: { fin_bloqueio_ate: '2026-11-13' }, justificativa: 'Fechamento do período' }),
       passo(47, 'evento.registrar', { tipo: 'CASTRACAO', campos: { event_date: '2026-01-01' }, animais: [{ animal_id: '@b:8' }] }),
       passo(72, 'evento.corrigir', { tipo: 'ENTRADA_INICIAL', campos: { event_date: '2026-01-01' }, animais: rebanhoComOitoCastrado, event_id: ENTRADA_BASE, justificativa: 'Corrigindo o lançamento' }, { avisos: [], simular: true, semJustAviso: true }),
     ],

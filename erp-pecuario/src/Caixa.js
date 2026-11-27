@@ -457,6 +457,46 @@ var Caixa = (function () {
     return o;
   }
   /**
+   * O saldo inicial informado que existe em D: a observação é um fato da data dela (o começo do dia `caixa_saldo_inicial_data`)
+   * e, numa D anterior à véspera dela, não existe (nem o valor, nem a data). null sem ela.
+   */
+  function saldoInicialEm_(params, D) {
+    var si = saldoInicial_(params);
+    return si && Utils.somaDias(si.data, -1) > D ? null : si;
+  }
+  /** O saldo realizado no fim do dia d (o saldo inicial mais os pagamentos desde ele), ou null antes da véspera do saldo inicial. */
+  function saldoRealizado_(si, mv, d) {
+    if (!si || d < Utils.somaDias(si.data, -1)) return null;
+    return si.valor + somar_(mv.pagos, si.data, d).liquido;
+  }
+  /** As parcelas em aberto em D que vencem de D em diante (o previsto; as vencidas antes de D ficam à parte). */
+  function previstosDesde_(mv, D) {
+    return mv.abertos.filter(function (x) { return x.data >= D; });
+  }
+  /** O saldo projetado no fim do dia d ≥ D: o de D mais o previsto que vence até d (a mesma conta no fluxo e no alerta). */
+  function saldoProjetado_(saldoD, previstos, D, d) {
+    return saldoD === null ? null : saldoD + somar_(previstos, D, d).liquido;
+  }
+  /**
+   * O saldo de caixa projetado de D em diante (Fase 4, E4.7; o alerta SALDO_PROJETADO_NEGATIVO): o saldo em D e, a cada dia
+   * de vencimento de uma parcela em aberto, o saldo projetado no fim dele — a mesma conta do "saldo no fim" dos períodos
+   * futuros do fluxo de caixa (`fluxo`). null sem o saldo inicial informado em D. {data, saldo, dias: [{data, saldo}],
+   * primeiro_negativo: {data, saldo} | null, menor: {data, saldo}}.
+   */
+  function projecao(tx, D) {
+    var si = saldoInicialEm_(Config.parametros(tx.repo), D);
+    if (!si) return null;
+    var mv = movimentosEm_(tx, D);
+    var saldoD = saldoRealizado_(si, mv, D);
+    var previstos = previstosDesde_(mv, D);
+    var datas = Utils.unicos(previstos.map(function (x) { return x.data; })).sort();
+    var dias = datas.map(function (d) { return { data: d, saldo: saldoProjetado_(saldoD, previstos, D, d) }; });
+    var todos = [{ data: D, saldo: saldoD }].concat(dias);
+    var negativo = todos.filter(function (x) { return x.saldo < 0; })[0] || null;
+    var menor = todos.reduce(function (m, x) { return x.saldo < m.saldo ? x : m; }, todos[0]);
+    return { data: D, saldo: saldoD, dias: dias, primeiro_negativo: negativo ? { data: negativo.data, saldo: negativo.saldo } : null, menor: { data: menor.data, saldo: menor.saldo } };
+  }
+  /**
    * O fluxo de caixa em D (07, seção 2.1): de cada período, o realizado (os pagamentos até D) e o previsto (as parcelas em
    * aberto em D que vencem no período, a partir de D; as vencidas antes de D ficam à parte, em "vencidos"), e o saldo no fim
    * do período — o realizado até o fim dele (no passado) ou o de D mais o previsto até o fim dele (no futuro), a partir do saldo
@@ -478,22 +518,17 @@ var Caixa = (function () {
     if (lista.length > MAX_PERIODOS) throw validacao_('Período longo demais para o agrupamento: até ' + MAX_PERIODOS + ' linhas. Agrupe por semana ou por mês.', 'ate', 'VALOR_FORA_DA_FAIXA');
     var params = Config.parametros(tx.repo);
     var mv = movimentosEm_(tx, D);
-    var si = saldoInicial_(params);
-    // A observação do saldo é um fato da data dela: numa data D anterior a ela, não existe (nem o valor, nem a data).
-    if (si && Utils.somaDias(si.data, -1) > D) si = null;
+    var si = saldoInicialEm_(params, D);
     var vespera = si ? Utils.somaDias(si.data, -1) : null;
-    function saldoRealizado(d) {
-      if (!si || d < vespera) return null;
-      return si.valor + somar_(mv.pagos, si.data, d).liquido;
-    }
+    function saldoRealizado(d) { return saldoRealizado_(si, mv, d); }
     var saldoD = saldoRealizado(D);
-    var previstos = mv.abertos.filter(function (x) { return x.data >= D; });
+    var previstos = previstosDesde_(mv, D);
     var vencidos = somar_(mv.abertos.filter(function (x) { return x.data < D; }), null, null);
     var periodosOut = lista.map(function (pp) {
       var realizado = somar_(mv.pagos, pp.inicio, pp.fim < D ? pp.fim : D);
       if (pp.inicio > D) realizado = { entradas: 0, saidas: 0, liquido: 0 };
       var previsto = somar_(previstos, pp.inicio, pp.fim);
-      var saldoFim = pp.fim < D ? saldoRealizado(pp.fim) : saldoD === null ? null : saldoD + somar_(previstos, D, pp.fim).liquido;
+      var saldoFim = pp.fim < D ? saldoRealizado(pp.fim) : saldoProjetado_(saldoD, previstos, D, pp.fim);
       return {
         inicio: pp.inicio, fim: pp.fim, rotulo: pp.rotulo, situacao: pp.fim < D ? 'PASSADO' : pp.inicio > D ? 'FUTURO' : 'ATUAL',
         realizado: realizado, previsto: previsto, liquido: realizado.liquido + previsto.liquido, saldo_fim: saldoFim,
@@ -608,6 +643,124 @@ var Caixa = (function () {
     return UnitOfWork.read(ctx, consultaTitulos(dados));
   }
 
+  // ------------------------------------------------------------------ alertas financeiros ----
+  /** Os códigos dos alertas financeiros (Fase 4, E4.7), na ordem em que aparecem. */
+  var ALERTAS = ['PARCELA_VENCIDA', 'PARCELA_A_VENCER', 'SALDO_PROJETADO_NEGATIVO', 'RATEIO_DESATUALIZADO', 'LANCAMENTO_SEM_CONTA'];
+  /** Quantos itens cada alerta lista (o painel mostra só a frase; o Financeiro, os itens). */
+  var MAX_ITENS_ALERTA = 50;
+  /** As abas dos alertas financeiros: os títulos, o caixa, os rateios (a base refeita lê a linha do tempo) e o plano de contas. */
+  function leiturasAlertas() {
+    return Utils.unicos(leituras().concat(['RATEIOS', 'ALOCACOES_FINANCEIRAS', 'EVENTO_ANIMAIS'], AnimalService.leituras(), Rateio.leituras()));
+  }
+  function partesValor_(pagar, receber) {
+    var p = [];
+    if (pagar) p.push(reais_(pagar) + ' a pagar');
+    if (receber) p.push(reais_(receber) + ' a receber');
+    return p.join(' e ');
+  }
+  function itemTitulo_(x) {
+    return {
+      parcela_id: x.parcela_id, financial_id: x.financial_id, event_id: x.event_id, lancamento: x.lancamento, conta_nome: x.conta_nome, tipo: x.tipo,
+      parceiro: x.parceiro, parcela_num: x.parcela_num, parcelas_do_lancamento: x.parcelas_do_lancamento, data_vencimento: x.data_vencimento,
+      valor: x.valor, dias_atraso: x.dias_atraso, deposito_esperado: x.deposito_esperado,
+    };
+  }
+  /**
+   * Um alerta dos títulos em D (vencidos ou a vencer até `ate`): os itens são os da lista de títulos (`titulos`, a mesma conta da
+   * aba "A pagar e a receber"), sem as deduções descontadas pelo comprador — elas são quitadas junto com o recebimento da venda
+   * (o encontro de contas) e não se pagam sozinhas.
+   */
+  function alertaTitulos_(tx, D, situacao, ate) {
+    var r = titulos(tx, ate ? { data: D, situacao: situacao, ate: ate } : { data: D, situacao: situacao });
+    var itens = r.itens.filter(function (x) { return !x.retida_pelo_comprador; });
+    if (!itens.length) return null;
+    var pagar = itens.filter(function (x) { return x.tipo === 'DESPESA'; }).reduce(function (s, x) { return s + x.valor; }, 0);
+    var receber = itens.filter(function (x) { return x.tipo === 'RECEITA'; }).reduce(function (s, x) { return s + x.valor; }, 0);
+    var n = itens.length;
+    var primeiro = itens.reduce(function (m, x) { return x.data_vencimento < m ? x.data_vencimento : m; }, itens[0].data_vencimento);
+    var mensagem = situacao === 'VENCIDOS'
+      ? n + (n === 1 ? ' título vencido e em aberto' : ' títulos vencidos e em aberto') + ': ' + partesValor_(pagar, receber) + '. ' + (n === 1 ? 'Venceu' : 'O mais antigo venceu') + ' em ' + br_(primeiro) + '. Dê a baixa no que já foi pago ou recebido.'
+      : n + (n === 1 ? ' título vence' : ' títulos vencem') + ' até ' + br_(ate) + ' (' + (Utils.diffDias(D, ate) === 1 ? 'amanhã' : 'nos próximos ' + Utils.diffDias(D, ate) + ' dias') + '): ' + partesValor_(pagar, receber) + '.';
+    return {
+      codigo: situacao === 'VENCIDOS' ? 'PARCELA_VENCIDA' : 'PARCELA_A_VENCER', nivel: 'AVISO', mensagem: mensagem, n: n,
+      ids: itens.map(function (x) { return x.parcela_id; }), entidade: 'PARCELAS', grupo: 'FINANCEIRO', rota: 'financeiro/alertas',
+      a_pagar: pagar, a_receber: receber, ate: ate || null, itens: itens.slice(0, MAX_ITENS_ALERTA).map(itemTitulo_),
+    };
+  }
+  function nomeLanc_(tx, fin) {
+    if (!vazio_(fin.descricao)) return fin.descricao;
+    var c = vazio_(fin.conta_id) ? null : tx.repo.porId('PLANO_CONTAS', fin.conta_id);
+    return c ? c.nome : 'Lançamento de ' + br_(fin.data_competencia);
+  }
+  /**
+   * Os alertas financeiros de hoje (Fase 4, E4.7; desenho-base, seção 6, "Alertas": "parcela a vencer/vencida", "rateio
+   * desatualizado"; a etapa acrescenta o saldo projetado negativo e o lançamento sem conta), calculados na leitura, na lista de
+   * `alerta.listar` (o painel) e na aba Alertas do Financeiro. Cada um pela mesma conta da tela que o explica:
+   * - PARCELA_VENCIDA e PARCELA_A_VENCER (até `alerta_parcela_a_vencer_dias`): os títulos em aberto (`titulos`);
+   * - SALDO_PROJETADO_NEGATIVO: o saldo projetado pelas parcelas em aberto (`projecao`, a conta do fluxo de caixa); sem o saldo
+   *   inicial informado e com algo a pagar de hoje em diante, vai para `nao_avaliados` (P9: sem dado, sem indicador);
+   * - RATEIO_DESATUALIZADO: os rateios que valem com a base refeita hoje diferente da gravada (AuditService.basesDesatualizadas,
+   *   a conta do alerta BASE_RATEIO da verificação);
+   * - LANCAMENTO_SEM_CONTA: o lançamento que vale com a conta vazia ou fora do plano de contas (a linha da conta apagada ou o
+   *   código mexido à mão na planilha; no resultado ele aparece em "Conta sem cadastro").
+   * `L` é o leitor do AnimalService (o rateio refeito usa a linha do tempo). {alertas: [{codigo, nivel, mensagem, n, ids,
+   * entidade, grupo: 'FINANCEIRO', rota, itens, …}], nao_avaliados: [{codigo, motivo, mensagem}]}.
+   */
+  function alertas(tx, L) {
+    var out = { alertas: [], nao_avaliados: [] };
+    var D = tx.hoje;
+    if (vazio_(D) || !['FINANCEIRO', 'PARCELAS', 'EVENTOS', 'PLANO_CONTAS'].every(function (t) { return tx.repo.carregada(t); })) return out;
+    var params = Config.parametros(tx.repo);
+    var venc = alertaTitulos_(tx, D, 'VENCIDOS', null);
+    if (venc) out.alertas.push(venc);
+    var dias = typeof params.alerta_parcela_a_vencer_dias === 'number' ? params.alerta_parcela_a_vencer_dias : 7;
+    if (dias > 0) {
+      var prox = alertaTitulos_(tx, D, 'A_VENCER', Utils.somaDias(D, dias));
+      if (prox) out.alertas.push(prox);
+    }
+    var pj = projecao(tx, D);
+    // Sem o saldo inicial, o "não avaliado" só quando há o que pagar de hoje em diante (sem nada a pagar, não há o que projetar).
+    if (!pj && previstosDesde_(movimentosEm_(tx, D), D).some(function (x) { return x.tipo === 'DESPESA'; })) out.nao_avaliados.push({ codigo: 'SALDO_PROJETADO_NEGATIVO', grupo: 'FINANCEIRO', motivo: 'DADOS_INSUFICIENTES', mensagem: 'Sem o saldo inicial do caixa informado (o valor e a data, nas configurações), o saldo projetado não é calculado.' });
+    else if (pj && pj.primeiro_negativo) {
+      var neg = pj.primeiro_negativo;
+      out.alertas.push({
+        codigo: 'SALDO_PROJETADO_NEGATIVO', nivel: 'AVISO', n: 1, ids: [], entidade: 'CAIXA', grupo: 'FINANCEIRO', rota: 'financeiro/fluxo',
+        mensagem: (neg.data === D ? 'O saldo de caixa hoje está negativo (' + reais_(neg.saldo) + ')' : 'O saldo de caixa fica negativo em ' + br_(neg.data) + ' (' + reais_(neg.saldo) + '), pelas parcelas em aberto')
+          + (pj.menor.data !== neg.data ? '; o menor saldo previsto é de ' + reais_(pj.menor.saldo) + ' em ' + br_(pj.menor.data) : '') + '. Veja o fluxo de caixa.',
+        data: neg.data, saldo: neg.saldo, saldo_hoje: pj.saldo, menor: pj.menor,
+      });
+    }
+    if (tx.repo.carregada('RATEIOS') && tx.repo.carregada('ALOCACOES_FINANCEIRAS')) {
+      var porLanc = {};
+      var ordem = [];
+      AuditService.basesDesatualizadas(tx, L).forEach(function (a) {
+        if (vazio_(a.financial_id)) return;
+        if (!porLanc[a.financial_id]) { porLanc[a.financial_id] = { rateio_id: a.rateio_id, mensagens: [] }; ordem.push(a.financial_id); }
+        porLanc[a.financial_id].mensagens.push(a.mensagem);
+      });
+      if (ordem.length) {
+        var itens = ordem.map(function (fid) {
+          var fin = tx.repo.porId('FINANCEIRO', fid) || { financial_id: fid };
+          return { financial_id: fid, lancamento: nomeLanc_(tx, fin), data_competencia: nulo_(fin.data_competencia), valor: typeof fin.valor === 'number' ? fin.valor : null, rateio_id: porLanc[fid].rateio_id, mensagem: porLanc[fid].mensagens[0], mais: porLanc[fid].mensagens.length - 1 };
+        });
+        out.alertas.push({
+          codigo: 'RATEIO_DESATUALIZADO', nivel: 'AVISO', n: ordem.length, ids: ordem, entidade: 'FINANCEIRO', grupo: 'FINANCEIRO', rota: 'financeiro/alertas',
+          mensagem: ordem.length + (ordem.length === 1 ? ' lançamento com o rateio desatualizado' : ' lançamentos com o rateio desatualizado') + ': a base refeita hoje mudou (pesagem, entrada ou saída lançada depois). Rateie de novo por decisão do dono.',
+          itens: itens.slice(0, MAX_ITENS_ALERTA),
+        });
+      }
+    }
+    var semConta = tx.repo.vigentes('FINANCEIRO').filter(function (f) { return vazio_(f.conta_id) || !tx.repo.porId('PLANO_CONTAS', f.conta_id); });
+    if (semConta.length) {
+      out.alertas.push({
+        codigo: 'LANCAMENTO_SEM_CONTA', nivel: 'ERRO', n: semConta.length, ids: semConta.map(function (f) { return f.financial_id; }), entidade: 'FINANCEIRO', grupo: 'FINANCEIRO', rota: 'financeiro/alertas',
+        mensagem: semConta.length + (semConta.length === 1 ? ' lançamento sem conta' : ' lançamentos sem conta') + ' no plano de contas (a conta foi apagada ou mexida na planilha): no resultado, ' + (semConta.length === 1 ? 'ele aparece' : 'eles aparecem') + ' em "Conta sem cadastro". Restaure o plano de contas pelo backup ou investigue a edição manual.',
+        itens: semConta.slice(0, MAX_ITENS_ALERTA).map(function (f) { return { financial_id: f.financial_id, event_id: f.event_id, lancamento: nomeLanc_(tx, f), data_competencia: f.data_competencia, valor: f.valor, conta_id: nulo_(f.conta_id) }; }),
+      });
+    }
+    return out;
+  }
+
   return {
     AGRUPAMENTOS: AGRUPAMENTOS,
     leituras: leituras,
@@ -626,5 +779,9 @@ var Caixa = (function () {
     titulos: titulos,
     consultaTitulos: consultaTitulos,
     listarTitulos: listarTitulos,
+    projecao: projecao,
+    ALERTAS: ALERTAS,
+    leiturasAlertas: leiturasAlertas,
+    alertas: alertas,
   };
 })();

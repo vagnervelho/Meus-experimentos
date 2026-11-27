@@ -317,6 +317,11 @@ var Config = (function () {
           }
           var linha = tx.repo.porId('CONFIGURACOES', chave);
           if (linha && JSON.stringify(atual[chave]) === JSON.stringify(r.valor)) return;
+          // O período financeiro fechado (Fase 4, E4.7): a mesma regra do fechamento do mês (Fechamento.conferir), um caminho só.
+          if (chave === Fechamento.CHAVE) {
+            var ef = Fechamento.conferir(tx, vazio_(atual[chave]) ? null : atual[chave], r.valor, d.justificativa);
+            if (ef.length) { ef.forEach(function (x) { col.erro(x); }); return; }
+          }
           final[chave] = r.valor;
           mudar.push({ s: s, texto: r.texto, muda: JSON.stringify(atual[chave]) !== JSON.stringify(r.valor) });
         });

@@ -430,7 +430,7 @@ test('período fechado: o rateio datado até o fechamento (e o estorno dele) ped
   const s = montar();
   rebanho(s, 3);
   const fin = s.finDo(s.ok('evento.registrar', avulso(s, { event_date: '2026-06-01', valor: 3000 })).event_id)[0];
-  s.ok('config.salvar', { valores: { fin_bloqueio_ate: '2026-06-30' } });
+  s.ok('config.salvar', { valores: { fin_bloqueio_ate: '2026-06-30' }, justificativa: 'Fechamento de junho' });
   const p = rateio(fin.financial_id, { event_date: '2026-06-15', criterio: 'CABECAS', escopo_tipo: 'REBANHO' });
   const r1 = s.api('evento.registrar', p);
   assert.equal(r1.error.code, 'NEEDS_CONFIRMATION');

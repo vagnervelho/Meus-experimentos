@@ -198,7 +198,7 @@ test('baixa (RN-081): inteira com juros e desconto, o valor pago conferido, a pa
   x = s.parcelas(fid).find((p) => p.parcela_id === p3.parcela_id);
   assert.deepEqual([x.status, x.data_pagamento, x.valor_pago, x.juros_multa, x.desconto], ['ABERTA', null, null, null, null]);
   // O período fechado (RN-082): a baixa até fin_bloqueio_ate pede o aviso; com ele aceito, a justificativa.
-  s.ok('config.salvar', { valores: { fin_bloqueio_ate: '2026-03-17' } });
+  s.ok('config.salvar', { valores: { fin_bloqueio_ate: '2026-03-17' }, justificativa: 'Conferido com o extrato' });
   const e1 = s.falha('parcela.baixar', { parcela_id: p3.parcela_id, data_pagamento: '2026-03-17' }, []);
   assert.deepEqual([e1.code, codigos(e1)], ['NEEDS_CONFIRMATION', ['PERIODO_BLOQUEADO']]);
   assert.deepEqual(codigos(s.falha('parcela.baixar', { parcela_id: p3.parcela_id, data_pagamento: '2026-03-17' }, ['PERIODO_BLOQUEADO'])), ['CAMPO_OBRIGATORIO']);
@@ -411,12 +411,15 @@ test('regra de tempo do fluxo e dos títulos: numa data passada, só os fatos at
   assert.equal(s.ok('financeiro.titulos', { data: D }).itens.length, 1);
 });
 
-test('rotas da Fase 4: as de E4.1 e E4.2 respondem (e, desde a E4.4 e a E4.5, o resultado e os custos); o preço de referência continua de fase futura', () => {
+test('rotas da Fase 4: as de E4.1 e E4.2 respondem (e, desde a E4.4 e a E4.5, o resultado e os custos; desde a E4.6, o preço e o patrimônio); os relatórios continuam de fase futura', () => {
   const s = montar();
   assert.equal(s.api('financeiro.resultado', {}).ok, true);
   assert.equal(s.api('financeiro.custosAnimal', {}).ok, true);
   assert.equal(s.api('financeiro.custosAnimal', { visao: 'PASTOS' }).ok, true);
-  ['preco.salvar'].forEach((rota) => {
+  assert.equal(s.api('financeiro.patrimonio', {}).ok, true);
+  const preco = s.api('preco.salvar', {});
+  assert.deepEqual([preco.ok, preco.error.code], [false, 'VALIDATION'], 'preco.salvar responde: sem os campos, a recusa diz o que falta');
+  ['relatorio.obter', 'relatorio.exportar'].forEach((rota) => {
     const r = s.api(rota, {});
     assert.equal(r.ok, false);
     assert.equal(r.error.code, 'NOT_FOUND', rota);

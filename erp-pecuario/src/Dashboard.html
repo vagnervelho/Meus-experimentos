@@ -22,6 +22,12 @@ var TelaInicio = (function () {
     BACKUP_ATRASADO: { texto: 'Fazer backup agora', rota: 'config/sistema' },
     INTEGRIDADE_COM_ERRO: { texto: 'Ver a verificação', rota: 'config/sistema' },
     IMPORTACAO_INCOMPLETA: { texto: 'Ver a importação', rota: 'importar' },
+    // Fase 4, E4.7: os alertas financeiros levam ao Financeiro (a aba Alertas, com os itens; o saldo, ao fluxo de caixa).
+    PARCELA_VENCIDA: { texto: 'Ver os títulos vencidos', rota: 'financeiro/alertas' },
+    PARCELA_A_VENCER: { texto: 'Ver o que vence', rota: 'financeiro/alertas' },
+    SALDO_PROJETADO_NEGATIVO: { texto: 'Ver o fluxo de caixa', rota: 'financeiro/fluxo' },
+    RATEIO_DESATUALIZADO: { texto: 'Ver os rateios', rota: 'financeiro/alertas' },
+    LANCAMENTO_SEM_CONTA: { texto: 'Ver os lançamentos', rota: 'financeiro/alertas' },
   };
   async function carregar(forcar) {
     var chave = (periodo.data_inicio || '') + '|' + (periodo.data_fim || '');
@@ -82,7 +88,9 @@ var TelaInicio = (function () {
     (alertas.alertas || []).forEach(function (a) {
       lista.appendChild(h('li', { class: 'linha-acao', dataset: { alerta: a.codigo } }, h('span', { class: 'campo-linha' }, UI.icone(a.nivel === 'ERRO' ? 'erro' : 'aviso'), h('span', { text: a.mensagem })), acaoDoAlerta(a)));
     });
-    (alertas.nao_avaliados || []).forEach(function (a) {
+    // O "não avaliado" do financeiro (o saldo projetado sem o saldo inicial) fica na aba Alertas do Financeiro: o saldo inicial é
+    // opcional, e a linha ficaria para sempre no Início de quem não usa o caixa.
+    (alertas.nao_avaliados || []).filter(function (a) { return a.grupo !== 'FINANCEIRO'; }).forEach(function (a) {
       lista.appendChild(h('li', { class: 'linha-acao suave', dataset: { naoAvaliado: a.codigo } }, h('span', { class: 'campo-linha' }, UI.icone('info'), h('span', { text: 'Não avaliado: ' + a.mensagem }))));
     });
   }
