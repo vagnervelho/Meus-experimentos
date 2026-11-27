@@ -5313,3 +5313,25 @@ especificações novas.
   é a mesma, com o mesmo valor digitado em cada animal; mudado um valor, a conta é a de hoje (e o morto antes da data-base é recusado).
   Teste do caminho em `tests/fase4.fuzz.regressoes.test.js`, escrito antes do conserto e conferido falhando sem ele; o oráculo do
   efeito do rateio (`efeitoRateio`) espera a base gravada também no MANUAL igual.
+
+### 61.5 Execuções e decisões
+
+Levas desta etapa (o teste aleatório lê o `src/` a cada semente; o código de cada leva ficou congelado durante ela): as de prova do
+gerador, 27 sementes de 4400000 a 4400301 (o achado 1); a da etapa, 500 sementes novas × 100 passos (4500000 a 4500499: 31.021
+aceitos, 14.826 recusados, 2 falhas, os achados 2 e 3); a de confirmação depois deles, 300 × 100 (4600000 a 4600299: 18.908 aceitos,
+8.915 recusados, 1 falha, o conserto do achado 2 largo demais); e a final, com o código final, 300 × 100 (4700500 a 4700799: 18.412
+aceitos, 9.074 recusados, **0 falhas**). As recusas da trava das levas foram conferidas uma a uma: nenhuma de comando da Fase 4,
+todas de regras das Fases 1 a 3 que ela guarda por desenho. Medido com mutações numa cópia do projeto: sem o alerta do rateio por
+dias desatualizado, 2 de 6 sementes falham; com o custo de aquisição pelo rateio de hoje numa data passada, 1 de 6; com os centavos
+de dentro do mês para os últimos dias, 1 de 12; o desempate da competência para o mês mais novo, 0 de 6 (o empate de resto é raro; o
+servidor tem o teste próprio); sem a conferência da parcela paga no estorno da compra, 0 de 18, porque a trava recusa o mesmo estorno
+(`INTEGRIDADE_FINANCEIRO`).
+
+Decisões: o modelo das três visões é do teste e repete as decisões documentadas do servidor que o desenho deixou abertas (dentro do
+mês, os centavos da competência por período para os primeiros dias; a passagem de cada alocação pelo registro de negócio ou pela data
+de referência do rateio); a interação da Fase 4 vem de um gerador à parte para não trocar as sequências das sementes até o primeiro
+comando trocado; as sementes fixas 5022, 5032, 5003, 5014 e 5051 entram porque, com o gerador novo, nenhuma das 29 anteriores chegava
+a uma primeira identificação, a uma correção de cadastro, à venda na carência, à baixa transportada, ao parâmetro do fechamento, aos
+títulos a vencer nem à correção tardia com o cadastro mudado. Lacuna do desenho registrada, sem mudança: a saída retroativa (a morte,
+o descarte) num mês fechado muda o custo de aquisição de quem saiu naquele mês sem o aviso do período fechado — RN-082 fala de
+criar ou cancelar lançamento e de mexer em baixa, e a saída sem custo nem receita não cria lançamento.
