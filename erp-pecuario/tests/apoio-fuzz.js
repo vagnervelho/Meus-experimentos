@@ -6082,9 +6082,15 @@ function oraculoCorrecao(sis, S0, k, plano) {
         if (JSON.stringify(porA(a)) !== JSON.stringify(porA(b))) erroB('a aplicação (o que não depende da dose) ' + curto(porA(a)) + ' → ' + curto(porA(b)));
         contar('correção: mudança da dose por kg aceita');
       } else if (mu.tirar) {
-        // Fica a correção de cadastro sem o dado tirado: os outros dados, linha a linha, como estavam.
-        const chave = (x) => x.AJUSTES.filter((r0) => !(r0.animal_id === mu.tirar.animal_id && r0.campo === mu.tirar.campo)).map((r0) => [r0.animal_id, r0.campo, r0.valor_anterior, r0.valor_novo]).sort();
-        if (JSON.stringify(chave(a)) !== JSON.stringify(chave(b)) || b.AJUSTES.some((r0) => r0.animal_id === mu.tirar.animal_id && r0.campo === mu.tirar.campo)) erroB('os dados da correção de cadastro ' + curto(chave(a)) + ' → ' + curto(b.AJUSTES.map((r0) => [r0.animal_id, r0.campo, r0.valor_anterior, r0.valor_novo]).sort()));
+        // Fica a correção de cadastro sem o dado tirado: os outros dados, linha a linha, como estavam. A certeza apagada junto com o
+        // dado tirado (o dado também apagado: CONTRATOS, seção 54, achado 12) sai com ele — com o dado de volta, a certeza dele fica
+        // (achado do teste aleatório da E4.4, semente 9980092: o oráculo esperava a certeza apagada sem o dado).
+        const DADO_DA_CERTEZA = { mae_confianca: 'mae_id', pai_confianca: 'pai_id', data_nascimento_confianca: 'data_nascimento' };
+        const doTirado = (r0) => r0.animal_id === mu.tirar.animal_id && r0.campo === mu.tirar.campo;
+        const tiradoApagado = a.AJUSTES.some((r0) => doTirado(r0) && norm(r0.valor_novo) === null);
+        const fora = (r0) => doTirado(r0) || (tiradoApagado && r0.animal_id === mu.tirar.animal_id && DADO_DA_CERTEZA[r0.campo] === mu.tirar.campo && norm(r0.valor_novo) === null);
+        const chave = (x) => x.AJUSTES.filter((r0) => !fora(r0)).map((r0) => [r0.animal_id, r0.campo, r0.valor_anterior, r0.valor_novo]).sort();
+        if (JSON.stringify(chave(a)) !== JSON.stringify(chave(b)) || b.AJUSTES.some(fora)) erroB('os dados da correção de cadastro ' + curto(chave(a)) + ' → ' + curto(b.AJUSTES.map((r0) => [r0.animal_id, r0.campo, r0.valor_anterior, r0.valor_novo]).sort()));
         contar('correção: um dado tirado da correção de cadastro');
       } else {
         // Fora o campo e os derivados dele, nada muda (linha a linha, coluna a coluna).

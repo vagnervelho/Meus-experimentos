@@ -2574,7 +2574,11 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   abertura deixava a origem do custo de aquisição "não informado" na projeção (sementes 9950003 e 9950005; anterior à etapa, da
   E4.3); numa data antes da venda, a margem trazia as arrobas da venda futura (sementes 9960031 e 9960035); a correção sem mudança
   do RATEIO depois de renomear a conta regravava a descrição com o nome de hoje (semente 9970030; da E4.3): `RATEIO.descricao`
-  entrou na tabela B (cópia congelada; 26 valores: 14 COPIA, 7 DERIVADO e 5 REGRA).
+  entrou na tabela B (cópia congelada; 26 valores: 14 COPIA, 7 DERIVADO e 5 REGRA). E um achado no oráculo, não no servidor (semente
+  9980092): a correção de cadastro que apagou o pai e mudou o nascimento, corrigida para tirar o pai, grava só o nascimento — a
+  certeza do pai, apagada junto com ele, fica com o pai (seção 54, achado 12); o oráculo de "tirar o dado" esperava a certeza
+  apagada sem o dado e passou a tirá-la com ele. O contrato do servidor ficou escrito em `tests/convergencia2.r2.test.js`; a
+  semente falhava antes do conserto do oráculo e passa depois.
 - Testes: `tests/financeiro.custos.test.js` (novo), `tests/financeiro.resultado.test.js` (novo, o CT-19 inteiro pela api, também
   depois de estornar a venda), `tests/apoio-ct19.js` (novo: o caso do 07, seção 2.2, comando a comando), `tests/conciliacao.test.js`
   (a ponte, o demonstrativo do 2.2 e 400 bases sorteadas), `tests/ui/fase4.custos.test.js` (novo, Playwright a 1280 e 360 px),
@@ -2583,4 +2587,5 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   (as rotas entregues). Teste aleatório: o oráculo `oraculoCustos` (o custo por animal contra o modelo das linhas cruas, contra a
   projeção e contra a ficha; o demonstrativo, a conciliação e o custo dos pastos entre si) e os grupos `res`, `resD`, `custo`,
   `custoA` e `custoP` da viagem no tempo (`res`, `custo` e `custoP` também no b4 da correção); as sementes fixas exigem que o
-  oráculo novo confira.
+  oráculo novo confira. Também `tests/financeiro.rateio.test.js` e `tests/correcao.contrato.test.js` (a descrição do rateio
+  congelada; a tabela B com 26 valores) e `tests/convergencia2.r2.test.js` (a outra ponta do achado 12).

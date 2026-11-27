@@ -303,6 +303,23 @@ test('achado 12: na correção de cadastro que apagou o pai, a certeza apagada j
   semErro(s, 'certeza');
 });
 
+test('achado 12, a outra ponta (teste aleatório da Fase 4, E4.4, semente 9980092): tirar o pai da correção que apagou o pai e mudou o nascimento tira junto a certeza apagada com ele — o pai e a certeza dele ficam como estavam, e o nascimento continua corrigido', () => {
+  const s = S.sistema();
+  hoje(s, '2026-01-05');
+  const { ids } = rebanho(s, [S.bicho({ brinco: '100', sexo: 'M', reprodutor: true, data_nascimento: '2019-01-01', data_nascimento_confianca: 'CONFIRMADA' }), S.bicho({ brinco: '300', sexo: 'M', castrado: true, data_nascimento: '2024-01-01', data_nascimento_confianca: 'CONFIRMADA' })]);
+  hoje(s, '2026-04-01');
+  reg(s, { tipo: 'AJUSTE_INVENTARIO', subtipo: 'CORRECAO_CADASTRO', campos: { event_date: '2026-03-01', justificativa: 'Conferido' }, animais: [{ animal_id: ids['300'], campo: 'pai_id', valor_novo: ids['100'] }, { animal_id: ids['300'], campo: 'pai_confianca', valor_novo: 'ESTIMADA' }] }, 'o pai');
+  hoje(s, '2026-04-02');
+  const r = reg(s, { tipo: 'AJUSTE_INVENTARIO', subtipo: 'CORRECAO_CADASTRO', campos: { event_date: '2026-04-02', justificativa: 'Sem pai; nascimento revisto' }, animais: [{ animal_id: ids['300'], campo: 'pai_id', valor_novo: '' }, { animal_id: ids['300'], campo: 'data_nascimento', valor_novo: '2024-02-01' }] }, 'apagar o pai e mudar o nascimento');
+  const linhas = (eid) => tab(s, 'AJUSTES', { event_id: eid }).map((a) => [a.campo, a.valor_anterior, a.valor_novo]).sort();
+  assert.deepEqual(linhas(r.event_id), [['data_nascimento', '2024-01-01', '2024-02-01'], ['pai_confianca', 'ESTIMADA', null], ['pai_id', ids['100'], null]], 'a certeza apagada junto com o pai');
+  const c = ok(api(s, 'evento.corrigir', { event_id: r.event_id, justificativa: 'O pai estava certo', mudanca: { animais: [{ animal_id: ids['300'], campo: 'pai_id', remover: true }] } }), 'tirar o pai');
+  assert.deepEqual(linhas(c.event_id), [['data_nascimento', '2024-01-01', '2024-02-01']], 'sem o pai, a certeza dele não sai junto');
+  const a = tab(s, 'ANIMAIS', { animal_id: ids['300'] })[0];
+  assert.deepEqual([a.pai_id, a.pai_confianca, a.data_nascimento], [ids['100'], 'ESTIMADA', '2024-02-01'], 'o pai e a certeza como estavam; o nascimento corrigido');
+  semErro(s, 'tirar o pai');
+});
+
 test('achado 13: a correção que digita a próxima aplicação mantém o intervalo congelado do protocolo; a seguinte, que volta à proposta, usa o do original e não o de hoje', () => {
   const s = S.sistema();
   hoje(s, '2026-01-05');

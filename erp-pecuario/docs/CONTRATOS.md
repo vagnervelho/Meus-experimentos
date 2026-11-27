@@ -4593,7 +4593,7 @@ fixas: 968 aceitos, 490 recusados, 0 falhas). `npm run ui:check`: 227 testes de 
 arquivos .html dentro do orçamento — a página inicial montada com 367 KB de 450 KB; sob demanda, Import 48 KB, Weights 64 KB,
 Health 24 KB, Reproduction 67 KB, Financial 33 KB, Events 31 KB e Settings 40 KB, de 150 KB cada.
 
-## 58. Fase 4, E4.4 e E4.5: custo por animal e por pasto, resultado por animal e resultado gerencial com a conciliação — `Custos` (novo), `Conciliacao` (`fatos` estendido, `passagemNaLista`, `rateioEm`, `posicao`/`termosEm` com `em`, `colunas`, `competenciaEntre`, `ponte`, `custeioNaoAlocado`, `demonstrativo`, `consultaResultado`), `AnimalService` (bloco H por `Custos.blocoFicha`), `FinancialService` (`blocoFicha` saiu), `Timeline` (a origem do custo de aquisição pelo evento de negócio), `Correcao` (`RATEIO.descricao`), `EventService` (a descrição do rateio congelada), `Api` (rotas), `Financial` (Resultado, Custos), `Animals` (bloco H); `tests/financeiro.custos.test.js`, `tests/financeiro.rateio.test.js`, `tests/correcao.contrato.test.js`, `tests/financeiro.resultado.test.js`, `tests/apoio-ct19.js`, `tests/conciliacao.test.js`, `tests/ui/fase4.custos.test.js`, `tests/apoio-fuzz.js` (`oraculoCustos`, grupos `res`, `resD`, `custo`, `custoA` e `custoP` da viagem no tempo, `res`, `custo` e `custoP` no b4 da correção), `tests/fase2.fuzz.test.js`, `tests/acceptance.test.js`, `tests/animals.test.js`, `tests/api.test.js`, `tests/financeiro.caixa.test.js`
+## 58. Fase 4, E4.4 e E4.5: custo por animal e por pasto, resultado por animal e resultado gerencial com a conciliação — `Custos` (novo), `Conciliacao` (`fatos` estendido, `passagemNaLista`, `rateioEm`, `posicao`/`termosEm` com `em`, `colunas`, `competenciaEntre`, `ponte`, `custeioNaoAlocado`, `demonstrativo`, `consultaResultado`), `AnimalService` (bloco H por `Custos.blocoFicha`), `FinancialService` (`blocoFicha` saiu), `Timeline` (a origem do custo de aquisição pelo evento de negócio), `Correcao` (`RATEIO.descricao`), `EventService` (a descrição do rateio congelada), `Api` (rotas), `Financial` (Resultado, Custos), `Animals` (bloco H); `tests/financeiro.custos.test.js`, `tests/financeiro.rateio.test.js`, `tests/correcao.contrato.test.js`, `tests/convergencia2.r2.test.js`, `tests/financeiro.resultado.test.js`, `tests/apoio-ct19.js`, `tests/conciliacao.test.js`, `tests/ui/fase4.custos.test.js`, `tests/apoio-fuzz.js` (`oraculoCustos`, grupos `res`, `resD`, `custo`, `custoA` e `custoP` da viagem no tempo, `res`, `custo` e `custoP` no b4 da correção), `tests/fase2.fuzz.test.js`, `tests/acceptance.test.js`, `tests/animals.test.js`, `tests/api.test.js`, `tests/financeiro.caixa.test.js`
 
 **Fase.** As rotas canônicas `financeiro.custosAnimal` e `financeiro.resultado` deixam de responder `NOT_FOUND` (são consultas; nenhum
 comando novo, nenhum tipo de evento novo). `Api.rotas()` continua com 73 rotas: 51 canônicas (3 de fase futura: `preco.salvar`,
@@ -4705,3 +4705,26 @@ número vem do servidor (`tests/cliente.naocalcula.test.js` vale); a página ini
   o pasto, a categoria) regravava a descrição com o nome de hoje (b1). A frase é cópia do cadastro de então: `RATEIO.descricao`
   (COPIA) entrou na tabela B da seção 50.4, que passa a ter 26 valores (14 COPIA, 7 DERIVADO e 5 REGRA); com uma entrada mudada, a
   frase é a de hoje. O teste do caminho (`tests/financeiro.rateio.test.js`) falhava no código de antes.
+- Achado do teste aleatório no oráculo, não no servidor (semente 9980092; seção 54, achado 12): a correção de cadastro que apagou o
+  pai (a certeza dele apagada junto) e mudou o nascimento, corrigida para tirar o pai, grava só o nascimento — com o pai de volta, a
+  certeza dele fica, e ela não é dado digitado (a seção 54 a deixa fora da entrada). O oráculo da mudança de um campo (b2, "tirar o
+  dado") esperava a certeza apagada sem o dado; passou a tirar com o dado a certeza apagada junto. O contrato do servidor ficou
+  escrito em `tests/convergencia2.r2.test.js` ("achado 12, a outra ponta"); a semente falhava antes do conserto do oráculo e passa
+  depois.
+
+**Testes.** `tests/financeiro.custos.test.js` (novo, 7 testes: o CT-19 por animal com o custo diário e a margem por arroba de A1 e a
+ficha; o custo por pasto do 07, 3.3 com o R$/animal-dia, o R$/ha, o alocado e o não alocado por posse; a passagem de cada alocação
+e o animal que saiu e voltou; a regra de tempo — o rateio, a venda e a pesagem de depois, o retroativo, o cadastro de hoje —; os
+filtros e as recusas; a importação e o desfazer; o re-rateio do valor de abertura), `tests/financeiro.resultado.test.js` (novo, 4
+testes: o CT-19 inteiro pela api, também depois de estornar a venda; a regra de tempo, com o lançamento retroativo que muda só o
+mês que alcança; cada caminho que grava lançamento — registro, mesmo dia, correção, correção do substituto, estorno da correção,
+estorno com dependente recusado e sem —
+com a ponte fechando depois de cada um; as recusas e o marco zero), `tests/apoio-ct19.js` (novo: o caso do 07, 2.2 comando a
+comando), `tests/conciliacao.test.js` (a ponte, o demonstrativo do 2.2 e 400 bases sorteadas), `tests/ui/fase4.custos.test.js`
+(novo, Playwright, 4 testes: o resultado e os custos a 1280 e a 360 px), `tests/financeiro.rateio.test.js` (a descrição do rateio
+congelada), `tests/correcao.contrato.test.js` (a tabela B com 26 valores), `tests/convergencia2.r2.test.js` (a outra ponta do
+achado 12), `tests/acceptance.test.js` (a base de demonstração: o resultado de cada ano fecha; o custo de aquisição da lista = a
+projeção; os pastos mais o custeio sem pasto = o custeio), `tests/animals.test.js` (o bloco H), `tests/api.test.js` e
+`tests/financeiro.caixa.test.js` (as rotas entregues); `tests/apoio-fuzz.js` (o `oraculoCustos`, os grupos da viagem no tempo e do
+b4, o oráculo de tirar o dado da correção de cadastro) e `tests/fase2.fuzz.test.js` (as sementes fixas exigem que o oráculo novo
+confira).
