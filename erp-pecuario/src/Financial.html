@@ -1039,6 +1039,8 @@ var TelaFinanceiro = (function () {
               { id: 'data', rotulo: 'Fim do mês', valor: function (p) { return p.data; }, formatar: function (p) { return Fmt.data(p.data); } },
               { id: 'cabecas', rotulo: 'Cabeças', num: true },
               { id: 'valoradas', rotulo: 'Valoradas', num: true },
+              { id: 'peso_medido', rotulo: 'Com pesagem recente', num: true },
+              { id: 'peso_estimado', rotulo: 'Com peso estimado', num: true },
               { id: 'valor', rotulo: 'Valor estimado', num: true, formatar: function (p) { return valorOuMotivo(p.valor, p.motivo) + (p.parcial ? ' (parcial)' : ''); } },
               { id: 'pct', rotulo: 'Cobertura', num: true, formatar: function (p) { return p.pct === null ? '—' : Fmt.numero(p.pct, 1) + '%'; } },
             ],
@@ -1064,7 +1066,7 @@ var TelaFinanceiro = (function () {
             { id: 'categoria', rotulo: 'Categoria', valor: function (a) { return a.categoria_nome || 'Sem categoria'; } },
             { id: 'peso', rotulo: 'Peso', num: true, valor: function (a) { return a.peso_kg; }, formatar: function (a) { return a.peso_kg === null ? '—' : Fmt.peso(a.peso_kg) + ' (' + (ROTULO_PESO[a.peso_situacao] || a.peso_situacao) + ')'; } },
             { id: 'preco', rotulo: 'Preço usado', valor: function (a) { return a.origem || ''; }, formatar: function (a) { return a.origem ? ROTULO_ORIGEM_PRECO[a.origem] + ', ' + Fmt.dinheiro(a.preco) + ' ' + (ROTULO_BASE_PRECO[a.base] || '').toLowerCase() + (a.manual_vencido ? ' (o valor manual venceu)' : '') : 'sem preço de referência'; } },
-            { id: 'valor', rotulo: 'Valor estimado', num: true, formatar: function (a) { return a.valor === null ? (a.sem_peso ? '— (sem peso)' : '— (sem preço)') : Fmt.dinheiro(a.valor) + (a.usa_peso && a.peso_situacao !== 'PESADO' ? ' (estimado)' : ''); } },
+            { id: 'valor', rotulo: 'Valor estimado', num: true, formatar: function (a) { return a.valor === null ? (a.sem_peso ? '— (sem peso)' : '— (sem preço)') : Fmt.dinheiro(a.valor) + (a.usa_peso && a.peso_estimado ? ' (peso estimado)' : ''); } },
           ], vazio: { texto: 'Nenhum animal no rebanho nessa data.' },
         }).el, { dado: 'patrimonio-animais' }));
         var precos = h('div', null);

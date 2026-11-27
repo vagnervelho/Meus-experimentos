@@ -64,8 +64,10 @@ test('valor do animal (03a, 4.14; 07, seção 7): boi por arroba R$ 5.990,40; no
   assert.deepEqual([a['13'].valor, a['14'].valor, a['14'].motivo], [405000, null, 'SEM_VALOR_DE_REFERENCIA'], 'vaca de 450 kg × R$ 9,00; a novilha sem preço fica fora');
   assert.deepEqual(jul.estimado, { valor: 599040 + 231000 + 1500000 + 405000, motivo: null, n: 4, rotulo: 'estimado', parcial: true });
   assert.deepEqual([jul.cobertura.cabecas, jul.cobertura.valoradas, jul.cobertura.por_manual, jul.cobertura.por_categoria, jul.cobertura.manual_vencido, jul.cobertura.sem_referencia, jul.cobertura.pct], [5, 4, 0, 4, 1, 1, 80]);
-  // O boi e a vaca foram pesados no marco zero: em 09/07 a pesagem tem 189 dias e venceu (o último peso, estimado).
-  assert.equal(jul.cobertura.rotulo, '4 de 5 cabeças valoradas (80,0%): 4 pela tabela; 2 com peso estimado; 1 sem valor de referência; 1 com o valor manual vencido (vale o preço da categoria).');
+  // O boi e a vaca foram pesados no marco zero: em 09/07 a pesagem tem 189 dias e venceu (o último peso, estimado). O novilho,
+  // pesado em 10/01, tem a pesagem recente (180 dias); o touro vale por cabeça (o preço não pede peso).
+  assert.deepEqual([jul.cobertura.peso_medido, jul.cobertura.peso_estimado], [1, 2], 'quanto do rebanho valorado pelo peso tem pesagem recente');
+  assert.equal(jul.cobertura.rotulo, '4 de 5 cabeças valoradas (80,0%): 4 pela tabela; 1 com pesagem recente; 2 com peso estimado; 1 sem valor de referência; 1 com o valor manual vencido (vale o preço da categoria).');
   // 30/06/2026 (180 dias do valor manual): o manual ainda vale.
   const jun = porBrinco(s.consulta('financeiro.patrimonio', { data: '2026-06-30', animais: true, serie_meses: 0 }));
   assert.deepEqual([jun['12'].valor, jun['12'].origem], [1800000, 'ANIMAL']);
@@ -74,6 +76,7 @@ test('valor do animal (03a, 4.14; 07, seção 7): boi por arroba R$ 5.990,40; no
   const o = porBrinco(out);
   assert.deepEqual([o['11'].valor, o['11'].peso_kg, o['11'].peso_situacao, o['11'].peso_estimado], [363000, 330, 'PESAGEM_VENCIDA', true]);
   assert.equal(out.cobertura.peso_estimado, 3, 'o novilho, o boi e a vaca (pesados há mais de 180 dias) com peso estimado');
+  assert.equal(out.cobertura.peso_medido, 0, 'nenhuma pesagem recente em 31/10');
   // Por categoria e por pasto: a mesma soma agrupada pelo animal em D; as partes somam o total, sem centavo a mais ou a menos.
   const soma = (l) => l.reduce((x, g) => x + g.valor, 0);
   assert.equal(soma(out.por_categoria), out.estimado.valor);
@@ -179,7 +182,15 @@ test('regra de tempo (o valor numa data D): o preço com início depois de D e a
   const r = s.consulta('financeiro.patrimonio', { data: '2026-05-15', serie_meses: 6 });
   assert.deepEqual(r.serie.map((p) => [p.mes, p.data, p.motivo]), [['2025-12', '2025-12-31', 'ANTERIOR_AO_MARCO_ZERO'], ['2026-01', '2026-01-31', null], ['2026-02', '2026-02-28', null], ['2026-03', '2026-03-31', null], ['2026-04', '2026-04-30', null], ['2026-05', '2026-05-15', null]]);
   const ponto = (mes) => r.serie.find((p) => p.mes === mes);
-  r.serie.filter((p) => !p.motivo).forEach((p) => assert.equal(p.valor, s.consulta('financeiro.patrimonio', { data: p.data, serie_meses: 0 }).estimado.valor, 'o ponto da série = o patrimônio daquele dia: ' + p.mes));
+  r.serie.filter((p) => !p.motivo).forEach((p) => {
+    const dia = s.consulta('financeiro.patrimonio', { data: p.data, serie_meses: 0 });
+    assert.equal(p.valor, dia.estimado.valor, 'o ponto da série = o patrimônio daquele dia: ' + p.mes);
+    assert.deepEqual([p.cabecas, p.valoradas, p.peso_medido, p.peso_estimado, p.sem_valor], [dia.cobertura.cabecas, dia.cobertura.valoradas, dia.cobertura.peso_medido, dia.cobertura.peso_estimado, dia.cobertura.cabecas - dia.cobertura.valoradas], 'a cobertura do ponto: ' + p.mes);
+  });
+  // Quanto do rebanho valorado por kg tem pesagem recente em cada fim de mês: antes do marco zero, nada; em janeiro e fevereiro,
+  // os quatro pesados (a novilha 14 não tem peso nenhum); a partir de março a vaca vale por cabeça (o preço retroativo de 01/03),
+  // e o peso dela deixa de contar.
+  assert.deepEqual(r.serie.map((p) => p.peso_medido), [0, 4, 4, 3, 3, 3]);
   assert.equal(ponto('2026-03').valor, s.consulta('financeiro.patrimonio', { data: D, serie_meses: 0 }).estimado.valor);
   // O mesmo pedido sem a data, hoje, é o pedido com a data de hoje; com o relógio adiantado, a data passada não muda.
   const semData = s.consulta('financeiro.patrimonio', { serie_meses: 3 });
@@ -406,4 +417,120 @@ test('achado do teste aleatório (semente 9600022): o valor manual de um animal 
   assert.equal(r.precos.todas.length, 1, 'a linha continua na tabela (só de inserção)');
   assert.match(r.precos.todas[0].alvo, /não vale para nada|não está mais no rebanho/);
   assert.deepEqual(codigos(s.falha('preco.salvar', { campos: { escopo: 'ANIMAL', animal_id: id71, base: 'CABECA', valor: 500000, vigencia_inicio: '2026-02-10' } })), ['NAO_ENCONTRADO'], 'preço novo para o animal anulado é recusado');
+});
+
+test('caminhos do valor numa data (o mesmo dia, a correção, o estorno): a pesagem, a transferência, a morte e a venda no dia D valem no fim de D e não na véspera; a correção da pesagem muda só o animal pesado e o estorno da correção volta ao de antes; o estorno do rebanho inicial com dependente é recusado sem mudar nenhum número', () => {
+  const { s, ini, id } = rebanho();
+  A.hoje(s, '2026-06-01');
+  s.ok('preco.salvar', { campos: { escopo: 'GERAL', base: 'KG_VIVO', valor: 1000, vigencia_inicio: '2026-01-01' } });
+  const D = '2026-03-10';
+  const pedido = (data) => s.consulta('financeiro.patrimonio', { data, animais: true, serie_meses: 0 });
+  const antes = porBrinco(pedido(D));
+  // A pesagem no próprio dia D vale em D (o fim do dia); na véspera, o peso do marco zero (540 kg, pesado há 68 dias).
+  const p = s.ok('evento.registrar', { tipo: 'PESAGEM', campos: { event_date: D, tipo_pesagem: 'ROTINA', metodo_pesagem: 'BALANCA' }, animais: [{ animal_id: id['10'], peso: 560 }] });
+  assert.deepEqual([valorEm(s, D, '10'), valorEm(s, '2026-03-09', '10')], [560000, 540000]);
+  // A correção da pesagem muda só o animal pesado; o estorno da correção (o substituto) volta ao de antes da pesagem.
+  const c = s.ok('evento.corrigir', { event_id: p.event_id, justificativa: 'Peso lido errado', mudanca: { animais: [{ animal_id: id['10'], peso: 570 }] } });
+  const corrigido = porBrinco(pedido(D));
+  assert.equal(corrigido['10'].valor, 570000);
+  ['11', '12', '13', '14'].forEach((b) => assert.deepEqual(corrigido[b], antes[b], 'a correção da pesagem não muda o ' + b));
+  s.ok('evento.estornar', { event_id: c.event_id, justificativa: 'Pesagem lançada no animal errado' });
+  assert.deepEqual(porBrinco(pedido(D)), antes, 'sem a pesagem, cada animal volta ao de antes');
+  // A transferência em D: o animal está no pasto de destino no fim de D e no de origem na véspera.
+  s.ok('evento.registrar', { tipo: 'TRANSFERENCIA', campos: { event_date: D, pasto_origem_id: S.PASTOS.A, pasto_destino_id: S.PASTOS.B }, animais: [{ animal_id: id['11'] }] });
+  const pastos = (data) => pedido(data).por_pasto.map((g) => [g.nome, g.cabecas, g.valor]);
+  const v11 = valorEm(s, D, '11');
+  assert.deepEqual(pastos('2026-03-09'), [['Pasto A', 3, valorEm(s, '2026-03-09', '10') + v11 + valorEm(s, '2026-03-09', '12')], ['Pasto B', 2, valorEm(s, '2026-03-09', '13')]]);
+  assert.deepEqual(pastos(D).map((g) => g.slice(0, 2)), [['Pasto A', 2], ['Pasto B', 3]]);
+  assert.equal(pedido(D).por_pasto[1].valor, valorEm(s, D, '13') + v11, 'o novilho conta no pasto de destino');
+  // A morte em D: fora do rebanho no fim de D, dentro na véspera.
+  s.ok('evento.registrar', { tipo: 'MORTE', campos: { event_date: '2026-03-15', causa: 'DOENCA' }, animais: [{ animal_id: id['12'] }] });
+  assert.deepEqual([pedido('2026-03-14').cobertura.cabecas, pedido('2026-03-15').cobertura.cabecas, valorEm(s, '2026-03-15', '12')], [5, 4, undefined]);
+  // A venda em D: fora do estimado de D (saiu no dia), dentro do negociado; na véspera, no estimado e fora do negociado.
+  const comp = s.ok('parceiro.salvar', { campos: { nome: 'Frigorífico', tipos: 'COMPRADOR' } }).partner_id;
+  s.ok('evento.registrar', { tipo: 'VENDA', campos: { event_date: '2026-03-20', partner_id: comp, finalidade: 'ABATE', modalidade: 'CABECA', valor_bruto: 450000 }, animais: [{ animal_id: id['13'], valor_individual: 450000 }], parcelas: [{ data_vencimento: '2026-04-20' }] });
+  const vespera = pedido('2026-03-19');
+  const dia = pedido('2026-03-20');
+  assert.deepEqual([vespera.cobertura.cabecas, vespera.negociado.valor, dia.cobertura.cabecas, dia.negociado.valor, dia.negociado.cabecas], [4, 0, 3, 450000, 1]);
+  assert.equal(dia.estimado.valor, vespera.estimado.valor - porBrinco(vespera)['13'].valor, 'a vaca vendida sai do estimado');
+  // O estorno do rebanho inicial com a venda, a morte e a transferência depois: recusado (dependentes), e nenhum número muda.
+  const datas = ['2026-01-01', D, '2026-03-20', '2026-06-01'];
+  const r0 = datas.map((x) => s.consulta('financeiro.patrimonio', { data: x, animais: true, serie_meses: 2 }));
+  const est = s.api('evento.estornar', { event_id: ini.event_id, justificativa: 'Rebanho lançado errado' });
+  assert.deepEqual([est.ok, est.error.code], [false, 'CONFLICT']);
+  assert.ok(codigos(est.error).indexOf('EVENTO_DEPENDENTE') >= 0, JSON.stringify(codigos(est.error)));
+  assert.deepEqual(datas.map((x) => s.consulta('financeiro.patrimonio', { data: x, animais: true, serie_meses: 2 })), r0, 'a recusa não muda o patrimônio de nenhuma data');
+});
+
+test('rebanho inicial pela tabela corrigido com um animal a mais e um a menos (o fato congelado, CONTRATOS 50): o novo recebe o valor pela tabela de hoje, o que sai deixa o saldo de abertura e os outros ficam com o valor gravado; o cadastro mudado depois (o peso de referência, o preço do marco zero) e a correção sem mudança não mudam o valor gravado; aplicar de novo refaz pela tabela de hoje', () => {
+  const s = A.montar('2026-01-05');
+  const vaca = cat(s, 'VACA');
+  s.ok('categoria.salvar', { category_id: vaca, campos: { peso_referencia_kg: 400 }, justificativa: 'Peso de referência da vaca' });
+  s.ok('preco.salvar', { campos: { escopo: 'GERAL', base: 'CABECA', valor: 200000, vigencia_inicio: '2025-12-01' } });
+  s.ok('preco.salvar', { campos: { escopo: 'CATEGORIA', category_id: vaca, base: 'KG_VIVO', valor: 900, vigencia_inicio: '2025-12-01' } });
+  const ini = s.ok('evento.registrar', S.entradaInicial([
+    S.bicho({ brinco: '80', sexo: 'M', castrado: true, data_nascimento: '2021-01-01', data_nascimento_confianca: 'ESTIMADA', peso: 400, metodo_pesagem: 'BALANCA' }),
+    S.bicho({ brinco: '81', sexo: 'F', partos_previos: 2, data_nascimento: '2019-01-01', data_nascimento_confianca: 'ESTIMADA' }),
+  ], { event_date: S.D0, valor_abertura_origem: 'TABELA_PRECOS' }));
+  const id = Object.fromEntries(ini.animais.map((a) => [a.brinco, a.animal_id]));
+  const vigente = () => s.tabela('EVENTOS').filter((e) => e.event_type === 'ENTRADA_INICIAL' && e.status === 'CONFIRMADO')[0];
+  const valores = () => { const ev = vigente(); return Object.fromEntries(s.tabela('EVENTO_ANIMAIS').filter((l) => l.event_id === ev.event_id).map((l) => [s.tabela('ANIMAIS').find((a) => a.animal_id === l.animal_id).brinco, l.valor_individual])); };
+  const saldo = () => s.tabela('FINANCEIRO').filter((f) => f.status === 'ATIVO' && f.natureza === 'AQUISICAO_ANIMAIS').reduce((x, f) => x + f.valor, 0);
+  assert.deepEqual([valores(), saldo()], [{ 80: 200000, 81: 360000 }, 560000], 'o boi pela linha geral; a vaca sem pesagem pelo peso de referência (400 kg × R$ 9,00)');
+  // Muda o cadastro: o peso de referência da vaca e o preço geral do marco zero. O patrimônio em D0 lê o de hoje (por desenho);
+  // o valor de abertura gravado é fato congelado.
+  s.ok('categoria.salvar', { category_id: vaca, campos: { peso_referencia_kg: 450 }, justificativa: 'Peso de referência revisto' });
+  s.ok('preco.salvar', { campos: { escopo: 'GERAL', base: 'CABECA', valor: 250000, vigencia_inicio: '2025-12-01' } });
+  assert.deepEqual([valorEm(s, S.D0, '80'), valorEm(s, S.D0, '81')], [250000, 405000]);
+  // A correção sem mudança (de outro campo) mantém cada valor gravado (b1).
+  s.ok('evento.corrigir', { event_id: vigente().event_id, justificativa: 'Observação do lançamento', mudanca: { campos: { notes: 'contagem conferida' } } });
+  assert.deepEqual([valores(), saldo()], [{ 80: 200000, 81: 360000 }, 560000], 'b1: nada muda com o cadastro mudado');
+  // Um animal a mais: ele recebe o valor pela tabela de hoje; os outros ficam (b2/b3: só muda o que depende da mudança).
+  s.ok('evento.corrigir', { event_id: vigente().event_id, justificativa: 'Faltou um boi na contagem', mudanca: { animais: [S.bicho({ brinco: '82', sexo: 'M', castrado: true, data_nascimento: '2021-01-01', data_nascimento_confianca: 'ESTIMADA', peso: 500, metodo_pesagem: 'BALANCA' })] } });
+  assert.deepEqual([valores(), saldo()], [{ 80: 200000, 81: 360000, 82: 250000 }, 810000]);
+  // Um animal a menos: o valor dele sai do saldo de abertura (o animal fica anulado); os outros ficam.
+  s.ok('evento.corrigir', { event_id: vigente().event_id, justificativa: 'O 80 foi contado duas vezes', mudanca: { animais: [{ animal_id: id['80'], remover: true }] } });
+  assert.deepEqual([valores(), saldo()], [{ 81: 360000, 82: 250000 }, 610000]);
+  assert.equal(s.tabela('ANIMAIS').find((a) => a.animal_id === id['80']).situacao_cadastral, 'ANULADO');
+  // A prévia da aplicação de novo dá a tabela de hoje; aplicar grava o mesmo que o patrimônio dá em D0.
+  const sim = s.consulta('preco.simularAbertura', { justificativa: 'Cadastro revisto' });
+  assert.deepEqual([sim.impactos.eventos, sim.impactos.total], [1, 405000 + 250000]);
+  s.ok('preco.aplicarAbertura', { justificativa: 'Cadastro revisto' });
+  assert.deepEqual([valores(), saldo()], [{ 81: 405000, 82: 250000 }, 655000]);
+  assert.deepEqual([valorEm(s, S.D0, '81'), valorEm(s, S.D0, '82')], [405000, 250000]);
+  A.semErro(s, 'correções do rebanho inicial pela tabela');
+});
+
+test('a integridade confere a tabela de preços (o que preco.salvar grava, pela mesma função da trava): o alvo de cada escopo, a base, o rendimento só e sempre na arroba, o valor e a vigência; a linha mexida à mão é achada, e a trava recusa o comando que gravasse uma linha assim', () => {
+  const s = A.montar('2026-01-05');
+  const boi = cat(s, 'BOI');
+  const arroba = s.ok('preco.salvar', { campos: { escopo: 'CATEGORIA', category_id: boi, base: 'ARROBA', valor: 30000, rendimento_carcaca_pct: 52, vigencia_inicio: '2026-01-01' } }).preco_id;
+  const geral = s.ok('preco.salvar', { campos: { escopo: 'GERAL', base: 'CABECA', valor: 200000, vigencia_inicio: '2026-01-01', vigencia_fim: '2026-06-30' } }).preco_id;
+  const kg = s.ok('preco.salvar', { campos: { escopo: 'CATEGORIA', category_id: cat(s, 'VACA'), base: 'KG_VIVO', valor: 900, vigencia_inicio: '2026-01-01' } }).preco_id;
+  const achados = () => s.integridade().achados.filter((a) => a.tabela === 'TABELA_PRECOS').map((a) => [a.checagem, a.id, a.severidade]).sort();
+  assert.deepEqual(achados(), [], 'o que o comando grava passa');
+  // À mão: a arroba sem o rendimento (o valor de uma data passada mudaria com o padrão), a vigência invertida, o preço geral com
+  // uma categoria (o alvo que não é do escopo).
+  s.editar('TABELA_PRECOS', arroba, 'rendimento_carcaca_pct', '');
+  s.editar('TABELA_PRECOS', geral, 'vigencia_fim', '2025-12-31');
+  s.editar('TABELA_PRECOS', kg, 'category_id', '');
+  assert.deepEqual(achados(), [['FINANCEIRO', arroba, 'ERRO'], ['FINANCEIRO', geral, 'ERRO'], ['FINANCEIRO', kg, 'ERRO']].sort());
+  const msgs = s.integridade().achados.filter((a) => a.tabela === 'TABELA_PRECOS').map((a) => a.mensagem).join(' | ');
+  assert.match(msgs, /rendimento de carcaça/);
+  assert.match(msgs, /vigência/);
+  assert.match(msgs, /categoria/);
+  s.editar('TABELA_PRECOS', arroba, 'rendimento_carcaca_pct', 52);
+  s.editar('TABELA_PRECOS', geral, 'vigencia_fim', '2026-06-30');
+  s.editar('TABELA_PRECOS', kg, 'category_id', cat(s, 'VACA'));
+  assert.deepEqual(achados(), []);
+  // A trava (a mesma função, no escopo do comando): um comando que gravasse o preço por kg de uma categoria sem a categoria é
+  // recusado, e nada é gravado.
+  const linhas = s.tabela('TABELA_PRECOS').length;
+  const r = s.tentar((ctx) => s.G.UnitOfWork.run(ctx, {
+    rota: 'teste.precoTorto', idempotencyKey: 'preco-torto', dados: {}, reads: ['TABELA_PRECOS', 'CATEGORIAS', 'ANIMAIS'],
+    tratador: (tx) => { s.G.AuditService.criacao(tx, 'TABELA_PRECOS', tx.novoId(), { escopo: 'CATEGORIA', base: 'KG_VIVO', valor: 1000, vigencia_inicio: '2026-01-01' }, null); return { resumo: { ok: true } }; },
+  }));
+  assert.equal(r.ok, false);
+  assert.ok(codigos(r.erro).indexOf('INTEGRIDADE_FINANCEIRO') >= 0, JSON.stringify(r.erro));
+  assert.equal(s.tabela('TABELA_PRECOS').length, linhas);
 });

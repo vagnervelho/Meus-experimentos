@@ -82,6 +82,30 @@ var Patrimonio = (function () {
     });
     return T;
   }
+  /**
+   * O que uma linha de TABELA_PRECOS precisa ter — o que `preco.salvar` grava —, conferido pela verificação de integridade e pela
+   * trava (AuditService, checagem FINANCEIRO): [o problema, na linguagem do pecuarista]. O alvo de cada escopo (o animal só no
+   * ANIMAL, a categoria só na CATEGORIA, nenhum no GERAL), a unidade da lista, o valor em centavos inteiros de 1 a VALOR_MAX, o
+   * rendimento de carcaça só e sempre na ARROBA (entre 0 e 100, exclusivos: gravado na linha, o valor de uma data passada não
+   * muda com o padrão mudado depois) e a vigência (o início uma data válida; o fim vazio ou a partir do início).
+   */
+  function problemasDaLinha(r) {
+    var out = [];
+    if (ESCOPOS.indexOf(r.escopo) < 0) out.push('a quem o preço vale ("' + r.escopo + '") não é um animal, uma categoria nem o rebanho todo');
+    if (r.escopo === 'ANIMAL' && vazio_(r.animal_id)) out.push('o valor manual está sem o animal');
+    if (r.escopo !== 'ANIMAL' && !vazio_(r.animal_id)) out.push('tem um animal, que só vai no valor manual');
+    if (r.escopo === 'CATEGORIA' && vazio_(r.category_id)) out.push('o preço da categoria está sem a categoria');
+    if (r.escopo !== 'CATEGORIA' && !vazio_(r.category_id)) out.push('tem uma categoria, que só vai no preço de uma categoria');
+    if (BASES.indexOf(r.base) < 0) out.push('a unidade ("' + r.base + '") não é por cabeça, por kg vivo nem por arroba');
+    if (typeof r.valor !== 'number' || Math.floor(r.valor) !== r.valor || r.valor <= 0 || r.valor > VALOR_MAX) out.push('o preço não fica entre R$ 0,01 e ' + Utils.formatarReais(VALOR_MAX) + ' por unidade');
+    var rend = r.rendimento_carcaca_pct;
+    if (r.base === 'ARROBA') {
+      if (typeof rend !== 'number' || !(rend > 0 && rend < 100)) out.push('o preço por arroba está sem o rendimento de carcaça (entre 0 e 100%), que fica gravado no preço');
+    } else if (!vazio_(rend)) out.push('tem rendimento de carcaça, que só vale no preço por arroba');
+    if (typeof r.vigencia_inicio !== 'string' || !Utils.dataValida(r.vigencia_inicio)) out.push('o início da vigência não é uma data válida');
+    else if (!vazio_(r.vigencia_fim) && (typeof r.vigencia_fim !== 'string' || !Utils.dataValida(r.vigencia_fim) || r.vigencia_fim < r.vigencia_inicio)) out.push('o fim da vigência não é uma data a partir do início (' + br_(r.vigencia_inicio) + ')');
+    return out;
+  }
   /** Vale em D: início até D e fim vazio ou a partir de D (os dois limites contam). */
   function valeEm_(r, D) {
     return !vazio_(r.vigencia_inicio) && r.vigencia_inicio <= D && (vazio_(r.vigencia_fim) || r.vigencia_fim >= D);
@@ -191,7 +215,7 @@ var Patrimonio = (function () {
     return true;
   }
   function novaCobertura_() {
-    return { cabecas: 0, valoradas: 0, por_manual: 0, por_categoria: 0, por_geral: 0, manual_vencido: 0, peso_estimado: 0, sem_peso: 0, sem_referencia: 0 };
+    return { cabecas: 0, valoradas: 0, por_manual: 0, por_categoria: 0, por_geral: 0, manual_vencido: 0, peso_medido: 0, peso_estimado: 0, sem_peso: 0, sem_referencia: 0 };
   }
   function somarCobertura_(c, v) {
     c.cabecas++;
@@ -201,6 +225,7 @@ var Patrimonio = (function () {
       else if (v.origem === 'CATEGORIA') c.por_categoria++;
       else if (v.origem === 'GERAL') c.por_geral++;
       if (v.peso_estimado) c.peso_estimado++;
+      else if (v.usa_peso) c.peso_medido++;
     } else if (v.sem_peso) c.sem_peso++;
     else c.sem_referencia++;
     if (v.manual_vencido) c.manual_vencido++;
@@ -214,6 +239,7 @@ var Patrimonio = (function () {
     if (tabela) partes.push(tabela + ' pela tabela');
     var frase = c.valoradas + ' de ' + c.cabecas + (c.cabecas === 1 ? ' cabeça valorada' : ' cabeças valoradas') + (c.cabecas ? ' (' + Utils.formatarNumero(c.pct, 1) + '%)' : '') + (partes.length ? ': ' + partes.join(', ') : '');
     var resto = [];
+    if (c.peso_medido) resto.push(c.peso_medido + ' com pesagem recente');
     if (c.peso_estimado) resto.push(c.peso_estimado + ' com peso estimado');
     if (c.sem_peso) resto.push(c.sem_peso + ' sem peso para o preço por kg ou por arroba');
     if (c.sem_referencia) resto.push(c.sem_referencia + ' sem valor de referência');
@@ -364,7 +390,7 @@ var Patrimonio = (function () {
       var e = estimado_(val);
       return {
         mes: mes, data: data, valor: e.valor, motivo: e.motivo, parcial: e.parcial === true, cabecas: val.cobertura.cabecas, valoradas: val.cobertura.valoradas, pct: val.cobertura.pct,
-        peso_estimado: val.cobertura.peso_estimado, sem_valor: val.cobertura.cabecas - val.cobertura.valoradas,
+        peso_medido: val.cobertura.peso_medido, peso_estimado: val.cobertura.peso_estimado, sem_valor: val.cobertura.cabecas - val.cobertura.valoradas,
       };
     });
   }
@@ -764,6 +790,7 @@ var Patrimonio = (function () {
     BASES: BASES,
     VALOR_MAX: VALOR_MAX,
     tabela: tabela,
+    problemasDaLinha: problemasDaLinha,
     vigenteEm: vigenteEm,
     precoDoAnimal: precoDoAnimal,
     valorPelaLinha: valorPelaLinha,

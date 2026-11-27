@@ -6415,6 +6415,7 @@ function executar(sis, k, cmd, antesT, opcoes) {
     if (cmd.dvVelha && r.error.code !== 'CONFLICT') falhas.push(falha('VERSAO', 'com a versão velha, ' + r.error.code + ' ' + r.error.message));
     if (cmd.outraChave && r.error.code !== 'IDEMPOTENCY_MISMATCH') falhas.push(falha('REENVIO', 'a mesma chave com outro conteúdo foi recusada com ' + r.error.code + ', não IDEMPOTENCY_MISMATCH: ' + r.error.message));
     if (cmd.dvAtual && r.error.code === 'CONFLICT' && /mudaram desde que/.test(r.error.message)) falhas.push(falha('VERSAO:ATUAL', 'com a dataVersionEsperada atual (' + dv0 + '), o comando foi recusado como se os dados tivessem mudado'));
+    falhas.push(...oraculoRecusaAbertura(sis, cmd, r, A));
   } else {
     if (cmd.dvVelha) falhas.push(falha('VERSAO', 'aceito com dataVersionEsperada velha'));
     if (cmd.outraChave) falhas.push(falha('REENVIO', 'a mesma chave com outro conteúdo foi aceita' + (r.meta && r.meta.duplicado ? ' como duplicada' : '')));
@@ -7203,6 +7204,13 @@ function efeitoAbertura(sis, cmd, resp, A, S, erro) {
   resp.eventos.forEach((x) => {
     if (!S.vig.get(x.event_id)) erro('o rebanho inicial corrigido ' + x.event_id + ' não vale');
     if (S.vig.get(x.substitui)) erro('o rebanho inicial ' + x.substitui + ' continua valendo depois da correção');
+    // Aplicar de novo um rebanho inicial que já estava pela tabela só vale quando algum animal muda de valor (nenhuma correção
+    // vazia): a escolha dos alvos e o valor gravado fazem a mesma conta.
+    if (acao === 'APLICAR' && ((A.ev.get(x.substitui) || {}).payload_json || {}).valor_abertura_origem === 'TABELA_PRECOS') {
+      const vals = (T, id) => JSON.stringify(T.EVENTO_ANIMAIS.filter((l) => l.event_id === id && Number(l.efeito_inventario) === 1).map((l) => [l.animal_id, typeof l.valor_individual === 'number' ? l.valor_individual : null]).sort((a, b) => cmp(a[0], b[0])));
+      if (vals(A.t, x.substitui) === vals(S.t, x.event_id)) erro('aplicar de novo corrigiu o rebanho inicial ' + x.substitui + ' sem mudar o valor de nenhum animal');
+      else contar('abertura pela tabela: aplicar de novo com mudança');
+    }
     if (acao === 'APLICAR') conferirAberturaPelaTabela(sis, S, x.event_id, erro, 'aplicar');
     else {
       const pj = (S.ev.get(x.event_id) || {}).payload_json || {};
@@ -7219,6 +7227,36 @@ function efeitoAbertura(sis, cmd, resp, A, S, erro) {
     contar('abertura pela tabela: prévia conferida');
     if (pv.data.impactos.eventos !== resp.eventos.length || pv.data.impactos.total !== resp.total) erro('a prévia deu ' + pv.data.impactos.eventos + ' rebanhos iniciais e ' + pv.data.impactos.total + ', o comando gravou ' + resp.eventos.length + ' e ' + resp.total);
   }
+}
+/**
+ * A recusa NADA_A_APLICAR de `preco.aplicarAbertura` pelo modelo do estado de antes (a recusa não grava, e o patrimônio no
+ * marco zero é pedido com o mesmo estado): APLICAR — nenhum rebanho inicial alvo sem valor de abertura, e cada um pela tabela já
+ * com o valor que o patrimônio no marco zero dá a cada animal presente no fim dele; DESFAZER — nenhum alvo pela tabela.
+ */
+function oraculoRecusaAbertura(sis, cmd, r, A) {
+  const out = [];
+  if (cmd.rota !== 'preco.aplicarAbertura' || r.ok || !(r.error.details || []).some((d) => d && d.codigo === 'NADA_A_APLICAR')) return out;
+  const d = cmd.dados || {};
+  const acao = d.acao || 'APLICAR';
+  const erro = (m) => out.push(falha('PATRIMONIO:NADA_A_APLICAR', m));
+  let inis = A.t.EVENTOS.filter((e) => A.vig.get(e.event_id) && e.event_type === 'ENTRADA_INICIAL');
+  if (Array.isArray(d.event_ids) && d.event_ids.length) inis = inis.filter((e) => d.event_ids.indexOf(e.event_id) >= 0);
+  const pat = acao === 'APLICAR' && inis.length ? valoresNoMarcoZero(sis, A) : null;
+  inis.forEach((e) => {
+    const origem = (e.payload_json || {}).valor_abertura_origem || null;
+    const ls = A.t.EVENTO_ANIMAIS.filter((l) => l.event_id === e.event_id && Number(l.efeito_inventario) === 1);
+    const com = ls.some((l) => typeof l.valor_individual === 'number');
+    if (acao === 'DESFAZER') { if (origem === 'TABELA_PRECOS') erro('desfazer recusado com o rebanho inicial ' + e.event_id + ' pela tabela'); return; }
+    if (origem !== 'TABELA_PRECOS') { if (!com) erro('aplicar recusado com o rebanho inicial ' + e.event_id + ' sem valor de abertura'); return; }
+    if (!pat) { erro('o patrimônio no marco zero foi recusado'); return; }
+    ls.forEach((l) => {
+      if (!pat.has(l.animal_id)) return;
+      const v = typeof l.valor_individual === 'number' ? l.valor_individual : null;
+      if (pat.get(l.animal_id) !== v) erro('aplicar recusado (nada a aplicar) com o animal ' + l.animal_id + ' em ' + v + ' de valor de abertura, e o patrimônio no marco zero dá ' + pat.get(l.animal_id));
+    });
+  });
+  if (!out.length) contar('abertura pela tabela: nada a aplicar conferido');
+  return out;
 }
 const arredMeio = (n, d) => { const q = Math.floor(n / d); return 2 * (n - q * d) >= d ? q + 1 : q; };
 /** O modelo do preço do animal em D, das linhas cruas de TABELA_PRECOS (03a, seção 4.14), sem o código do servidor. */
@@ -7277,7 +7315,7 @@ function oraculoPatrimonio(sis, S, k) {
       if (kg !== pv) erro('peso somado ' + kg / 10 + ' kg e peso vivo da posição ' + pv / 10);
     }
     let total = 0;
-    const cob = { valoradas: 0, por_manual: 0, por_categoria: 0, por_geral: 0, manual_vencido: 0, sem_referencia: 0, sem_peso: 0, peso_estimado: 0 };
+    const cob = { valoradas: 0, por_manual: 0, por_categoria: 0, por_geral: 0, manual_vencido: 0, sem_referencia: 0, sem_peso: 0, peso_medido: 0, peso_estimado: 0 };
     p.animais.forEach((a) => {
       const m = modeloPreco(S, a.animal_id, a.categoria_id, D);
       const v = modeloValor(S, m.linha, a.peso_kg);
@@ -7288,6 +7326,7 @@ function oraculoPatrimonio(sis, S, k) {
         cob.valoradas++;
         cob[{ ANIMAL: 'por_manual', CATEGORIA: 'por_categoria', GERAL: 'por_geral' }[m.origem]]++;
         if (m.linha.base !== 'CABECA' && a.peso_estimado) cob.peso_estimado++;
+        else if (m.linha.base !== 'CABECA') { cob.peso_medido++; contar('patrimônio: animal valorado com pesagem recente'); }
         contar('patrimônio: animal valorado (' + m.linha.base + ')');
       } else if (m.linha) cob.sem_peso++;
       else cob.sem_referencia++;

@@ -4926,7 +4926,7 @@ seção 2.6 (`valor_abertura_origem`: INFORMADO · TABELA_PRECOS; um evento usa 
 | `valorPelaLinha(linha, kg, params)` | Em centavos inteiros, cada animal arredondado ao centavo (meio para cima): CABECA = o valor; KG_VIVO = kg × valor; ARROBA = kg × rendimento ÷ 100 ÷ `arroba_kg` × valor (o rendimento da linha; sem ele, `rendimento_carcaca_padrao_pct`). Sem linha → `SEM_VALOR_DE_REFERENCIA`; a base pede peso e não há → `DADOS_INSUFICIENTES` com `sem_peso`. `{valor, motivo, usa_peso, sem_peso, arrobas, rendimento_pct}`. A conta em inteiros exatos vale até `VALOR_MAX` (R$ 1.000.000,00 por unidade) |
 | `valorDoAnimal(T, animalId, categoryId, D, peso, params)` | O valor estimado do animal em D (RN-085): `{valor, motivo, origem, preco_id, base, preco, rendimento_pct, arrobas, peso_kg, peso_situacao, peso_estimado, usa_peso, sem_peso, manual_vencido}`. `peso` = `AnimalService.pesoVigente` em D (o mesmo da UA e do peso médio) |
 | `valoracao(L, T, D, filtros)` | Os animais presentes em D (`InventoryService.presentes`) que casam com os filtros (o sexo; o pasto, a propriedade e a categoria em D), com a categoria em D (`AnimalService.categoriaEm`), o peso vigente em D e o valor: `{motivo, itens: [{x, categoria, peso, v}], total, cobertura}` |
-| `serie(L, T, D, filtros, n)` | Os `n` meses até o de D (07, seção 9, G9), cada ponto no fim do mês (o do mês de D, em D): `{mes, data, valor, motivo, parcial, cabecas, valoradas, pct, peso_estimado, sem_valor}`. Mês antes do marco zero → ANTERIOR_AO_MARCO_ZERO; com cabeças e nenhuma valorada → SEM_VALOR_DE_REFERENCIA |
+| `serie(L, T, D, filtros, n)` | Os `n` meses até o de D (07, seção 9, G9), cada ponto no fim do mês (o do mês de D, em D): `{mes, data, valor, motivo, parcial, cabecas, valoradas, pct, peso_medido, peso_estimado, sem_valor}`. Mês antes do marco zero → ANTERIOR_AO_MARCO_ZERO; com cabeças e nenhuma valorada → SEM_VALOR_DE_REFERENCIA |
 | `consulta(dados)` / `consultar(ctx, dados)` | A consulta `financeiro.patrimonio` (60.2) |
 | `comandoSalvar(pedido)` / `salvar(ctx, pedido)` | O comando `preco.salvar` (60.3) |
 | `comandoAbertura(pedido)` / `aplicarAbertura(ctx, pedido)` / `simularAbertura(ctx, pedido)` | O comando `preco.aplicarAbertura` e a prévia `preco.simularAbertura` (60.4) |
@@ -4939,9 +4939,12 @@ de D), animais? (true: a lista por animal)}`. Devolve:
 
 - `estimado`: `{valor, motivo, n, rotulo: 'estimado', parcial}` — a soma dos animais valorados (P9: o rebanho vazio vale 0,00; com
   cabeças e nenhuma valorada, null com SEM_VALOR_DE_REFERENCIA; antes do marco zero, ANTERIOR_AO_MARCO_ZERO);
-- `cobertura`: `{cabecas, valoradas, pct, por_manual, por_categoria, por_geral, manual_vencido, peso_estimado, sem_peso,
+- `cobertura`: `{cabecas, valoradas, pct, por_manual, por_categoria, por_geral, manual_vencido, peso_medido, peso_estimado, sem_peso,
   sem_referencia, rotulo}` — "412 de 430 cabeças valoradas (95,8%): 35 por valor manual, 377 pela tabela; 61 com peso estimado; 18
-  sem valor de referência" (07, seção 7);
+  sem valor de referência" (07, seção 7). `peso_medido`: os valorados por kg ou por arroba com a pesagem dentro de
+  `peso_validade_dias` (a situação PESADO do peso vigente); `peso_estimado`: os valorados por kg ou por arroba com o peso estimado
+  (a pesagem vencida, o peso de referência da categoria ou a estimativa visual). O valorado por cabeça não usa peso e não entra em
+  nenhum dos dois. Na frase, "N com pesagem recente" vem antes de "N com peso estimado";
 - `por_categoria` e `por_pasto`: `[{chave, nome, cabecas, valoradas, valor, sem_referencia, sem_peso, pct}]`, a mesma soma agrupada
   pelo atributo do animal em D (as partes somam o total, sem centavo a mais ou a menos);
 - `custo`: `{valor, cabecas, com_custo, sem_custo, nascidos, rotulo: 'custo'}` — o custo de aquisição do rebanho ativo em D (a passagem
@@ -5032,10 +5035,17 @@ event_ids? (só estes rebanhos iniciais), justificativa_aviso? (o período finan
   `tests/patrimonio.test.js`). Preço novo para animal anulado continua recusado (`NAO_ENCONTRADO`).
 - A linha nova de TABELA_PRECOS passa pela trava como todo cadastro (a FK do animal e da categoria); a aplicação em massa, pela trava
   inteira do conjunto de correções.
+- **O domínio da linha** (`AuditService.conferirPrecos_`, dentro de `conferirDominio_`, a mesma função da verificação e da trava; na
+  checagem FINANCEIRO, sem checagem nova — continuam 26): cada linha de TABELA_PRECOS com o que `preco.salvar` grava
+  (`Patrimonio.problemasDaLinha`, pura): o alvo de cada escopo (o animal só no ANIMAL, a categoria só na CATEGORIA, nenhum no GERAL),
+  a unidade da lista, o valor em centavos inteiros de 1 a `VALOR_MAX`, o rendimento de carcaça só e sempre na ARROBA (gravado na
+  linha: sem ele, o valor de uma data passada mudaria com o padrão mudado depois) e a vigência (o fim vazio ou a partir do início).
+  Na verificação, todas as linhas; na trava, as linhas de preço que o comando grava (`esc.linhas`). Antes, só a FK era conferida: a
+  linha mexida à mão passava em silêncio (`tests/patrimonio.test.js`, escrito antes do conserto e conferido falhando sem ele).
 
 ### 60.7 Testes e teste aleatório
 
-- `tests/patrimonio.test.js` (11): os exemplos do 03a e do 07 (boi por arroba R$ 5.990,40; novilho por kg R$ 2.310,00 e, com a
+- `tests/patrimonio.test.js` (13): os exemplos do 03a e do 07 (boi por arroba R$ 5.990,40; novilho por kg R$ 2.310,00 e, com a
   pesagem vencida, R$ 3.630,00 pelo peso de referência; touro pelo valor manual e, vencido, pela categoria); a cobertura e os grupos;
   P9; `preco.salvar` (a substituição pelo mesmo início, o fim da vigência, o rendimento gravado, as recusas, a duplicidade, a
   auditoria); a regra de tempo (o depois de D não muda D; a pesagem e o preço retroativos mudam só o que alcançam; a série; o caminho
@@ -5043,7 +5053,14 @@ event_ids? (só estes rebanhos iniciais), justificativa_aviso? (o período finan
   (= o patrimônio em D0), o valor digitado recusado, a correção sem mudança com preço novo (congelado), a que muda o peso de um animal,
   a que muda a categoria, o estorno; a aplicação em massa (uma operação, a prévia, o informado que fica, aplicar de novo, desfazer um
   e todos, a volta exata do custo, do resultado e da conciliação, a trilha); o período fechado (um aviso, a justificativa); a
-  importação em blocos; e a regressão do animal anulado.
+  importação em blocos; a regressão do animal anulado; os caminhos do valor numa data (a pesagem, a transferência, a morte e a
+  venda no próprio dia D, valendo no fim de D e não na véspera; a correção da pesagem, que muda só o animal pesado; o estorno
+  dessa correção, que volta ao de antes; o estorno do rebanho inicial com dependente, recusado sem mudar o patrimônio de nenhuma
+  data); e o rebanho inicial pela tabela corrigido com um animal a mais (pela tabela de hoje) e um a menos (sai do saldo de
+  abertura), com o cadastro mudado depois (o peso de referência e o preço do marco zero) e a correção sem mudança que mantém cada
+  valor gravado (b1), e a aplicação de novo que refaz pela tabela de hoje. A cobertura com `peso_medido` (a frase e cada ponto
+  da série = a cobertura do dia). A integridade da tabela de preços (60.6: a linha mexida à mão é achada; a trava recusa o comando
+  que gravasse uma linha assim, sem gravar nada).
 - `tests/ui/fase4.patrimonio.test.js` (4, a 1280 e a 360 px): a tela, o preço novo pela folha, a aplicação e o desfazer com a prévia,
   e o modo no formulário do rebanho inicial.
 - **Teste aleatório** (`tests/apoio-fuzz.js`, gerador à parte `rp`): `escolherPatrimonio` (o rebanho inicial pela tabela e, raro, com
@@ -5054,3 +5071,8 @@ event_ids? (só estes rebanhos iniciais), justificativa_aviso? (o período finan
   cabeças, as categorias e o peso da posição; o total, os grupos e a cobertura; o custo da conciliação; o último ponto da série); o
   grupo `pat` da viagem no tempo (com a impressão `precos`: as linhas com início até D) e do b4 da correção; e o preço novo no marco
   zero no ensaio da correção (o congelado sob o cadastro mudado). As sementes fixas exigem os contadores novos.
+  `oraculoRecusaAbertura`: a recusa `NADA_A_APLICAR` conferida pelo modelo do estado de antes (APLICAR: nenhum alvo sem valor
+  de abertura, e cada um pela tabela com o valor que o patrimônio no marco zero dá a cada animal presente no fim dele; DESFAZER:
+  nenhum alvo pela tabela) — sem ele, uma recusa errada passaria, porque o oráculo da recusa só confere que nada mudou; e, no
+  efeito, aplicar de novo um rebanho inicial que já estava pela tabela muda o valor de algum animal (nenhuma correção vazia: a
+  escolha dos alvos e o valor gravado fazem a mesma conta). O modelo da cobertura conta `peso_medido`.

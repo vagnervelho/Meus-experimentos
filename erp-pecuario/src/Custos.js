@@ -49,14 +49,18 @@ var Custos = (function () {
   }
 
   // ------------------------------------------------------------------ passagens e alocações ----
-  /** As passagens do animal: as do marco zero em diante; sem nenhuma, a passagem histórica (o animal que só existe no histórico). */
-  function passagens(fx, id) {
-    return fx.permanencias[id] || (fx.historicas || {})[id] || [];
+  /**
+   * As passagens do animal em D: as do marco zero em diante que começaram até D; sem nenhuma, a passagem histórica (o animal que
+   * em D só existe no histórico — também o que entrou no rebanho depois de D: a compra de depois não muda a resposta de D).
+   */
+  function passagens(fx, id, D) {
+    var lista = (fx.permanencias[id] || []).filter(function (p) { return p.entrada.data <= D; });
+    return lista.length ? lista : (fx.historicas || {})[id] || [];
   }
   /** A passagem do animal em D: a última que começou até D (a aberta em D ou a última que se fechou até D); null antes da entrada. */
   function passagemEm(fx, id, D) {
     var achada = null;
-    passagens(fx, id).forEach(function (p) { if (p.entrada.data <= D) achada = p; });
+    passagens(fx, id, D).forEach(function (p) { if (p.entrada.data <= D) achada = p; });
     return achada;
   }
   /** A passagem está fechada em D (a saída é até D). */
@@ -75,7 +79,7 @@ var Custos = (function () {
       if (!r) return;
       r.alocacoes.forEach(function (a) {
         if (so && !so[a.animal_id]) return;
-        (out[a.animal_id] = out[a.animal_id] || []).push({ l: l, r: r, a: a, passagem: Conciliacao.passagemNaLista(passagens(fx, a.animal_id), l, r) });
+        (out[a.animal_id] = out[a.animal_id] || []).push({ l: l, r: r, a: a, passagem: Conciliacao.passagemNaLista(passagens(fx, a.animal_id, D), l, r) });
       });
     });
     return out;

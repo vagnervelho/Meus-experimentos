@@ -220,3 +220,19 @@ test('achado do teste aleatório (sementes 9950003 e 9950005): o re-rateio do va
   const h = s.consulta('animal.ficha', { animal_id: id['502'] }).financeiro;
   assert.deepEqual([h.custo_aquisicao, h.custo_aquisicao_origem], [250000, 'ABERTURA_INFORMADA']);
 });
+
+test('achado do teste aleatório (semente 9700001): o custo de um animal que só existia no histórico numa data D (a cria nascida antes do marco zero) não muda com a compra dele depois de D — em D vale a passagem histórica; depois da compra, a passagem nova', () => {
+  const s = A.montar('2026-01-10');
+  const ini = s.ok('evento.registrar', S.entradaInicial([S.bicho({ brinco: '93', sexo: 'F', partos_previos: 1, data_nascimento: '2019-01-01', data_nascimento_confianca: 'ESTIMADA', data_entrada: '2023-10-15', data_entrada_confianca: 'ESTIMADA' })], { event_date: S.D0 }));
+  s.ok('evento.registrar', { tipo: 'NASCIMENTO', campos: { event_date: '2025-12-13' }, animais: [{ animal_id: ini.animais[0].animal_id }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'F', brinco: '91' }] });
+  const cria = s.tabela('ANIMAIS').find((a) => a.brinco === '91').animal_id;
+  const consulta = (data) => s.consulta('financeiro.custosAnimal', { data, animal_id: cria });
+  const antes = consulta('2026-01-01');
+  assert.deepEqual([antes.historica, antes.animal && antes.animal.entrada.tipo, antes.animal && antes.animal.aquisicao_origem], [true, 'NASCIMENTO', 'NAO_SE_APLICA'], 'em 01/01 a cria só existe no histórico');
+  const forn = s.ok('parceiro.salvar', { campos: { nome: 'Recriador', tipos: 'FORNECEDOR' } }).partner_id;
+  s.ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2026-01-02', partner_id: forn, pasto_destino_id: S.PASTOS.B, modalidade: 'CABECA', valor_animais: 100000 }, animais: [{ animal_id: cria, valor_individual: 100000 }], parcelas: [{ data_vencimento: '2026-02-02' }] });
+  assert.deepEqual(consulta('2026-01-01'), antes, 'a compra de 02/01 não muda a resposta de 01/01');
+  const depois = consulta('2026-01-02');
+  assert.deepEqual([depois.historica, depois.animal.entrada.tipo, depois.animal.aquisicao, depois.animal.aquisicao_origem], [false, 'COMPRA', 100000, 'NEGOCIADO'], 'em 02/01, a passagem da compra');
+  A.semErro(s, 'compra da cria do histórico');
+});

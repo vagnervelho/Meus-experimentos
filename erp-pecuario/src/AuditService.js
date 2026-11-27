@@ -663,8 +663,30 @@ var AuditService = (function () {
       conferirProjecoes_(tx, col, esc, o);
     }
     conferirFinanceiro_(tx, col, esc);
+    conferirPrecos_(tx, col, esc);
     conferirCopias_(tx, col, esc, proj, f);
     return { fonte: f };
+  }
+  /**
+   * A tabela de preços (Fase 4, E4.6; 03a, seção 4.14; CONTRATOS, seção 60.6), na checagem FINANCEIRO: cada linha com o que
+   * `preco.salvar` grava (Patrimonio.problemasDaLinha: o alvo de cada escopo, a unidade, o valor, o rendimento só e sempre na
+   * arroba, a vigência). No escopo da trava, as linhas de preço que o comando grava.
+   */
+  function conferirPrecos_(tx, col, esc) {
+    col.aplicar('FINANCEIRO');
+    if (!tx.repo.carregada('TABELA_PRECOS')) return;
+    var linhas = esc
+      ? esc.linhas.filter(function (x) { return x.tabela === 'TABELA_PRECOS'; }).map(function (x) { return tx.cru.cruPorId('TABELA_PRECOS', x.id); }).filter(Boolean)
+      : tx.repo.vigentes('TABELA_PRECOS');
+    linhas.forEach(function (r) {
+      Patrimonio.problemasDaLinha(r).forEach(function (p) {
+        col.achado('FINANCEIRO', {
+          tabela: 'TABELA_PRECOS', id: r.preco_id, linha: linhaDe_(tx.cru, 'TABELA_PRECOS', r.preco_id),
+          mensagem: 'O preço de referência ' + r.preco_id + (Utils.dataValida(r.vigencia_inicio) ? ' (desde ' + br_(r.vigencia_inicio) + ')' : '') + ': ' + p + '.',
+          chaves: 'PRECO|' + r.preco_id + '|' + p,
+        });
+      });
+    });
   }
   /**
    * O que ficaria errado (na trava) quando uma linha aponta para um animal que a mudança anula, na linguagem do pecuarista:
@@ -2467,14 +2489,6 @@ var AuditService = (function () {
     return out;
   }
   /**
-   * Avisos da trava (CONTRATOS, seção 10.5, item 6): o que o ESTADO RESULTANTE pede confirmar, por qualquer caminho, pelo
-   * retrato de antes e o de depois do comando. Hoje, o período financeiro fechado (RN-082; desenho-base, seção 11.3): o
-   * comando que cria lançamento ou cancela um que valia com competência até `fin_bloqueio_ate` — o registro, a correção, o
-   * estorno, o bloco importado ou o desfazer da importação — pede o aviso PERIODO_BLOQUEADO, um só por comando. O caminho
-   * que já pediu o aviso (o motor de eventos, com a mensagem dele) não o recebe de novo (`jaPedidos`: {codigo: true}).
-   * t: {antes, depois (tx com acesso cru), lote, jaPedidos}. Devolve os avisos, sem a política (a UnitOfWork a aplica).
-   */
-  /**
    * A baixa do período fechado (RN-082; 03b, seção 11: "mexer em baixa com data_pagamento até fin_bloqueio_ate"): o comando
    * que dá, desfaz ou muda a baixa de uma parcela de lançamento que vale (a baixa, o desfazer, a parcela paga de um
    * desdobramento) com o pagamento — o de antes ou o de depois — até `fin_bloqueio_ate` pede PERIODO_BLOQUEADO, um só.
@@ -2558,6 +2572,16 @@ var AuditService = (function () {
     var a0 = FinancialService.avisoPeriodo(params, ate, oque);
     return a0 ? [Validation.detalhe({ codigo: a0.codigo, campo: 'justificativa_aviso', mensagem: oque + ' vale dentro do período financeiro fechado (até ' + br_(ate) + '). Confirme com uma justificativa.' })] : [];
   }
+  /**
+   * Avisos da trava (CONTRATOS, seção 10.5, item 6, e seção 59.2): o que o ESTADO RESULTANTE pede confirmar, por qualquer
+   * caminho, pelo retrato de antes e o de depois do comando. Hoje, o período financeiro fechado (RN-082; desenho-base, seção
+   * 11.3): o comando que cria lançamento ou cancela um que valia com competência até `fin_bloqueio_ate` — o registro, a
+   * correção, o estorno, o bloco importado ou o desfazer da importação — pede o aviso PERIODO_BLOQUEADO, um só por comando; sem
+   * lançamento mexido, a baixa e a divisão da parcela (`avisoDasBaixas_`), o rateio (`avisoDosRateios_`) e o preço de
+   * referência (`avisoDosPrecos_`), nessa ordem. O caminho que já pediu o aviso (o motor de eventos, com a mensagem dele) não o
+   * recebe de novo (`jaPedidos`: {codigo: true}). t: {antes, depois (tx com acesso cru), lote, jaPedidos, auditoria (a do
+   * plano)}. Devolve os avisos, sem a política (a UnitOfWork a aplica).
+   */
   function avisosDaTrava(t) {
     var antes = t.antes.repo;
     var ja = t.jaPedidos || {};

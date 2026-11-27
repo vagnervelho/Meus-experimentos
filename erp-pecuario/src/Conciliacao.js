@@ -168,8 +168,10 @@ var Conciliacao = (function () {
     else porAnimal = Utils.agruparPor(f.todasAsLinhas(), 'animal_id');
     Object.keys(porAnimal).sort().forEach(function (id) {
       var lista = passagensDe_(porAnimal[id]);
-      if (lista.length) { permanencias[id] = lista; return; }
-      var h = passagemHistorica_(porAnimal[id]);
+      // A passagem histórica também de quem só entrou no rebanho depois (a compra de um animal que só existia no histórico): ela
+      // vale nas datas antes da primeira entrada (Custos.passagens em D; a regra de tempo — semente 9700001).
+      var h = lista.length ? passagemHistorica_(porAnimal[id].filter(function (x) { return x.pre_marco_zero; })) : passagemHistorica_(porAnimal[id]);
+      if (lista.length) permanencias[id] = lista;
       if (h) historicas[id] = [h];
     });
     return { marco_zero: f.marcoZero || null, lancamentos: lancamentos, historico: historico, permanencias: permanencias, historicas: historicas, contas: contas };
