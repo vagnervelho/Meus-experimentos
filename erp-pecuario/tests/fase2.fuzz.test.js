@@ -74,7 +74,9 @@ const { createGas } = require('./harness');
 // Fase 4, E4.1 e E4.2: o gerador da baixa mudou as sequências; 445 devolve a primeira identificação, 611 a correção tardia com o
 // cadastro mudado, e 505 dá o encontro de contas da venda na baixa do recebimento.
 // Fase 4, E4.3: com o rateio no sorteio, nenhuma das anteriores chegava ao encontro de contas; a 503 chega.
-const FIXAS = [20261115, 11, 47, 101, 2718, 3001, 3107, 3213, 3318, 9001, 9055, 1009, 1111, 1234, 4242, 777, 57, 8, 1, 31, 56, 262, 29, 445, 505, 611, 503];
+// Fase 4, E4.6: com os preços e o valor de abertura pela tabela no sorteio (gerador à parte, que troca alguns comandos), nenhuma
+// das anteriores chegava a aceitar um tratamento nem a uma venda que entrasse na carência; a 273 e a 267 chegam.
+const FIXAS = [20261115, 11, 47, 101, 2718, 3001, 3107, 3213, 3318, 9001, 9055, 1009, 1111, 1234, 4242, 777, 57, 8, 1, 31, 56, 262, 29, 445, 505, 611, 503, 273, 267];
 const PASSOS = Number(process.env.FUZZ_PASSOS || 60);
 const N = Number(process.env.FUZZ_SEMENTES || 0);
 const INICIO = process.env.FUZZ_INICIO !== undefined ? Number(process.env.FUZZ_INICIO) : Date.now() % 1000000000;
@@ -176,7 +178,14 @@ test('teste aleatório de todos os comandos da Fase 2 (' + (N ? N + ' sementes n
       // modelo; os alertas financeiros contra as linhas cruas (os títulos vencidos e a vencer, o saldo projetado) e contra a
       // verificação (o rateio desatualizado).
       'fechamento: fechar aceito', 'fechamento: reabrir aceito', 'fechamento: parâmetro aceito', 'alertas: conferidos', 'alertas: títulos vencidos conferidos',
-      'alertas: títulos a vencer conferidos', 'alertas: saldo projetado conferido', 'alertas: rateio desatualizado conferido'].filter((k) => !F.COBERTURA[k]);
+      'alertas: títulos a vencer conferidos', 'alertas: saldo projetado conferido', 'alertas: rateio desatualizado conferido',
+      // Fase 4, E4.6 (CONTRATOS, seção 60): o patrimônio contra o modelo das linhas cruas de TABELA_PRECOS (as três bases, o valor
+      // manual vencido, o custo da conciliação) e o valor de abertura pela tabela (no registro, aplicado em massa com a prévia e
+      // desfeito) conferido com o patrimônio no marco zero.
+      'patrimônio: conferido', 'patrimônio: animal conferido com o modelo', 'patrimônio: custo conferido com a conciliação', 'patrimônio: animal valorado (CABECA)',
+      'patrimônio: animal valorado (KG_VIVO)', 'patrimônio: animal valorado (ARROBA)', 'patrimônio: valor manual vencido', 'abertura pela tabela: registro aceito',
+      'abertura pela tabela: aplicar aceito', 'abertura pela tabela: desfazer aceito', 'abertura pela tabela: prévia conferida',
+      'abertura pela tabela: animal conferido com o patrimônio no marco zero'].filter((k) => !F.COBERTURA[k]);
     assert.deepEqual(semCobertura, [], 'oráculos novos sem nada conferido nas sementes fixas (' + JSON.stringify(F.COBERTURA) + ')');
   }
 });

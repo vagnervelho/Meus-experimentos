@@ -6049,7 +6049,8 @@ function escolherFechamento(S, rf, cmd) {
   const fechados = atual ? meses.filter((m) => m + '-01' <= atual) : [];
   const y = rf();
   const acao = y < 0.55 ? 'FECHAR' : 'REABRIR';
-  const mes = acao === 'REABRIR' && fechados.length && rf() < 0.8 ? sorteio(rf, fechados) : rf() < 0.15 ? HOJE.slice(0, 7) : sorteio(rf, meses);
+  // Reabrir um mês fechado (às vezes um aberto); fechar às vezes um já fechado (JA_FECHADO) ou o mês em andamento.
+  const mes = fechados.length && rf() < (acao === 'REABRIR' ? 0.8 : 0.2) ? sorteio(rf, fechados) : rf() < 0.15 ? HOJE.slice(0, 7) : sorteio(rf, meses);
   const z = rf();
   const dados = { acao: z < 0.02 ? 'FECHAR_TUDO' : acao, mes: z > 0.98 ? mes.slice(0, 4) + '-13' : mes };
   if (rf() > 0.07) dados.justificativa = acao === 'FECHAR' ? 'Conferido com o extrato' : 'Nota atrasada';
@@ -6706,6 +6707,7 @@ function oraculoPeriodo(cmd, A, S, pedidos) {
       if (!v && !antes.has(p.financial_id)) return;
       if ((v && v.status === 'ABERTA' && p.status === 'CANCELADA') || (!v && p.parcela_origem_id)) mexidos.push('divisão da parcela ' + p.parcela_num + ' em ' + hoje);
     });
+    if (mexidos.length) contar('período fechado: divisão da parcela no dia fechado');
   }
   // E o preço de referência com a vigência começando até o fechamento (o patrimônio de uma data fechada; 03a, seção 4.14).
   if (ate && !mexidos.length && S.t.TABELA_PRECOS) {
@@ -6714,6 +6716,7 @@ function oraculoPeriodo(cmd, A, S, pedidos) {
       if (pa.get(x.preco_id) === JSON.stringify(x)) return;
       if (x.vigencia_inicio && x.vigencia_inicio <= ate) mexidos.push('preço de referência de ' + x.vigencia_inicio);
     });
+    if (mexidos.length) contar('período fechado: preço de referência no fechamento');
   }
   const pediu = pedidos.indexOf('PERIODO_BLOQUEADO') >= 0;
   const out = [];

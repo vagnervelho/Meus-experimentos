@@ -411,3 +411,32 @@ test('rotas da E4.7: financeiro.fechamento é comando (com chave) e financeiro.p
   const contratos = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'docs', 'CONTRATOS.md'), 'utf8');
   ['financeiro.fechamento', 'financeiro.periodos'].forEach((r) => assert.ok(contratos.includes('`' + r + '`'), r));
 });
+
+test('o aviso do período fechado vem na MESMA confirmação dos avisos do comando (um pedido só): o preço repetido no período fechado (POSSIVEL_DUPLICIDADE e PERIODO_BLOQUEADO juntos) e qualquer comando com aviso próprio (achado do teste aleatório, semente 10300005)', () => {
+  const s = montar('2026-07-10');
+  rebanho(s, 2);
+  s.ok('config.salvar', { valores: { fin_bloqueio_ate: '2026-01-01' }, justificativa: 'Fechado o marco zero' });
+  const p = { campos: { escopo: 'GERAL', base: 'ARROBA', valor: 25000, rendimento_carcaca_pct: 48, vigencia_inicio: '2026-01-01' } };
+  s.ok('preco.salvar', Object.assign({}, p, { justificativa_aviso: 'Cotação do marco zero' }), PB);
+  const r = s.api('preco.salvar', p, []);
+  assert.equal(r.error.code, 'NEEDS_CONFIRMATION');
+  assert.deepEqual(codigos(r.error).sort(), ['PERIODO_BLOQUEADO', 'POSSIVEL_DUPLICIDADE'], 'os dois avisos num pedido só');
+  assert.equal(s.api('preco.salvar', Object.assign({}, p, { justificativa_aviso: 'A mesma cotação de novo' }), codigos(r.error)).ok, true, 'aceitos os dois, grava');
+  // O mesmo para qualquer comando cujo tratador pede um aviso e cujo estado resultante pede o do período (a trava).
+  const cat = s.tabela('CATEGORIAS')[0].category_id;
+  const rodar = (aceitos, dados) => S.js(s.gas.exec(() => {
+    const ctx = s.G.Api.contexto({ usuario: S.USUARIO });
+    try {
+      return { ok: true, data: s.G.UnitOfWork.run(ctx, {
+        rota: 'teste.preco', idempotencyKey: 'aviso-' + Math.random(), dados: dados || {}, avisosAceitos: aceitos, reads: ['TABELA_PRECOS', 'CATEGORIAS', 'CONFIGURACOES'],
+        tratador: (tx) => {
+          s.G.AuditService.criacao(tx, 'TABELA_PRECOS', tx.novoId(), { escopo: 'CATEGORIA', category_id: cat, base: 'CABECA', valor: 300000, vigencia_inicio: '2026-01-01' }, 'Cotação');
+          return { avisos: [s.G.Validation.detalhe({ codigo: 'VALOR_DIVERGENTE', mensagem: 'O valor difere da cotação anterior.' })] };
+        },
+      }).dados };
+    } catch (e) { return { ok: false, error: { code: e.code, details: e.details || [] } }; }
+  }));
+  const a = rodar([]);
+  assert.deepEqual([a.error.code, codigos(a.error).sort()], ['NEEDS_CONFIRMATION', ['PERIODO_BLOQUEADO', 'VALOR_DIVERGENTE']]);
+  assert.equal(rodar(['VALOR_DIVERGENTE', 'PERIODO_BLOQUEADO'], { justificativa_aviso: 'Cotação revista' }).ok, true);
+});

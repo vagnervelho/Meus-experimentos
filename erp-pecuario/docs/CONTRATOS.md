@@ -899,7 +899,8 @@ a conferência final do ESTADO RESULTANTE.
    dele). Com a política: BLOQUEIA recusa, IGNORA não pede. Não aceito → `NEEDS_CONFIRMATION` (nada gravado, chave livre);
    aceito sem `dados.justificativa_aviso` → `VALIDATION` `CAMPO_OBRIGATORIO` (campo `justificativa_aviso`); aceito, a
    justificativa fica em `OPERACOES.resumo_json.avisos_aceitos` = `[{codigo, justificativa}]`. O `SIMULAR` devolve esses
-   avisos junto dos do tratador. O caminho que não pedia e agora pede: o desfazer da importação (seção 18).
+   avisos junto dos do tratador; desde a Fase 4, E4.7, o comando também (com um aviso do tratador pendente, os da trava vêm no
+   mesmo NEEDS_CONFIRMATION: seção 59.2). O caminho que não pedia e agora pede: o desfazer da importação (seção 18).
 
 **Caminhos sem conferência própria fechados pela trava** (achados nesta etapa; `tests/trava.integridade.test.js`):
 - a correção do cadastro de referência do touro externo de um parto só de natimorto (sexo e nascimento;
@@ -4753,7 +4754,7 @@ link do bloco H), que o teste aleatório do servidor não carrega. `npm test` co
 aprovados, 0 falhas (537 s); 14 arquivos .html dentro do orçamento — a página inicial montada com 368 KB de 450 KB; sob demanda,
 Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 56 KB, Events 31 KB e Settings 40 KB, de 150 KB cada.
 
-## 59. Fase 4, E4.7: o fechamento do período financeiro e os alertas financeiros — `Fechamento` (novo), `Config` (`config.salvar` com `fin_bloqueio_ate` pela mesma regra), `AuditService` (`avisoDasBaixas_` com a divisão no dia fechado, `avisoDosPrecos_`, `basesDesatualizadas`), `UnitOfWork` (a auditoria do plano nos avisos da trava), `Caixa` (`projecao`, `alertas`, `ALERTAS`, `leiturasAlertas`; o saldo do fluxo pelas mesmas funções), `InventoryService` (os alertas financeiros no `alerta.listar`), `Api` (rotas), `Financial` (Alertas, Fechamento), `Dashboard` (as ações dos alertas financeiros), `Settings` (a data do fechamento só para leitura); `tests/financeiro.fechamento.test.js`, `tests/ui/fase4.fechamento.test.js`, `tests/apoio-fuzz.js` (`escolherFechamento`, `oraculoFechamento`, `oraculoAlertas`, `oraculoPeriodo`, grupos `alert` e `per` no b4 da correção), `tests/fase2.fuzz.test.js`, `tests/config.test.js`, `tests/financeiro.caixa.test.js`, `tests/financeiro.rateio.test.js`, `tests/fase2.fuzz.regressoes.test.js`, `tests/fase3.fuzz.regressoes.test.js`, `tests/ui/importacao-periodo.test.js`
+## 59. Fase 4, E4.7: o fechamento do período financeiro e os alertas financeiros — `Fechamento` (novo), `Config` (`config.salvar` com `fin_bloqueio_ate` pela mesma regra), `AuditService` (`avisoDasBaixas_` com a divisão no dia fechado, `avisoDosPrecos_`, `basesDesatualizadas`), `UnitOfWork` (a auditoria do plano nos avisos da trava; os avisos da trava na mesma confirmação dos do tratador: `avisosDaTravaAntecipados_`), `Caixa` (`projecao`, `alertas`, `ALERTAS`, `leiturasAlertas`; o saldo do fluxo pelas mesmas funções), `InventoryService` (os alertas financeiros no `alerta.listar`), `Api` (rotas), `Financial` (Alertas, Fechamento), `Dashboard` (as ações dos alertas financeiros), `Settings` (a data do fechamento só para leitura); `tests/financeiro.fechamento.test.js`, `tests/ui/fase4.fechamento.test.js`, `tests/apoio-fuzz.js` (`escolherFechamento`, `oraculoFechamento`, `oraculoAlertas`, `oraculoPeriodo`, grupos `alert` e `per` no b4 da correção), `tests/fase2.fuzz.test.js`, `tests/config.test.js`, `tests/financeiro.caixa.test.js`, `tests/financeiro.rateio.test.js`, `tests/fase2.fuzz.regressoes.test.js`, `tests/fase3.fuzz.regressoes.test.js`, `tests/ui/importacao-periodo.test.js`
 
 **Fase.** Nenhum tipo de evento novo e nenhuma rota canônica nova: o fechamento é a alteração auditada do parâmetro
 `fin_bloqueio_ate` ("financeiro fechado até"; 03a, seção 4.12) por um comando próprio, e os alertas financeiros entram no
@@ -4794,6 +4795,12 @@ resultante, qualquer que seja o caminho; o tratador que já o pediu (o motor de 
 | muda o rateio que vale num lançamento na data | o rateio datado até ela, o estorno ou a correção de um datado até ela | E4.3 (seção 57.3) |
 | **grava ou muda um preço de referência** (TABELA_PRECOS, por `preco.salvar` ou por qualquer comando que grave a tabela) | a vigência começando até a data (o patrimônio numa data usa o preço que valia nela: 03a, seção 4.14) — lido no retrato de depois e, quando o comando não leu a aba, pela auditoria do plano, que a UnitOfWork passa à trava (`auditoria`) | E4.7 |
 
+**Uma confirmação só** (achado do teste aleatório desta etapa, semente 10300005): com um aviso do tratador ainda não aceito, o
+comando para antes da trava; agora a `UnitOfWork` monta o plano e o retrato de depois também nesse ponto (`avisosDaTravaAntecipados_`,
+sem as checagens de integridade, que continuam depois do aceite) e devolve os avisos da trava no mesmo NEEDS_CONFIRMATION. Antes, o
+preço repetido no período fechado pedia POSSIVEL_DUPLICIDADE e, aceito, PERIODO_BLOQUEADO numa segunda confirmação (o mesmo valia para
+qualquer comando com aviso próprio cujo estado resultante pede o do período). O SIMULAR já juntava os dois.
+
 A mensagem diz o que muda ("A divisão da parcela 3 de "Sal mineral", que este comando faz hoje, cai em 10/07/2026, dentro do período
 financeiro fechado (até 10/07/2026). Confirme com uma justificativa."; "O preço de referência que este comando grava vale a partir de
 01/05/2026, dentro do período financeiro fechado (até 31/05/2026): ele muda o patrimônio de datas já fechadas…"). Nos comandos dos
@@ -4824,17 +4831,20 @@ a linha ficaria para sempre no Início de quem não usa o caixa).
   bateria da viagem no tempo. O que eles mostram é a conta de consultas datadas que a viagem no tempo confere: os títulos
   (`Caixa.titulos`, grupo `tit`), o saldo do fluxo (as mesmas funções, grupo `fluxo`) e o resultado e o caixa de cada mês (a
   conciliação, grupo `conc`).
-- Oráculo da correção (seção 50, b4): os grupos `alert` (os alertas financeiros sem os identificadores, que a correção regrava) e `per`
-  (a tela do fechamento sem o histórico) entram na bateria: a correção sem mudança não muda nenhum alerta nem número de mês.
+- Oráculo da correção (seção 50, b4): os grupos `alert` (os alertas financeiros sem os identificadores e sem o número da parcela, que a
+  correção regrava — a parcela que restou de uma baixa em parte ganha o número seguinte no substituto —, com os itens em ordem
+  canônica) e `per` (a tela do fechamento sem o histórico) entram na bateria: a correção sem mudança não muda nenhum alerta nem número
+  de mês.
 
 ### 59.5 Teste aleatório (`tests/apoio-fuzz.js`)
 
 - **Gerador** (`escolherFechamento`, num gerador à parte: as sequências das sementes não mudam): o período fechado sorteado (o
   parâmetro gravado direto, agora com a justificativa) vira às vezes o comando do mês (fechar ou reabrir; o mês em andamento, o já
-  fechado, o aberto, sem a justificativa, a ação e o mês mal escritos), e às vezes vai sem a justificativa. O comando trocado fica na
-  sequência gravada (repetição e encolhimento).
+  fechado, o aberto, sem a justificativa, a ação e o mês mal escritos), às vezes vai sem a justificativa, e às vezes grava o saldo
+  inicial do caixa (o valor e a data: antes, o teste aleatório nunca o informava, e o saldo projetado não tinha o que conferir). O
+  comando trocado fica na sequência gravada (repetição e encolhimento).
 - **Oráculos**: `oraculoFechamento` (o efeito e a recusa pelo modelo: o fim do mês, a véspera ou nenhum, cada código de recusa, a
-  auditoria com o valor de antes, o novo e a justificativa); `oraculoAlertas`, depois de todo passo que grava (os títulos vencidos e a
+  auditoria com o valor de antes, o novo e a justificativa; o reenvio e a versão velha ficam com os oráculos deles); `oraculoAlertas`, depois de todo passo que grava (os títulos vencidos e a
   vencer pelas linhas cruas, com os valores; o saldo projetado pelo saldo inicial, os pagamentos e as parcelas em aberto; o rateio
   desatualizado = os lançamentos dos achados BASE_RATEIO da verificação do mesmo passo; nenhum lançamento sem conta); `oraculoPeriodo`
   passa a esperar o aviso também na divisão da parcela no dia fechado e no preço de referência com vigência até a data.

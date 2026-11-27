@@ -365,6 +365,28 @@ var UnitOfWork = (function () {
     return p.avisos;
   }
   /**
+   * Os avisos da trava na MESMA confirmação dos avisos do tratador (Fase 4, E4.7; achado do teste aleatório): com um aviso do
+   * tratador ainda não aceito, o comando para antes da trava; sem isto, o aviso do estado resultante (o período fechado) viria
+   * numa segunda confirmação, depois de aceitos os primeiros. Monta o plano e o retrato de depois como o comando montaria (sem as
+   * checagens de integridade, que continuam depois do aceite) e devolve os avisos da trava ainda não aceitos. Erro de esquema do
+   * plano e a política BLOQUEIA continuam erro (VALIDATION), que vale antes de qualquer aviso (05, seção 1).
+   */
+  function avisosDaTravaAntecipados_(est, tx, res) {
+    var plano = fecharPlano_(est, tx);
+    if (plano.vazio) return [];
+    var extras = Object.keys(plano.lote).concat(plano.entidades);
+    if (plano.entidades.indexOf('IMPORTACOES') >= 0) extras.push('EVENTOS');
+    if (res.derivados !== null && res.derivados !== undefined) extras = extras.concat(leiturasDasProjecoes_(est.ctx));
+    est.repo.carregar(extras);
+    var sementes = AuditService.sementesDaTrava(plano.lote, tx.plano.mudancas(), res.derivados);
+    if (!sementes.dominio && !sementes.linhas.length) return [];
+    if (sementes.dominio) est.repo.carregar(AuditService.leiturasTrava().concat(leiturasDasProjecoes_(est.ctx)));
+    var retrato = retratoDepois_(est, operacaoSimulada_(est, est.cmd, res), plano, res.derivados);
+    var ja = {};
+    (res.avisos || []).forEach(function (a) { ja[a.codigo] = true; });
+    return avisosDaTrava_(est, tx, res, plano, retrato).filter(function (a) { return est.cmd.avisosAceitos.indexOf(a.codigo) < 0 && !ja[a.codigo]; });
+  }
+  /**
    * O aviso da trava aceito: o período fechado exige a justificativa (`dados.justificativa_aviso`), que fica na operação
    * (`OPERACOES.resumo_json.avisos_aceitos`, ao lado do resumo do tratador).
    */
@@ -558,7 +580,7 @@ var UnitOfWork = (function () {
     var tx = novoTx_(est, false);
     var res = aplicarPolitica_(est, cmd.tratador(tx) || {});
     var pendentes = conferirValidacoes_(res, cmd.avisosAceitos);
-    if (pendentes.length) throw Validation.erro('NEEDS_CONFIRMATION', 'Confira os avisos antes de confirmar.', pendentes);
+    if (pendentes.length) throw Validation.erro('NEEDS_CONFIRMATION', 'Confira os avisos antes de confirmar.', pendentes.concat(avisosDaTravaAntecipados_(est, tx, res)));
     var plano = fecharPlano_(est, tx);
     if (plano.vazio) {
       anotarCoercoes_(est, cmd.rota);
