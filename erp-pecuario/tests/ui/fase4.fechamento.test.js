@@ -134,7 +134,7 @@ test('Configurações: a data do fechamento só para leitura, com o caminho do F
   const { page } = a;
   await A.esperarTela(page, 'Configurações');
   await page.waitForSelector('[data-fechamento-config]');
-  assert.match(await textoTela(page, '[data-fechamento-config]'), /Financeiro fechado até: 30\/09\/2026\. Fechar ou reabrir o mês no Financeiro/);
+  assert.match(await textoTela(page, '[data-fechamento-config]'), /Financeiro fechado até: 30\/09\/2026\.\s*Fechar ou reabrir o mês no Financeiro/);
   assert.equal(await page.locator('#cfg-financeiro-fin_bloqueio_ate, [data-campo="fin_bloqueio_ate"]').count(), 0, 'o campo não se edita aqui');
   await page.click('[data-fechamento-config] a');
   await A.esperarTela(page, 'Financeiro');

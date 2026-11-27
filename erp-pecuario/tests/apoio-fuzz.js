@@ -6284,6 +6284,10 @@ function oraculoCorrecao(sis, S0, k, plano) {
         // é do desenho; a dose por kg nova pode pedir o peso que falta (SEM_PESO), estourar o estoque (o aviso que bloqueia) ou
         // mudar a quantidade que saiu do frasco antes de uma contagem do estoque (CONTAGEM_POSTERIOR: o saldo de um dia contado
         // não muda; CONTRATOS, seções 44 e 50.5).
+        // Fase 4, E4.7 (achado do teste aleatório no oráculo, fora da etapa; semente 10400007): tirar o pai de uma correção de cadastro
+        // que, no mesmo evento, trocou o sexo do pai de antes devolveria ao animal um pai fêmea — a recusa da genealogia
+        // (CONFLICT REFERENCIA_GENEALOGICA, com o caminho) é do desenho (RN-008).
+        else if (mu.tirar && r.error.code === 'CONFLICT' && (r.error.details || []).length && r.error.details.every((x) => x.codigo === 'REFERENCIA_GENEALOGICA')) contar('correção: tirar o dado recusado pela genealogia');
         else if (!mu.data && !(mu.tirar && r.error.code === 'VALIDATION') && !(mu.doseKg && (r.error.code === 'VALIDATION' || soContagemPosterior(r))) && !recusaDocumentada(S, e, r)) out.push(falha('CORRECAO:B2:RECUSA:' + tipoEChave(e), contexto + 'recusada: ' + r.error.code + ' ' + JSON.stringify((r.error.details || []).map((d) => d.codigo + ': ' + d.mensagem)).slice(0, 700)));
         else if (mu.doseKg && soContagemPosterior(r)) contar('correção: dose por kg recusada pela contagem do estoque posterior');
         sis.gas.estado.restaurar(foto1);

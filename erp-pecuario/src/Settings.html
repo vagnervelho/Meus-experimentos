@@ -65,8 +65,8 @@ var TelaConfig = (function () {
    */
   function notaFechamento(it) {
     var rota = 'financeiro/fechamento';
-    return h('p', { class: 'dado', dataset: { fechamentoConfig: '1' } }, ROTULOS.fin_bloqueio_ate + ': ' + (it.valor ? Fmt.data(it.valor) : 'nenhum mês fechado') + '. ',
-      Telas.existe(rota) ? h('a', { href: Roteador.href(rota), dataset: { rota: rota } }, 'Fechar ou reabrir o mês no Financeiro') : null);
+    return h('div', { dataset: { fechamentoConfig: '1' } }, h('p', { class: 'dado', text: ROTULOS.fin_bloqueio_ate + ': ' + (it.valor ? Fmt.data(it.valor) : 'nenhum mês fechado') + '.' }),
+      Telas.existe(rota) ? h('div', { class: 'acoes' }, h('a', { class: 'botao botao-secundario', href: Roteador.href(rota), dataset: { rota: rota } }, 'Fechar ou reabrir o mês no Financeiro')) : null);
   }
   function grupoParametros(grupo, itens) {
     var fechamento = itens.filter(function (i) { return i.chave === 'fin_bloqueio_ate'; })[0] || null;

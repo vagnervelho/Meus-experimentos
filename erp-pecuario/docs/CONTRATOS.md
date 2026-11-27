@@ -4868,6 +4868,48 @@ a linha ficaria para sempre no Início de quem não usa o caixa).
 - A dedução retida pelo comprador fica fora dos alertas de títulos (a lista de títulos a mostra, com o depósito esperado).
 - As rotas `financeiro.fechamento` e `financeiro.periodos` são extras (08, seção 16): a tela precisa do comando do mês e dos meses
   com o que fechar e reabrir faria; documentadas aqui.
+- Achado do teste aleatório no oráculo, fora da etapa (semente 10400007): tirar, numa correção de cadastro, o pai de um animal que o
+  mesmo evento corrigiu junto com o sexo do pai de antes devolveria ao animal um pai fêmea; o servidor recusa (`CONFLICT`
+  `REFERENCIA_GENEALOGICA`, com o caminho), e o oráculo de tirar o dado (b2) passou a aceitar essa recusa como do desenho.
+- Observação (E4.2, fora da etapa): a correção sem mudança grava os mesmos títulos (vencimento, valor, situação), mas numera de novo as
+  parcelas do substituto — a que restou de uma baixa em parte ganha o número seguinte. Não muda número nenhum; o b4 dos alertas
+  compara os itens sem o número da parcela.
+
+### 59.7 Achados, testes e execuções
+
+Achados do teste aleatório nesta etapa, cada um com o teste do caminho escrito e conferido falhando sem o conserto: o aviso do período
+fechado vinha numa segunda confirmação depois dos avisos do próprio comando (o preço repetido no período fechado: POSSIVEL_DUPLICIDADE e,
+aceito, PERIODO_BLOQUEADO; semente 10300005) — agora vem no mesmo pedido (`UnitOfWork`, 59.2). E, no oráculo, a recusa da genealogia ao
+tirar o pai (59.6). A política nova (a divisão no dia fechado, o preço de referência) e a regra do parâmetro gravado direto também
+tiveram o teste escrito antes: sem o conserto, falham.
+
+**Testes.** `tests/financeiro.fechamento.test.js` (novo, 14 testes, pela api: fechar e reabrir com as recusas, a auditoria e o
+histórico; o parâmetro gravado direto pela mesma regra; a tela dos meses pela mesma conta do comando; fechar e reabrir sem mudar número
+nenhum; o período fechado pelo comando do mês no avulso — registro, retroativo, mesmo dia, correção, correção do substituto, a correção
+para dentro do fechamento, o estorno da correção, o estorno com o rateio dependente e sem ele —, na baixa, no desfazer, na baixa em
+parte, na divisão no dia fechado e depois dele, com BLOQUEIA e IGNORA; o rateio, o valor de abertura e o preço de referência — por um
+comando que grava a tabela e por `preco.salvar`; os alertas por todo caminho — registro, retroativo, baixa, divisão, correção, estorno, o
+limite de dias —, a dedução retida, o saldo projetado contra o fluxo por dia, o rateio desatualizado contra a verificação, o lançamento
+sem conta pela planilha mexida à mão; o painel e o bootstrap; as rotas; o aviso do período na mesma confirmação),
+`tests/ui/fase4.fechamento.test.js` (novo, Playwright, 5 testes: os alertas no Início e na aba Alertas, o fechamento e a reabertura
+com a justificativa e o lançamento no mês fechado com o "Vi e confirmo", a 1280 e a 360 px; Configurações com a data só para leitura),
+`tests/config.test.js`, `tests/financeiro.caixa.test.js`, `tests/financeiro.rateio.test.js`, `tests/fase2.fuzz.regressoes.test.js`,
+`tests/fase3.fuzz.regressoes.test.js` e `tests/ui/importacao-periodo.test.js` (o parâmetro do fechamento com a justificativa que a regra
+pede), `tests/fase2.fuzz.test.js` (as sementes fixas exigem que os oráculos novos confiram: fechar, reabrir, o parâmetro, os alertas, os
+títulos vencidos e a vencer, o saldo projetado e o rateio desatualizado).
+
+**Execuções desta etapa.** Teste aleatório com o código final do servidor e do oráculo (salvo o conserto da recusa da genealogia no b2,
+feito depois da leva e com a semente que a achou repetida inteira), 105 sementes novas × 100 passos (10400000 a 10400104, 3 processos
+de 35): 6.134 aceitos, 3.353 recusados e 1 falha — a do oráculo (10400007), que, consertado, repetida com 100 passos dá 68 aceitos, 30
+recusados e 0 falhas. Os oráculos desta etapa conferiram: os alertas em 5.771 passos (3.794 com títulos vencidos, 407 com títulos a
+vencer, 585 com o saldo projetado — 231 com o saldo negativo —, 32 com o rateio desatualizado); o comando do mês aceito 19 vezes (15
+fechar, 4 reabrir) e recusado 42 (16 PERIODO_ABERTO, 10 DATA_FUTURA, 10 CAMPO_OBRIGATORIO, 2 JA_FECHADO, 2 FORMATO_INVALIDO, 2
+VALOR_FORA_DA_LISTA); o parâmetro com a justificativa aceito 25 vezes; o período fechado pedido pelo preço de referência 33 vezes; a
+conciliação em 5.771 passos; 3.821 correções sem mudança aceitas e conferidas (203.259 consultas conferidas depois delas, com os grupos
+`alert` e `per`) e 1.447 mudanças de um campo; a viagem no tempo comparou 806.167 unidades. As levas anteriores (10100000 a 10100104,
+10200000 a 10200104 e 10300000 a 10300005) acharam o aviso em duas confirmações e dois defeitos do próprio oráculo novo (o reenvio do
+comando do mês tratado como comando novo; o b4 dos alertas pela ordem dos identificadores), consertados; a leva 10200000 a 10200104 (com
+o código de antes do conserto da confirmação única) deu 6.020 aceitos, 3.426 recusados e 0 falhas.
 
 ## 60. Fase 4, E4.6: preços de referência e patrimônio — `Patrimonio` (novo), `EventService` (`abertura_` com o modo, `aberturaPelaTabela_`, `planejarCorrecao`), `EventCatalog` (ENTRADA_INICIAL: `valor_abertura_origem`, `rotulos_opcoes`, a leitura de TABELA_PRECOS), `Correcao` (`ENTRADA_INICIAL.valor_tabela`; a entrada sem mudança com o modo), `AuditService` (FK: o valor manual de animal anulado), `Api` (rotas), `Financial` (Patrimônio), `Components` (`atualizarGrupos`: os campos de cada animal pelo cabeçalho); `tests/patrimonio.test.js`, `tests/ui/fase4.patrimonio.test.js`, `tests/apoio-fuzz.js` (`escolherPatrimonio`, `gerarPreco`, `gerarAbertura`, `efeitoAbertura`, `conferirAberturaPelaTabela`, `oraculoPatrimonio`, o grupo `pat` da viagem no tempo e do b4, o preço novo no marco zero do ensaio da correção), `tests/fase2.fuzz.test.js`, `tests/correcao.contrato.test.js`, `tests/telas.test.js`, `tests/api.test.js`, `tests/financeiro.caixa.test.js`
 
