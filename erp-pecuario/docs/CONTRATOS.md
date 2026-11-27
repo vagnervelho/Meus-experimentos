@@ -4730,3 +4730,14 @@ projeção; os pastos mais o custeio sem pasto = o custeio), `tests/animals.test
 `tests/financeiro.caixa.test.js` (as rotas entregues); `tests/apoio-fuzz.js` (o `oraculoCustos`, os grupos da viagem no tempo e do
 b4, o oráculo de tirar o dado da correção de cadastro) e `tests/fase2.fuzz.test.js` (as sementes fixas exigem que o oráculo novo
 confira).
+
+**Execuções desta etapa.** Teste aleatório com o código final, 104 sementes novas × 100 passos (9990000 a 9990103, 4 processos de
+26): 6.132 aceitos, 3.332 recusados, **0 falhas**; o `oraculoCustos` conferiu 5.641 passos (17.547 animais contra o modelo das linhas
+cruas, 10.503 fichas contra a rota, 46.187 custos de aquisição contra a projeção, 4.037 demonstrativos com resultado, 528 pastos com
+custo); a conciliação, 5.643 passos (51.547 fins de mês); 4.001 correções sem mudança aceitas e conferidas (194.682 consultas
+conferidas depois delas) e 1.470 mudanças de um campo; a viagem no tempo comparou 807.713 unidades. As levas exploratórias (a partir
+de 9950000, 9960000, 9970000 e 9980000) acharam os defeitos da seção 58.6. Depois da leva só mudou o `Animals.html` (o respiro do
+link do bloco H), que o teste aleatório do servidor não carrega. `npm test` com o código final: 978 testes, 978 aprovados, 0 falhas
+(1.073,8 s; as 27 sementes fixas: 968 aceitos, 490 recusados, 0 falhas). `npm run ui:check`: 231 testes de navegador, 231
+aprovados, 0 falhas (537 s); 14 arquivos .html dentro do orçamento — a página inicial montada com 368 KB de 450 KB; sob demanda,
+Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 56 KB, Events 31 KB e Settings 40 KB, de 150 KB cada.

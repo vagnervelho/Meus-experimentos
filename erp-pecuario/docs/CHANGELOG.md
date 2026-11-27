@@ -2591,3 +2591,21 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   `custoA` e `custoP` da viagem no tempo (`res`, `custo` e `custoP` também no b4 da correção); as sementes fixas exigem que o
   oráculo novo confira. Também `tests/financeiro.rateio.test.js` e `tests/correcao.contrato.test.js` (a descrição do rateio
   congelada; a tabela B com 26 valores) e `tests/convergencia2.r2.test.js` (a outra ponta do achado 12).
+- Executado com o código final: teste aleatório com 104 sementes novas × 100 passos (9990000 a 9990103, 4 processos de 26): 6.132
+  aceitos, 3.332 recusados, **0 falhas** — o custo conferido em 5.641 passos (17.547 animais contra o modelo das linhas cruas,
+  10.503 fichas contra a rota, 46.187 custos de aquisição contra a projeção, 4.037 demonstrativos com resultado, 528 pastos com
+  custo), a conciliação em 5.643 passos (51.547 fins de mês), 4.001 correções sem mudança aceitas e conferidas (194.682 consultas
+  conferidas depois delas), 1.470 mudanças de um campo, e a viagem no tempo comparou 807.713 unidades. As levas exploratórias da
+  etapa (a partir de 9950000, 9960000, 9970000 e 9980000) acharam os defeitos acima. Depois da leva só mudou o `Animals.html` (o
+  respiro do link), que o teste aleatório do servidor não carrega. `npm test`: 978 testes, 978 aprovados, 0 falhas (1.073,8 s; as
+  27 sementes fixas: 968 aceitos, 490 recusados, 0 falhas). `npm run ui:check`: 231 testes de navegador, 231 aprovados, 0 falhas
+  (537 s); página inicial montada com 368 KB de 450 KB; sob demanda, Financial 56 KB, Events 31 KB, Settings 40 KB, Import 48 KB,
+  Weights 64 KB, Health 24 KB e Reproduction 67 KB, de 150 KB cada. Na entrega da E4.3, `npm test` dava 962 de 962 e o `ui:check`
+  227 de 227; na retomada desta etapa, antes de mexer, `npm test` deu 977 de 977, e o primeiro `ui:check` deu 229 de 231 (as duas
+  falhas do respiro, consertadas acima).
+- Decisões (CONTRATOS, seção 58.6): duas rotas canônicas, sem rota extra (o custo por animal, o detalhe de um animal e o custo por
+  pasto numa; o resultado do ano e do mês e a conciliação linha a linha na outra); o resultado por animal é por passagem pela
+  fazenda; a passagem de cada alocação é uma regra só, a mesma da conciliação; a variação dos estoques de rebanho e de insumos
+  aparece nos estoques no custo e na ponte, fora do resultado; o custo diário e a margem por arroba são razões arredondadas ao
+  centavo e rotuladas; a posse e a área do pasto são cadastro sem vigência (exceção documentada da viagem no tempo).
+  `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
