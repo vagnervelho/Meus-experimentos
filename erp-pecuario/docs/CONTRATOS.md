@@ -241,6 +241,13 @@ servidor no fim (a conciliação em todo fim de mês, `demonstracao.financeiro`)
 RN → teste da Fase 4, `parcela.baixar` como comando-modelo das quedas e o valor pago da baixa validado como dinheiro (seção 21.1).
 Nenhuma rota nova: `Api.rotas()` tem 78 rotas, 51 canônicas (2 ainda de fase futura: `relatorio.obter` e `relatorio.exportar`) e 27
 extras (as 22 da E4.5 e as 5 da E4.6 e da E4.7).
+Fuzz das Fases 1 a 4, passada 1: o teste aleatório com o modelo independente das três visões (a identidade como função pura, cada fim
+de mês contra a conciliação do servidor), o custo por pasto pelo modelo, as alocações imutáveis e ao centavo em todo rateio que vale,
+o rateio desatualizado pelo modelo, o estorno e a correção com parcela paga e com rateio dependente, o cadastro que não muda número
+nenhum das visões, e as interações da Fase 4 num gerador à parte (o pasto arrendado e o arrendamento, cada critério × escopo, o
+re-rateio, a venda e a pesagem e a transferência retroativas sob o rateio, o estorno com parcela paga, o período fechado, a correção
+do registro rateado, o avulso com o registro a que se refere e em parcelas digitadas); o conserto do DIRETO parcial no projetor do
+lançamento (seção 61). Nenhuma rota nova (78).
 
 ## 1. Regras que valem para todo arquivo de `src/`
 
@@ -1222,7 +1229,7 @@ substituição (desenho-base 16.1).
 | `projetarAnimal(fonte, id)` → `{campos, meta}`; `projetar(fonte, ids \| null)` | A ÚNICA rotina que calcula as projeções de ANIMAIS (03a, 4.3.3 e 4.3.4); `projetar` inclui as mães alcançadas e `cria_ao_pe`. Na situação, só linha de inventário (efeito ≠ 0 ou com pasto) a partir do marco zero decide as ordens 2 e 3 da tabela de 4.3.4: animal com registros antigos e só fatos NEUTRO depois do marco zero (correção de cadastro, brinco lançado errado) segue HISTORICO, VENDIDO ou MORTO pela saída histórica, com as correções aplicadas. `meta: {situacao, entrada (a mais recente), entradaCusto (revisão 4: `entradaDoCusto`), criacao, chegada: {data, confianca}}`. `custo_aquisicao*` = Σ alocações AQUISICAO_ANIMAIS com competência ≥ a data de `entradaDoCusto` |
 | `entradaDoCusto(linhas)` / `ultimaPesagem(fonte, id, data)` | Revisão 4. `entradaDoCusto`: a entrada que abre o período do custo de aquisição (03a, DL-08) — a vigente mais recente desde o marco zero; sem nenhuma (animal só do histórico, sem linha de inventário depois do marco zero), a compra, a outra entrada ou o nascimento (CRIA) anterior ao marco zero mais recente; a mesma fronteira no projetor, na ficha (bloco H) e na invariante 18. `ultimaPesagem`: a última pesagem individual (não MEDIA_LOTE) até a data, por (data, posição na cadeia, `event_seq`) — a base estimada da venda, que a integridade refaz |
 | `chegadaDeclarada(fonte, id)` | `{data, confianca}` da chegada DECLARADA na fazenda, contra a qual os registros anteriores ao marco zero são validados (04, seção 6): no rebanho inicial, a `data_entrada` informada com as correções vigentes; no animal criado por COMPRA ou OUTRA_ENTRADA (mesmo antiga), a data desse lançamento; nascido na fazenda, nula. Nunca a data da volta mais recente (que é a `data_entrada` da projeção) |
-| `porta()` / `reconstruir(tx, escopo)` | Porta `ctx.projecoes`. Escopo `{animais, eventos}` (o `derivados` do EventService) ou `{tudo: true}`. Grava ANIMAIS (+ `updated_at` quando algo muda), `IDENTIFICACOES.data_fim` e FINANCEIRO (`status`, `cancelado_em` = `created_at` do anulador, `cancelado_por_event_id`, `status_pagamento` e `data_pagamento` por `FinancialService.situacaoPagamento`, `animal_id` da alocação DIRETA) |
+| `porta()` / `reconstruir(tx, escopo)` | Porta `ctx.projecoes`. Escopo `{animais, eventos}` (o `derivados` do EventService) ou `{tudo: true}`. Grava ANIMAIS (+ `updated_at` quando algo muda), `IDENTIFICACOES.data_fim` e FINANCEIRO (`status`, `cancelado_em` = `created_at` do anulador, `cancelado_por_event_id`, `status_pagamento` e `data_pagamento` por `FinancialService.situacaoPagamento`, `animal_id` da alocação DIRETA do valor inteiro do lançamento — o DIRETO de uma parte deixa o lançamento sem animal direto, como a invariante 12; seção 61.4) |
 | `conferir(tx)` | Projeção gravada × reconstrução total (precisa de `tx.cru`): `[{tabela, id, campo, gravado, calculado}]`, vazio = coincidem. Base da integridade (E1.11) |
 | `inventario(linhas, D, marcoZero)` | `{data, total, porPasto: {pasture_id: n}, semPasto, porSituacao: {ATIVO, VENDIDO, MORTO, DESCARTADO, BAIXADO_AJUSTE}, motivo}` (`porSituacao`: cada animal que já tinha entrado até D, pela situação na data; ATIVO = `total` com a linha do tempo válida); D < marco zero → nulos com `ANTERIOR_AO_MARCO_ZERO`; sem marco zero → `DADOS_INSUFICIENTES`. Sexo e categoria em D ficam no `InventoryService.posicao` (precisam das categorias) |
 | `estadas(linhasDoAnimal)` | Estadas por pasto do marco zero em diante, `[{pasture_id, inicio, fim, entrada, saida}]` na convenção [início, fim) (o dia da entrada conta, o da saída não; `fim` null = em andamento): abre na entrada e em movimento para outro pasto, fecha no movimento seguinte e na saída. A regra única do bloco D da ficha, do "desde quando" e dos dias de permanência |
@@ -5194,3 +5201,93 @@ event_ids? (só estes rebanhos iniciais), justificativa_aviso? (o período finan
   inicial pela especificação, também da cópia de um comando já enviado — a mesma chave com outro conteúdo voltava ao conteúdo do
   original, o servidor a tratava (certo) como duplicada, e o oráculo esperava IDEMPOTENCY_MISMATCH. A cópia (o reenvio, a mesma
   chave com outro conteúdo) agora fica como foi gerada; o sorteio é tirado igual, e as sequências das sementes não mudam.
+
+## 61. Fuzz das Fases 1 a 4, passada 1 — `tests/apoio-fuzz.js` (o modelo das três visões, os oráculos novos e o gerador `r4`), `tests/fase4.fuzz.regressoes.test.js` (novo), `tests/fase2.fuzz.test.js`; `Timeline` (`projetarLancamento_`)
+
+O teste aleatório (seção 36) passa a cobrir as interações da Fase 4 entre si e com as Fases 1 a 3, e ganha um modelo independente
+das três visões. Nenhuma rota, tela ou contrato de módulo muda; o único conserto do servidor é o da seção 61.4.
+
+### 61.1 O modelo das três visões (07, seção 2.1), das linhas cruas
+
+Funções puras do motor do teste, sem o código do servidor, exportadas e testadas à parte (`tests/fase4.fuzz.regressoes.test.js`:
+as três datas do caso de 07, 2.2, e o arrendamento anual de 07, 2.1; março de R$ 2.038,36 e o ano fechando em R$ 24.000,00; o empate
+de resto para o mês mais antigo; a parte até um dia do mês):
+
+| Função | Contrato |
+|---|---|
+| `identidadeDasVisoes(t)` | Os nove termos em centavos inteiros (termo não inteiro lança erro) → `{esquerda, direita, diferenca, fecha}`; direita = caixa + a receber − a pagar + custo do rebanho ativo + insumos + despesa antecipada − abertura − não operacional |
+| `competenciaPorMes(valor, ini, fim)` | O período mês a mês pelo maior resto (07, 1.1); no empate de resto, o mês mais antigo recebe o centavo |
+| `competenciaAteModelo(l, D)` | A parte da competência até o fim de D: sem período, o valor inteiro na data; com período, os meses inteiros e, no mês de D, a parte do mês dividida pelos dias (os centavos que sobram para os primeiros dias) |
+| `fatosDasVisoes(S)` (interna) | Os lançamentos que valem (sem o histórico anterior ao marco zero), as parcelas não canceladas, os rateios de evento vigente com a posição na cadeia, as alocações e as passagens de cada animal (pelo replay da ordem canônica do teste) |
+| `caixaModelo`, `resultadoModelo(F, de, ate, em)`, `posicaoModelo(F, D, em)`, `termosModelo(F, D)` (internas) | As visões 1 e 2 e a posição; o custo de aquisição de quem saiu pela passagem de cada alocação (a do registro de negócio; sem ele, a que começou até a data-base, o fim do período ou a competência) e pelo rateio que vale em `em` |
+
+**Oráculo** (`conferirVisoesComModelo`, chamado por `oraculoConciliacao` depois de todo passo que grava): os meses da conciliação do
+servidor = os do modelo (do primeiro fato a hoje); em cada fim de mês, os nove termos, o caixa e o resultado do mês (pedido no fim
+dele) = o modelo; no período, cada linha do resultado (RV, OR, DV, as três linhas do CA, CT, J, DB) e os termos = o modelo; a
+identidade do MODELO fecha em cada data (o que o desenho promete, não o que o servidor calcula), sem custo de aquisição de animal
+sem passagem; e os meses (cada um pedido hoje) somam o período no caixa e no resultado (nenhum centavo criado ou perdido entre os
+meses). É a regra de tempo pelo lado do fato retroativo: o número de uma data passada muda só pelo que a regra manda, porque o modelo
+o refaz da regra a cada passo. `oraculoCustos` ganhou o custo por pasto pelo mesmo modelo: a parte da competência no período dos
+lançamentos de custeio com o pasto, o custeio sem pasto, os animais-dia de cada pasto pelas estadas do modelo (07, 3.3) e os totais
+por posse (próprio × arrendado) somando os pastos pela posse de hoje.
+
+### 61.2 Os oráculos novos
+
+- **Alocações** (`oraculoAlocacoes`, depois de todo passo que grava): as linhas de RATEIOS e ALOCACOES_FINANCEIRAS nunca mudam nem
+  somem (todas as colunas são IMUTAVEL; RN-080); todo rateio de evento vigente de lançamento que vale — o de hoje e os substituídos,
+  que valem nas datas passadas (57.2) — fecha ao centavo: Σ alocado = total do rateio ≤ o lançamento (RN-077), Σ bases = a base
+  total, alocação inteira e não negativa, nenhum animal duas vezes, base zero ⇔ nenhuma alocação, e os centavos pelo maior resto das
+  bases gravadas com o desempate pela maior base e pelo menor código (RN-078).
+- **Rateio desatualizado pelo modelo** (`rateioDesatualizadoModelo`, `oraculoRateioDesatualizado`): a base do rateio que vale hoje, de
+  um evento RATEIO, refeita das linhas cruas (o pedido refeito das linhas, como em `Rateio.specGravado`: o critério pedido, o
+  escopo, a data-base ou o período, os escolhidos e o valor digitado) × a gravada, contra o `BASE_RATEIO` da verificação do passo,
+  nos dois sentidos. Fora do modelo (contado como "base que o modelo não refaz"): o escopo da categoria, o peso vencido ou estimado
+  pela categoria e o período todo antes do marco zero.
+- **Dependências** (`oraculoDependencias`, todo estorno e toda correção): o estorno do registro com parcela paga é recusado com
+  `PARCELA_LIQUIDADA` (RN-042), o estorno e a correção do registro cujo lançamento um evento RATEIO que vale rateou, com
+  `RATEIO_DEPENDENTE` (57.3) — e esses códigos só aparecem quando o modelo tem o motivo; a correção aceita leva cada baixa do original
+  para o substituto (RN-046: o mesmo valor, vencimento, pagamento, juros e desconto) e não cria pagamento.
+- **Cadastro que não muda número** (`soCadastro`, `retratoDasVisoes`, `retratoDosCustos`, `compararRetrato`): o comando aceito que só
+  mexe em cadastro (pasto, parceiro, categoria, conta, produto, protocolo, estação, lista, propriedade, animal de referência), parâmetro
+  (fora o marco zero), fechamento do período, preço de referência ou anexo deixa iguais todos os fins de mês da conciliação (os nove
+  termos, o caixa e o resultado), o resultado do período e o custo de cada passagem de cada animal (aquisição, custeio, receitas,
+  despesas de venda, acumulado, resultado, dias) com o custeio não alocado e as seções do demonstrativo (b-2 da etapa: o fato
+  congelado na gravação não muda com cadastro posterior). O retrato é o do fim do passo anterior, com a mesma versão dos dados.
+
+### 61.3 O gerador das interações da Fase 4 (`escolherFase4`, `interacaoF4`, `preparoF4`)
+
+Num gerador à parte (`r4`, semente ^ 0x3c6ef372): as sequências das sementes não mudam até o primeiro comando trocado, e o comando
+trocado fica gravado na sequência (repetição e encolhimento). Perto de 1 em 7 passos vira uma interação, salvo a cópia de um comando
+já enviado, o bloco do curral e do tronco, a importação, os comandos de oráculo próprio (o estorno imediato, a correção idêntica e a
+tardia, o desfazer imediato) e os que os geradores à parte da E4.6 e da E4.7 já trocaram. A interação sem como ser montada manda o
+preparo dela, e a próxima tende a voltar a ela (como a passada 2 das Fases 1 a 3):
+
+| Interação | O que manda (o preparo, quando falta) |
+|---|---|
+| `pastoArrendado` | A posse revista no meio (o próprio vira arrendado com o arrendador, o arrendado volta a próprio sem ele, o arrendador num pasto próprio: `ARRENDADOR_SEM_ARRENDAMENTO`) (o parceiro ARRENDADOR; o pasto arrendado com ele; o gado transferido para lá) |
+| `arrendamento` | `ARRENDAMENTO_PASTO` do pasto arrendado ao arrendador, de um mês ou um trimestre, pago no vencimento ou em aberto; depois, o RATEIO pelos padrões do servidor (os dias no pasto, no período do lançamento) |
+| `rateioCriterio` | Cada critério × escopo de `Rateio.CRITERIOS_DO_ESCOPO` em rodízio (17 combinações): o EVENTO com o peso, a carcaça, o valor de cada um e o digitado; REBANHO, PASTO, CATEGORIA e LISTA com cabeça, peso e dias; a data-base, o período e a parte do valor |
+| `reRateio` | Outro critério × escopo no lançamento já rateado (com a justificativa) ou o estorno do re-rateio (volta o anterior) |
+| `vendaDepoisDoRateio` | A venda do animal com custo rateado depois do rateio, ou numa data dentro do período dos dias (a venda retroativa desatualiza o rateio) |
+| `pesagemRetroativa` | A pesagem, lançada depois, com data até a data-base de um rateio pelo peso vivo (o rateio pelo peso num escopo todo pesado; a pesagem antes dele) |
+| `transferenciaRetroativa` | A transferência, lançada depois, numa data dentro do período de um rateio pelos dias no pasto (ou até a data-base do rateio por cabeça no pasto), para fora ou para dentro dele (o rateio pelos dias ou por cabeça no pasto) |
+| `estornoComParcelaPaga` | O estorno do registro com parcela paga, de preferência a compra (recusado), ou o desfazer da baixa dele, que libera o estorno da vez seguinte (a baixa de uma parcela da compra) |
+| `aplicacaoNoFechado` | A aplicação de insumo com custo (o consumo é custeio da data da aplicação) ou a venda retroativa numa data do período fechado (RN-082) (o mês fechado pelo comando do mês) |
+| `baixaNoFechado` | A baixa com o pagamento no período fechado e o desfazer da baixa paga nele (o mês fechado) |
+| `correcaoRateado` | A correção (com mudança) ou o estorno do registro rateado — recusados por `RATEIO_DEPENDENTE` — ou a correção do próprio rateio (outra data ou outra entrada) (um rateio de custo compartilhado) |
+| `avulsoComReferencia` | O custeio de um registro cobrado depois (o veterinário da vacinação, o frete da transferência) com `ref_event_id`, que o rateio do escopo EVENTO divide entre os animais dele |
+| `avulsoParcelado` | O avulso em 2 a 4 parcelas com os valores digitados (às vezes 1 centavo a mais: RN-076), umas pagas e outras não, às vezes com o período |
+
+O avulso do gerador comum ganhou o registro a que se refere (`s.ref`, `ref_event_id`; o efeito confere o gravado), usado só pelas
+especificações novas.
+
+### 61.4 Achado do sistema — `Timeline.projetarLancamento_`
+
+- **O rateio de parte do lançamento a um animal só era recusado pela trava** (semente 4400205, na prova do gerador; CONFLICT
+  `INTEGRIDADE_ALOCACAO_DIRETA`): o RATEIO com o valor a ratear menor que o lançamento e um animal só na base vira DIRETO (invariante
+  13), e o projetor punha o animal em `FINANCEIRO.animal_id`; a invariante 12 (03b, seção 14) só aceita o animal direto com a
+  alocação do valor inteiro do lançamento, e a trava recusava o comando válido (o dono não conseguia ratear, por exemplo, metade da
+  visita da veterinária ao único bezerro da categoria). Agora o projetor exige `valor_alocado = FINANCEIRO.valor`, como a invariante. Testes do caminho em
+  `tests/fase4.fuzz.regressoes.test.js` (o registro, a correção do rateio de dois animais para um com a simulação, o estorno do
+  re-rateio que devolve o DIRETO parcial e o re-rateio datado antes do rateio que valia), escritos antes do conserto e conferidos
+  falhando sem ele.

@@ -2719,13 +2719,15 @@ function efeitoRateio(c) {
   // A base de cada animal: na correção com as mesmas entradas, a do original (CONTRATOS, seção 57); senão, a das linhas cruas.
   let esperado = null;
   const orig = cmd.rota === 'evento.corrigir' ? A.t.RATEIOS.find((x) => x.event_id === d.event_id) : null;
-  const lista = (d.animais_rateio || []).map((x) => x.animal_id).sort().join('|');
+  // Fuzz das Fases 1 a 4, passada 1: no MANUAL, a entrada é também o valor digitado de cada animal (CONTRATOS, 61.4).
+  const manual = crit === 'MANUAL';
+  const lista = (d.animais_rateio || []).map((x) => x.animal_id + (manual ? ':' + x.valor : '')).sort().join('|');
   if (orig) {
     const eo = A.ev.get(d.event_id) || {};
     const critO = (eo.payload_json && eo.payload_json.criterio_pedido) || orig.criterio;
-    const listaO = A.t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === orig.rateio_id).map((a) => a.animal_id).sort().join('|');
-    const mesmo = orig.financial_id === r.financial_id && critO === crit && orig.escopo_tipo === escopo && (orig.escopo_ref || null) === (ref || null) && (orig.periodo_inicio || null) === (ini || null) && (orig.periodo_fim || null) === (fim || null) && (orig.data_base || null) === (D || null) && (escopo !== 'LISTA' || listaO === lista);
-    if (mesmo && crit !== 'MANUAL') { esperado = new Map(A.t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === orig.rateio_id).map((a) => [a.animal_id, a.base_valor])); contar('rateio: base congelada na correção'); }
+    const listaO = A.t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === orig.rateio_id).map((a) => a.animal_id + (manual ? ':' + a.valor_alocado : '')).sort().join('|');
+    const mesmo = orig.financial_id === r.financial_id && critO === crit && orig.escopo_tipo === escopo && (orig.escopo_ref || null) === (ref || null) && (orig.periodo_inicio || null) === (ini || null) && (orig.periodo_fim || null) === (fim || null) && (orig.data_base || null) === (D || null) && ((escopo !== 'LISTA' && !manual) || listaO === lista);
+    if (mesmo) { esperado = new Map(A.t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === orig.rateio_id).map((a) => [a.animal_id, a.base_valor])); contar('rateio: base congelada na correção' + (manual ? ' (valor digitado)' : '')); }
   }
   if (!esperado) {
     esperado = new Map();

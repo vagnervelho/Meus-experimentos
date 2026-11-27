@@ -79,6 +79,52 @@ const CASOS = [
       rateio(4, { event_date: '2026-03-12', valor: 30000, justificativa_rateio: 'Só o 7, numa parte' }, ['@b:7'])],
     esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK', 4: 'OK' },
   },
+  {
+    // Semente 4500182 (assinatura CUSTOS:MODELO, no sistema): o bezerro rateado por cabeça na data-base de 15/05 teve o parto
+    // corrigido para 18/08 (o fato retroativo deixa o rateio desatualizado: o alerta, nunca o recálculo em silêncio); o custo
+    // por animal (e o bloco H da ficha) deixava a alocação dele fora de toda passagem — nenhuma começava até a data-base — e os
+    // R$ 450,00 alocados sumiam do animal (07, 2.1, visão 3: o custeio alocado é a soma das alocações, de qualquer competência).
+    nome: 'parto corrigido para depois da data-base do rateio: a alocação continua no custo do animal, e o rateio fica desatualizado',
+    comandos: [
+      passo(0, 'evento.registrar', { tipo: 'NASCIMENTO', campos: { event_date: '2026-04-24', tipo_parto: 'NORMAL' }, animais: [{ animal_id: '@b:1' }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'M', brinco: '72', peso: 30, metodo_pesagem: 'BALANCA' }] }),
+      avulso(1, 90000, '2026-05-01'),
+      passo(2, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-05-20', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-05-15' }, animais_rateio: [{ animal_id: '@0.a0' }, { animal_id: '@b:6' }] }),
+      passo(3, 'evento.corrigir', { tipo: 'NASCIMENTO', campos: { event_date: '2026-08-18', tipo_parto: 'NORMAL' }, animais: [{ animal_id: '@b:1' }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'M', brinco: '72', animal_id: '@0.a0', peso: 30, metodo_pesagem: 'BALANCA' }], event_id: '@0.e0', justificativa: 'O parto foi em agosto' }),
+    ],
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK' },
+    depois: (sis, t) => {
+      const bezerro = t.ANIMAIS.find((a) => a.brinco === '72');
+      const r = sis.api('financeiro.custosAnimal', { de: '2026-01-01' });
+      const item = r.data.itens.find((x) => x.animal_id === bezerro.animal_id);
+      assert.equal(item.custeio, 45000, 'os R$ 450,00 do rateio continuam no custo do bezerro');
+      const ficha = sis.api('animal.ficha', { animal_id: bezerro.animal_id });
+      assert.equal(ficha.data.financeiro.custeio, 45000, 'a ficha é a mesma conta');
+      const integ = sis.api('sistema.integridade', {});
+      assert.ok(integ.data.achados.some((a) => a.checagem === 'BASE_RATEIO'), 'o rateio fica desatualizado (o alerta)');
+    },
+  },
+  {
+    // Semente 4500198 (assinatura CORRECAO:B1:RECUSA:RATEIO, no sistema): o rateio pelo valor digitado entre os animais escolhidos,
+    // e depois a morte de um deles lançada com data antes da data-base (o fato retroativo deixa o rateio desatualizado); a
+    // correção sem mudança do rateio era recusada (FORA_DO_ESCOPO: o animal não estava no rebanho na data-base) — a base do
+    // MANUAL não era a gravada pelo original, como nos outros critérios (CONTRATOS, 57.3), e a lista era conferida de novo.
+    nome: 'rateio pelo valor digitado corrigido sem mudança depois da morte retroativa de um escolhido: aceito, com a base gravada',
+    comandos: [
+      avulso(0),
+      passo(1, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: '@0.m0', criterio: 'MANUAL', escopo_tipo: 'LISTA', data_base: '2026-03-10', justificativa_rateio: 'O 6 tomou mais remédio' }, animais_rateio: [{ animal_id: '@b:6', valor: 50000 }, { animal_id: '@b:7', valor: 40000 }] }),
+      passo(2, 'evento.registrar', { tipo: 'MORTE', campos: { event_date: '2026-03-05', causa: 'DOENCA' }, animais: [{ animal_id: '@b:7' }] }),
+      passo(3, 'evento.corrigir', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: '@0.m0', criterio: 'MANUAL', escopo_tipo: 'LISTA', data_base: '2026-03-10', justificativa_rateio: 'O 6 tomou mais remédio' }, animais_rateio: [{ animal_id: '@b:6', valor: 50000 }, { animal_id: '@b:7', valor: 40000 }], event_id: '@1.e0', justificativa: 'Conferido de novo' }),
+      // Mudado o valor de um, a conta é a de hoje: a lista é conferida de novo e o morto antes da data-base fica de fora.
+      passo(4, 'evento.corrigir', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: '@0.m0', criterio: 'MANUAL', escopo_tipo: 'LISTA', data_base: '2026-03-10', justificativa_rateio: 'O 6 tomou mais remédio' }, animais_rateio: [{ animal_id: '@b:6', valor: 60000 }, { animal_id: '@b:7', valor: 30000 }], event_id: '@3.e0', justificativa: 'Valores revistos' }),
+    ],
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK', 4: 'VALIDATION:FORA_DO_ESCOPO' },
+    depois: (sis, t) => {
+      const r = t.RATEIOS.filter((x) => x.event_id === sis.uuid.get('@3.e0'));
+      assert.equal(r.length, 1);
+      const al = t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === r[0].rateio_id).map((a) => a.valor_alocado).sort((a, b) => a - b);
+      assert.deepEqual(al, [40000, 50000], 'a correção sem mudança grava as alocações do original');
+    },
+  },
 ];
 
 CASOS.forEach((caso) => {
@@ -89,6 +135,7 @@ CASOS.forEach((caso) => {
     assert.equal(falha, null, falha ? 'passo ' + falha.k + ' [' + falha.assinatura + ']: ' + falha.mensagem : '');
     assert.deepEqual(fora.resultados, caso.esperado);
     const t = F.tabelas(fora.sis);
+    if (caso.depois) { caso.depois(fora.sis, t); return; }
     t.FINANCEIRO.filter((f) => f.descricao === 'Visita da veterinária').forEach((f) => assert.equal(f.animal_id, null, 'o lançamento rateado em parte não tem animal direto'));
   });
 });
