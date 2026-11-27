@@ -261,6 +261,10 @@ test('período fechado: o rateio datado até o fechamento pede; o valor de abert
   assert.deepEqual(codigos(comandoPreco('2026-05-01', {}).error), ['CAMPO_OBRIGATORIO']);
   assert.equal(comandoPreco('2026-05-01', { justificativa_aviso: 'Cotação de maio lançada depois' }).ok, true);
   assert.equal(comandoPreco('2026-06-01').ok, true, 'vigência depois do fechamento: não pede');
+  // E pela rota do cadastro de preços (preco.salvar, E4.6): a mesma trava.
+  const preco = (vigencia) => ({ campos: { escopo: 'CATEGORIA', category_id: cat, base: 'CABECA', valor: 310000, vigencia_inicio: vigencia }, justificativa: 'Cotação regional' });
+  pedeBloqueio(s, 'preco.salvar', preco('2026-05-10'), 'preço no fechamento');
+  naoPede(s, 'preco.salvar', preco('2026-06-10'), 'preço depois do fechamento');
   assert.equal(ids.length, 3);
 });
 
@@ -394,4 +398,16 @@ test('o painel recebe os alertas financeiros pelo alerta.listar (e o bootstrap, 
   const b = s.ok('sistema.bootstrap', {});
   assert.deepEqual(b.alertas.alertas.filter((a) => a.grupo === 'FINANCEIRO').map((a) => [a.codigo, a.mensagem]), s.alertas().alertas.filter((a) => a.grupo === 'FINANCEIRO').map((a) => [a.codigo, a.mensagem]));
   assert.deepEqual(JSON.parse(JSON.stringify(s.G.InventoryService.ALERTAS)).slice(-5), JSON.parse(JSON.stringify(s.G.Caixa.ALERTAS)));
+});
+
+test('rotas da E4.7: financeiro.fechamento é comando (com chave) e financeiro.periodos é consulta; as duas respondem e estão no contrato', () => {
+  const s = montar('2026-07-10');
+  const rotas = S.js(s.G.Api.rotas());
+  assert.deepEqual([rotas['financeiro.fechamento'].tipo, rotas['financeiro.fechamento'].exigeChave, rotas['financeiro.periodos'].tipo], ['COMANDO', true, 'CONSULTA']);
+  assert.equal(s.api('financeiro.periodos', {}).ok, true);
+  const semChave = S.js(s.gas.exec(() => s.G.api({ rota: 'financeiro.fechamento', dados: { acao: 'FECHAR', mes: '2026-06', justificativa: 'x' } })));
+  assert.deepEqual([semChave.ok, semChave.error.code], [false, 'VALIDATION'], 'comando sem chave de idempotência');
+  assert.equal(s.api('financeiro.fechamento', { acao: 'FECHAR', mes: '2026-06', justificativa: 'Junho conferido' }).ok, true);
+  const contratos = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'docs', 'CONTRATOS.md'), 'utf8');
+  ['financeiro.fechamento', 'financeiro.periodos'].forEach((r) => assert.ok(contratos.includes('`' + r + '`'), r));
 });

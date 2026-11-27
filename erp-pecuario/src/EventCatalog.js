@@ -6,7 +6,8 @@
  * Vocabulário (fechado). Tipo: rotulo, grupo_ui, ordem, frequente, selecao_animais, filtro_elegiveis, modo_entrada,
  * revisao, critico, reads, fase, campos, campos_animal, componentes, grupos_repetiveis, subtipos, a_partir_de. Campo: id,
  * rotulo, tipo, obrigatorio, visivel_se, obrigatorio_se, mostrar_se, default, escopo, unidade, min, max, casas, ajuda,
- * opcoes (enum fechado), lista (lista aberta de LISTAS) e naturezas (ref:PLANO_CONTAS: naturezas de conta aceitas).
+ * opcoes (enum fechado), rotulos_opcoes (os rótulos das opções na tela, na ordem delas; Fase 4, E4.6), lista (lista aberta de
+ * LISTAS) e naturezas (ref:PLANO_CONTAS: naturezas de conta aceitas).
  * Condição de visivel_se / obrigatorio_se: {campo, valores} ou {campo, preenchido: true}. `mostrar_se` é só da tela (o
  * servidor não o lê; a regra é do tratador do tipo): esconde o campo pelos campos do cabeçalho, com {campo, valores} e,
  * dentro dela, `e` (outra condição que também vale) ou `ou` (outra que basta); no grupo repetível, o grupo some quando
@@ -656,7 +657,7 @@ var EventCatalog = (function () {
         c_('responsible', 'Responsável pela contagem', 'texto'),
         // O modo do valor de abertura (03b, seção 2.6: um evento usa um modo só): digitado em cada animal ou pela tabela de preços
         // do marco zero (o servidor calcula o valor de cada animal pela categoria e pelo peso no marco zero; 07, seção 6).
-        c_('valor_abertura_origem', 'Valor de abertura', 'lista', { opcoes: ['INFORMADO', 'TABELA_PRECOS'], default: 'INFORMADO', ajuda: 'Informado em cada animal (opcional) ou pela tabela de preços do marco zero (o valor de cada animal vem da tabela).' }),
+        c_('valor_abertura_origem', 'Valor de abertura', 'lista', { opcoes: ['INFORMADO', 'TABELA_PRECOS'], rotulos_opcoes: ['Informado em cada animal', 'Pela tabela de preços do marco zero'], default: 'INFORMADO', ajuda: 'Informado em cada animal (opcional) ou pela tabela de preços do marco zero (o valor de cada animal vem da tabela).' }),
         c_('notes', 'Observações', 'texto'),
       ],
       campos_animal: camposNovoAnimal_(true),

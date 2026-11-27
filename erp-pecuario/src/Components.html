@@ -2406,6 +2406,8 @@ var Registro = (function () {
   /** O cabeçalho mudou: os grupos que dependem dele (mostrar_se) aparecem ou somem, e os campos deles também. */
   function atualizarGrupos(s) {
     var v = s.view;
+    // Os campos de cada animal que dependem do cabeçalho (mostrar_se; Fase 4, E4.6: o valor de abertura pelo modo dele).
+    Object.keys((v && v.cartoes) || {}).forEach(function (k) { var c = v.cartoes[k]; if (c && c.bloco && c.el.isConnected) c.bloco.atualizar(); });
     if (!v || !v.secoesGrupo) return;
     Object.keys(v.secoesGrupo).forEach(function (g) { v.secoesGrupo[g].hidden = !grupoVisivel(s, g); });
     Object.keys(v.blocosGrupo || {}).forEach(function (k) { v.blocosGrupo[k].atualizar(); });

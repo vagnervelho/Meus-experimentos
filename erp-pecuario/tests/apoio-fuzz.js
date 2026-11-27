@@ -506,9 +506,14 @@ function oraculoEfeito(sis, cmd, resp, A, S) {
     return out;
   }
   if (/^parcela\./.test(cmd.rota)) { efeitoParcela(cmd, A, S, erro); return out; }
+  // Fase 4, E4.7: o comando do mês muda só o parâmetro; o efeito (a data, a auditoria) é do oraculoFechamento.
+  if (cmd.rota === 'financeiro.fechamento') return out;
+  // Fase 4, E4.6: o valor de abertura pela tabela, em massa e no registro do rebanho inicial (o patrimônio no marco zero).
+  if (cmd.rota === 'preco.aplicarAbertura') { efeitoAbertura(sis, cmd, resp, A, S, erro); return out; }
+  if (cmd.rota === 'evento.registrar' && d.tipo === 'ENTRADA_INICIAL' && (d.campos || {}).valor_abertura_origem === 'TABELA_PRECOS' && resp && resp.event_id) { contar('abertura pela tabela: registro aceito'); conferirAberturaPelaTabela(sis, S, resp.event_id, erro, 'registro'); }
   // Cadastros desativados e reativados no meio da sequência.
   // Passada 3: também criados e editados (todo campo pedido gravado; o novo é a única linha nova da aba).
-  const CADASTRO = { 'propriedade.salvar': ['PROPRIEDADES', 'property_id'], 'pasto.salvar': ['PASTOS', 'pasture_id'], 'parceiro.salvar': ['PARCEIROS', 'partner_id'], 'categoria.salvar': ['CATEGORIAS', 'category_id'], 'lista.salvar': ['LISTAS', 'lista_id'], 'animal.cadastrarExterno': ['ANIMAIS', 'animal_id'], 'produto.salvar': ['PRODUTOS', 'product_id'], 'protocolo.salvar': ['PROTOCOLOS_SANITARIOS', 'protocol_id'], 'estacao.salvar': ['ESTACOES_MONTA', 'estacao_id'], 'conta.salvar': ['PLANO_CONTAS', 'conta_id'] }[cmd.rota];
+  const CADASTRO = { 'propriedade.salvar': ['PROPRIEDADES', 'property_id'], 'pasto.salvar': ['PASTOS', 'pasture_id'], 'parceiro.salvar': ['PARCEIROS', 'partner_id'], 'categoria.salvar': ['CATEGORIAS', 'category_id'], 'lista.salvar': ['LISTAS', 'lista_id'], 'animal.cadastrarExterno': ['ANIMAIS', 'animal_id'], 'produto.salvar': ['PRODUTOS', 'product_id'], 'protocolo.salvar': ['PROTOCOLOS_SANITARIOS', 'protocol_id'], 'estacao.salvar': ['ESTACOES_MONTA', 'estacao_id'], 'conta.salvar': ['PLANO_CONTAS', 'conta_id'], 'preco.salvar': ['TABELA_PRECOS', 'preco_id'] }[cmd.rota];
   if (CADASTRO) {
     const [aba, pk] = CADASTRO;
     const lista = cmd.rota === 'lista.salvar' ? { [pk]: d.lista_id, campos: Object.fromEntries(['rotulo', 'ativo'].filter((c) => d[c] !== undefined).map((c) => [c, d[c]])) } : null;
@@ -1008,12 +1013,17 @@ registrarTipo('ENTRADA_INICIAL', {
     const data = rnd() < 0.9 ? S.marco || D0 : D;
     return { tipo: 'ENTRADA_INICIAL', data, novos: Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => novoSpecAnimal(sis, S, rnd, data, true)) };
   },
-  montar: (sis, s) => ({ tipo: s.tipo, campos: { event_date: s.data }, animais: s.novos.map((n) => novoAnimal(n, true)) }),
+  // Fase 4, E4.6: com `tabela`, o valor de abertura pela tabela de preços do marco zero (o valor de cada animal é do servidor; com
+  // `tabelaComValor`, um valor digitado junto: a recusa VALOR_ABERTURA_DA_TABELA).
+  montar: (sis, s) => ({
+    tipo: s.tipo, campos: Object.assign({ event_date: s.data }, s.tabela ? { valor_abertura_origem: 'TABELA_PRECOS' } : {}),
+    animais: s.novos.map((n, i) => novoAnimal(s.tabela && !(s.tabelaComValor && i === 0) ? Object.assign({}, n, { abertura: null }) : s.tabelaComValor && i === 0 ? Object.assign({}, n, { abertura: n.abertura || 150000 }) : n, true)),
+  }),
   animais: () => [],
   mutarAnimais: (c) => mutarNovos(c, true),
   mutarValores: mutarNovoAnimal,
   criados: criadosNovos,
-  doGravado: entradaDoGravado,
+  doGravado: (c, e) => { const sp = entradaDoGravado(c, e); if (sp && e.event_type === 'ENTRADA_INICIAL' && (e.payload_json || {}).valor_abertura_origem === 'TABELA_PRECOS') sp.tabela = true; return sp; },
   efeito: efeitoEntrada,
 });
 registrarTipo('OUTRA_ENTRADA', {
@@ -4919,6 +4929,9 @@ const CADASTROS_TEMPO = {
   custo: ['contas', 'cat', 'pasto', P_INV.concat(['arroba_kg'])],
   custoA: ['contas', 'cat', 'pasto', P_INV.concat(['arroba_kg'])],
   custoP: ['contas', 'pasto', P_INV],
+  // Fase 4, E4.6: o patrimônio lê as regras e o peso de referência das categorias, os pastos, o nome das contas e os parâmetros do
+  // peso, da validade do valor manual, do rendimento e da arroba como estão hoje, e os preços com início até D (a tabela só cresce).
+  pat: ['cat', 'pasto', 'precos', 'contas', P_INV.concat(['patrimonio_valor_manual_validade_dias', 'rendimento_carcaca_padrao_pct', 'arroba_kg'])],
 };
 /** Índices do estado para as impressões digitais (uma vez por estado). */
 function indiceTempo(S) {
@@ -5009,6 +5022,8 @@ function digitalCadastros(S, grupo, D, semAtivoCat) {
     if (p === 'contas') return JSON.stringify(S.t.PLANO_CONTAS.map((r) => [r.conta_id, r.codigo, r.nome, r.classe_custo_animal, r.natureza, r.tipo]));
     if (p === 'est') return JSON.stringify((S.t.ESTACOES_MONTA || []).map(semCarimbo));
     if (p === 'listas') return JSON.stringify(S.t.LISTAS.map((r) => [r.lista_id, r.codigo, r.rotulo, r.ativo]));
+    // Fase 4, E4.6: as linhas de TABELA_PRECOS que podem valer em D (início até D; a ordem de gravação desempata).
+    if (p === 'precos') return JSON.stringify((S.t.TABELA_PRECOS || []).filter((r) => r.vigencia_inicio && r.vigencia_inicio <= D));
     // O saldo inicial informado é a observação do dia dela: só existe em D a partir da véspera da data (o começo do dia).
     if (p === 'saldo') { const dd = S.config.get('caixa_saldo_inicial_data'); return dd && somaDias(dd, -1) <= D ? norm(S.config.get('caixa_saldo_inicial')) + '@' + dd : '-'; }
     throw new Error('cadastro desconhecido no oráculo do tempo: ' + p);
@@ -5207,6 +5222,29 @@ function bateriaTempo(sis, T, opcoes) {
   }
   if (quer('custoA')) T.amostra.forEach((id) => add('custoA', 'custoA|' + id, chamar('financeiro.custosAnimal', dd('data', { animal_id: id })), id));
   if (quer('custoP')) add('custoP', 'custoP', chamar('financeiro.custosAnimal', dd('data', { visao: 'PASTOS', de: somaDias(D, -90) })));
+  // 13. O patrimônio em D (Fase 4, E4.6; CONTRATOS, seção 60): o estimado com a cobertura, por categoria e por pasto, o custo e o
+  // negociado ao lado e a série dos 3 meses até D; o valor de cada animal. A tabela de preços (com os nomes de hoje) e o estado do
+  // valor de abertura são de hoje, por desenho.
+  if (quer('pat')) {
+    const r = chamar('financeiro.patrimonio', dd('data', { serie_meses: 3, animais: true }));
+    add('pat', 'pat', r && r.recusa ? r : sem(r, ['animais', 'precos', 'abertura']));
+    porAnimal('pat', 'pat', r && r.animais);
+  }
+  // 13. Fase 4, E4.7 (CONTRATOS, seção 59): os alertas financeiros e a tela do fechamento são consultas de hoje (como o
+  // alerta.listar): ficam fora da viagem no tempo e só entram quando pedidas (o b4 da correção: a correção sem mudança não muda
+  // nenhum alerta nem número de mês). Sem os identificadores, que a correção regrava (as parcelas e os lançamentos novos).
+  if (o.grupos && quer('alert')) {
+    const r = chamar('alerta.listar', {});
+    // O número da parcela também fica fora: a correção sem mudança grava os mesmos títulos (o vencimento, o valor, a situação),
+    // numerados de novo no substituto (a parcela que restou de uma baixa em parte ganha o número seguinte); e a ordem dos itens
+    // empatados (o mesmo vencimento e lançamento) é a dos identificadores — os itens vão em ordem canônica.
+    const canon = (x) => JSON.stringify(x);
+    add('alert', 'alert', r && r.recusa ? r : (r.alertas || []).filter((a) => a.grupo === 'FINANCEIRO').map((a) => Object.assign(sem(a, ['ids', 'itens']), { itens: (a.itens || []).map((x) => sem(x, ['parcela_id', 'financial_id', 'event_id', 'rateio_id', 'parcela_num', 'parcelas_do_lancamento'])).sort((x, y) => (canon(x) < canon(y) ? -1 : canon(x) > canon(y) ? 1 : 0)) })));
+  }
+  if (o.grupos && quer('per')) {
+    const r = chamar('financeiro.periodos', {});
+    add('per', 'per', r && r.recusa ? r : sem(r, ['historico']));
+  }
   // 9. A ficha de quem saiu do rebanho: os cálculos dela são da data da saída (as listas de hoje ficam fora: as crias, os
   // eventos, a genealogia, os anexos, o financeiro, o touro dos registros das fêmeas).
   if (quer('ficha')) {
@@ -5733,7 +5771,7 @@ function soContagemPosterior(r) {
   return !!r.error && r.error.code === 'CONFLICT' && det.length > 0 && det.every((d) => d.codigo === 'CONTAGEM_POSTERIOR');
 }
 /** As consultas da bateria da viagem no tempo em D (sem a lista dos lançamentos, conferida à parte pela lista dos que valem). */
-const GRUPOS_B4 = new Set(['pos', 'posA', 'eleg', 'pasto', 'pastos', 'painel', 'perm', 'agenda', 'ind', 'mat', 'matE', 'desemp', 'dash', 'ficha', 'conc', 'res', 'custo', 'custoP']);
+const GRUPOS_B4 = new Set(['pos', 'posA', 'eleg', 'pasto', 'pastos', 'painel', 'perm', 'agenda', 'ind', 'mat', 'matE', 'desemp', 'dash', 'ficha', 'conc', 'res', 'custo', 'custoP', 'alert', 'per', 'pat']);
 function bateriaCorrecao(sis, S, D) {
   const vivos = Array.from(S.animais.values()).filter((a) => a.situacao_cadastral !== 'EXTERNO').sort((a, b) => cmp(a.codigo_interno || '', b.codigo_interno || ''));
   const T = {
@@ -5758,8 +5796,16 @@ function bateriaCorrecao(sis, S, D) {
  */
 function cadastroDaCorrecao(sis, S, rnd) {
   const usados = (aba, campo) => Array.from(new Set((S.t[aba] || []).filter((r) => S.vig.get(r.event_id) && r[campo]).map((r) => r[campo])));
-  const qual = pesado(rnd, [['produto', 5], ['protocolo', 2.5], ['parametro', 3], ['politica', 0.8], ['bloqueio', 0.8], ['categoria', 1.5], ['pasto', 1], ['parceiro', 1], ['lista', 1], ['estacao', 1], ['propriedade', 0.4], ['conta', 1.2]]);
+  const qual = pesado(rnd, [['produto', 5], ['protocolo', 2.5], ['parametro', 3], ['politica', 0.8], ['bloqueio', 0.8], ['categoria', 1.5], ['pasto', 1], ['parceiro', 1], ['lista', 1], ['estacao', 1], ['propriedade', 0.4], ['conta', 1.2], ['preco', 1.2]]);
   const c = (rota, dados, rotulo) => ({ rota, dados, rotulo });
+  // Fase 4, E4.6: um preço novo que vale no marco zero (o geral ou o da categoria de um animal do rebanho inicial): a correção sem
+  // mudança do rebanho inicial pela tabela continua com o valor do original (Correcao.congelado 'ENTRADA_INICIAL.valor_tabela').
+  if (qual === 'preco') {
+    const cat = sorteio(rnd, S.t.CATEGORIAS.filter((x) => x.ativo !== false));
+    const campos = rnd() < 0.5 || !cat ? { escopo: 'GERAL', base: 'CABECA', valor: sorteio(rnd, [111111, 222222]) } : { escopo: 'CATEGORIA', category_id: cat.category_id, base: 'KG_VIVO', valor: sorteio(rnd, [777, 1500]) };
+    campos.vigencia_inicio = somaDias(S.marco || D0, -sorteio(rnd, [0, 5]));
+    return c('preco.salvar', { campos, justificativa: 'Cotação do marco zero revista' }, 'preço novo no marco zero');
+  }
   // Fase 4, E4.1: a conta usada por um lançamento que vale, renomeada ou desativada (a correção sem mudança continua aceita e
   // grava a mesma conta; a classificação da conta usada não muda: conta.salvar recusa).
   if (qual === 'conta') {
@@ -5981,14 +6027,21 @@ function congeladosNaData(S, e, a, b, nova, erro, ctx) {
 /**
  * Fase 4, E4.7 (CONTRATOS, seção 59): o período fechado sorteado pelo gerador (o parâmetro `fin_bloqueio_ate` gravado direto) vira,
  * às vezes, o comando do mês (`financeiro.fechamento`: fechar ou reabrir, o mês em andamento, o já fechado, o aberto, sem a
- * justificativa, o mês ou a ação mal escritos); e o do parâmetro às vezes vai sem a justificativa. O sorteio é de um gerador à
+ * justificativa, o mês ou a ação mal escritos); o do parâmetro às vezes vai sem a justificativa; e às vezes o passo grava o saldo
+ * inicial do caixa (o valor e a data), para o alerta do saldo projetado. O sorteio é de um gerador à
  * parte (as sequências das sementes não mudam); o comando trocado fica gravado na sequência (repetição e encolhimento).
  */
 function escolherFechamento(S, rf, cmd) {
   if (cmd.rota !== 'config.salvar' || !/^período fechado/.test(cmd.rotulo || '')) return;
   const x = rf();
   if (x < 0.08) { delete cmd.dados.justificativa; cmd.rotulo = 'período fechado sem justificativa'; return; }
-  if (x < 0.4) return;
+  // O saldo inicial do caixa (a observação do dono com data), para o alerta do saldo projetado ter o que conferir.
+  if (x < 0.22) {
+    cmd.dados = { valores: { caixa_saldo_inicial: sorteio(rf, ['0', '1500', '25000.5', '-300']), caixa_saldo_inicial_data: sorteio(rf, [S.marco || D0, somaDias(HOJE, -45), somaDias(HOJE, -1), HOJE]) } };
+    cmd.rotulo = 'saldo inicial do caixa';
+    return;
+  }
+  if (x < 0.45) return;
   const atual = S.config.get('fin_bloqueio_ate') || null;
   const marco = S.marco || D0;
   const meses = [];
@@ -6019,6 +6072,8 @@ function fimDoMes(m) {
  * na auditoria da mudança.
  */
 function oraculoFechamento(cmd, r, A, S) {
+  // O reenvio (a mesma chave: duplicado, ou outro conteúdo: IDEMPOTENCY_MISMATCH) e a versão velha (CONFLICT) têm oráculo próprio.
+  if (!r || cmd.reenvio || cmd.outraChave || cmd.dvVelha || (r.ok && r.meta && r.meta.duplicado)) return [];
   const d = cmd.dados || {};
   const hoje = cmd.relogio || HOJE;
   const atual = A.config.get('fin_bloqueio_ate') || null;
@@ -6418,6 +6473,8 @@ function executar(sis, k, cmd, antesT, opcoes) {
   // Fase 4, E4.4 e E4.5 (CONTRATOS, seção 58): o custo por animal e por pasto e o resultado gerencial contra o modelo das linhas
   // cruas, contra a projeção, contra a ficha e entre si, depois de todo passo que gravou.
   if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoCustos(sis, S));
+  // Fase 4, E4.6 (CONTRATOS, seção 60): o patrimônio hoje e numa data dos fatos contra o modelo das linhas cruas de TABELA_PRECOS.
+  if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoPatrimonio(sis, S, k));
   // Viagem no tempo (conserto da Fase 3 pela garantia, etapa 1): a comparação do retrato numa data D depois de cada passo que
   // gravou, e o retrato pedido neste passo.
   if (!o.semGlobal) falhas.push(...oraculoTempo(sis, cmd, A, S, k, gravou));
@@ -6637,6 +6694,25 @@ function oraculoPeriodo(cmd, A, S, pedidos) {
       const d1 = p.status === 'LIQUIDADA' ? p.data_pagamento : null;
       if (d0 === d1 && (!v || v.valor_pago === p.valor_pago)) return;
       if ((d0 && d0 <= ate) || (d1 && d1 <= ate)) mexidos.push('baixa da parcela ' + p.parcela_num + ' em ' + (d1 || d0));
+    });
+  }
+  // Fase 4, E4.7 (CONTRATOS, seção 59): a divisão da parcela (o desdobramento, também o da baixa em parte) no dia do comando, com o
+  // fechamento até esse dia (a parcela dividida vale até o dia do desdobramento: Caixa.parcelasEm).
+  const hoje = cmd.relogio || HOJE;
+  if (ate && !mexidos.length && hoje <= ate) {
+    const pa = new Map(A.t.PARCELAS.map((p) => [p.parcela_id, p]));
+    S.t.PARCELAS.forEach((p) => {
+      const v = pa.get(p.parcela_id);
+      if (!v && !antes.has(p.financial_id)) return;
+      if ((v && v.status === 'ABERTA' && p.status === 'CANCELADA') || (!v && p.parcela_origem_id)) mexidos.push('divisão da parcela ' + p.parcela_num + ' em ' + hoje);
+    });
+  }
+  // E o preço de referência com a vigência começando até o fechamento (o patrimônio de uma data fechada; 03a, seção 4.14).
+  if (ate && !mexidos.length && S.t.TABELA_PRECOS) {
+    const pa = new Map((A.t.TABELA_PRECOS || []).map((x) => [x.preco_id, JSON.stringify(x)]));
+    S.t.TABELA_PRECOS.forEach((x) => {
+      if (pa.get(x.preco_id) === JSON.stringify(x)) return;
+      if (x.vigencia_inicio && x.vigencia_inicio <= ate) mexidos.push('preço de referência de ' + x.vigencia_inicio);
     });
   }
   const pediu = pedidos.indexOf('PERIODO_BLOQUEADO') >= 0;
@@ -6893,6 +6969,8 @@ function rodar(semente, passos) {
   const rc = aleatorio((semente ^ 0x2f6b3a1d) >>> 0);
   // Fase 4, E4.7: o comando do mês (financeiro.fechamento) no lugar do período fechado pelo parâmetro, num gerador à parte.
   const rf = aleatorio((semente ^ 0x1b873593) >>> 0);
+  // Fase 4, E4.6: os preços de referência e o valor de abertura pela tabela, num gerador à parte.
+  const rp = aleatorio((semente ^ 0x5bd1e995) >>> 0);
   const log = [];
   const stats = { aceitos: 0, recusados: 0, porRotulo: {}, porEvento: {} };
   let t = tabelas(sis);
@@ -6904,6 +6982,7 @@ function rodar(semente, passos) {
     const cmd = gerar(sis, S, rnd, k);
     if (!cmd) continue;
     escolherFechamento(S, rf, cmd);
+    escolherPatrimonio(sis, S, rp, cmd);
     const tempo = escolherTempo(sis, S, rt, k);
     if (tempo) cmd.tempo = tempo;
     const correcao = escolherCorrecao(S, rc, k);
@@ -7009,6 +7088,216 @@ function encolher(opcoes, comandos, assinatura, limite) {
 function relatorio(r, minimo) {
   return 'FUZZ: semente ' + r.semente + ' (opções ' + JSON.stringify(r.opcoes) + ') falhou no passo ' + r.k + ' [' + r.falha.assinatura + ']: ' + r.falha.mensagem +
     '\nSequência mínima (' + minimo.length + ' comandos):\n' + JSON.stringify({ opcoes: r.opcoes, assinatura: r.falha.assinatura, comandos: minimo }, null, 1);
+}
+
+// ------------------------------------------------------------------ Fase 4, E4.6: preços e patrimônio ----
+/**
+ * Fase 4, E4.6 (CONTRATOS, seção 60): os comandos dos preços de referência e do valor de abertura pela tabela entram num
+ * gerador à parte (`rp`, as sequências das sementes não mudam até o primeiro comando trocado; o comando trocado fica gravado na
+ * sequência, para a repetição e o encolhimento): o rebanho inicial sorteado às vezes vai com o valor de abertura pela tabela
+ * (e, raro, com um valor digitado junto: a recusa VALOR_ABERTURA_DA_TABELA), e um passo sorteado vira `preco.salvar` (os três
+ * escopos, as três bases, o início no marco zero, antes dele, no meio, no futuro; o fim; as recusas e o mesmo preço de novo) ou
+ * `preco.aplicarAbertura` (aplicar, aplicar de novo, desfazer; um rebanho inicial só; sem a justificativa), com a prévia do
+ * servidor tirada antes, para o oráculo do efeito comparar com o que gravou.
+ */
+function escolherPatrimonio(sis, S, rp, cmd) {
+  if (!S.marco) return;
+  const x = rp();
+  if (cmd.rota === 'evento.registrar' && cmd.spec && cmd.spec.tipo === 'ENTRADA_INICIAL') {
+    if (x < 0.35) {
+      cmd.spec.tabela = true;
+      if (rp() < 0.1) cmd.spec.tabelaComValor = true;
+      cmd.dados = montarDados(sis, cmd.spec);
+      cmd.rotulo = 'ENTRADA_INICIAL pela tabela';
+    }
+    return;
+  }
+  if (x > 0.075) return;
+  const novo = rp() < 0.6 ? gerarPreco(S, rp) : gerarAbertura(sis, S, rp);
+  if (!novo) return;
+  ['spec', 'simular', 'dvVelha', 'dvAtual', 'chaveDe', 'outraChave', 'reenvio', 'chaveFixa', 'estornoImediato', 'correcaoIdentica', 'correcaoTardia', 'desfazerImediato', 'relogio'].forEach((k) => { delete cmd[k]; });
+  Object.assign(cmd, novo);
+}
+function gerarPreco(S, rp) {
+  const marco = S.marco || D0;
+  const escopo = pesado(rp, [['GERAL', 3], ['CATEGORIA', 5], ['ANIMAL', 2]]);
+  const base = pesado(rp, [['CABECA', 3], ['KG_VIVO', 3], ['ARROBA', 3]]);
+  const valor = base === 'CABECA' ? sorteio(rp, [150000, 280000, 333333, 450001]) : base === 'KG_VIVO' ? sorteio(rp, [850, 1000, 1123, 1350]) : sorteio(rp, [25000, 30000, 31750, 33300]);
+  const campos = { escopo, base, valor };
+  if (escopo === 'CATEGORIA') { const c = sorteio(rp, S.t.CATEGORIAS.filter((y) => y.ativo !== false)); if (!c) return null; campos.category_id = c.category_id; }
+  if (escopo === 'ANIMAL') { const id = sorteio(rp, MOVEIS(S).filter((y) => existe(S, y))); if (!id) return null; campos.animal_id = id; }
+  if (base === 'ARROBA' && rp() < 0.7) campos.rendimento_carcaca_pct = sorteio(rp, [48, 50, 52.5, 55]);
+  const y = rp();
+  campos.vigencia_inicio = y < 0.35 ? marco : y < 0.45 ? somaDias(marco, -30) : y < 0.9 ? somaDias(marco, Math.floor(rp() * (diasEntre(marco, HOJE) + 1))) : somaDias(HOJE, sorteio(rp, [1, 20]));
+  if (rp() < 0.2) campos.vigencia_fim = somaDias(campos.vigencia_inicio, sorteio(rp, [0, 10, 60, 200]));
+  if (rp() < 0.15) campos.fonte = 'cotação regional';
+  const dados = { campos };
+  let rotulo = 'preço ' + escopo.toLowerCase() + ' ' + base.toLowerCase();
+  const z = rp();
+  if (z < 0.03) { campos.valor = 0; rotulo = 'preço zerado (recusa)'; }
+  else if (z < 0.05) { delete campos.category_id; delete campos.animal_id; campos.escopo = 'ANIMAL'; rotulo = 'valor manual sem o animal (recusa)'; }
+  else if (z < 0.07) { campos.base = 'KG_VIVO'; campos.rendimento_carcaca_pct = 50; rotulo = 'rendimento fora da arroba (recusa)'; }
+  else if (z < 0.09) { campos.vigencia_fim = somaDias(campos.vigencia_inicio, -1); rotulo = 'vigência invertida (recusa)'; }
+  else if (z < 0.11 && (S.t.TABELA_PRECOS || []).length) { dados.preco_id = sorteio(rp, S.t.TABELA_PRECOS).preco_id; rotulo = 'editar preço (recusa)'; }
+  else if (z < 0.15 && (S.t.TABELA_PRECOS || []).length) {
+    const r = sorteio(rp, S.t.TABELA_PRECOS);
+    dados.campos = {};
+    ['escopo', 'animal_id', 'category_id', 'base', 'valor', 'rendimento_carcaca_pct', 'vigencia_inicio', 'vigencia_fim'].forEach((k) => { if (r[k] !== null && r[k] !== undefined && r[k] !== '') dados.campos[k] = r[k]; });
+    rotulo = 'o mesmo preço de novo';
+  }
+  return { rota: 'preco.salvar', dados, rotulo };
+}
+function gerarAbertura(sis, S, rp) {
+  const inis = S.t.EVENTOS.filter((e) => S.vig.get(e.event_id) && e.event_type === 'ENTRADA_INICIAL');
+  const acao = rp() < 0.7 ? 'APLICAR' : 'DESFAZER';
+  const dados = { acao, justificativa: 'Valor de abertura pela tabela de preços' };
+  if (rp() < 0.25 && inis.length) dados.event_ids = alguns(rp, inis.map((e) => e.event_id), 2);
+  if (rp() < 0.04) delete dados.justificativa;
+  const cmd = { rota: 'preco.aplicarAbertura', dados, rotulo: acao === 'APLICAR' ? 'abertura pela tabela' : 'desfazer a abertura pela tabela' };
+  // A prévia do servidor (o mesmo tratador sem gravar), tirada antes do comando: o efeito compara com o que ele grava.
+  cmd.previaAbertura = sis.api('preco.simularAbertura', dados, { avisosAceitos: AVISOS.concat(['PERIODO_BLOQUEADO']) });
+  return cmd;
+}
+/** O valor do animal no marco zero pelo patrimônio (a rota): {animal_id: valor | null}; null quando a rota recusa. */
+function valoresNoMarcoZero(sis, S) {
+  const r = sis.api('financeiro.patrimonio', { data: S.marco, animais: true, serie_meses: 0 });
+  if (!r.ok) return null;
+  return new Map(r.data.animais.map((a) => [a.animal_id, a.valor]));
+}
+/**
+ * O valor de abertura pela tabela gravado num rebanho inicial (`evento`): cada animal presente no fim do marco zero com o valor
+ * que o patrimônio dá a ele nesse dia (a mesma conta, com a tabela de agora); o lançamento do saldo de abertura = a soma; a origem.
+ */
+function conferirAberturaPelaTabela(sis, S, eventId, erro, onde) {
+  const e = S.ev.get(eventId);
+  const pj = (e && e.payload_json) || {};
+  if (pj.valor_abertura_origem !== 'TABELA_PRECOS') erro(onde + ': a origem do valor de abertura é ' + pj.valor_abertura_origem + ', não TABELA_PRECOS');
+  const pat = valoresNoMarcoZero(sis, S);
+  if (!pat) { erro(onde + ': o patrimônio no marco zero foi recusado'); return; }
+  const ls = S.t.EVENTO_ANIMAIS.filter((l) => l.event_id === eventId && Number(l.efeito_inventario) === 1);
+  let soma = 0;
+  ls.forEach((l) => {
+    const v = typeof l.valor_individual === 'number' ? l.valor_individual : null;
+    if (v !== null) soma += v;
+    if (!pat.has(l.animal_id)) { contar('abertura pela tabela: animal fora do rebanho no fim do marco zero'); return; }
+    if (pat.get(l.animal_id) !== v) erro(onde + ': o animal ' + l.animal_id + ' ficou com ' + v + ' de valor de abertura, e o patrimônio no marco zero dá ' + pat.get(l.animal_id));
+    else contar('abertura pela tabela: animal conferido com o patrimônio no marco zero');
+  });
+  const fin = S.t.FINANCEIRO.filter((f) => f.event_id === eventId && f.status === 'ATIVO');
+  const total = fin.reduce((x, f) => x + f.valor, 0);
+  if (total !== soma) erro(onde + ': o saldo de abertura lançado é ' + total + ' e os valores dos animais somam ' + soma);
+}
+/** O efeito de `preco.aplicarAbertura` e a prévia tirada antes dele. */
+function efeitoAbertura(sis, cmd, resp, A, S, erro) {
+  const d = cmd.dados || {};
+  const acao = d.acao || 'APLICAR';
+  if (!resp || resp.acao !== acao || !Array.isArray(resp.eventos) || !resp.eventos.length) { erro('resposta da abertura pela tabela ' + curto(resp)); return; }
+  contar('abertura pela tabela: ' + acao.toLowerCase() + ' aceito');
+  resp.eventos.forEach((x) => {
+    if (!S.vig.get(x.event_id)) erro('o rebanho inicial corrigido ' + x.event_id + ' não vale');
+    if (S.vig.get(x.substitui)) erro('o rebanho inicial ' + x.substitui + ' continua valendo depois da correção');
+    if (acao === 'APLICAR') conferirAberturaPelaTabela(sis, S, x.event_id, erro, 'aplicar');
+    else {
+      const pj = (S.ev.get(x.event_id) || {}).payload_json || {};
+      if (pj.valor_abertura_origem) erro('desfazer: a origem do valor de abertura ficou ' + pj.valor_abertura_origem);
+      if (S.t.EVENTO_ANIMAIS.some((l) => l.event_id === x.event_id && typeof l.valor_individual === 'number')) erro('desfazer: o rebanho inicial ficou com valor de abertura');
+    }
+  });
+  // O rebanho inicial com o valor informado animal a animal não é alvo (um modo por evento).
+  A.t.EVENTOS.filter((e) => A.vig.get(e.event_id) && e.event_type === 'ENTRADA_INICIAL' && ((e.payload_json || {}).valor_abertura_origem === 'INFORMADO')).forEach((e) => {
+    if (!S.vig.get(e.event_id)) erro('o rebanho inicial com valor informado ' + e.event_id + ' foi corrigido pela tabela');
+  });
+  const pv = cmd.previaAbertura;
+  if (pv && pv.ok) {
+    contar('abertura pela tabela: prévia conferida');
+    if (pv.data.impactos.eventos !== resp.eventos.length || pv.data.impactos.total !== resp.total) erro('a prévia deu ' + pv.data.impactos.eventos + ' rebanhos iniciais e ' + pv.data.impactos.total + ', o comando gravou ' + resp.eventos.length + ' e ' + resp.total);
+  }
+}
+const arredMeio = (n, d) => { const q = Math.floor(n / d); return 2 * (n - q * d) >= d ? q + 1 : q; };
+/** O modelo do preço do animal em D, das linhas cruas de TABELA_PRECOS (03a, seção 4.14), sem o código do servidor. */
+function modeloPreco(S, animalId, catId, D) {
+  const linhas = (S.t.TABELA_PRECOS || []).map((r, i) => ({ r, i }));
+  const vale = (x) => x.r.vigencia_inicio && x.r.vigencia_inicio <= D && (!x.r.vigencia_fim || x.r.vigencia_fim >= D);
+  const melhor = (l) => l.filter(vale).sort((a, b) => cmp(b.r.vigencia_inicio, a.r.vigencia_inicio) || cmp(b.r.created_at || '', a.r.created_at || '') || b.i - a.i)[0] || null;
+  const validade = paramNum(S, 'patrimonio_valor_manual_validade_dias', 180);
+  let vencido = null;
+  const man = melhor(linhas.filter((x) => x.r.escopo === 'ANIMAL' && x.r.animal_id === animalId));
+  if (man) { if (diasEntre(man.r.vigencia_inicio, D) > validade) vencido = man.r; else return { linha: man.r, origem: 'ANIMAL', vencido: null }; }
+  const c = catId ? melhor(linhas.filter((x) => x.r.escopo === 'CATEGORIA' && x.r.category_id === catId)) : null;
+  if (c) return { linha: c.r, origem: 'CATEGORIA', vencido };
+  const g = melhor(linhas.filter((x) => x.r.escopo === 'GERAL'));
+  return g ? { linha: g.r, origem: 'GERAL', vencido } : { linha: null, origem: null, vencido };
+}
+function modeloValor(S, linha, kg) {
+  if (!linha) return null;
+  if (linha.base === 'CABECA') return linha.valor;
+  if (typeof kg !== 'number') return null;
+  const kg10 = Math.round(kg * 10);
+  if (linha.base === 'KG_VIVO') return arredMeio(kg10 * linha.valor, 10);
+  const rend = typeof linha.rendimento_carcaca_pct === 'number' ? linha.rendimento_carcaca_pct : paramNum(S, 'rendimento_carcaca_padrao_pct', 50);
+  return arredMeio(kg10 * Math.round(rend * 10) * linha.valor, 1000 * Math.round(paramNum(S, 'arroba_kg', 15) * 10));
+}
+/**
+ * Oráculo do patrimônio (Fase 4, E4.6), depois de todo passo que gravou, hoje e numa data dos fatos: o valor de cada animal pelo
+ * modelo das linhas cruas de TABELA_PRECOS (a ordem de busca, a validade do valor manual, a vigência, as três bases e o
+ * arredondamento) sobre a categoria e o peso que a rota mostra; os animais e a categoria = os da posição do rebanho na data; o peso
+ * somado = o peso vivo da posição; o total = a soma dos animais = a soma por categoria = a soma por pasto; a cobertura contada; o
+ * custo ao lado = o custo de aquisição do rebanho ativo da conciliação na data; o último ponto da série = o total.
+ */
+function oraculoPatrimonio(sis, S, k) {
+  const out = [];
+  if (!S.marco) return out;
+  const datas = [HOJE];
+  const evs = Array.from(new Set(S.t.EVENTOS.filter((e) => S.vig.get(e.event_id) && e.event_date >= S.marco && e.event_date < HOJE).map((e) => e.event_date))).sort();
+  if (evs.length) datas.push(evs[k % evs.length]);
+  datas.forEach((D) => {
+    const erro = (m) => out.push(falha('PATRIMONIO', 'em ' + D + ': ' + m));
+    const r = sis.api('financeiro.patrimonio', { data: D, animais: true, serie_meses: D === HOJE ? 3 : 1 });
+    if (!r.ok) { erro('recusado: ' + r.error.code + ' ' + r.error.message); return; }
+    const p = r.data;
+    contar('patrimônio: conferido');
+    const pos = sis.api('inventario.posicao', { data: D });
+    if (pos.ok && pos.data.cabecas !== p.cobertura.cabecas) erro(p.cobertura.cabecas + ' cabeças no patrimônio e ' + pos.data.cabecas + ' na posição');
+    if (pos.ok) {
+      const porCat = {};
+      p.animais.forEach((a) => { const c = a.categoria_id || '-'; porCat[c] = (porCat[c] || 0) + 1; });
+      const daPos = {};
+      (pos.data.por_categoria || []).forEach((c) => { daPos[c.category_id] = c.cabecas; });
+      if (pos.data.sem_categoria) daPos['-'] = pos.data.sem_categoria;
+      if (JSON.stringify(Object.keys(porCat).sort().map((c) => [c, porCat[c]])) !== JSON.stringify(Object.keys(daPos).sort().map((c) => [c, daPos[c]]))) erro('categorias do patrimônio ' + curto(porCat) + ' e da posição ' + curto(daPos));
+      const kg = p.animais.reduce((x, a) => x + (typeof a.peso_kg === 'number' ? Math.round(a.peso_kg * 10) : 0), 0);
+      const pv = pos.data.peso_vivo_total && typeof pos.data.peso_vivo_total.valor === 'number' ? Math.round(pos.data.peso_vivo_total.valor * 10) : 0;
+      if (kg !== pv) erro('peso somado ' + kg / 10 + ' kg e peso vivo da posição ' + pv / 10);
+    }
+    let total = 0;
+    const cob = { valoradas: 0, por_manual: 0, por_categoria: 0, por_geral: 0, manual_vencido: 0, sem_referencia: 0, sem_peso: 0, peso_estimado: 0 };
+    p.animais.forEach((a) => {
+      const m = modeloPreco(S, a.animal_id, a.categoria_id, D);
+      const v = modeloValor(S, m.linha, a.peso_kg);
+      if (v !== a.valor || (m.linha ? m.linha.preco_id : null) !== a.preco_id || m.origem !== a.origem || (m.vencido ? m.vencido.preco_id : null) !== a.manual_vencido) erro('o animal ' + a.animal_id + ': a rota ' + curto([a.valor, a.origem, a.preco_id, a.manual_vencido]) + ', o modelo ' + curto([v, m.origem, m.linha && m.linha.preco_id, m.vencido && m.vencido.preco_id]));
+      else contar('patrimônio: animal conferido com o modelo');
+      if (v !== null) {
+        total += v;
+        cob.valoradas++;
+        cob[{ ANIMAL: 'por_manual', CATEGORIA: 'por_categoria', GERAL: 'por_geral' }[m.origem]]++;
+        if (m.linha.base !== 'CABECA' && a.peso_estimado) cob.peso_estimado++;
+        contar('patrimônio: animal valorado (' + m.linha.base + ')');
+      } else if (m.linha) cob.sem_peso++;
+      else cob.sem_referencia++;
+      if (m.vencido) { cob.manual_vencido++; contar('patrimônio: valor manual vencido'); }
+    });
+    const est = p.estimado.valor;
+    const esperado = p.cobertura.cabecas && !cob.valoradas ? null : total;
+    if (est !== esperado) erro('total ' + est + ', a soma dos animais pelo modelo ' + esperado);
+    Object.keys(cob).forEach((c) => { if (p.cobertura[c] !== cob[c]) erro('cobertura ' + c + ' ' + p.cobertura[c] + ', o modelo ' + cob[c]); });
+    const soma = (l) => l.reduce((x, g) => x + g.valor, 0);
+    if (soma(p.por_categoria) !== total || soma(p.por_pasto) !== total) erro('por categoria ' + soma(p.por_categoria) + ', por pasto ' + soma(p.por_pasto) + ', total ' + total);
+    if (p.serie.length && (p.serie[p.serie.length - 1].data !== D || p.serie[p.serie.length - 1].valor !== est)) erro('o último ponto da série ' + curto(p.serie[p.serie.length - 1]) + ' e o total ' + est);
+    const conc = sis.api('financeiro.conciliacao', { ate: D });
+    if (conc.ok && conc.data.periodo.termos.custo_rebanho_ativo !== p.custo.valor) erro('custo ao lado ' + p.custo.valor + ' e o custo do rebanho ativo da conciliação ' + conc.data.periodo.termos.custo_rebanho_ativo);
+    else if (conc.ok) contar('patrimônio: custo conferido com a conciliação');
+  });
+  return out;
 }
 
 module.exports = {

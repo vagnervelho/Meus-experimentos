@@ -171,7 +171,12 @@ test('teste aleatório de todos os comandos da Fase 2 (' + (N ? N + ' sementes n
       // Fase 4, E4.4 e E4.5 (CONTRATOS, seção 58): o custo por animal contra o modelo das linhas cruas, contra a projeção e contra a
       // ficha; o custo dos pastos e o demonstrativo com resultado, conferidos entre si.
       'custos: conferidos', 'custos: animal conferido com o modelo das linhas cruas', 'custos: aquisição conferida com a projeção', 'custos: ficha conferida com a rota',
-      'custos: pastos com custo', 'custos: demonstrativo com resultado'].filter((k) => !F.COBERTURA[k]);
+      'custos: pastos com custo', 'custos: demonstrativo com resultado',
+      // Fase 4, E4.7 (CONTRATOS, seção 59): o comando do mês (fechar e reabrir) e o parâmetro com a justificativa, conferidos pelo
+      // modelo; os alertas financeiros contra as linhas cruas (os títulos vencidos e a vencer, o saldo projetado) e contra a
+      // verificação (o rateio desatualizado).
+      'fechamento: fechar aceito', 'fechamento: reabrir aceito', 'fechamento: parâmetro aceito', 'alertas: conferidos', 'alertas: títulos vencidos conferidos',
+      'alertas: títulos a vencer conferidos', 'alertas: saldo projetado conferido', 'alertas: rateio desatualizado conferido'].filter((k) => !F.COBERTURA[k]);
     assert.deepEqual(semCobertura, [], 'oráculos novos sem nada conferido nas sementes fixas (' + JSON.stringify(F.COBERTURA) + ')');
   }
 });

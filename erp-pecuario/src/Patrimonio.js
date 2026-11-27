@@ -362,7 +362,10 @@ var Patrimonio = (function () {
       var data = mes === D.slice(0, 7) ? D : fimDoMes_(mes);
       var val = valoracao(L, T, data, f);
       var e = estimado_(val);
-      return { mes: mes, data: data, valor: e.valor, motivo: e.motivo, cabecas: val.cobertura.cabecas, valoradas: val.cobertura.valoradas, pct: val.cobertura.pct, peso_estimado: val.cobertura.peso_estimado, sem_referencia: val.cobertura.sem_referencia + val.cobertura.sem_peso };
+      return {
+        mes: mes, data: data, valor: e.valor, motivo: e.motivo, parcial: e.parcial === true, cabecas: val.cobertura.cabecas, valoradas: val.cobertura.valoradas, pct: val.cobertura.pct,
+        peso_estimado: val.cobertura.peso_estimado, sem_valor: val.cobertura.cabecas - val.cobertura.valoradas,
+      };
     });
   }
   /** Um animal da valoração para a tela (o retrato em D: o brinco daquele dia). */
@@ -382,7 +385,7 @@ var Patrimonio = (function () {
     var o = Utils.clonar(r);
     if (r.escopo === 'ANIMAL') {
       var a = repo.porId('ANIMAIS', r.animal_id);
-      o.alvo = a ? (a.brinco ? 'Brinco ' + a.brinco + ' (' + a.codigo_interno + ')' : a.codigo_interno || 'animal') : 'animal';
+      o.alvo = a ? (a.brinco ? 'Brinco ' + a.brinco + ' (' + a.codigo_interno + ')' : a.codigo_interno || 'animal') + (a.situacao_cadastral === 'ANULADO' ? ', anulado: o preço não vale para nada' : '') : 'animal que não está mais no rebanho';
     } else if (r.escopo === 'CATEGORIA') {
       var c = L.categoriaPorId[r.category_id] || repo.porId('CATEGORIAS', r.category_id);
       o.alvo = c ? c.nome : 'categoria';

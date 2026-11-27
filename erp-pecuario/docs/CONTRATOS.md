@@ -224,6 +224,16 @@ nova (`Api.rotas()` continua com 73). Fase 4, E4.4 e E4.5: o custo por animal e 
 por natureza e por conta, com o caixa ao lado, os estoques no custo e a conciliação linha a linha (`Conciliacao.demonstrativo` e
 `ponte`, rota `financeiro.resultado`), o CT-19 inteiro pela api e as telas Resultado e Custos (seção 58). `Api.rotas()` continua
 com 73: 51 canônicas (3 ainda de fase futura: `preco.salvar`, `relatorio.obter`, `relatorio.exportar`) e 22 extras.
+Fase 4, E4.7: o fechamento do período financeiro como comando auditado — fechar e reabrir o mês com a justificativa, a mesma regra
+no parâmetro gravado direto (`Fechamento`, rotas extras `financeiro.fechamento` e `financeiro.periodos`) —, a política do período
+fechado também na divisão da parcela no dia fechado e no preço de referência (a trava única), e os alertas financeiros (títulos
+vencidos e a vencer, saldo projetado negativo, rateio desatualizado, lançamento sem conta) no `alerta.listar`, no Início e na aba
+Alertas do Financeiro (seção 59).
+Fase 4, E4.6: os preços de referência com vigência (TABELA_PRECOS, só de inserção, rota canônica `preco.salvar`), o patrimônio
+numa data — o valor estimado com a cobertura, o custo e o negociado ao lado, a série mensal, por categoria, por pasto e por animal
+(`Patrimonio`, rota extra `financeiro.patrimonio`) —, o valor de abertura do rebanho inicial pela tabela do marco zero no próprio
+rebanho inicial (o modo `valor_abertura_origem`, o congelado `ENTRADA_INICIAL.valor_tabela`) e em massa, auditado e reversível
+(rotas extras `preco.aplicarAbertura` e `preco.simularAbertura`), e a tela Patrimônio do Financeiro (seção 60).
 
 ## 1. Regras que valem para todo arquivo de `src/`
 
@@ -4742,3 +4752,253 @@ link do bloco H), que o teste aleatório do servidor não carrega. `npm test` co
 (1.073,8 s; as 27 sementes fixas: 968 aceitos, 490 recusados, 0 falhas). `npm run ui:check`: 231 testes de navegador, 231
 aprovados, 0 falhas (537 s); 14 arquivos .html dentro do orçamento — a página inicial montada com 368 KB de 450 KB; sob demanda,
 Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 56 KB, Events 31 KB e Settings 40 KB, de 150 KB cada.
+
+## 59. Fase 4, E4.7: o fechamento do período financeiro e os alertas financeiros — `Fechamento` (novo), `Config` (`config.salvar` com `fin_bloqueio_ate` pela mesma regra), `AuditService` (`avisoDasBaixas_` com a divisão no dia fechado, `avisoDosPrecos_`, `basesDesatualizadas`), `UnitOfWork` (a auditoria do plano nos avisos da trava), `Caixa` (`projecao`, `alertas`, `ALERTAS`, `leiturasAlertas`; o saldo do fluxo pelas mesmas funções), `InventoryService` (os alertas financeiros no `alerta.listar`), `Api` (rotas), `Financial` (Alertas, Fechamento), `Dashboard` (as ações dos alertas financeiros), `Settings` (a data do fechamento só para leitura); `tests/financeiro.fechamento.test.js`, `tests/ui/fase4.fechamento.test.js`, `tests/apoio-fuzz.js` (`escolherFechamento`, `oraculoFechamento`, `oraculoAlertas`, `oraculoPeriodo`, grupos `alert` e `per` no b4 da correção), `tests/fase2.fuzz.test.js`, `tests/config.test.js`, `tests/financeiro.caixa.test.js`, `tests/financeiro.rateio.test.js`, `tests/fase2.fuzz.regressoes.test.js`, `tests/fase3.fuzz.regressoes.test.js`, `tests/ui/importacao-periodo.test.js`
+
+**Fase.** Nenhum tipo de evento novo e nenhuma rota canônica nova: o fechamento é a alteração auditada do parâmetro
+`fin_bloqueio_ate` ("financeiro fechado até"; 03a, seção 4.12) por um comando próprio, e os alertas financeiros entram no
+`alerta.listar` (canônica; 01, seção 3.6: "cresce a cada fase"). Duas rotas extras: `financeiro.fechamento` (comando) e
+`financeiro.periodos` (consulta).
+
+### 59.1 O fechamento (05, RN-082; desenho-base, seção 11.3; 03a, seção 4.12) — `Fechamento`
+
+O fechamento é cumulativo: o que tem data até `fin_bloqueio_ate` está fechado (fechar outubro fecha tudo até 31/10). Um caminho só
+para mudar a data (lição da Fase 2): `Fechamento.conferir(tx, atual, novo, justificativa, {campo, mes})` é a regra do comando do mês
+e do parâmetro gravado direto (`config.salvar`):
+
+| Regra | Recusa |
+|---|---|
+| A data nova não é futura (só se fecha o que já passou; o mês que ainda não terminou não fecha) | `DATA_FUTURA` ("O mês de novembro de 2026 ainda não terminou: ele pode ser fechado a partir de 01/12/2026.") |
+| Toda mudança (fechar, reabrir, mover) diz o porquê; espaço em branco não vale | `CAMPO_OBRIGATORIO` (campo `justificativa`) |
+| A data é uma data | `FORMATO_INVALIDO` |
+
+| Rota | Contrato |
+|---|---|
+| `financeiro.fechamento` (extra, comando) | `Fechamento.comando(pedido)` / `fechar(ctx, pedido)`. dados `{acao: FECHAR \| REABRIR, mes: aaaa-mm, justificativa}`. FECHAR M → `fin_bloqueio_ate` = o último dia de M; M já dentro do fechamento → `JA_FECHADO`; M ainda em andamento → `DATA_FUTURA`. REABRIR M → a véspera de M (M e os meses depois dele voltam a abrir), ou nenhum mês fechado (null) quando a véspera é antes do marco zero; M não fechado → `PERIODO_ABERTO`. Ação fora da lista → `VALOR_FORA_DA_LISTA`; mês mal escrito → `FORMATO_INVALIDO`; sem mês ou sem ação → `CAMPO_OBRIGATORIO`. Mais a regra de `conferir`. Grava a alteração auditada do parâmetro (`Config.planejarParametro`: AUDITORIA com o valor de antes, o novo e a justificativa; a fase C aplica), sem evento. Resumo e resposta `{acao, mes, fechado_ate_antes, fechado_ate}`; o reenvio com a mesma chave devolve a resposta do original. Com importação em curso, recusado como todo comando de negócio (desenho-base 16.8). A trava não tem o que conferir (o parâmetro não é do domínio: sem retrato) |
+| `config.salvar` com `fin_bloqueio_ate` | A mesma regra (`Fechamento.conferir`), com a `justificativa` do pedido; a data igual à de hoje não grava nada nem pede justificativa. Configurações mostram a data só para leitura, com o caminho "Fechar ou reabrir o mês no Financeiro" (a tela tem um caminho só) |
+| `financeiro.periodos` (extra, consulta) | `Fechamento.consultaEstado()` / `periodos(ctx)`: `{hoje, fechado_ate, marco_zero, motivo, mensagem, fecha (a conciliação das três visões até hoje), meses: [{mes, rotulo ("outubro de 2026"), inicio, fim, situacao (FECHADO, FECHADO_EM_PARTE — o parâmetro no meio do mês —, ABERTO, EM_ANDAMENTO), resultado, caixa (o resultado e o caixa líquido do mês, pela conciliação pedida hoje; no mês do marco zero, a partir dele), lancamentos (os lançamentos que valem com competência no mês, fora o histórico), em_aberto: {n, a_pagar, a_receber} (as parcelas que vencem no mês e estão em aberto hoje, sem as deduções retidas pelo comprador), fechar: {pode, ate, mensagem}, reabrir: {pode, ate, mensagem}}] (do mês de hoje ao do marco zero), historico: [{instante, usuario, de, para, acao (FECHOU, REABRIU), justificativa, op_id}] (a auditoria do parâmetro, da mais recente à mais antiga)}`. O `fechar`/`reabrir` de cada mês é a mesma conta do comando (`Fechamento.efeito`): a folha da tela mostra a frase do servidor. Sem marco zero: `motivo` DADOS_INSUFICIENTES e nenhum mês |
+
+Fechar e reabrir não mudam número nenhum (o resultado, o fluxo, os títulos, a conciliação e o custo por animal de antes e de
+depois são os mesmos: `tests/financeiro.fechamento.test.js`); mudam só o que os comandos seguintes pedem confirmar.
+
+### 59.2 A política do período fechado em todo caminho — a trava única (`AuditService.avisosDaTrava`, seção 10.5, item 6)
+
+O aviso `PERIODO_BLOQUEADO` (com a justificativa, um por comando, a política de `avisos_politica` aplicada) é pedido pelo estado
+resultante, qualquer que seja o caminho; o tratador que já o pediu (o motor de eventos, o rateio) não o recebe de novo:
+
+| O comando… | Pede quando | Desde |
+|---|---|---|
+| cria ou cancela lançamento (o avulso, a compra, a venda, a morte, o descarte, a sanidade, o estoque, o valor de abertura do rebanho inicial — o lançamento do saldo de abertura nasce no marco zero —, o bloco importado, o desfazer; o registro, o retroativo, a correção, a correção do substituto, o estorno e o estorno da correção) | a competência até `fin_bloqueio_ate` | Fase 2 (seção 10.5) |
+| dá, desfaz ou muda uma baixa (também a baixa em parte) | o pagamento, o de antes ou o de depois, até a data | E4.2 (seção 56.3) |
+| **divide uma parcela** (o desdobramento, também o da baixa em parte) | o dia do comando até a data (a parcela dividida vale até o dia do desdobramento: `Caixa.parcelasEm`; com o parâmetro em hoje, a divisão de hoje muda os títulos do dia fechado) | E4.7 |
+| muda o rateio que vale num lançamento na data | o rateio datado até ela, o estorno ou a correção de um datado até ela | E4.3 (seção 57.3) |
+| **grava ou muda um preço de referência** (TABELA_PRECOS, por `preco.salvar` ou por qualquer comando que grave a tabela) | a vigência começando até a data (o patrimônio numa data usa o preço que valia nela: 03a, seção 4.14) — lido no retrato de depois e, quando o comando não leu a aba, pela auditoria do plano, que a UnitOfWork passa à trava (`auditoria`) | E4.7 |
+
+A mensagem diz o que muda ("A divisão da parcela 3 de "Sal mineral", que este comando faz hoje, cai em 10/07/2026, dentro do período
+financeiro fechado (até 10/07/2026). Confirme com uma justificativa."; "O preço de referência que este comando grava vale a partir de
+01/05/2026, dentro do período financeiro fechado (até 31/05/2026): ele muda o patrimônio de datas já fechadas…"). Nos comandos dos
+títulos, a justificativa do pedido (desfazer, dividir) vale também como a do aviso (um campo só na tela, seção 56.3).
+
+### 59.3 Os alertas financeiros (desenho-base, seção 6, "Alertas": "parcela a vencer/vencida", "rateio desatualizado") — `Caixa.alertas`
+
+Calculados na leitura, de hoje, em `alerta.listar` (o Início e a aba Alertas do Financeiro; também o `sistema.bootstrap`, pela mesma
+consulta). `InventoryService.ALERTAS` passa de 12 para 17 códigos (`Caixa.ALERTAS`, no fim). Cada alerta financeiro tem `grupo:
+'FINANCEIRO'`, `rota` (a tela que o explica) e `itens` (até 50), pela mesma conta da tela a que leva:
+
+| Código | Nível | Conta | Campos |
+|---|---|---|---|
+| `PARCELA_VENCIDA` | AVISO | os títulos em aberto hoje com vencimento antes de hoje (`Caixa.titulos`, situação VENCIDOS: a lista de "A pagar e a receber"), sem as deduções descontadas pelo comprador (quitadas junto com o recebimento da venda; não se pagam sozinhas). "2 títulos vencidos e em aberto: R$ 300,00 a pagar e R$ 120,00 a receber. O mais antigo venceu em 10/03/2026. Dê a baixa no que já foi pago ou recebido." | `a_pagar`, `a_receber`, `ids` (as parcelas), `itens` [{parcela_id, financial_id, event_id, lancamento, conta_nome, tipo, parceiro, parcela_num, parcelas_do_lancamento, data_vencimento, valor, dias_atraso, deposito_esperado}] |
+| `PARCELA_A_VENCER` | AVISO | os que vencem de hoje até hoje + `alerta_parcela_a_vencer_dias` (padrão 7; 0 desliga), pela mesma lista (A_VENCER com `ate`) | os mesmos, mais `ate` |
+| `SALDO_PROJETADO_NEGATIVO` | AVISO | o saldo de caixa de hoje (o saldo inicial informado mais os pagamentos desde ele) e, a cada dia de vencimento de uma parcela em aberto, o saldo projetado no fim dele (`Caixa.projecao`: as mesmas funções do "saldo no fim" do fluxo de caixa — `saldoInicialEm_`, `saldoRealizado_`, `previstosDesde_`, `saldoProjetado_`; as vencidas antes de hoje ficam fora, como no fluxo); o primeiro dia negativo, sem horizonte. Sem o saldo inicial informado e com algo a pagar de hoje em diante: `nao_avaliados` (DADOS_INSUFICIENTES; P9) | `data`, `saldo` (o do primeiro dia negativo), `saldo_hoje`, `menor: {data, saldo}`, `rota: financeiro/fluxo` |
+| `RATEIO_DESATUALIZADO` | AVISO | os lançamentos com um rateio que vale cuja base refeita hoje difere da gravada: `AuditService.basesDesatualizadas(tx, L)`, a mesma função do alerta BASE_RATEIO da verificação de integridade (uma regra só); "Rateie de novo por decisão do dono" — nunca refeito sozinho | `ids` (os lançamentos), `itens` [{financial_id, lancamento, data_competencia, valor, rateio_id, mensagem, mais}] |
+| `LANCAMENTO_SEM_CONTA` | ERRO | o lançamento que vale com a conta vazia ou fora do plano de contas (a linha da conta apagada ou o código mexido à mão na planilha; no resultado ele aparece em "Conta sem cadastro"; a verificação acusa a chave estrangeira) | `ids`, `itens` [{financial_id, event_id, lancamento, data_competencia, valor, conta_id}] |
+
+No Início, cada alerta financeiro tem a ação para o Financeiro ("Ver os títulos vencidos", "Ver o que vence", "Ver o fluxo de caixa",
+"Ver os rateios", "Ver os lançamentos"); o "não avaliado" do saldo fica só na aba Alertas do Financeiro (o saldo inicial é opcional, e
+a linha ficaria para sempre no Início de quem não usa o caixa).
+
+### 59.4 Regra de tempo, viagem no tempo e correção
+
+- `fin_bloqueio_ate` é parâmetro só dos comandos (seção 46): não muda número nenhum de consulta.
+- `alerta.listar` e `financeiro.periodos` são consultas de hoje (seção 46, exceções: "`alerta.listar`… de hoje"); ficam fora da
+  bateria da viagem no tempo. O que eles mostram é a conta de consultas datadas que a viagem no tempo confere: os títulos
+  (`Caixa.titulos`, grupo `tit`), o saldo do fluxo (as mesmas funções, grupo `fluxo`) e o resultado e o caixa de cada mês (a
+  conciliação, grupo `conc`).
+- Oráculo da correção (seção 50, b4): os grupos `alert` (os alertas financeiros sem os identificadores, que a correção regrava) e `per`
+  (a tela do fechamento sem o histórico) entram na bateria: a correção sem mudança não muda nenhum alerta nem número de mês.
+
+### 59.5 Teste aleatório (`tests/apoio-fuzz.js`)
+
+- **Gerador** (`escolherFechamento`, num gerador à parte: as sequências das sementes não mudam): o período fechado sorteado (o
+  parâmetro gravado direto, agora com a justificativa) vira às vezes o comando do mês (fechar ou reabrir; o mês em andamento, o já
+  fechado, o aberto, sem a justificativa, a ação e o mês mal escritos), e às vezes vai sem a justificativa. O comando trocado fica na
+  sequência gravada (repetição e encolhimento).
+- **Oráculos**: `oraculoFechamento` (o efeito e a recusa pelo modelo: o fim do mês, a véspera ou nenhum, cada código de recusa, a
+  auditoria com o valor de antes, o novo e a justificativa); `oraculoAlertas`, depois de todo passo que grava (os títulos vencidos e a
+  vencer pelas linhas cruas, com os valores; o saldo projetado pelo saldo inicial, os pagamentos e as parcelas em aberto; o rateio
+  desatualizado = os lançamentos dos achados BASE_RATEIO da verificação do mesmo passo; nenhum lançamento sem conta); `oraculoPeriodo`
+  passa a esperar o aviso também na divisão da parcela no dia fechado e no preço de referência com vigência até a data.
+
+### 59.6 Decisões
+
+- O fechamento é a alteração auditada do parâmetro (03a, 4.12), sem evento: um comando próprio por mês (FECHAR e REABRIR) e o
+  parâmetro gravado direto pela mesma regra. Reabrir só move a data: as "reversões de fechamento" que 07, seção 11, deixa fora do MVP
+  são lançamentos de estorno contábil, que este sistema não tem (o passado é reapresentado sob `fin_bloqueio_ate`).
+- Cumulativo: fechar um mês fecha tudo até o fim dele; reabrir devolve à véspera do mês (nenhum mês antes do marco zero).
+- A justificativa vale nos dois sentidos ("fechar e reabrir mês, com justificativa"), e fica na AUDITORIA (o histórico da tela).
+- O mês em andamento não fecha (o fim dele é futuro); o parâmetro pode ir até hoje. Com ele em hoje, a divisão de uma parcela hoje
+  mexe no período fechado e pede o aviso.
+- O preço de referência (E4.6) entra na política pela trava, para todo comando que grave a tabela; o valor de abertura em massa, pelo
+  lançamento do saldo de abertura que ele cria ou cancela (competência no marco zero).
+- "Lançamento sem conta" é o lançamento que vale com a conta vazia ou fora do plano de contas (a planilha mexida à mão): pelo sistema,
+  todo lançamento nasce com conta, e a natureza e o tipo gravados mantêm os números certos; o alerta é de ERRO e manda restaurar ou
+  investigar.
+- O saldo projetado segue a regra do fluxo de caixa (as vencidas fora, sem horizonte); sem o saldo inicial, "não avaliado" só quando
+  há o que pagar de hoje em diante, e só no Financeiro.
+- A dedução retida pelo comprador fica fora dos alertas de títulos (a lista de títulos a mostra, com o depósito esperado).
+- As rotas `financeiro.fechamento` e `financeiro.periodos` são extras (08, seção 16): a tela precisa do comando do mês e dos meses
+  com o que fechar e reabrir faria; documentadas aqui.
+
+## 60. Fase 4, E4.6: preços de referência e patrimônio — `Patrimonio` (novo), `EventService` (`abertura_` com o modo, `aberturaPelaTabela_`, `planejarCorrecao`), `EventCatalog` (ENTRADA_INICIAL: `valor_abertura_origem`, `rotulos_opcoes`, a leitura de TABELA_PRECOS), `Correcao` (`ENTRADA_INICIAL.valor_tabela`; a entrada sem mudança com o modo), `AuditService` (FK: o valor manual de animal anulado), `Api` (rotas), `Financial` (Patrimônio), `Components` (`atualizarGrupos`: os campos de cada animal pelo cabeçalho); `tests/patrimonio.test.js`, `tests/ui/fase4.patrimonio.test.js`, `tests/apoio-fuzz.js` (`escolherPatrimonio`, `gerarPreco`, `gerarAbertura`, `efeitoAbertura`, `conferirAberturaPelaTabela`, `oraculoPatrimonio`, o grupo `pat` da viagem no tempo e do b4, o preço novo no marco zero do ensaio da correção), `tests/fase2.fuzz.test.js`, `tests/correcao.contrato.test.js`, `tests/telas.test.js`, `tests/api.test.js`, `tests/financeiro.caixa.test.js`
+
+O desenho: 03a, seção 4.14 (TABELA_PRECOS), 07, seções 6 e 7 (o valor de abertura em massa pela tabela de D0 e o patrimônio), 03b,
+seção 2.6 (`valor_abertura_origem`: INFORMADO · TABELA_PRECOS; um evento usa um modo só), 05, RN-085 a RN-087, e 08, seções 3 e 16.
+
+### 60.1 `Patrimonio` (puro)
+
+| Função | Contrato |
+|---|---|
+| `tabela(repo)` | As linhas de TABELA_PRECOS por alvo: `{ANIMAL: {animal_id: [x]}, CATEGORIA: {category_id: [x]}, GERAL: [x], linhas: [x]}`, x = `{linha, pos}` (pos = a ordem de gravação) |
+| `vigenteEm(lista, D)` | O preço vigente em D numa lista do mesmo alvo: início até D e fim vazio ou a partir de D (os dois limites contam); a de início mais recente; no mesmo início, a gravada depois (`created_at`, depois a ordem da planilha). null sem nenhuma |
+| `precoDoAnimal(T, animalId, categoryId, D, validade)` | A ordem de busca (03a, 4.14; 07, seção 7): o valor manual do animal (escopo ANIMAL) vigente em D e com até `validade` dias contados do início → o preço da categoria do animal em D → a linha geral → nenhum. `{linha, origem (ANIMAL, CATEGORIA, GERAL ou null), manual_vencido (a linha do manual que passou da validade)}` |
+| `valorPelaLinha(linha, kg, params)` | Em centavos inteiros, cada animal arredondado ao centavo (meio para cima): CABECA = o valor; KG_VIVO = kg × valor; ARROBA = kg × rendimento ÷ 100 ÷ `arroba_kg` × valor (o rendimento da linha; sem ele, `rendimento_carcaca_padrao_pct`). Sem linha → `SEM_VALOR_DE_REFERENCIA`; a base pede peso e não há → `DADOS_INSUFICIENTES` com `sem_peso`. `{valor, motivo, usa_peso, sem_peso, arrobas, rendimento_pct}`. A conta em inteiros exatos vale até `VALOR_MAX` (R$ 1.000.000,00 por unidade) |
+| `valorDoAnimal(T, animalId, categoryId, D, peso, params)` | O valor estimado do animal em D (RN-085): `{valor, motivo, origem, preco_id, base, preco, rendimento_pct, arrobas, peso_kg, peso_situacao, peso_estimado, usa_peso, sem_peso, manual_vencido}`. `peso` = `AnimalService.pesoVigente` em D (o mesmo da UA e do peso médio) |
+| `valoracao(L, T, D, filtros)` | Os animais presentes em D (`InventoryService.presentes`) que casam com os filtros (o sexo; o pasto, a propriedade e a categoria em D), com a categoria em D (`AnimalService.categoriaEm`), o peso vigente em D e o valor: `{motivo, itens: [{x, categoria, peso, v}], total, cobertura}` |
+| `serie(L, T, D, filtros, n)` | Os `n` meses até o de D (07, seção 9, G9), cada ponto no fim do mês (o do mês de D, em D): `{mes, data, valor, motivo, parcial, cabecas, valoradas, pct, peso_estimado, sem_valor}`. Mês antes do marco zero → ANTERIOR_AO_MARCO_ZERO; com cabeças e nenhuma valorada → SEM_VALOR_DE_REFERENCIA |
+| `consulta(dados)` / `consultar(ctx, dados)` | A consulta `financeiro.patrimonio` (60.2) |
+| `comandoSalvar(pedido)` / `salvar(ctx, pedido)` | O comando `preco.salvar` (60.3) |
+| `comandoAbertura(pedido)` / `aplicarAbertura(ctx, pedido)` / `simularAbertura(ctx, pedido)` | O comando `preco.aplicarAbertura` e a prévia `preco.simularAbertura` (60.4) |
+
+### 60.2 `financeiro.patrimonio` (rota extra, CONSULTA)
+
+`dados`: `{data? (D; padrão hoje), property_id?, pasture_id?, sexo?, category_id? (o pasto, a propriedade e a categoria do animal em
+D), serie_meses? (0 a 36; padrão 12; 0 = sem série), de? (o início do período do negociado; padrão o 1º dia do mês 11 meses antes do
+de D), animais? (true: a lista por animal)}`. Devolve:
+
+- `estimado`: `{valor, motivo, n, rotulo: 'estimado', parcial}` — a soma dos animais valorados (P9: o rebanho vazio vale 0,00; com
+  cabeças e nenhuma valorada, null com SEM_VALOR_DE_REFERENCIA; antes do marco zero, ANTERIOR_AO_MARCO_ZERO);
+- `cobertura`: `{cabecas, valoradas, pct, por_manual, por_categoria, por_geral, manual_vencido, peso_estimado, sem_peso,
+  sem_referencia, rotulo}` — "412 de 430 cabeças valoradas (95,8%): 35 por valor manual, 377 pela tabela; 61 com peso estimado; 18
+  sem valor de referência" (07, seção 7);
+- `por_categoria` e `por_pasto`: `[{chave, nome, cabecas, valoradas, valor, sem_referencia, sem_peso, pct}]`, a mesma soma agrupada
+  pelo atributo do animal em D (as partes somam o total, sem centavo a mais ou a menos);
+- `custo`: `{valor, cabecas, com_custo, sem_custo, nascidos, rotulo: 'custo'}` — o custo de aquisição do rebanho ativo em D (a passagem
+  aberta em D pela conta de `Custos.contas`; sem filtro, é o termo `custo_rebanho_ativo` da conciliação);
+- `negociado`: `{de, ate, valor, cabecas, vendas, preco_medio_cabeca, rotulo: 'negociado'}` — a receita das vendas (RECEITA_VENDA_ANIMAIS)
+  com data no período, pelas alocações do rateio que vale em D; com filtro, o animal no dia da venda (o pasto antes da saída, a
+  categoria daquele dia). Os três rótulos nunca são somados (RN-087);
+- `serie` (60.1), `animais?` (o retrato em D: o brinco daquele dia, a categoria, o peso e a situação dele, o preço usado e o valor);
+- `precos`: `{vigentes, todas}` — a tabela como está hoje, com o alvo pelo nome, a marca `vale_na_data` e o rótulo do escopo e da base;
+- `abertura`: o estado do valor de abertura do rebanho inicial hoje (`eventos, animais, informados, pela_tabela, sem_valor,
+  pode_aplicar, pode_desfazer`); `parametros` (os que a conta lê).
+
+Recusas: data inválida → FORMATO_INVALIDO; futura → DATA_FUTURA; `de` depois de D → PERIODO_INVERTIDO; série fora da faixa →
+VALOR_FORA_DA_FAIXA; sexo fora da lista → VALOR_FORA_DA_LISTA; pasto, propriedade ou categoria inexistente → NOT_FOUND. Rota própria
+em vez de `inventario.posicao` (08, seção 16: "rota própria, se criada, só troca a coluna de consultas"): a posição continua sem ler o
+financeiro, e o patrimônio lê TABELA_PRECOS, os lançamentos e as alocações.
+
+**Regra de tempo.** A resposta de D é função dos fatos até D (o rebanho, a categoria e o peso em D pela linha do tempo; as vendas e as
+alocações com data até D) e das linhas de TABELA_PRECOS com início até D (a linha nova com início depois de D não muda D; a com
+início até D é fato retroativo e muda D). Lidos como estão hoje, por desenho (seção 46): as regras e o peso de referência das
+categorias, os pastos, o nome das contas e os parâmetros `peso_validade_dias`, `patrimonio_valor_manual_validade_dias`,
+`rendimento_carcaca_padrao_pct` e `arroba_kg`; a tabela de preços com os nomes de hoje (`precos`) e o estado do valor de abertura
+(`abertura`) são de hoje. O rendimento da arroba fica gravado na linha (60.3): mudar o padrão depois não muda o valor de uma data.
+
+### 60.3 `preco.salvar` (rota canônica, COMANDO)
+
+`dados`: `{campos: {escopo (ANIMAL | CATEGORIA | GERAL), animal_id (só no ANIMAL), category_id (só na CATEGORIA), base (CABECA |
+KG_VIVO | ARROBA), valor (centavos > 0, até R$ 1.000.000,00), rendimento_carcaca_pct (só na ARROBA; entre 0 e 100, exclusivos, 1
+casa; vazio = o padrão das configurações, gravado na linha), vigencia_inicio, vigencia_fim? (≥ início), fonte?, observacoes?},
+justificativa?, justificativa_aviso?}`. Só de inserção (03a, 4.14: nenhuma coluna é editável): a linha nasce por
+`AuditService.criacao` (CRIAR, com o carimbo da operação). `preco_id` no pedido → VALIDATION `PRECO_NAO_SE_EDITA`. Recusas
+VALIDATION: `CAMPO_OBRIGATORIO`, `VALOR_FORA_DA_LISTA`, `CAMPO_NAO_SE_APLICA` (o alvo ou o rendimento que não é do escopo ou da base),
+`CAMPO_DESCONHECIDO`, `VALOR_INVALIDO`, `VALOR_FORA_DA_FAIXA`, `FORMATO_INVALIDO`, `VIGENCIA_INVERTIDA`, `NAO_ENCONTRADO` (o animal
+anulado, pendente ou de referência; a categoria inexistente), `CATEGORIA_INATIVA`. O mesmo preço de uma linha que já existe (alvo,
+base, valor, rendimento e vigência) → aviso `POSSIVEL_DUPLICIDADE` (com a política). O preço com início no período financeiro fechado
+pede `PERIODO_BLOQUEADO` pela trava (seção 59, `avisoDosPrecos_`). Devolve `{preco_id, preco, substitui}` (`substitui`: a linha que
+valia no início do novo para o mesmo alvo, que ele substitui dali em diante).
+
+### 60.4 `preco.aplicarAbertura` (rota extra, COMANDO) e `preco.simularAbertura` (rota extra, CONSULTA)
+
+O valor de abertura do rebanho inicial pela tabela de preços do marco zero (07, seção 6: "em massa pela TABELA_PRECOS de D0";
+ABERTURA_ESTIMADA), num comando só, auditado e reversível. `dados`: `{acao (APLICAR — padrão — | DESFAZER), justificativa,
+event_ids? (só estes rebanhos iniciais), justificativa_aviso? (o período financeiro fechado)}`.
+
+- **Alvos.** APLICAR: os rebanhos iniciais que valem sem nenhum valor de abertura e os que já estão pela tabela (aplicar de novo com a
+  tabela de hoje, só os em que algum animal muda de valor; nenhum muda → `NADA_A_APLICAR`); o com valor informado animal a animal fica
+  como está (um evento usa um modo só). DESFAZER: os que estão pela tabela. Sem alvo → VALIDATION `NADA_A_APLICAR` com o porquê; sem o
+  marco zero → `SEM_MARCO_ZERO`; `event_ids` de evento que não é rebanho inicial que vale → NOT_FOUND.
+- **O mesmo caminho da correção.** Cada alvo é corrigido pelo MESMO planejamento de `evento.corrigir` com `dados.mudanca`
+  (`EventService.planejarCorrecao(tx, {event_id, justificativa, mudanca: {campos: {valor_abertura_origem: 'TABELA_PRECOS' | null}}},
+  {recalcularAbertura})`), todos na mesma operação (uma chave, um commit, a trava sobre o conjunto): cada substituto aponta o original
+  em `reversal_of_event_id` e leva a justificativa no payload. Os erros de qualquer alvo recusam o comando inteiro, sem repetir o que
+  vale para todos (a justificativa do aviso); o PERIODO_BLOQUEADO vem uma vez. As leituras são as de `evento.corrigir` com TABELA_PRECOS.
+- **Resposta.** `{acao, eventos: [{event_id (o substituto), substitui, animais, com_valor, total}], animais, com_valor, sem_valor,
+  total, abertura}`. A prévia `preco.simularAbertura` é o mesmo tratador sem gravar: `impactos = {acao, eventos, data, animais,
+  valorados, sem_referencia, sem_peso, total, por_evento}`.
+- **Reversível.** DESFAZER tira os valores pela tabela: o rebanho inicial volta a ficar sem valor de abertura (custo de aquisição
+  DESCONHECIDO), e o custo, o resultado e a conciliação de toda data voltam aos de antes da aplicação (`tests/patrimonio.test.js`).
+- **Importação.** A importação de ANIMAIS grava um rebanho inicial por bloco; a aplicação em massa corrige todos numa operação. Depois
+  dela, desfazer a importação é recusado como sempre que há lançamento posterior sobre os animais importados (CONFLICT `DEPENDENTE`, com
+  os rebanhos iniciais corrigidos); com a importação em curso, a aplicação é recusada (desenho-base 16.8).
+
+### 60.5 O valor de abertura pela tabela no motor (ENTRADA_INICIAL) — `EventCatalog`, `EventService`, `Correcao`
+
+- **Catálogo.** O cabeçalho do rebanho inicial ganha `valor_abertura_origem` (lista INFORMADO · TABELA_PRECOS, padrão INFORMADO na
+  tela, com `rotulos_opcoes`); o valor por animal (`valor_abertura`) tem `mostrar_se` pelo modo; o tipo lê TABELA_PRECOS. No
+  formulário, `atualizarGrupos` (Components) passa a reavaliar também os campos de cada animal quando o cabeçalho muda.
+- **Um tratador só** (`abertura_`, o registro, a simulação, a correção, o substituto, a importação e a aplicação em massa): o modo é o
+  do cabeçalho; o payload grava `valor_abertura_origem` = TABELA_PRECOS sempre que o modo é esse (também sem nenhum animal valorado,
+  para a correção sem mudança levar o modo) e INFORMADO quando há valor digitado. Com TABELA_PRECOS, o valor digitado num animal é
+  recusado (VALIDATION `VALOR_ABERTURA_DA_TABELA`), e o valor de cada animal é o do patrimônio no marco zero (`aberturaPelaTabela_`:
+  `Patrimonio.valorDoAnimal` sobre o animal como fica com o lançamento — a projeção pela fonte do lançamento, a categoria e o peso
+  vigente em D0, as crias que ele declara como filhas da mãe —, o mesmo número que `financeiro.patrimonio` dá a ele em D0 depois do
+  comando). Sem referência ou sem peso para a base, o animal fica sem valor (contado em `impactos.abertura.tabela`).
+- **O congelado** (`Correcao.CONGELADOS['ENTRADA_INICIAL.valor_tabela']`, DERIVADO; seção 50.4): na correção, o animal cuja categoria
+  e cujo peso vigente no marco zero são os mesmos com o original e com o substituto fica com o valor do original (também o "sem
+  valor"): o preço gravado depois na tabela não muda o lançamento (b1); a correção que muda o peso, o sexo, o nascimento, a castração
+  ou as crias de um animal refaz só ele, com a tabela de hoje (b3). A aplicação de novo (`recalcularAbertura`) não usa o congelado.
+- **A entrada sem mudança** (`Correcao.entrada`): o modo vem do payload em `campos.valor_abertura_origem`; com TABELA_PRECOS, o valor
+  por animal fica vazio (é do servidor), e a correção sem mudança grava os mesmos valores pelo congelado.
+- **A origem do custo** já seguia o payload (`Timeline.custo_`, `Conciliacao.ponta_`, `Custos`): ABERTURA_ESTIMADA.
+
+### 60.6 Integridade e trava
+
+- **FK** (`AuditService.conferirFK_`): `TABELA_PRECOS.animal_id` de um animal que fica anulado (o estorno do lançamento que o criou)
+  não é achado: a tabela só cresce e o animal anulado nunca está no rebanho, então a linha não vale para nada (a tela diz "anulado: o
+  preço não vale para nada"). Antes, o estorno era aceito e a verificação acusava FK (achado do teste aleatório, semente 9600022;
+  `tests/patrimonio.test.js`). Preço novo para animal anulado continua recusado (`NAO_ENCONTRADO`).
+- A linha nova de TABELA_PRECOS passa pela trava como todo cadastro (a FK do animal e da categoria); a aplicação em massa, pela trava
+  inteira do conjunto de correções.
+
+### 60.7 Testes e teste aleatório
+
+- `tests/patrimonio.test.js` (11): os exemplos do 03a e do 07 (boi por arroba R$ 5.990,40; novilho por kg R$ 2.310,00 e, com a
+  pesagem vencida, R$ 3.630,00 pelo peso de referência; touro pelo valor manual e, vencido, pela categoria); a cobertura e os grupos;
+  P9; `preco.salvar` (a substituição pelo mesmo início, o fim da vigência, o rendimento gravado, as recusas, a duplicidade, a
+  auditoria); a regra de tempo (o depois de D não muda D; a pesagem e o preço retroativos mudam só o que alcançam; a série; o caminho
+  sem a data; o relógio adiantado); o custo = o termo da conciliação e o negociado com os filtros; o valor de abertura no registro
+  (= o patrimônio em D0), o valor digitado recusado, a correção sem mudança com preço novo (congelado), a que muda o peso de um animal,
+  a que muda a categoria, o estorno; a aplicação em massa (uma operação, a prévia, o informado que fica, aplicar de novo, desfazer um
+  e todos, a volta exata do custo, do resultado e da conciliação, a trilha); o período fechado (um aviso, a justificativa); a
+  importação em blocos; e a regressão do animal anulado.
+- `tests/ui/fase4.patrimonio.test.js` (4, a 1280 e a 360 px): a tela, o preço novo pela folha, a aplicação e o desfazer com a prévia,
+  e o modo no formulário do rebanho inicial.
+- **Teste aleatório** (`tests/apoio-fuzz.js`, gerador à parte `rp`): `escolherPatrimonio` (o rebanho inicial pela tabela e, raro, com
+  um valor digitado; `preco.salvar` com os três escopos, as três bases, as vigências e as recusas; `preco.aplicarAbertura` com a prévia
+  tirada antes); `efeitoAbertura` e `conferirAberturaPelaTabela` (o valor de cada animal = o patrimônio em D0, o saldo de abertura = a
+  soma, o informado que não é alvo, a prévia = o gravado); `oraculoPatrimonio` depois de todo passo que grava, hoje e numa data dos
+  fatos (o modelo das linhas cruas de TABELA_PRECOS: a ordem de busca, a validade, a vigência, as bases e o arredondamento; as
+  cabeças, as categorias e o peso da posição; o total, os grupos e a cobertura; o custo da conciliação; o último ponto da série); o
+  grupo `pat` da viagem no tempo (com a impressão `precos`: as linhas com início até D) e do b4 da correção; e o preço novo no marco
+  zero no ensaio da correção (o congelado sob o cadastro mudado). As sementes fixas exigem os contadores novos.

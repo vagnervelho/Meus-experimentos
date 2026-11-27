@@ -140,6 +140,7 @@ var TelaFinanceiro = (function () {
       { rotulo: 'Fluxo de caixa', rota: 'financeiro/fluxo', atual: atual === 'fluxo' },
       { rotulo: 'Resultado', rota: 'financeiro/resultado', atual: atual === 'resultado' },
       { rotulo: 'Custos', rota: 'financeiro/custos', atual: atual === 'custos' },
+      { rotulo: 'Patrimônio', rota: 'financeiro/patrimonio', atual: atual === 'patrimonio' },
       { rotulo: 'Alertas', rota: 'financeiro/alertas', atual: atual === 'alertas' },
       { rotulo: 'Fechamento', rota: 'financeiro/fechamento', atual: atual === 'fechamento' },
     ]));
@@ -910,7 +911,195 @@ var TelaFinanceiro = (function () {
     return function () { vivo = false; };
   }
 
+  // ------------------------------------------------------------------ patrimônio (Fase 4, E4.6) ----
+  /**
+   * O patrimônio pecuário numa data (financeiro.patrimonio; 07, seção 7; 08, seção 3, "Financeiro: patrimônio"; CONTRATOS, seção
+   * 60): o valor estimado pela tabela de preços com a cobertura, e ao lado — nunca somados — o custo do rebanho e o negociado nas
+   * vendas; a série mês a mês (gráfico e tabela), por categoria, por pasto e por animal; a tabela de preços com a vigência
+   * (preco.salvar: preço novo é linha nova) e o valor de abertura do rebanho inicial pelo preço do marco zero (preco.aplicarAbertura,
+   * com a prévia do servidor; desfazer). Todo número vem pronto do servidor: a tela só filtra, mostra e envia.
+   */
+  var ROTULO_ESCOPO_PRECO = { GERAL: 'Todo o rebanho (geral)', CATEGORIA: 'Uma categoria', ANIMAL: 'Um animal (valor manual)' };
+  var ROTULO_BASE_PRECO = { CABECA: 'Por cabeça', KG_VIVO: 'Por kg vivo', ARROBA: 'Por arroba' };
+  var ROTULO_ORIGEM_PRECO = { ANIMAL: 'valor manual', CATEGORIA: 'preço da categoria', GERAL: 'preço geral' };
+  var ROTULO_PESO = { PESADO: 'pesado', ESTIMATIVA_VISUAL: 'estimativa visual', PESAGEM_VENCIDA: 'pesagem vencida (estimado)', SEM_PESAGEM: 'sem pesagem (referência da categoria)', SEM_PESO: 'sem peso' };
+  var filtrosPat = { data: '', pasture_id: '', sexo: '', category_id: '' };
+  function valorOuMotivo(valor, motivo) { return valor === null || valor === undefined ? '— (' + Fmt.rotulo('MOTIVO', motivo || 'DADOS_INSUFICIENTES') + ')' : Fmt.dinheiro(valor); }
+  function vigencia(p) { return 'desde ' + Fmt.data(p.vigencia_inicio) + (p.vigencia_fim ? ' até ' + Fmt.data(p.vigencia_fim) : ''); }
+  function precoTexto(p) { return Fmt.dinheiro(p.valor) + ' ' + (ROTULO_BASE_PRECO[p.base] || p.base).toLowerCase() + (p.base === 'ARROBA' && p.rendimento_carcaca_pct !== null ? ' (rendimento ' + Fmt.numero(p.rendimento_carcaca_pct, 1) + '%)' : ''); }
+  /** A folha de um preço novo (preco.salvar): o alvo, a unidade, o valor, o rendimento (só na arroba) e a vigência. */
+  function folhaPreco(origem, aoFim) {
+    var defs = [
+      { id: 'escopo', rotulo: 'Vale para', tipo: 'lista', obrigatorio: true, opcoes: ['CATEGORIA', 'GERAL', 'ANIMAL'], rotulos_opcoes: ['CATEGORIA', 'GERAL', 'ANIMAL'].map(function (k) { return ROTULO_ESCOPO_PRECO[k]; }), default: 'CATEGORIA' },
+      { id: 'category_id', rotulo: 'Categoria', tipo: 'ref:CATEGORIAS', visivel_se: { campo: 'escopo', valores: ['CATEGORIA'] }, obrigatorio_se: { campo: 'escopo', valores: ['CATEGORIA'] } },
+      { id: 'animal_id', rotulo: 'Animal', tipo: 'ref:ANIMAIS', visivel_se: { campo: 'escopo', valores: ['ANIMAL'] }, obrigatorio_se: { campo: 'escopo', valores: ['ANIMAL'] }, ajuda: 'O valor manual vale pelo prazo do parâmetro "validade do valor manual"; vencido, vale o preço da categoria.' },
+      { id: 'base', rotulo: 'Unidade do preço', tipo: 'lista', obrigatorio: true, opcoes: ['CABECA', 'KG_VIVO', 'ARROBA'], rotulos_opcoes: ['CABECA', 'KG_VIVO', 'ARROBA'].map(function (k) { return ROTULO_BASE_PRECO[k]; }), default: 'ARROBA' },
+      { id: 'valor', rotulo: 'Preço (R$ por cabeça, por kg vivo ou por arroba)', tipo: 'dinheiro', obrigatorio: true, min: 0.01 },
+      { id: 'rendimento_carcaca_pct', rotulo: 'Rendimento de carcaça', tipo: 'decimal', unidade: '%', casas: 1, min: 0.1, max: 99.9, visivel_se: { campo: 'base', valores: ['ARROBA'] }, ajuda: 'Vazio: o padrão das configurações, que fica gravado neste preço.' },
+      { id: 'vigencia_inicio', rotulo: 'Vale desde', tipo: 'data', obrigatorio: true, default: 'HOJE', ajuda: 'Um preço novo com o mesmo início de outro passa a valer no lugar dele; as datas de antes continuam com o preço que valia nelas.' },
+      { id: 'vigencia_fim', rotulo: 'Vale até (vazio = até aparecer um preço mais novo)', tipo: 'data' },
+      { id: 'fonte', rotulo: 'De onde veio (cotação, avaliação)', tipo: 'texto' },
+      { id: 'observacoes', rotulo: 'Observações', tipo: 'texto' },
+      { id: 'justificativa', rotulo: 'Justificativa (fica na auditoria; obrigatória no período financeiro fechado)', tipo: 'texto' },
+    ];
+    return Cadastro.folha({
+      titulo: 'Preço de referência novo', rota: 'preco.salvar', origem: origem, idBase: 'prc', defs: defs, verbo: 'Gravar o preço',
+      extra: UI.nota('Preço gravado não se edita: para mudar, grave outro com o início certo. O patrimônio de cada data usa o preço que valia nela.', 'info'),
+      montar: function (v) {
+        var campos = {};
+        ['escopo', 'category_id', 'animal_id', 'base', 'valor', 'rendimento_carcaca_pct', 'vigencia_inicio', 'vigencia_fim', 'fonte', 'observacoes'].forEach(function (k) { if (v[k] !== null && v[k] !== undefined && v[k] !== '') campos[k] = v[k]; });
+        var d = { campos: campos };
+        if (v.justificativa) { d.justificativa = v.justificativa; d.justificativa_aviso = v.justificativa; }
+        return d;
+      },
+      sucesso: function (d) { return d && d.substitui ? 'Preço gravado: vale no lugar do anterior a partir de ' + Fmt.data(d.preco.vigencia_inicio) + '.' : 'Preço gravado.'; },
+      aoSalvar: function () { if (aoFim) aoFim(); },
+    });
+  }
+  /** A prévia do servidor da aplicação ou do desfazer (preco.simularAbertura): os rebanhos iniciais, os animais e o total. */
+  async function previaAbertura(saida, dados) {
+    Util.limpar(saida);
+    saida.appendChild(UI.carregando('Conferindo no servidor…'));
+    try {
+      var r = (await Cliente.consulta('preco.simularAbertura', dados)).data;
+      Util.limpar(saida);
+      var im = r.impactos;
+      saida.appendChild(UI.pares([
+        ['Rebanhos iniciais corrigidos', String(im.eventos)],
+        ['Animais', String(im.animais)],
+        dados.acao === 'DESFAZER' ? null : ['Com valor pela tabela', String(im.valorados) + (im.sem_referencia ? ' · ' + im.sem_referencia + ' sem preço de referência' : '') + (im.sem_peso ? ' · ' + im.sem_peso + ' sem peso para o preço por kg ou por arroba' : '')],
+        ['Valor de abertura', Fmt.dinheiro(im.total) + ' em ' + Fmt.data(im.data)],
+      ], 'resumo-revisao'));
+      (r.avisos || []).forEach(function (a) { saida.appendChild(UI.nota(a.mensagem, 'aviso')); });
+    } catch (e) {
+      Util.limpar(saida);
+      saida.appendChild(UI.estadoErro(e, { detalhes: e.details || [] }));
+    }
+  }
+  /** Aplicar ou desfazer o valor de abertura pela tabela (preco.aplicarAbertura), com a justificativa e a prévia. */
+  function folhaAbertura(acao, origem, aoFim) {
+    var aplicar = acao === 'APLICAR';
+    var saida = h('div', { dataset: { previaAbertura: '1' } });
+    var montar = function (v) { return { acao: acao, justificativa: v.justificativa, justificativa_aviso: v.justificativa }; };
+    var extra = h('div', null, UI.nota(aplicar
+      ? 'O valor de abertura de cada animal do rebanho inicial sem valor passa a ser o valor dele no marco zero pela tabela de preços (a categoria e o peso daquele dia). É uma correção do rebanho inicial, com a justificativa, e pode ser desfeita. O que foi informado animal a animal fica como está.'
+      : 'Os valores de abertura pela tabela saem: o rebanho inicial volta a ficar sem valor de abertura (o custo de aquisição desses animais fica desconhecido).', aplicar ? 'info' : 'aviso'), saida);
+    var f = Cadastro.folha({
+      titulo: aplicar ? 'Valor de abertura pelo preço do marco zero' : 'Desfazer o valor de abertura pela tabela', rota: 'preco.aplicarAbertura', origem: origem, idBase: 'abt', perigo: !aplicar,
+      defs: [{ id: 'justificativa', rotulo: 'Por quê (fica na auditoria)', tipo: 'texto', obrigatorio: true }], extra: extra, verbo: aplicar ? 'Aplicar' : 'Desfazer',
+      montar: montar,
+      sucesso: function (d) { return aplicar ? 'Valor de abertura aplicado: ' + d.com_valor + ' animais, ' + Fmt.dinheiro(d.total) + '.' : 'Valor de abertura pela tabela desfeito.'; },
+      aoSalvar: function () { if (aoFim) aoFim(); },
+    });
+    extra.appendChild(h('div', { class: 'acoes' }, UI.botao('Conferir antes', { atributos: { 'data-conferir-abertura': '1' }, aoClicar: function () {
+      var c = f.bloco.converter();
+      if (c.erros.length) { f.bloco.focarPrimeiroErro(); return; }
+      previaAbertura(saida, montar(c.valores));
+    } })));
+    return f;
+  }
+  function montarPatrimonio(el) {
+    var vivo = true;
+    cabecalho(el, 'patrimonio');
+    var data = h('input', { type: 'date', id: 'pat-data', value: filtrosPat.data });
+    var pasto = selecao('pat-pasto', [['', 'Todos']].concat(Store.pastos({ todos: true }).map(function (p) { return [p.pasture_id, p.nome]; })), filtrosPat.pasture_id);
+    var sexo = selecao('pat-sexo', [['', 'Machos e fêmeas'], ['M', 'Machos'], ['F', 'Fêmeas']], filtrosPat.sexo);
+    var categoria = selecao('pat-categoria', [['', 'Todas']].concat(Store.categorias().map(function (c) { return [c.category_id, c.nome]; })), filtrosPat.category_id);
+    el.appendChild(h('form', { class: 'filtros', 'aria-label': 'Patrimônio', on: { submit: function (ev) { ev.preventDefault(); carregar(); } } },
+      campo('pat-data', 'Na data (vazio = hoje)', data), campo('pat-pasto', 'Pasto', pasto), campo('pat-sexo', 'Sexo', sexo), campo('pat-categoria', 'Categoria', categoria),
+      UI.botao('Ver', { tipo: 'primario', atributos: { type: 'submit' } })));
+    var corpo = h('div', { dataset: { patrimonio: '1' } });
+    el.appendChild(corpo);
+    async function carregar() {
+      filtrosPat.data = data.value; filtrosPat.pasture_id = pasto.value; filtrosPat.sexo = sexo.value; filtrosPat.category_id = categoria.value;
+      Util.limpar(corpo);
+      corpo.appendChild(UI.carregando('Valorando o rebanho…'));
+      try {
+        var q = { serie_meses: 12, animais: true };
+        ['data', 'pasture_id', 'sexo', 'category_id'].forEach(function (k) { if (filtrosPat[k]) q[k] = filtrosPat[k]; });
+        var r = (await Cliente.consulta('financeiro.patrimonio', q)).data;
+        if (!vivo) return;
+        Util.limpar(corpo);
+        if (r.motivo) corpo.appendChild(UI.nota(r.mensagem, 'info'));
+        var ind = h('div', { class: 'indicadores', role: 'list', dataset: { resumoPatrimonio: '1' } });
+        ind.appendChild(UI.indicador('Valor estimado em ' + Fmt.data(r.data), valorOuMotivo(r.estimado.valor, r.estimado.motivo), r.cobertura.rotulo, 'estimado'));
+        ind.appendChild(UI.indicador('Custo do rebanho', r.custo.valor === null ? '—' : Fmt.dinheiro(r.custo.valor), 'custo de aquisição de quem está no rebanho: ' + r.custo.com_custo + ' com custo' + (r.custo.sem_custo ? ', ' + r.custo.sem_custo + ' sem custo conhecido' : ''), 'custo'));
+        ind.appendChild(UI.indicador('Negociado nas vendas', r.negociado.valor === null ? '—' : Fmt.dinheiro(r.negociado.valor), 'de ' + Fmt.data(r.negociado.de) + ' a ' + Fmt.data(r.negociado.ate) + ': ' + r.negociado.cabecas + (r.negociado.cabecas === 1 ? ' cabeça' : ' cabeças') + (r.negociado.preco_medio_cabeca === null ? '' : ', média de ' + Fmt.dinheiro(r.negociado.preco_medio_cabeca) + ' por cabeça'), 'negociado'));
+        corpo.appendChild(ind);
+        corpo.appendChild(UI.nota('Três valores diferentes, que não se somam: o estimado (o rebanho pela tabela de preços), o custo (o que o rebanho custou) e o negociado (o que as vendas renderam).', 'info'));
+        if (r.serie.length) {
+          corpo.appendChild(UI.grafico({
+            tipo: 'linha', titulo: 'Valor estimado do rebanho no fim de cada mês', rotuloX: 'Mês', rotuloValor: 'R$', dado: 'patrimonio-serie', formatar: Fmt.dinheiro,
+            series: [{ nome: 'Valor estimado', pontos: r.serie.map(function (p) { return { x: Fmt.data(p.data), y: p.valor, nota: p.valor === null ? Fmt.rotulo('MOTIVO', p.motivo) : p.parcial ? 'parcial' : null }; }) }],
+            vazio: 'Sem valor de referência nos meses: grave os preços na tabela abaixo.',
+          }));
+          corpo.appendChild(UI.tabela({
+            id: 'patrimonio-serie', rotulo: 'Valor estimado mês a mês', linhas: r.serie, chave: function (p) { return p.mes; }, semPaginacao: true,
+            colunas: [
+              { id: 'data', rotulo: 'Fim do mês', valor: function (p) { return p.data; }, formatar: function (p) { return Fmt.data(p.data); } },
+              { id: 'cabecas', rotulo: 'Cabeças', num: true },
+              { id: 'valoradas', rotulo: 'Valoradas', num: true },
+              { id: 'valor', rotulo: 'Valor estimado', num: true, formatar: function (p) { return valorOuMotivo(p.valor, p.motivo) + (p.parcial ? ' (parcial)' : ''); } },
+              { id: 'pct', rotulo: 'Cobertura', num: true, formatar: function (p) { return p.pct === null ? '—' : Fmt.numero(p.pct, 1) + '%'; } },
+            ],
+          }).el);
+        }
+        var grupo = function (id, rotulo, lista) {
+          return UI.tabela({
+            id: id, rotulo: rotulo, linhas: lista, chave: function (g) { return g.chave || '-'; }, semPaginacao: true,
+            colunas: [
+              { id: 'nome', rotulo: rotulo.replace(/^Por /, '').replace(/^./, function (x) { return x.toUpperCase(); }) },
+              { id: 'cabecas', rotulo: 'Cabeças', num: true },
+              { id: 'valoradas', rotulo: 'Valoradas', num: true },
+              { id: 'valor', rotulo: 'Valor estimado', num: true, formatar: function (g) { return Fmt.dinheiro(g.valor); } },
+              { id: 'pct', rotulo: 'Cobertura', num: true, formatar: function (g) { return g.pct === null ? '—' : Fmt.numero(g.pct, 1) + '%'; } },
+            ], vazio: { texto: 'Nenhum animal no rebanho nessa data.' },
+          }).el;
+        };
+        corpo.appendChild(UI.secao('Por categoria e por pasto', h('div', null, grupo('patrimonio-categorias', 'Por categoria', r.por_categoria), grupo('patrimonio-pastos', 'Por pasto', r.por_pasto)), { dado: 'patrimonio-grupos' }));
+        corpo.appendChild(UI.secao('Cada animal', UI.tabela({
+          id: 'patrimonio-animais', rotulo: 'Valor estimado de cada animal', linhas: r.animais || [], chave: function (a) { return a.animal_id; },
+          colunas: [
+            { id: 'brinco', rotulo: 'Animal', valor: function (a) { return a.brinco || a.codigo_interno; }, formatar: function (a) { return link('animal/' + a.animal_id + '/financeiro', a.brinco || a.codigo_interno); } },
+            { id: 'categoria', rotulo: 'Categoria', valor: function (a) { return a.categoria_nome || 'Sem categoria'; } },
+            { id: 'peso', rotulo: 'Peso', num: true, valor: function (a) { return a.peso_kg; }, formatar: function (a) { return a.peso_kg === null ? '—' : Fmt.peso(a.peso_kg) + ' (' + (ROTULO_PESO[a.peso_situacao] || a.peso_situacao) + ')'; } },
+            { id: 'preco', rotulo: 'Preço usado', valor: function (a) { return a.origem || ''; }, formatar: function (a) { return a.origem ? ROTULO_ORIGEM_PRECO[a.origem] + ', ' + Fmt.dinheiro(a.preco) + ' ' + (ROTULO_BASE_PRECO[a.base] || '').toLowerCase() + (a.manual_vencido ? ' (o valor manual venceu)' : '') : 'sem preço de referência'; } },
+            { id: 'valor', rotulo: 'Valor estimado', num: true, formatar: function (a) { return a.valor === null ? (a.sem_peso ? '— (sem peso)' : '— (sem preço)') : Fmt.dinheiro(a.valor) + (a.usa_peso && a.peso_situacao !== 'PESADO' ? ' (estimado)' : ''); } },
+          ], vazio: { texto: 'Nenhum animal no rebanho nessa data.' },
+        }).el, { dado: 'patrimonio-animais' }));
+        var precos = h('div', null);
+        precos.appendChild(UI.tabela({
+          id: 'patrimonio-precos', rotulo: 'Tabela de preços', linhas: r.precos.todas, chave: function (p) { return p.preco_id; }, semPaginacao: true,
+          colunas: [
+            { id: 'alvo', rotulo: 'Vale para' },
+            { id: 'escopo', rotulo: 'Tipo', valor: function (p) { return p.escopo_rotulo; } },
+            { id: 'preco', rotulo: 'Preço', valor: function (p) { return p.valor; }, formatar: precoTexto },
+            { id: 'vigencia', rotulo: 'Vigência', valor: function (p) { return p.vigencia_inicio; }, formatar: vigencia },
+            { id: 'fonte', rotulo: 'Fonte', valor: function (p) { return p.fonte || '—'; } },
+            { id: 'vale', rotulo: 'Em ' + Fmt.data(r.data), valor: function (p) { return p.vale_na_data ? 'vale' : '—'; } },
+          ], vazio: { texto: 'Nenhum preço gravado. Sem preço, o rebanho fica "sem valor de referência".' },
+        }).el);
+        if (App.podeRegistrar()) precos.appendChild(h('div', { class: 'acoes' }, UI.botao('Preço novo', { tipo: 'primario', icone: 'registrar', atributos: { 'data-preco-novo': '1' }, aoClicar: function (ev) { folhaPreco(ev.currentTarget, carregar); } })));
+        corpo.appendChild(UI.secao('Tabela de preços', precos, { dado: 'patrimonio-tabela' }));
+        var ab = r.abertura;
+        var abNo = h('div', null, h('p', { class: 'dado', text: ab.eventos ? ab.animais + ' animais no rebanho inicial: ' + ab.informados + ' com o valor informado animal a animal, ' + ab.pela_tabela + ' pela tabela de preços e ' + ab.sem_valor + ' sem valor de abertura.' : 'O rebanho inicial ainda não foi lançado.' }));
+        var botoes = h('div', { class: 'acoes' });
+        if (App.podeRegistrar() && ab.pode_aplicar) botoes.appendChild(UI.botao(ab.pela_tabela ? 'Aplicar de novo com a tabela de hoje' : 'Aplicar o preço do marco zero', { atributos: { 'data-abertura': 'APLICAR' }, aoClicar: function (ev) { folhaAbertura('APLICAR', ev.currentTarget, carregar); } }));
+        if (App.podeRegistrar() && ab.pode_desfazer) botoes.appendChild(UI.botao('Desfazer o valor pela tabela', { tipo: 'perigo', atributos: { 'data-abertura': 'DESFAZER' }, aoClicar: function (ev) { folhaAbertura('DESFAZER', ev.currentTarget, carregar); } }));
+        abNo.appendChild(botoes);
+        corpo.appendChild(UI.secao('Valor de abertura do rebanho inicial', abNo, { dado: 'patrimonio-abertura' }));
+      } catch (e) {
+        if (!vivo) return;
+        Util.limpar(corpo);
+        corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: carregar } }));
+      }
+    }
+    carregar();
+    return function () { vivo = false; };
+  }
+
   Telas.registrar('financeiro/titulos', { titulo: 'A pagar e a receber', modulo: 'FINANCEIRO', montar: montarTitulos });
+  Telas.registrar('financeiro/patrimonio', { titulo: 'Patrimônio', modulo: 'FINANCEIRO', montar: montarPatrimonio });
   Telas.registrar('financeiro/resultado', { titulo: 'Resultado', modulo: 'FINANCEIRO', montar: montarResultado });
   Telas.registrar('financeiro/custos', { titulo: 'Custo por animal', modulo: 'FINANCEIRO', montar: montarCustos });
   Telas.registrar('financeiro/custos/pastos', { titulo: 'Custo por pasto', modulo: 'FINANCEIRO', montar: montarCustosPastos });
@@ -918,6 +1107,6 @@ var TelaFinanceiro = (function () {
   Telas.registrar('financeiro', { titulo: 'Financeiro', modulo: 'FINANCEIRO', montar: montarLista });
   Telas.registrar('financeiro/lancamentos', { titulo: 'Financeiro', modulo: 'FINANCEIRO', montar: montarLista });
   Telas.registrar('financeiro/lancamento/:id', { titulo: 'Lançamento financeiro', modulo: 'FINANCEIRO', montar: montarDetalhe });
-  return { SITUACAO_PARCELA: SITUACAO_PARCELA, montarTitulos: montarTitulos, montarFluxo: montarFluxo, montarResultado: montarResultado, montarCustos: montarCustos, montarCustosPastos: montarCustosPastos };
+  return { SITUACAO_PARCELA: SITUACAO_PARCELA, montarTitulos: montarTitulos, montarFluxo: montarFluxo, montarResultado: montarResultado, montarCustos: montarCustos, montarCustosPastos: montarCustosPastos, montarPatrimonio: montarPatrimonio };
 })();
 </script>

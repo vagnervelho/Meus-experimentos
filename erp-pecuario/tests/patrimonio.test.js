@@ -391,3 +391,19 @@ test('rebanho importado em blocos (ImportService: um rebanho inicial por bloco):
   assert.deepEqual(Array.from(new Set(des.erro.details.map((d) => d.conflito.event_id))).sort(), ap.eventos.map((x) => x.event_id).sort());
   assert.equal(s.tabela('IMPORTACOES').find((x) => x.import_id === cr.import_id).status, 'IMPORTADO');
 });
+
+test('achado do teste aleatório (semente 9600022): o valor manual de um animal que fica anulado (o estorno do lançamento que o criou) não impede o estorno — a tabela só cresce, e o preço fica sem efeito; a integridade fica sem erro', () => {
+  const s = A.montar('2026-02-10');
+  s.ok('evento.registrar', S.entradaInicial([S.bicho({ brinco: '70' })], { event_date: S.D0 }));
+  const ent = s.ok('evento.registrar', { tipo: 'OUTRA_ENTRADA', campos: { event_date: '2026-02-10', description: 'Doação do vizinho' }, animais: [S.bicho({ brinco: '71', sexo: 'M', castrado: true, data_nascimento: '2024-01-01', data_nascimento_confianca: 'ESTIMADA' })] });
+  const id71 = ent.animais[0].animal_id;
+  s.ok('preco.salvar', { campos: { escopo: 'ANIMAL', animal_id: id71, base: 'CABECA', valor: 500000, vigencia_inicio: '2026-02-10' } });
+  assert.equal(valorEm(s, '2026-02-10', '71'), 500000);
+  // s.ok confere a integridade depois do estorno: antes do conserto, FK (TABELA_PRECOS.animal_id aponta para animal anulado).
+  s.ok('evento.estornar', { event_id: ent.event_id, justificativa: 'Lançado errado' });
+  const r = s.consulta('financeiro.patrimonio', { data: '2026-02-10', animais: true, serie_meses: 0 });
+  assert.deepEqual([r.cobertura.cabecas, r.animais.map((a) => a.brinco)], [1, ['70']], 'o animal anulado nunca está no rebanho');
+  assert.equal(r.precos.todas.length, 1, 'a linha continua na tabela (só de inserção)');
+  assert.match(r.precos.todas[0].alvo, /não vale para nada|não está mais no rebanho/);
+  assert.deepEqual(codigos(s.falha('preco.salvar', { campos: { escopo: 'ANIMAL', animal_id: id71, base: 'CABECA', valor: 500000, vigencia_inicio: '2026-02-10' } })), ['NAO_ENCONTRADO'], 'preço novo para o animal anulado é recusado');
+});

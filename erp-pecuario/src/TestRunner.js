@@ -1864,6 +1864,10 @@ var TestRunner = (function () {
       emitir('lote-' + (j + 1), { tipo: 'ENTRADA_INICIAL', campos: {}, animais: l.map(function (k) { return itemD0(A[k]); }) }, { criados: l.slice() });
       l.forEach(function (k) { pasto[k] = A[k].pasto; ativo[k] = true; });
     });
+    // Fase 4, E4.6: a tabela de preços do patrimônio (preco.salvar): o preço geral por cabeça desde o marco zero e, a partir do
+    // D0+180, o por kg vivo (o patrimônio da base valorado pela tabela; o valor de abertura segue o informado em cada animal).
+    emitir('preco-geral-cabeca', { campos: { escopo: 'GERAL', base: 'CABECA', valor: 250000, vigencia_inicio: dia(0), fonte: 'Base de demonstração' } }, { rota: 'preco.salvar' });
+    emitir('preco-geral-kg', { campos: { escopo: 'GERAL', base: 'KG_VIVO', valor: 1050, vigencia_inicio: dia(180), fonte: 'Base de demonstração' } }, { rota: 'preco.salvar' });
     var porDia = {};
     var no = function (d, classe, fn) { ((porDia[d] = porDia[d] || [[], [], []])[classe]).push(fn); };
     compras.forEach(function (c, j) {
@@ -2196,7 +2200,11 @@ var TestRunner = (function () {
       igual_(saidas, { VENDIDO: g.totais.vendas, MORTO: g.totais.mortes, DESCARTADO: g.totais.descartes, BAIXADO_AJUSTE: g.totais.divergencias }, 'saídas conferidas no cadastro');
       var integ = t.ok(t.api('sistema.integridade', {}), 'integridade');
       verificar_(integ.ok === true, 'integridade da base de demonstração com erro: ' + curto_((integ.achados || []).slice(0, 2), 200));
-      t.estado.resultado = { cabecas: pos.cabecas, por_pasto: pos.por_pasto.length, saidas: saidas, totais: g.totais, comandos: g.comandos.length, comandos_por_tipo: g.comandos_por_tipo, integridade: 'sem erro', fora_desta_fase: DEMO_FORA, manejo: manejoDemo_(t) };
+      // Fase 4, E4.6: o patrimônio de hoje pela tabela, com a cobertura (lido do servidor; nada recalculado aqui).
+      var pat = t.ok(t.api('financeiro.patrimonio', { serie_meses: 3 }), 'patrimônio');
+      igual_(pat.cobertura.cabecas, pos.cabecas, 'cabeças no patrimônio');
+      verificar_(pat.estimado.valor !== null && pat.cobertura.valoradas > 0, 'patrimônio da base de demonstração sem valor: ' + curto_(pat.cobertura, 200));
+      t.estado.resultado = { cabecas: pos.cabecas, por_pasto: pos.por_pasto.length, saidas: saidas, totais: g.totais, comandos: g.comandos.length, comandos_por_tipo: g.comandos_por_tipo, integridade: 'sem erro', fora_desta_fase: DEMO_FORA, manejo: manejoDemo_(t), patrimonio: { estimado: pat.estimado.valor, cobertura: pat.cobertura.rotulo } };
     } });
     return passos;
   }

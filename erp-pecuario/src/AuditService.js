@@ -722,7 +722,9 @@ var AuditService = (function () {
         var alvo = cru.cruPorId(c.fk.tabela, v);
         var sev = t === 'ERROS_LOG' ? 'ALERTA' : null;
         if (!alvo) { col.achado('FK', { tabela: t, id: id, campo: c.nome, mensagem: t + '.' + c.nome + ' do registro ' + id + ' aponta para ' + c.fk.tabela + ' ' + v + ', que não existe.', chaves: t + '|' + id + '|' + c.nome + '|INEXISTENTE|' + v, event_id: evento }, sev); return; }
-        if (c.fk.tabela === 'ANIMAIS' && alvo.situacao_cadastral === 'ANULADO') {
+        // O valor manual de um animal que fica anulado (o estorno do lançamento que o criou) fica sem efeito: a tabela de preços só
+        // cresce (Fase 4, E4.6; 03a, seção 4.14) e o animal anulado nunca está no rebanho, então a linha não vale para nada.
+        if (c.fk.tabela === 'ANIMAIS' && alvo.situacao_cadastral === 'ANULADO' && t !== 'TABELA_PRECOS') {
           col.achado('FK', {
             tabela: t, id: id, campo: c.nome, mensagem: t + '.' + c.nome + ' do registro ' + id + ' aponta para o animal ' + rotuloAnimal_(alvo, v) + ', que está anulado.',
             oque: quemAponta_(tx, t, r, c.nome, rotuloAnimal_(alvo, v)), chaves: t + '|' + id + '|' + c.nome + '|ANULADO|' + v, event_id: evento, animal_id: t === 'ANIMAIS' ? id : v,
