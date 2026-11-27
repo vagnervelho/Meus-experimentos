@@ -151,6 +151,58 @@ const CASOS = [
       assert.equal(touro.custo_aquisicao === undefined ? null : touro.custo_aquisicao, null);
     },
   },
+  // Fuzz das Fases 1 a 4, passada 2 (CONTRATOS, seção 62.4).
+  {
+    // Semente 4800251 (assinatura CORRECAO:B1:RECUSA:RATEIO, no sistema): o custo da visita da veterinária lançado depois, com o
+    // registro a que se refere (a pesagem do 6 e do 7), rateado entre os animais dele; corrigida a pesagem (o 7 não foi pesado), o
+    // lançamento continuava apontando para a versão substituída: a correção sem mudança do rateio e o rateio novo eram recusados
+    // (JA_ANULADO, "o registro não vale mais") e a base refeita lia os animais da versão velha, sem o alerta do rateio
+    // desatualizado. O registro a que o lançamento se refere é o mesmo depois da correção (desenho-base 16.1): vale a versão de hoje.
+    nome: 'registro a que o avulso se refere corrigido depois do rateio: o rateio fica desatualizado, e ratear de novo e corrigir sem mudança são aceitos',
+    comandos: [
+      passo(0, 'evento.registrar', { tipo: 'PESAGEM', campos: { event_date: '2026-03-05', tipo_pesagem: 'ROTINA', metodo_pesagem: 'BALANCA' }, animais: [{ animal_id: '@b:6', peso: 300 }, { animal_id: '@b:7', peso: 320 }] }),
+      passo(1, 'evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-03-10', conta_id: '@conta', valor: 90000, descricao: 'Visita da veterinária', ref_event_id: '@0.e0' }, parcelas: [{ data_vencimento: '2026-04-10' }] }),
+      passo(2, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'EVENTO' } }),
+      passo(3, 'evento.corrigir', { tipo: 'PESAGEM', campos: { event_date: '2026-03-05', tipo_pesagem: 'ROTINA', metodo_pesagem: 'BALANCA' }, animais: [{ animal_id: '@b:6', peso: 300 }], event_id: '@0.e0', justificativa: 'O 7 não foi pesado' }),
+      passo(4, 'evento.corrigir', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'EVENTO' }, event_id: '@2.e0', justificativa: 'Conferido de novo' }),
+      passo(5, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-25', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'EVENTO', justificativa_rateio: 'Só o 6 foi atendido' } }, { simular: true }),
+    ],
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK', 4: 'OK', 5: 'OK' },
+    depois: (sis, t) => {
+      const seis = t.ANIMAIS.find((a) => a.brinco === '6');
+      const r = t.RATEIOS.filter((x) => x.event_id === sis.uuid.get('@5.e0'));
+      assert.equal(r.length, 1);
+      const al = t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === r[0].rateio_id);
+      assert.deepEqual(al.map((a) => [a.animal_id, a.valor_alocado]), [[seis.animal_id, 90000]], 'o rateio de novo divide entre os animais da pesagem como ela vale hoje');
+      // Antes de ratear de novo, a correção da pesagem deixa o rateio desatualizado (o 7 saiu do registro): o alerta, nunca o
+      // recálculo em silêncio. Estornada a pesagem, o rateio que vale não pode mais ser refeito, e ratear pelo registro é recusado.
+      const integ = sis.api('sistema.integridade', {});
+      assert.ok(!integ.data.achados.some((a) => a.checagem === 'BASE_RATEIO'), 'o rateio de hoje é o da pesagem como ela vale');
+      const est = sis.api('evento.estornar', { event_id: sis.uuid.get('@3.e0'), justificativa: 'Lançado errado' }, { idempotencyKey: 'estorno-da-pesagem-4800251', avisosAceitos: AVISOS });
+      assert.equal(est.ok, true, JSON.stringify(est.error));
+      const integ2 = sis.api('sistema.integridade', {});
+      assert.ok(integ2.data.achados.some((a) => a.checagem === 'BASE_RATEIO' && /estornado/.test(a.mensagem)), 'o registro estornado: o rateio não pode mais ser refeito (o alerta)');
+      const novo = sis.api('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-28', financial_id: sis.uuid.get('@1.m0'), criterio: 'CABECAS', escopo_tipo: 'EVENTO', justificativa_rateio: 'De novo' } }, { idempotencyKey: 'rateio-depois-do-estorno-4800251', avisosAceitos: AVISOS });
+      assert.equal(novo.ok, false);
+      assert.deepEqual(novo.error.details.map((d) => d.codigo), ['JA_ANULADO']);
+    },
+  },
+  {
+    nome: 'registro a que o avulso se refere corrigido depois do rateio: sem ratear de novo, o rateio fica desatualizado pela versão de hoje',
+    comandos: [
+      passo(0, 'evento.registrar', { tipo: 'PESAGEM', campos: { event_date: '2026-03-05', tipo_pesagem: 'ROTINA', metodo_pesagem: 'BALANCA' }, animais: [{ animal_id: '@b:6', peso: 300 }, { animal_id: '@b:7', peso: 320 }] }),
+      passo(1, 'evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-03-10', conta_id: '@conta', valor: 90000, descricao: 'Visita da veterinária', ref_event_id: '@0.e0' }, parcelas: [{ data_vencimento: '2026-04-10' }] }),
+      passo(2, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'EVENTO' } }),
+      passo(3, 'evento.corrigir', { tipo: 'PESAGEM', campos: { event_date: '2026-03-05', tipo_pesagem: 'ROTINA', metodo_pesagem: 'BALANCA' }, animais: [{ animal_id: '@b:6', peso: 300 }], event_id: '@0.e0', justificativa: 'O 7 não foi pesado' }),
+    ],
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK' },
+    depois: (sis) => {
+      const integ = sis.api('sistema.integridade', {});
+      assert.ok(integ.data.achados.some((a) => a.checagem === 'BASE_RATEIO'), 'o 7 saiu do registro: o rateio fica desatualizado (o alerta)');
+      const det = sis.api('financeiro.lancamento', { financial_id: sis.uuid.get('@1.m0') });
+      assert.equal(det.ok, true, JSON.stringify(det.error));
+    },
+  },
 ];
 
 CASOS.forEach((caso) => {

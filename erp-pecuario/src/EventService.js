@@ -2049,9 +2049,12 @@ var EventService = (function () {
     var ref = null;
     var nomes = {};
     if (escopo === 'EVENTO') {
+      // O registro como vale hoje (a correção dele é o mesmo registro: Repository.versaoQueVale); o escopo grava a referência do
+      // lançamento, e os animais são os da versão que vale (Rateio.bases).
       ref = vazio_(fin.ref_event_id) ? fin.event_id : fin.ref_event_id;
-      var anc = cru.cruPorId('EVENTOS', ref);
-      if (!anc || !m.repo.eventoVigente(ref)) erroGeral_(m, 'escopo_tipo', 'JA_ANULADO', 'O registro a que o lançamento se refere não vale mais: escolha outro escopo.');
+      var versao = m.repo.versaoQueVale(ref);
+      var anc = versao ? cru.cruPorId('EVENTOS', versao) : null;
+      if (!anc) erroGeral_(m, 'escopo_tipo', 'JA_ANULADO', 'O registro a que o lançamento se refere foi estornado: escolha outro escopo.');
       else nomes.evento = EventCatalog.nomeEvento(anc.event_type, anc.event_subtype) + ' de ' + br_(anc.event_date);
     } else if (escopo === 'PASTO') {
       ref = !vazio_(c.pasture_id) ? c.pasture_id : nulo_(fin.pasture_id);

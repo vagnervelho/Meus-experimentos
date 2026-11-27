@@ -311,7 +311,9 @@ var Timeline = (function () {
           var fin = repo.porId('FINANCEIRO', a.financial_id);
           var rat = repo.porId('RATEIOS', a.rateio_id);
           if (!fin || !rat || excl[fin.event_id] || excl[rat.event_id] || fin.natureza !== 'AQUISICAO_ANIMAIS') return;
-          out.push({ valor: a.valor_alocado || 0, data_competencia: fin.data_competencia, event_id: rat.event_id, ancora: vazio_(fin.ref_event_id) ? fin.event_id : fin.ref_event_id });
+          // O evento de negócio como vale hoje (a correção dele é o mesmo registro; CONTRATOS, 62.4); estornado, o gravado.
+          var ref = vazio_(fin.ref_event_id) ? fin.event_id : fin.ref_event_id;
+          out.push({ valor: a.valor_alocado || 0, data_competencia: fin.data_competencia, event_id: rat.event_id, ancora: repo.versaoQueVale(ref) || ref });
         });
         return out;
       },

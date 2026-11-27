@@ -103,7 +103,10 @@ var Rateio = (function () {
     var item = function (a, base, estimado) { out.itens.push({ animal_id: a.animal_id, chave: a.codigo_interno || a.animal_id, base: base, estimado: !!estimado, quem: nome_(a) }); };
     var crit = s.criterio;
     if (s.escopo_tipo === 'EVENTO') {
-      var linhas = linhasDoEvento_(L, s.escopo_ref);
+      // Os animais do registro como ele vale hoje (a versão da correção; desenho-base 16.1): estornado, não há como refazer a base.
+      var versao = (L.tx.cru || L.repo).versaoQueVale(s.escopo_ref);
+      if (!versao) { prob('JA_ANULADO', 'escopo_tipo', 'O registro a que o lançamento se refere foi estornado: escolha outro escopo (pasto, rebanho, categoria ou animais escolhidos).'); return out; }
+      var linhas = linhasDoEvento_(L, versao);
       if (!linhas.length) { prob('ESCOPO_SEM_ANIMAIS', 'escopo_tipo', 'O lançamento não se refere a um registro com animais: escolha outro escopo (pasto, rebanho, categoria ou animais escolhidos).'); return out; }
       var manual = {};
       if (crit === 'MANUAL') {

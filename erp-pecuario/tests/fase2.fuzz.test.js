@@ -94,7 +94,10 @@ const { createGas } = require('./harness');
 // transportada na correção, ao parâmetro do fechamento, aos títulos a vencer nem à correção tardia com o cadastro mudado: a 5022 (a
 // primeira identificação e o parâmetro do fechamento), a 5032 (a correção de cadastro e a venda na carência), a 5003 (os títulos a
 // vencer), a 5014 (a baixa transportada) e a 5051 (a correção tardia com o cadastro mudado) chegam.
-const FIXAS = [20261115, 11, 47, 101, 2718, 3001, 3107, 3213, 3318, 9001, 9055, 1009, 1111, 1234, 4242, 777, 57, 8, 1, 31, 56, 262, 29, 445, 505, 611, 503, 273, 267, 5022, 5032, 5003, 5014, 5051];
+// Fuzz das Fases 1 a 4, passada 2: com as interações novas no sorteio, nenhuma das anteriores chegava a uma primeira identificação;
+// a 5241 chega; a 5103 dá o encontro de contas (com a retida baixada sozinha, recusada) e o título dividido corrigido, a 5102 o
+// estorno do rateio antigo da cadeia e a 5114 o fato retroativo sob o rateio.
+const FIXAS = [20261115, 11, 47, 101, 2718, 3001, 3107, 3213, 3318, 9001, 9055, 1009, 1111, 1234, 4242, 777, 57, 8, 1, 31, 56, 262, 29, 445, 505, 611, 503, 273, 267, 5022, 5032, 5003, 5014, 5051, 5241, 5103, 5102, 5114];
 const PASSOS = Number(process.env.FUZZ_PASSOS || 60);
 const N = Number(process.env.FUZZ_SEMENTES || 0);
 const INICIO = process.env.FUZZ_INICIO !== undefined ? Number(process.env.FUZZ_INICIO) : Date.now() % 1000000000;
@@ -214,7 +217,12 @@ test('teste aleatório de todos os comandos da Fase 2 (' + (N ? N + ' sementes n
       'tempo do cadastro: visões igual depois de config.salvar', 'tempo do cadastro: custos igual depois de pasto.salvar',
       'custos: pasto com custo e animais-dia conferidos pelo modelo', 'custos: pasto arrendado com custo', 'avulso: com o registro a que se refere',
       'fase 4: rateioCriterio', 'fase 4: arrendamento', 'fase 4: transferenciaRetroativa', 'fase 4: vendaDepoisDoRateio', 'fase 4: pesagemRetroativa',
-      'fase 4: correcaoRateado', 'fase 4: estornoComParcelaPaga', 'fase 4: aplicacaoNoFechado'].filter((k) => !F.COBERTURA[k]);
+      'fase 4: correcaoRateado', 'fase 4: estornoComParcelaPaga', 'fase 4: aplicacaoNoFechado',
+      // Fuzz das Fases 1 a 4, passada 2 (CONTRATOS, seção 62): as interações novas de fato montadas, a recusa que a interação manda, a
+      // cadeia do rateio, o custo numa data passada pelo modelo e os números numa data antes e depois do cadastro.
+      'fase 4: encontroDeContas', 'fase 4: tituloDivididoCorrigido', 'fase 4: retroativoSobRateio', 'recusa esperada: PARCELA_RETIDA',
+      'cadeia do rateio: o que vale ficou (estorno do antigo)', 'custos em D: conferidos', 'custos em D: animal conferido com o modelo',
+      'tempo do cadastro: números em D conferidos'].filter((k) => !F.COBERTURA[k]);
     assert.deepEqual(semCobertura, [], 'oráculos novos sem nada conferido nas sementes fixas (' + JSON.stringify(F.COBERTURA) + ')');
   }
 });

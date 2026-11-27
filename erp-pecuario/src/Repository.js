@@ -222,6 +222,25 @@ var Repository = (function () {
       var a = avaliar(eventId);
       return !!a && a.vigente;
     }
+    /**
+     * A versão que vale hoje de um registro (desenho-base 16.1: o substituto da correção é o mesmo registro, numa versão nova): o
+     * próprio evento quando vale; senão, o substituto que o anulou, seguindo a cadeia das correções; null quando a cadeia termina
+     * num estorno ou num registro que não vale por outro motivo (a operação que falhou, a importação desfeita). É o "registro a
+     * que o lançamento se refere" (`FINANCEIRO.ref_event_id`) como vale hoje (fuzz das Fases 1 a 4, passada 2; CONTRATOS, 62.4).
+     */
+    function versaoQueVale(eventId) {
+      var id = eventId;
+      for (var guarda = 0; guarda < 10000 && !vazio_(id); guarda++) {
+        var a = avaliar(id);
+        if (!a) return null;
+        if (a.vigente) return id;
+        if (a.status !== 'ESTORNADO' || vazio_(a.anulador_id)) return null;
+        var anulador = cruPorId('EVENTOS', a.anulador_id);
+        if (!anulador || anulador.event_type === 'ESTORNO') return null;
+        id = anulador.event_id;
+      }
+      return null;
+    }
     function idsVigentes_(tabela) {
       return lembrar_('s' + SEP + tabela, function () {
         var pk = Schema.pk(tabela);
@@ -434,7 +453,7 @@ var Repository = (function () {
     function publico() {
       return {
         vigentes: vigentes, porId: porId, por: por, unico: unico, agrupados: agrupados,
-        eventoVigente: eventoVigente, contador: contador, carregada: carregada,
+        eventoVigente: eventoVigente, versaoQueVale: versaoQueVale, contador: contador, carregada: carregada,
         rateioEm: rateioEm, rateiosDoLancamento: rateiosDoLancamento, alocacoesEm: alocacoesEm,
       };
     }
@@ -459,7 +478,7 @@ var Repository = (function () {
       carregar: carregar, carregada: carregada,
       carregadas: function () { return Object.keys(dados); },
       vigentes: vigentes, porId: porId, por: por, unico: unico, agrupados: agrupados,
-      eventoVigente: eventoVigente, avaliar: avaliar, contador: contador,
+      eventoVigente: eventoVigente, versaoQueVale: versaoQueVale, avaliar: avaliar, contador: contador,
       rateioEm: rateioEm, rateiosDoLancamento: rateiosDoLancamento, alocacoesEm: alocacoesEm,
       cru: cru, cruPorId: cruPorId, cruPor: cruPor, linhaDe: linhaDe,
       cabecalho: function (tabela) { return tabela_(tabela).cabecalho.slice(); },

@@ -2484,9 +2484,25 @@ function rateioModelo(S, fid, D) {
   });
   return melhor ? melhor.r : null;
 }
-/** Os animais do registro a que o lançamento se refere (as linhas de sujeito do evento de negócio). */
+/**
+ * A versão que vale hoje de um registro, pelas linhas cruas (desenho-base 16.1; CONTRATOS, 62.4): o próprio evento quando vale;
+ * senão, o substituto da correção que o anulou, seguindo a cadeia; null quando a cadeia termina num estorno ou num registro que
+ * não vale (a importação desfeita, a operação que falhou).
+ */
+function versaoQueValeModelo(S, id) {
+  let x = id;
+  for (let g = 0; g < 1000 && x; g++) {
+    if (S.vig.get(x)) return x;
+    const prox = S.anuladoPor.get(x);
+    const e = prox && S.ev.get(prox);
+    if (!e || e.event_type === 'ESTORNO') return null;
+    x = prox;
+  }
+  return null;
+}
+/** Os animais do registro a que o lançamento se refere (as linhas de sujeito do evento de negócio, na versão que vale hoje). */
 function animaisDoRegistro(S, f) {
-  const anc = f.ref_event_id || f.event_id;
+  const anc = versaoQueValeModelo(S, f.ref_event_id || f.event_id);
   const vistos = new Set();
   return S.t.EVENTO_ANIMAIS.filter((l) => l.event_id === anc && (!l.papel || l.papel === 'SUJEITO') && !vistos.has(l.animal_id) && vistos.add(l.animal_id));
 }
@@ -7521,7 +7537,7 @@ function fatosDasVisoes(S) {
     if (!e || e.pre_marco_zero === true) return;
     L.push({
       fid: f.financial_id, natureza: f.natureza, tipo: f.tipo, valor: f.valor || 0, data: f.data_competencia, ini: f.competencia_inicio || null, fim: f.competencia_fim || null,
-      consumo: f.natureza === 'CUSTEIO' && !!f.product_id, abertura: (contas.get(f.conta_id) || {}).codigo === CONTA_ABERTURA, ancora: f.ref_event_id || f.event_id, pasto: f.pasture_id || null,
+      consumo: f.natureza === 'CUSTEIO' && !!f.product_id, abertura: (contas.get(f.conta_id) || {}).codigo === CONTA_ABERTURA, ancora: versaoQueValeModelo(S, f.ref_event_id || f.event_id) || f.ref_event_id || f.event_id, pasto: f.pasture_id || null,
       parcelas: parcelasPor.get(f.financial_id) || [],
     });
   });
@@ -7748,7 +7764,10 @@ function rateioDesatualizadoModelo(S, r) {
   if (r.escopo_tipo === 'CATEGORIA') return null;
   if (r.escopo_tipo === 'EVENTO') {
     const vistos = new Set();
-    const linhas = S.t.EVENTO_ANIMAIS.filter((l) => l.event_id === r.escopo_ref && (!l.papel || l.papel === 'SUJEITO') && !vistos.has(l.animal_id) && vistos.add(l.animal_id));
+    // Os animais do registro como ele vale hoje (passada 2, CONTRATOS 62.4): estornado, a base não pode mais ser refeita.
+    const versao = versaoQueValeModelo(S, r.escopo_ref);
+    if (!versao) problema = true;
+    const linhas = S.t.EVENTO_ANIMAIS.filter((l) => versao && l.event_id === versao && (!l.papel || l.papel === 'SUJEITO') && !vistos.has(l.animal_id) && vistos.add(l.animal_id));
     if (!linhas.length) problema = true;
     if (crit === 'MANUAL' && lista.some((id) => !vistos.has(id))) problema = true;
     linhas.forEach((l) => {
@@ -8602,17 +8621,20 @@ function oraculoCustosNaData(sis, S, k) {
     const ls = linhasPor.get(id) || [];
     if (ls.some((x) => x.e.pre_marco_zero)) return null;
     const ent = ls.filter((x) => x.l.efeito_inventario === 1);
-    if (ent.length !== 1 || ls.filter((x) => x.l.efeito_inventario === -1).length > 1) return null;
-    return ent[0].e.event_date;
+    const sai = ls.filter((x) => x.l.efeito_inventario === -1);
+    if (ent.length !== 1 || sai.length > 1) return null;
+    return { ent: ent[0].e.event_date, sai: sai.length ? sai[0].e.event_date : null };
   };
+  // A lista de D traz a passagem aberta em D e a que se fechou desde o início do ano de D (o padrão de `de`; não antes do marco).
+  const deLista = D.slice(0, 4) + '-01-01' < S.marco ? S.marco : D.slice(0, 4) + '-01-01';
   const listados = new Map();
   rl.data.itens.forEach((x) => { (listados.get(x.animal_id) || listados.set(x.animal_id, []).get(x.animal_id)).push(x); });
   let conferidos = 0;
   modelo.forEach((m, id) => {
-    const ent = entradaUnica(id);
-    if (!ent || ent > D || !existe(S, id)) return;
+    const p = entradaUnica(id);
+    if (!p || p.ent > D || !existe(S, id) || (p.sai && p.sai <= D && p.sai < deLista)) return;
     const itens = listados.get(id) || [];
-    if (itens.length !== 1) { ruim('FALTA_NA_LISTA', (S.animais.get(id) || {}).codigo_interno + ' (entrada em ' + ent + ', ' + m.n + ' alocação(ões) até D) aparece ' + itens.length + ' vez(es) no custo por animal'); return; }
+    if (itens.length !== 1) { ruim('FALTA_NA_LISTA', (S.animais.get(id) || {}).codigo_interno + ' (entrada em ' + p.ent + (p.sai ? ', saída em ' + p.sai : '') + ', ' + m.n + ' alocação(ões) até D) aparece ' + itens.length + ' vez(es) no custo por animal'); return; }
     const x = itens[0];
     const srv = [x.custeio, x.receitas, x.despesas_venda, x.sanitario, x.alimentacao, x.reproducao, x.outros, x.aquisicao === null ? 0 : x.aquisicao];
     const mod = [m.CUSTEIO, m.RECEITA, m.DESPESA_VENDA, m.SANITARIO, m.ALIMENTACAO, m.REPRODUCAO, m.OUTROS, m.AQUISICAO_ANIMAIS];

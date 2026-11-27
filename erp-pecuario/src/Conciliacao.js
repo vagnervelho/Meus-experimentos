@@ -111,6 +111,11 @@ var Conciliacao = (function () {
    * data_pagamento, valor_pago, juros_multa, desconto}], alocacoes: [{animal_id, valor}]}. Permanências de cada animal com
    * alocação de aquisição: [{entrada: {event_id, data}, saida: {event_id, data, linha} | null}], na ordem canônica.
    */
+  /** O evento de negócio do lançamento (o `ref_event_id` ou o criador) na versão que vale hoje; sem ela (estornado), o gravado. */
+  function ancoraDe_(repo, fin) {
+    var ref = vazio_(fin.ref_event_id) ? fin.event_id : fin.ref_event_id;
+    return repo.versaoQueVale(ref) || ref;
+  }
   function fatos(tx, opcoes) {
     var so = opcoes && opcoes.animais ? Utils.indexarPor(opcoes.animais.map(function (id) { return { id: id }; }), 'id') : null;
     var repo = tx.repo;
@@ -129,7 +134,8 @@ var Conciliacao = (function () {
       if (!ev) return;
       var conta = contas[fin.conta_id] || null;
       var l = {
-        financial_id: fin.financial_id, event_id: fin.event_id, ancora: vazio_(fin.ref_event_id) ? fin.event_id : fin.ref_event_id,
+        // O evento de negócio como vale hoje (a correção dele é o mesmo registro: Repository.versaoQueVale; CONTRATOS, 62.4).
+        financial_id: fin.financial_id, event_id: fin.event_id, ancora: ancoraDe_(repo, fin),
         natureza: fin.natureza, tipo: fin.tipo, valor: fin.valor || 0, data: fin.data_competencia,
         inicio: vazio_(fin.competencia_inicio) ? null : fin.competencia_inicio, fim: vazio_(fin.competencia_fim) ? null : fin.competencia_fim,
         consumo: fin.natureza === 'CUSTEIO' && !vazio_(fin.product_id),

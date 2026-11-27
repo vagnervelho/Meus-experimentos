@@ -1200,8 +1200,8 @@ var FinancialService = (function () {
     var motivo = !ativo ? 'O lançamento não vale mais (o registro dele foi estornado ou corrigido).'
       : SEM_RATEIO.indexOf(fin.natureza) >= 0 ? (fin.natureza === 'ESTOQUE_INSUMOS' ? 'A compra de insumo vira custo do animal na aplicação (o consumo), não na compra.' : 'O não operacional não é custo nem receita de animal.')
         : ev.pre_marco_zero === true ? 'O lançamento é anterior ao marco zero.' : null;
-    var ancora = vazio_(fin.ref_event_id) ? fin.event_id : fin.ref_event_id;
-    var temAnimais = tx.cru.cruPor('EVENTO_ANIMAIS', 'event_id', ancora).length > 0;
+    var ancora = tx.cru.versaoQueVale(vazio_(fin.ref_event_id) ? fin.event_id : fin.ref_event_id);
+    var temAnimais = !!ancora && tx.cru.cruPor('EVENTO_ANIMAIS', 'event_id', ancora).length > 0;
     var escopos = Object.keys(Rateio.CRITERIOS_DO_ESCOPO).filter(function (e) { return (e !== 'EVENTO' || temAnimais) && (!cem || e === 'EVENTO') && (!arrend || e === 'PASTO'); });
     var criterios = {};
     escopos.forEach(function (e) { criterios[e] = Rateio.CRITERIOS_DO_ESCOPO[e].filter(function (c) { return !arrend || c === 'DIAS_PERMANENCIA'; }); });
