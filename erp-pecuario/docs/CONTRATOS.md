@@ -1926,6 +1926,12 @@ igual antes e depois dos fatos de julho em diante). `tests/regras.fase4.test.js`
 `tests/unitofwork.adversarial.test.js`: `parcela.baixar` entra como o comando-modelo da Fase 4 (09, seção 5: `baixaParcela`, a 1ª
 parcela da compra paga com desconto) na varredura das três primitivas, na varredura das portas e nos subconjuntos densos.
 
+**Decisões.** O saldo inicial do caixa (`caixa_saldo_inicial`) continua aceitando valor negativo: é a observação de uma conta no
+vermelho, não um valor de lançamento (RN-075 vale para os lançamentos, as parcelas, as baixas, os preços e os rateios). As baixas da
+demonstração vão nos dias 10 e 25 (até 15 dias depois do vencimento, sem juros, salvo o título marcado no plano). Nenhum comando e
+nenhuma consulta nova: o teste aleatório não ganhou entrada; a leva desta etapa (105 sementes novas × 100 passos, 9740000 a
+9740104) deu 6.222 aceitos, 3.413 recusados e 0 falhas.
+
 ## 22. Interface: núcleo e componentes (E1.9, parte 1) — `Index`, `Styles`, `JavaScript`, `Components`, `Dashboard`
 
 SPA no HtmlService, sem biblioteca externa nem CDN (seção 17 do desenho-base). Tudo é montado por nós DOM (`Util.h`), nunca

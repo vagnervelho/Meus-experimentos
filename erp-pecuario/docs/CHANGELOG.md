@@ -2718,3 +2718,63 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   tem o modo da tabela (aplica-se em massa depois); o peso de referência e as regras das categorias e os parâmetros são lidos como
   estão hoje (a exceção documentada da viagem no tempo, seção 46), e o rendimento da arroba fica gravado no preço; a conferência da
   linha de preço entra na checagem FINANCEIRO, sem checagem nova. `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
+
+## 27/11/2026 — Fase 4, ACEITAÇÃO: cenários de nível 2, base de demonstração com o ano financeiro, jornada e mapa RN → teste
+
+- `runAcceptanceTests` com os cenários da Fase 4 (CONTRATOS, seção 21.1), depois do CT-18 e antes do CT-10, cada um com pastos e
+  parceiros próprios e o fim em `sistema.integridade` sem erro; na base compartilhada, cada número do financeiro é a diferença entre
+  a consulta de antes do cenário e a de depois: **CT-15** inteiro (o valor pago que não fecha, a baixa, o estorno recusado, a correção
+  que transporta a baixa e leva o custo de R$ 3.010,00 a R$ 3.100,00, a parcela paga que não muda, o desfazer e o estorno); **CT-19**
+  inteiro (o caso do 07, seção 2.2, nos dez meses que cabem no ano da base de teste, com o mês do arrendamento de 30 dias ou mais e o
+  período do dia 1 ao 30: o resultado de cada mês, o caixa ao lado, o resultado de cada animal, os nove termos da identidade nas três
+  datas e tudo de novo depois de estornar a venda); **FINANCEIRO** (RN-081 — data futura, antes da competência, desconto do tamanho
+  da parcela, parcela já paga —, RN-082 pelo caso de 09, seção 4.1 — o mês fechado pelo comando, a baixa no dia 15 com o aviso e a
+  justificativa, a reabertura —, a baixa em parte, o desdobramento, juros, desconto, o desfazer e a nova baixa, RN-083 — o aporte no
+  caixa e fora do resultado — e o fluxo de caixa realizado igual ao caixa do resultado); **PATRIMONIO** (085 a 087 de 09, seção 4.1:
+  o valor manual vencido que cai para a categoria, a vaca sem referência fora da soma e contada, o peso vencido estimado, a frase da
+  cobertura, os três rótulos nunca somados, o preço geral retroativo). O **CT-03** roda inteiro (o resultado do mês da compra) e o
+  **CT-13** ganhou os 1.000 sorteios com semente fixa pela conta do servidor. Nenhum passo da Fase 4 fica `NAO_SE_APLICA`.
+- Base de demonstração (`TEST_PLAN = DEMO`): o **ano financeiro** — os 12 meses inteiros antes do fim do plano, com sorteio próprio
+  (semente 20261127) — com o sal da recria rateado por cabeça no pasto, a energia, o diesel, os salários (e o 13º), a contabilidade
+  e a roçada de um pasto por trimestre (rateada pelos dias), o arrendamento do pasto do vizinho nos meses em que ele tem gado
+  (rateado pelos dias no dia 1 do mês seguinte), os preços de referência do mês e das categorias; as **baixas de toda a
+  demonstração** em lote nos dias 10 e 25 (compras, vendas, doses, vermífugo — comprado agora antes de cada vermifugação —, a visita
+  da veterinária, a receita do descarte e os avulsos), uma baixa em parte, um desdobramento, uma baixa desfeita e refeita, juros e
+  desconto, e o penúltimo mês fechado no fim. 577 comandos (eram 410), sem nenhuma recusa nem aviso aceito; a conferência final lê do
+  servidor a conciliação em todo fim de mês do marco zero a hoje, o resultado do ano, o patrimônio mensal, o fechamento e os títulos
+  (`demonstracao.financeiro`); `fora_desta_fase` ficou vazio. Marcadores novos `@k`, `@c`, `@l`, `@t`, `@u`; o comando de título já
+  gravado não é refeito na reexecução (`estado: true`). A base de demonstração gravada antes desta etapa não segue o plano novo
+  (os números `seed:<n>` mudaram): para refazê-la, apague a propriedade `DEMO_SPREADSHEET_ID` antes de rodar.
+- `tests/jornada.fase4.test.js` (novo): um ano só pela `api()`, com o relógio andando dia a dia, conferido contra um modelo
+  independente que refaz o maior resto, os dias de permanência e a competência por período: o caixa, o resultado e os nove termos da
+  identidade em cada fim de mês (e hoje), o fluxo com o saldo inicial, o resultado do ano com a ponte e o custeio não alocado, o
+  resultado de cada garrote do lote vendido e do que morreu, o patrimônio mensal com o custo ao lado e a conciliação de junho que
+  não muda com os fatos de depois; projeção = reconstrução, invariantes e a identidade depois de cada comando.
+- `tests/regras.fase4.test.js` (novo): o mapa RN-075 a RN-087 (e RN-046) → teste, verificável; os casos 082 e 085 a 087 de 09, seção
+  4.1, como passos dos cenários; os testes da Fase 4 de 09, seção 8 (CT-13, CT-15 e CT-19 nos níveis 1 e 2, a baixa e o rateio na
+  tela, a conciliação sobre a base de demonstração); e o teste novo de RN-075 e RN-076 nos comandos da Fase 4.
+- Achado do teste novo de RN-075 (escrito antes do conserto e conferido falhando sem ele): o valor pago da baixa com fração de
+  centavo ou em texto derrubava `parcela.baixar` (e a prévia, `parcela.simular`) com INTERNAL; agora é VALIDATION
+  `VALOR_FORA_DA_FAIXA` no campo `valor_pago` (`Caixa`), e as mensagens de juros e desconto dizem "zero ou mais, em reais com até 2
+  casas".
+- `tests/unitofwork.adversarial.test.js`: `parcela.baixar` entra como o comando-modelo da Fase 4 das quedas (09, seção 5:
+  `baixaParcela`) na varredura das três primitivas, na das portas e nos subconjuntos densos.
+- Teste aleatório (nenhum comando nem consulta nova nesta etapa; o conserto do valor pago é do tratador que o gerador já usa):
+  105 sementes novas × 100 passos (9740000 a 9740104, 3 processos de 35): 6.222 aceitos, 3.413 recusados, **0 falhas**; a
+  conciliação conferida em 5.901 passos (55.269 fins de mês), o patrimônio em 11.622 (79.934 animais contra o modelo), 144 baixas
+  (16 em lote, 20 em parte), 28 desfeitas, 23 parcelas divididas, 8 baixas transportadas na correção, 19 meses fechados e 3
+  reabertos; a viagem no tempo comparou 869.153 unidades e 188.153 consultas foram conferidas depois das correções sem mudança.
+- Executado com o código final: `npm test` antes de mexer, 1.007 testes, 1.007 aprovados, 0 falhas (978 s); no fim, **1.013 testes,
+  1.013 aprovados, 0 falhas** (1.024 s; a aceitação no fake em 29 s, a base de demonstração em 185 s e a retomada dela em 111 s, a
+  jornada da Fase 4 em 5 s). `npm run ui:check`: estática verde (página inicial montada com 369 KB de 450 KB; sob demanda, Import
+  48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 81 KB, Events 31 KB e Settings 41 KB, de 150 KB cada) e **240
+  testes de navegador, 240 aprovados, 0 falhas** (613 s). Nenhuma tela mudou nesta etapa.
+- Decisões (CONTRATOS, seção 21.1): o CT-19 do nível 2 roda nos dez meses que cabem no ano da base de teste, com o período do
+  arrendamento do dia 1 ao 30 (os números do 07 valem em qualquer mês de 30 dias ou mais), e cada número da base compartilhada é a
+  diferença entre antes e depois do cenário; os casos de 09, seção 4.1, da Fase 4 ganharam os cenários FINANCEIRO e PATRIMONIO; na
+  demonstração, o arrendamento só nos meses que começam com gado no pasto arrendado ("às vezes", PR-12), as baixas nos dias 10 e 25
+  (o título é pago até 15 dias depois do vencimento, sem juros, salvo o que o plano marca), e o comando de título já gravado não é
+  refeito na reexecução (a parcela dele já não está como estava); o saldo inicial do caixa pode ser negativo (é a observação de uma
+  conta no vermelho: RN-075 vale para os valores dos lançamentos, das parcelas, das baixas, dos preços e dos rateios); `parcela.baixar`
+  é o comando-modelo das quedas da Fase 4. Nenhuma rota nova (78: 51 canônicas e 27 extras). `docs/fase-0/` não mudou. Esta etapa
+  não fez commit nem push.

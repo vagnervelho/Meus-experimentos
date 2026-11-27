@@ -2407,6 +2407,8 @@ registrarTipo('LANCAMENTO_FINANCEIRO', {
     if (s.parceiro) campos.partner_id = s.parceiro;
     if (s.ini) { campos.competencia_inicio = s.ini; campos.competencia_fim = s.fim; }
     if (s.pasto) campos.pasture_id = s.pasto;
+    // Fuzz das Fases 1 a 4, passada 1: o custo de um registro de negócio cobrado depois (o registro a que se refere).
+    if (s.ref) campos.ref_event_id = s.ref;
     return { tipo: 'LANCAMENTO_FINANCEIRO', campos, parcelas: s.parcelas.map((p) => Object.assign({ data_vencimento: p.venc }, p.valor ? { valor: p.valor } : {}, p.pago ? { pago_em: p.pago } : {})) };
   },
   animais: () => [],
@@ -2421,6 +2423,7 @@ registrarTipo('LANCAMENTO_FINANCEIRO', {
     if (f.partner_id) s.parceiro = f.partner_id;
     if (f.competencia_inicio) { s.ini = f.competencia_inicio; s.fim = f.competencia_fim; }
     if (f.pasture_id) s.pasto = f.pasture_id;
+    if (f.ref_event_id) s.ref = f.ref_event_id;
     return s;
   },
   mutarValores: (c) => { const { s, S, rnd, P } = c; s.valor = sorteio(rnd, [2, 1000, 45000, 99999]); preencherAvulso(S, rnd, s, P); },
@@ -2439,6 +2442,8 @@ registrarTipo('LANCAMENTO_FINANCEIRO', {
     if (fins.length !== 1 || f.conta_id !== cp.conta_id || f.valor !== cp.valor || f.natureza !== conta.natureza || f.data_competencia !== E.event_date) { erro('lançamento avulso gravado ' + JSON.stringify(fins.map((x) => [x.conta_id, x.valor, x.natureza, x.data_competencia]))); return; }
     if ((f.competencia_inicio || null) !== (cp.competencia_inicio || null) || (f.competencia_fim || null) !== (cp.competencia_fim || null) || (f.pasture_id || null) !== (cp.pasture_id || null)) erro('período ou pasto do avulso ' + JSON.stringify([f.competencia_inicio, f.competencia_fim, f.pasture_id]) + ', pedido ' + JSON.stringify([cp.competencia_inicio, cp.competencia_fim, cp.pasture_id]));
     if (NATUREZAS_AVULSO.indexOf(f.natureza) < 0) erro('avulso aceito na natureza ' + f.natureza);
+    if ((f.ref_event_id || null) !== (cp.ref_event_id || null)) erro('o registro a que o avulso se refere é ' + f.ref_event_id + ', pedido ' + cp.ref_event_id);
+    else if (cp.ref_event_id) contar('avulso: com o registro a que se refere');
     const ps = S.t.PARCELAS.filter((p) => p.financial_id === f.financial_id && p.status !== 'CANCELADA').sort((a, b) => a.parcela_num - b.parcela_num);
     if (ps.length !== d.parcelas.length || ps.reduce((t, p) => t + p.valor, 0) !== f.valor) erro('parcelas do avulso ' + JSON.stringify(ps.map((p) => p.valor)) + ' para ' + f.valor);
     d.parcelas.forEach((x, i) => {
