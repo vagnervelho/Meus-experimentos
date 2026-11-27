@@ -4,7 +4,8 @@
  *
  * - Varredura exaustiva: a execução morre DEPOIS de cada escrita individual (cada chamada de serviço que escreve, e
  *   cada chamada de porta: marcador, flush, versão, lock) de um comando de evento que grava em várias abas, dos
- *   comandos-modelo da Fase 2 (venda do CT-04, correção de compra do CT-18, estorno de transferência do CT-07) e de
+ *   comandos-modelo da Fase 2 (venda do CT-04, correção de compra do CT-18, estorno de transferência do CT-07), o da Fase 4
+ *   (`parcela.baixar`: a 1ª parcela da compra paga com desconto; 09, seção 5) e de
  *   comandos sem evento (criação e edição de cadastro); em cada ponto, chegam nenhuma, todas, cada prefixo e
  *   subconjuntos aleatórios (semente fixa) das escritas pendentes. Depois da recuperação valem os invariantes:
  *   (1) tudo ou nada; (2) projeções = reconstrução pelos eventos vigentes; (3) nenhuma linha vigente órfã;
@@ -319,6 +320,39 @@ function desfechoEstornoTransferencia(amb, e, confirmado, msg, prep) {
     animais: r.animais.map((a) => ({ animal_id: a.animal_id, codigo_interno: a.codigo_interno, brinco: a.brinco, sexo: a.sexo, situacao_cadastral: a.situacao_cadastral, pasto_atual_id: a.pasto_atual_id })),
   };
 }
+// A baixa de parcela (09, seção 5: o comando-modelo da Fase 4): a 1ª parcela da compra de 0801 a 0803 (R$ 4.500,00, vence em
+// 05/12) paga em 12/11 com R$ 10,00 de desconto. Comando sem evento: a alteração auditada da parcela (PARCELAS, AUDITORIA,
+// OPERACOES) e a situação do pagamento do lançamento na fase C.
+const DATA_BAIXA = '2026-11-12';
+function prepararBaixa(amb) {
+  const prep = prepararCompra(amb);
+  const G = amb.G;
+  const r = amb.read({ rota: 'teste.parcela', reads: G.FinancialService.leituras(), acessoCru: true, tratador: (tx) => {
+    const fin = tx.cru.cruPor('FINANCEIRO', 'event_id', prep.eventId).filter((f) => f.valor === 900000)[0];
+    return { fin: fin.financial_id, parcela: tx.cru.cruPor('PARCELAS', 'financial_id', fin.financial_id).filter((p) => p.parcela_num === 1)[0].parcela_id };
+  } }).dados;
+  return Object.assign(prep, r);
+}
+function desfechoBaixa(amb, e, confirmado, msg, prep) {
+  const G = amb.G;
+  oraculosIndependentes(amb, msg, [DATA_COMPRA, '2026-11-13']);
+  const r = amb.read({ rota: 'teste.baixa', reads: G.FinancialService.leituras(), acessoCru: true, tratador: (tx) => ({
+    proj: G.Timeline.conferir(tx), fin: G.FinancialService.conferir(tx),
+    parcela: tx.cru.cruPorId('PARCELAS', prep.parcela), lancamento: tx.cru.cruPorId('FINANCEIRO', prep.fin),
+    pagar: G.FinancialService.titulos(tx.repo, null).a_pagar,
+  }) }).dados;
+  assert.deepEqual(r.proj, [], msg + ': (2) projeção = reconstrução');
+  assert.deepEqual(r.fin, [], msg + ': (2) invariantes financeiras (03b, 14), a situação do pagamento do lançamento pelas parcelas');
+  const op = e.OPERACOES.find((o) => o.idempotency_key === 'k-baixa' && o.status === 'CONFIRMADA');
+  assert.equal(!!op, confirmado, msg + ': (1) a baixa vale exatamente quando o commit chegou');
+  const p = r.parcela;
+  if (!confirmado) {
+    assert.deepEqual([p.status, p.data_pagamento || null, p.valor_pago || null, p.desconto || null, r.lancamento.status_pagamento, r.pagar], ['ABERTA', null, null, null, 'ABERTO', 903000], msg + ': (1) tudo como antes');
+    return null;
+  }
+  assert.deepEqual([p.status, p.data_pagamento, p.valor_pago, p.desconto, p.forma_pagamento, r.lancamento.status_pagamento, r.pagar], ['LIQUIDADA', DATA_BAIXA, 449000, 1000, 'PIX', 'PARCIAL', 453000], msg + ': (1) a baixa inteira');
+  return { parcelas: [p] };
+}
 const CENARIOS = {
   evento: {
     chave: 'chave-evento-1',
@@ -397,6 +431,13 @@ const CENARIOS = {
       },
     }),
     desfecho: desfechoVenda,
+  },
+  baixaParcela: {
+    chave: 'k-baixa',
+    ambiente: { projecoes: (G) => G.Timeline.porta(), propriedade: false },
+    preparar: prepararBaixa,
+    comando: (amb, prep) => amb.G.Caixa.comandoBaixar({ idempotencyKey: 'k-baixa', dados: { parcela_id: prep.parcela, data_pagamento: DATA_BAIXA, desconto: 1000, forma_pagamento: 'PIX' } }),
+    desfecho: desfechoBaixa,
   },
   estornoTransferencia: {
     chave: 'k-est-transf',
@@ -533,9 +574,9 @@ function subconjuntosDensos(p, semente) {
   const rnd = A.aleatorio(semente);
   return Array.from({ length: 24 }, (_, i) => Array.from({ length: p }, () => rnd() < [0.1, 0.5, 0.9][i % 3]));
 }
-test('subconjuntos densos (SPREADSHEET_APP, 09 seção 5): venda, estorno de transferência e correção de compra mortos ANTES de cada flush, com o buffer cheio, em muitos subconjuntos das escritas pendentes; tudo ou nada, invariantes e reenvio', () => {
+test('subconjuntos densos (SPREADSHEET_APP, 09 seção 5): venda, estorno de transferência, correção de compra e baixa de parcela mortos ANTES de cada flush, com o buffer cheio, em muitos subconjuntos das escritas pendentes; tudo ou nada, invariantes e reenvio', () => {
   let casos = 0;
-  for (const nome of ['venda', 'estornoTransferencia', 'correcaoCompra']) {
+  for (const nome of ['venda', 'estornoTransferencia', 'correcaoCompra', 'baixaParcela']) {
     const cen = CENARIOS[nome];
     const ref = ambiente(ambienteDo('SPREADSHEET_APP', cen));
     const passos = rodarInstrumentado(ref, cen.comando(ref, cen.preparar(ref)), {}).chamadas;

@@ -299,7 +299,7 @@ test('jornada da Fase 4 pela API: um ano de caixa e de competência (compra, vac
   };
   /** O rateio por cabeça entre os animais do lote no pasto (no dia), pelo modelo. */
   const lote = Array.from({ length: 10 }, (_, i) => 'G' + String(i + 1).padStart(2, '0'));
-  const noPasto = { };
+  const noPasto = {};
   const ratearPorCabeca = (a, rots) => { Object.assign(a.l.aloc, ratearModelo(a.l.valor, rots.map((rot) => ({ rot, base: 1, codigo: Mo.animais[rot].codigo })))); };
 
   // 3. O ano, dia a dia. A agenda: [dia, ordem, ação]; no mesmo dia, pela ordem.

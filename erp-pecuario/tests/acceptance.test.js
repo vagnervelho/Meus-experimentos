@@ -1,15 +1,16 @@
 'use strict';
 /**
- * Aceitação (E1.12, Fase 2 e Fase 3): roda no Node, sobre os fakes do harness, os MESMOS cenários que runAcceptanceTests
+ * Aceitação (E1.12, Fases 2, 3 e 4): roda no Node, sobre os fakes do harness, os MESMOS cenários que runAcceptanceTests
  * roda na conta do dono (09, seção 8): CT-09 inteiro (saídas, brinco, mãe, pasto, data, reentrada), os da Fase 2 (CT-01,
  * CT-02, CT-03, CT-04, CT-07, CT-08, CT-13 na compra, CT-14, CT-17 e CT-18 com a compra), os da Fase 3 (CT-05, CT-06 e os
  * casos de 09, seção 4.1: SANIDADE — lote vencido, estoque insuficiente, carência na agenda e na venda, o exemplo de 05,
  * seção 4.7, e a aplicação única —, ESTOQUE — o exemplo de 03a, seção 4.7 — e REPRODUCAO — RN-060, 061, 064 e 066 e os
- * desfechos da estação), CT-10, CT-11, CT-12 com a
- * reconciliação, CT-20 e o ensaio de restauração, com a nota do "cenário que usa peça de fase posterior" (passos
- * NAO_SE_APLICA). O lock disputado, que uma execução real não consegue provocar sozinha, entra por `injetar`. Também: a
+ * desfechos da estação), os da Fase 4 (CT-03 inteiro, CT-13 com os 1.000 sorteios, CT-15, CT-19 e os casos de 09, seção 4.1:
+ * FINANCEIRO — RN-081 a RN-083 e o 082 — e PATRIMONIO — 085 a 087), CT-10, CT-11, CT-12 com a reconciliação, CT-20 e o ensaio de
+ * restauração, com a nota do "cenário que usa peça de fase posterior" (passos NAO_SE_APLICA). O lock disputado, que uma execução real não consegue provocar sozinha, entra por `injetar`. Também: a
  * base real não muda, o teste é retomável, falha de cenário aparece no relatório (e uma conta errada do servidor faz o
- * cenário falhar), a base de demonstração (só por comandos, sem recusa) e o diagnóstico do spike. No fim da rodada,
+ * cenário falhar), a base de demonstração (só por comandos, sem recusa; desde a Fase 4, com o ano financeiro e a conciliação em
+ * todo fim de mês) e o diagnóstico do spike. No fim da rodada,
  * projeção = reconstrução e as invariantes do financeiro na base de teste.
  */
 const test = require('node:test');
@@ -21,10 +22,10 @@ const FIXTURE = require('./fixtures/coercao.json');
 const { js, USUARIO } = S;
 const CENARIOS = ['PREPARO', 'CT-09', 'CT-01', 'CT-02', 'CT-03', 'CT-04', 'CT-05', 'CT-06', 'SANIDADE', 'ESTOQUE', 'REPRODUCAO', 'CT-07', 'CT-08', 'CT-13', 'CT-14', 'CT-17', 'CT-18', 'CT-15', 'CT-19', 'FINANCEIRO', 'PATRIMONIO', 'CT-10', 'CT-12', 'RESTAURACAO', 'CT-20', 'CT-11', 'ISOLAMENTO'];
 /**
- * Passos que ainda não rodam (peça de fase posterior ou só na conta do dono), com a situação esperada. O CT-09 roda
- * inteiro desde a venda e o CT-12 com a reconciliação (Fase 2); ficam o resultado gerencial (CT-03, Fase 4) e o que só a
- * conta do dono prova. O rateio por evento RATEIO (CT-13 c a f) roda desde a Fase 4, E4.3. A pesagem (Fase 3) roda: CT-05 inteiro, o passo 3
- * do CT-10, o dia da venda do CT-17 (b) e a massa do CT-18.
+ * Passos que ainda não rodam (só na conta do dono ou prova sobre o fake), com a situação esperada. O CT-09 roda inteiro desde a
+ * venda e o CT-12 com a reconciliação (Fase 2); o CT-03 inteiro desde a Fase 4 (o resultado gerencial do mês da compra). O
+ * rateio por evento RATEIO (CT-13 c a f) roda desde a Fase 4, E4.3. A pesagem (Fase 3) roda: CT-05 inteiro, o passo 3 do CT-10,
+ * o dia da venda do CT-17 (b) e a massa do CT-18.
  */
 const FORA = {
   'CT-10': { 6: 'PENDENTE_NA_CONTA_DO_DONO' },
@@ -49,7 +50,7 @@ function situacoes(rel) {
   return Object.fromEntries(rel.cenarios.map((c) => [c.id, c.situacao]));
 }
 
-test('aceitação das Fases 1 a 3 no fake: todos os cenários passam; só ficam de fora os passos de fase posterior; a base real não muda; no fim, projeção = reconstrução na base de teste', () => {
+test('aceitação das Fases 1 a 4 no fake: todos os cenários passam; só ficam de fora os passos de fase posterior; a base real não muda; no fim, projeção = reconstrução na base de teste', () => {
   const s = S.sistema({ order: 'reverse' });
   s.evento('registrar', S.entradaInicial([S.bicho({ brinco: '1' }), S.bicho({ brinco: '2' })]), 'prod-1');
   const antes = retratoProducao(s);
@@ -151,7 +152,7 @@ test('falha de cenário aparece no relatório (não é engolida) e não impede o
   assert.equal(r2.resumo.cenarios.FALHOU, 1);
 });
 
-test('base de demonstração (TEST_PLAN = DEMO): a composição de 09, seção 7 (240 + 255 − 240 … = 304 ativos) e os manejos da Fase 3 (pesagens, vacinações e vermifugações pelo protocolo, estações com diagnóstico, partos e desmama, castração, ocorrências), só por comandos e sem recusa, planilha DEMO com faixa BASE DE TESTE, idempotente e sem tocar a base real', () => {
+test('base de demonstração (TEST_PLAN = DEMO): a composição de 09, seção 7 (240 + 255 − 240 … = 304 ativos), os manejos da Fase 3 (pesagens, vacinações e vermifugações pelo protocolo, estações com diagnóstico, partos e desmama, castração, ocorrências) e o ano financeiro da Fase 4 (avulsos, rateios, arrendamento pelos dias, baixas, preços, fechamento; a conciliação em todo fim de mês), só por comandos e sem recusa, planilha DEMO com faixa BASE DE TESTE, idempotente e sem tocar a base real', () => {
   const s = S.sistema();
   const antes = retratoProducao(s);
   s.gas.props.script.setProperty('TEST_PLAN', 'DEMO');

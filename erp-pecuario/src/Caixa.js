@@ -203,8 +203,10 @@ var Caixa = (function () {
       var desconto = vazio_(x.desconto) ? 0 : x.desconto;
       if (!inteiroNaoNegativo_(valor) || valor === 0) { col.erro(det_('VALOR_FORA_DA_FAIXA', 'valor', quem + 'o valor baixado precisa ser maior que zero, em centavos inteiros.', { indice: i })); return; }
       if (valor > p.valor) { col.erro(det_('VALOR_FORA_DA_FAIXA', 'valor', quem + 'o valor baixado (' + reais_(valor) + ') é maior que o da parcela (' + reais_(p.valor) + '). Juros e multa vão no campo próprio.', { indice: i })); return; }
-      if (!inteiroNaoNegativo_(juros)) { col.erro(det_('VALOR_FORA_DA_FAIXA', 'juros_multa', quem + 'juros e multa não podem ser negativos (centavos inteiros).', { indice: i })); return; }
-      if (!inteiroNaoNegativo_(desconto)) { col.erro(det_('VALOR_FORA_DA_FAIXA', 'desconto', quem + 'o desconto não pode ser negativo (centavos inteiros).', { indice: i })); return; }
+      if (!inteiroNaoNegativo_(juros)) { col.erro(det_('VALOR_FORA_DA_FAIXA', 'juros_multa', quem + 'juros e multa precisam ser zero ou mais, em reais com até 2 casas (centavos inteiros).', { indice: i })); return; }
+      if (!inteiroNaoNegativo_(desconto)) { col.erro(det_('VALOR_FORA_DA_FAIXA', 'desconto', quem + 'o desconto precisa ser zero ou mais, em reais com até 2 casas (centavos inteiros).', { indice: i })); return; }
+      // RN-075: o valor pago informado é dinheiro (centavos inteiros, zero ou mais) antes de ser comparado com a conta.
+      if (!vazio_(x.valor_pago) && !inteiroNaoNegativo_(x.valor_pago)) { col.erro(det_('VALOR_FORA_DA_FAIXA', 'valor_pago', quem + 'o valor pago precisa ser zero ou mais, em reais com até 2 casas (centavos inteiros).', { indice: i })); return; }
       if (desconto >= valor) { col.erro(det_('VALOR_FORA_DA_FAIXA', 'desconto', quem + 'o desconto (' + reais_(desconto) + ') precisa ser menor que o valor baixado (' + reais_(valor) + ').', { indice: i })); return; }
       var pago = valor + juros - desconto;
       if (!vazio_(x.valor_pago) && x.valor_pago !== pago) { col.erro(det_('VALOR_PAGO_DIVERGENTE', 'valor_pago', quem + 'o valor pago precisa ser o valor (' + reais_(valor) + ') + juros e multa (' + reais_(juros) + ') − desconto (' + reais_(desconto) + ') = ' + reais_(pago) + '; foi informado ' + reais_(x.valor_pago) + '.', { indice: i })); return; }

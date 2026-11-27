@@ -2,14 +2,15 @@
  * TestRunner — testes de nível 2 e base de demonstração (09-plano-de-testes.md, seções 1, 7 e 8; desenho-base 9 e 17).
  *
  * runAcceptanceTests: cria pela Drive API uma planilha temporária ("ERP Pecuário — BASE DE TESTE", pasta Testes, ID em
- * TEST_SPREADSHEET_ID), roda nela o setup e os cenários de aceitação das Fases 1 e 2 com os serviços reais — sempre pela
+ * TEST_SPREADSHEET_ID), roda nela o setup e os cenários de aceitação das Fases 1 a 4 com os serviços reais — sempre pela
  * Api, com `ambiente: 'TESTE'` —, grava o relatório em JSON na pasta Testes e nunca toca a base real (SPREADSHEET_ID e a
  * versão dela são conferidos no fim). É retomável: perto de 4 minutos para, guarda o cursor e continua na chamada
  * seguinte. Os MESMOS cenários rodam no Node (tests/acceptance.test.js), sobre os fakes do harness. O que só se prova
  * com duas execuções reais (lock disputado) entra por `opcoes.injetar` no Node e fica para a página de concorrência
  * na conta do dono.
- * Com TEST_PLAN = DEMO, gera a base de demonstração (a composição de 09, seção 7: 304 ativos e três anos de eventos, só
- * pelos comandos, sem nenhuma recusa) na planilha DEMO.
+ * Com TEST_PLAN = DEMO, gera a base de demonstração (a composição de 09, seção 7: 304 ativos e três anos de eventos, com
+ * o ano financeiro da Fase 4 e as baixas de todos os títulos vencidos, só pelos comandos, sem nenhuma recusa) na planilha
+ * DEMO, e confere no fim, pelo servidor, a conciliação das três visões em todo fim de mês.
  * runDiagnostics: os itens do spike (seção 17) com relatório sem dado sensível.
  */
 var TestRunner = (function () {
@@ -284,7 +285,7 @@ var TestRunner = (function () {
   }
   var FORMATO_CSV = { delimitador: ';', codificacao: 'UTF-8', formato_data: 'dd/MM/yyyy', decimal: ',' };
 
-  // ------------------------------------------------------------------ cenários de aceitação (Fases 1 a 3) ----
+  // ------------------------------------------------------------------ cenários de aceitação (Fases 1 a 4) ----
   /**
    * Cada CT roda só com o que as fases entregues trazem (09, seção 8, "cenário que usa peça de fase posterior"); a
    * parte que depende de fase futura fica NAO_SE_APLICA, com o motivo, e é conferida na fase que entrega a peça.
@@ -1452,7 +1453,7 @@ var TestRunner = (function () {
           igual_(mapa_(doCaso(), 'brinco', function (x) { return x.resultado.valor; }), { 1901: 267554, 1902: 235265, 1903: -307479 }, 'resultado realizado de cada animal');
         });
         var c1;
-        t.passo('ident', 'A identidade das três visões fecha ao centavo em ' + 'fim de M0+3, M0+8 e M0+9: resultado acumulado de −3.787,33, 1.708,40 e 1.708,40 = caixa + a receber − a pagar + custo do rebanho ativo + insumos em estoque', function () {
+        t.passo('ident', 'A identidade das três visões fecha ao centavo no fim de M0+3, M0+8 e M0+9: resultado acumulado de −3.787,33, 1.708,40 e 1.708,40 = caixa + a receber − a pagar + custo do rebanho ativo + insumos em estoque', function () {
           c1 = termos();
           igual_(diferenca(c1, c0, 'resultado_acumulado'), [-378733, 170840, 170840], 'resultado acumulado');
           igual_(diferenca(c1, c0, 'caixa_acumulado'), [-997500, -997500, 168740], 'caixa acumulado');
@@ -2599,7 +2600,7 @@ var TestRunner = (function () {
     totais.ativos = totais.d0 + totais.nascimentos + totais.compras - totais.vendas - totais.mortes - totais.descartes - totais.divergencias;
     var porTipo = {};
     cmds.forEach(function (c) { var t = c.rota === 'evento.registrar' ? c.dados.tipo : c.rota.replace('evento.', ''); porTipo[t] = (porTipo[t] || 0) + 1; });
-    var financeiro = { de: anoFin[0], ate: ultimo(anoFin[11]), meses: anoFin.length, fechado_ate: fechadoAte, titulos_em_aberto: pendentes.length };
+    var financeiro = { de: anoFin[0], ate: ultimo(anoFin[11]), fim: dia(DEMO_FIM), meses: anoFin.length, fechado_ate: fechadoAte, titulos_em_aberto: pendentes.length };
     return { d0: d0, comandos: cmds, animais: animais, totais: totais, comandos_por_tipo: porTipo, lotes: lotes, total_ativos: totais.ativos, financeiro: financeiro };
   }
 
@@ -2727,7 +2728,8 @@ var TestRunner = (function () {
    * Os números da Fase 4 na base de demonstração, lidos do servidor e conferidos (nada recalculado aqui): a conciliação das três
    * visões fecha no fim de cada mês, do marco zero a hoje; o resultado do ano financeiro fecha (a ponte de cada mês) e traz o
    * custeio e o custeio não alocado; o patrimônio mensal do ano (a série de 12 pontos) tem valor em todo mês; o fechamento ficou
-   * no penúltimo mês do ano; restam títulos em aberto (os que vencem depois) e nenhum título vencido há mais de 30 dias. Número
+   * no penúltimo mês do ano; restam títulos em aberto (os que vencem depois) e nenhum vencido há mais de 30 dias antes do fim do
+   * plano. Número
    * fora derruba a conferência como um comando recusado. Vai para o relatório (`demonstracao.financeiro`).
    */
   function financeiroDemo_(t, g) {
@@ -2746,8 +2748,9 @@ var TestRunner = (function () {
     var per = t.ok(t.api('financeiro.periodos', {}), 'períodos');
     igual_(per.fechado_ate, f.fechado_ate, 'o fechamento da demonstração');
     var tit = t.ok(t.api('financeiro.titulos', {}), 'títulos');
-    var hoje = t.hoje();
-    var atrasados = tit.itens.filter(function (x) { return x.data_vencimento < Utils.somaDias(hoje, -30) && !x.retida_pelo_comprador; });
+    // Os títulos em aberto vencem perto do fim do plano ou depois (a última baixa do plano pagou o resto): nenhum vencido há mais
+    // de 30 dias antes do último dia do plano (a base refeita noutro dia continua com o marco zero gravado).
+    var atrasados = tit.itens.filter(function (x) { return x.data_vencimento < Utils.somaDias(f.fim, -30) && !x.retida_pelo_comprador; });
     verificar_(atrasados.length === 0, 'a demonstração deixou títulos vencidos há mais de 30 dias: ' + curto_(atrasados.map(function (x) { return x.lancamento + ' ' + x.data_vencimento; }), 300));
     verificar_(tit.totais.a_receber > 0 && tit.totais.a_pagar > 0, 'a demonstração sem títulos a vencer: ' + curto_(tit.totais, 200));
     return {

@@ -28,17 +28,17 @@ const TESTRUNNER = path.join(DIR, '..', 'src', 'TestRunner.js');
 
 /** RN da Fase 3 (05, seções 2.7 a 2.9) → [arquivo, começo do nome do teste] que a exercitam. */
 const MAPA = {
-  'RN-049': [['pesagem.test.js', 'faixa e formato (RN-049)'], ['regras.fase2.test.js', 'RN-049'], ['acceptance.test.js', 'aceitação das Fases 1 a 3 no fake']],
-  'RN-050': [['pesagem.test.js', 'variação brusca (RN-050)'], ['jornada.fase3.test.js', 'jornada da Fase 3 pela API'], ['acceptance.test.js', 'aceitação das Fases 1 a 3 no fake']],
+  'RN-049': [['pesagem.test.js', 'faixa e formato (RN-049)'], ['regras.fase2.test.js', 'RN-049'], ['acceptance.test.js', 'aceitação das Fases 1 a 4 no fake']],
+  'RN-050': [['pesagem.test.js', 'variação brusca (RN-050)'], ['jornada.fase3.test.js', 'jornada da Fase 3 pela API'], ['acceptance.test.js', 'aceitação das Fases 1 a 4 no fake']],
   'RN-051': [['regras.fase3.test.js', 'RN-051'], ['pesagem.test.js', 'registro individual e coletivo']],
   'RN-052': [['pesagem.desempenho.test.js', 'CT-05 na ficha'], ['pesagem.desempenho.test.js', 'métodos: fita'], ['pesagem.desempenho.test.js', 'animal que saiu e voltou']],
   'RN-053': [['regras.fase3.test.js', 'RN-053'], ['pesagem.desempenho.test.js', 'métodos: fita'], ['venda.test.js', 'CT-14 (a)']],
-  'RN-054': [['sanidade.test.js', '03b, seção 15.2, linha a linha'], ['sanidade.test.js', 'CT-06 (09)'], ['acceptance.test.js', 'aceitação das Fases 1 a 3 no fake']],
+  'RN-054': [['sanidade.test.js', '03b, seção 15.2, linha a linha'], ['sanidade.test.js', 'CT-06 (09)'], ['acceptance.test.js', 'aceitação das Fases 1 a 4 no fake']],
   'RN-055': [['sanidade.test.js', 'CT-06 (09)'], ['sanidade.test.js', 'modo total, texto livre e os subtipos']],
-  'RN-056': [['sanidade.test.js', 'protocolo e avisos'], ['acceptance.test.js', 'aceitação das Fases 1 a 3 no fake']],
+  'RN-056': [['sanidade.test.js', 'protocolo e avisos'], ['acceptance.test.js', 'aceitação das Fases 1 a 4 no fake']],
   'RN-057': [['sanidade.test.js', 'protocolo e avisos'], ['estoque.test.js', 'regras da entrada e do acerto'], ['estoque.test.js', 'caminhos do estoque']],
   'RN-058': [['regras.fase3.test.js', 'RN-058'], ['sanidade.agenda.test.js', 'INTERVALO_DIAS (03a, 4.9)'], ['sanidade.agenda.test.js', 'CAMPANHA_MESES'], ['sanidade.agenda.test.js', 'UNICA (05, seção 4.7)'], ['jornada.fase3.test.js', 'jornada da Fase 3 pela API']],
-  'RN-059': [['sanidade.agenda.test.js', 'pendência por produto sem protocolo'], ['jornada.fase3.test.js', 'jornada da Fase 3 pela API'], ['acceptance.test.js', 'aceitação das Fases 1 a 3 no fake']],
+  'RN-059': [['sanidade.agenda.test.js', 'pendência por produto sem protocolo'], ['jornada.fase3.test.js', 'jornada da Fase 3 pela API'], ['acceptance.test.js', 'aceitação das Fases 1 a 4 no fake']],
   'RN-060': [['reproducao.test.js', 'cobertura e inseminação'], ['nascimento.test.js', 'validações do parto: matriz fêmea'], ['trava.integridade.test.js', 'GENEALOGIA pela correção do cadastro de referência']],
   'RN-061': [['reproducao.test.js', 'cobertura e inseminação'], ['nascimento.test.js', 'avisos: idade reprodutiva']],
   'RN-062': [['nascimento.test.js', 'CT-01 passo 3'], ['nascimento.test.js', 'natimorto sem nenhum vivo']],
