@@ -46,6 +46,12 @@
  * desfazer, a divisão da parcela e o plano de contas entram no gerador; o oráculo do efeito confere cada um pelas linhas cruas, e
  * a viagem no tempo, o fluxo de caixa e os títulos numa data.
  *
+ * Fuzz das Fases 1 a 4, passada 1 (CONTRATOS, seção 61): o modelo independente das três visões em todo fim de mês, o custo por pasto
+ * pelo modelo, as alocações imutáveis e ao centavo, o rateio desatualizado pelo modelo, as dependências do estorno e da correção e o
+ * cadastro que não muda número; e, num gerador à parte, as interações da Fase 4 entre si e com as Fases 1 a 3 (o arrendamento no
+ * pasto arrendado, cada critério × escopo, o re-rateio, a venda, a pesagem e a transferência retroativas sob o rateio, o estorno com
+ * parcela paga, o período fechado, a correção do registro rateado, o avulso com o registro a que se refere e em parcelas digitadas).
+ *
  * Em falha, o teste imprime a semente e a sequência mínima (encolhida automaticamente), pronta para virar um caso de
  * tests/fase2.fuzz.regressoes.test.js (ou de tests/fase3.fuzz.regressoes.test.js).
  *
@@ -185,7 +191,18 @@ test('teste aleatório de todos os comandos da Fase 2 (' + (N ? N + ' sementes n
       'patrimônio: conferido', 'patrimônio: animal conferido com o modelo', 'patrimônio: custo conferido com a conciliação', 'patrimônio: animal valorado (CABECA)',
       'patrimônio: animal valorado (KG_VIVO)', 'patrimônio: animal valorado (ARROBA)', 'patrimônio: valor manual vencido', 'abertura pela tabela: registro aceito',
       'abertura pela tabela: aplicar aceito', 'abertura pela tabela: desfazer aceito', 'abertura pela tabela: prévia conferida',
-      'abertura pela tabela: animal conferido com o patrimônio no marco zero'].filter((k) => !F.COBERTURA[k]);
+      'abertura pela tabela: animal conferido com o patrimônio no marco zero',
+      // Fuzz das Fases 1 a 4, passada 1 (CONTRATOS, seção 61): o modelo das três visões (com despesa antecipada num fim de mês), as
+      // alocações ao centavo, o rateio desatualizado pelo modelo (também acusado), as dependências (o estorno pela parcela paga e
+      // pelo rateio dependente, a correção pelo rateio dependente), o cadastro que não muda número, o custo por pasto pelo modelo e o
+      // pasto arrendado com custo, e as interações da Fase 4 de fato montadas.
+      'visões: modelo das linhas cruas conferido', 'visões: despesa ou receita antecipada num fim de mês', 'alocações: rateios conferidos ao centavo',
+      'rateio desatualizado: conferido pelo modelo', 'rateio desatualizado: acusado pelo modelo', 'dependências: estorno recusado pela parcela paga',
+      'dependências: estorno recusado pelo rateio dependente', 'dependências: correção recusada pelo rateio dependente',
+      'tempo do cadastro: visões igual depois de config.salvar', 'tempo do cadastro: custos igual depois de pasto.salvar',
+      'custos: pasto com custo e animais-dia conferidos pelo modelo', 'custos: pasto arrendado com custo', 'avulso: com o registro a que se refere',
+      'fase 4: rateioCriterio', 'fase 4: arrendamento', 'fase 4: transferenciaRetroativa', 'fase 4: vendaDepoisDoRateio', 'fase 4: pesagemRetroativa',
+      'fase 4: correcaoRateado', 'fase 4: estornoComParcelaPaga', 'fase 4: aplicacaoNoFechado'].filter((k) => !F.COBERTURA[k]);
     assert.deepEqual(semCobertura, [], 'oráculos novos sem nada conferido nas sementes fixas (' + JSON.stringify(F.COBERTURA) + ')');
   }
 });

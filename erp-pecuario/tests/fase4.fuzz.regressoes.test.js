@@ -15,6 +15,9 @@ const F = require('./apoio-fuzz');
 const AVISOS = F.AVISOS;
 const passo = (k, rota, dados, extra) => Object.assign({ k, rota, dados, avisos: AVISOS, aceitar: true }, extra || {});
 const reais = (r) => Math.round(r * 100);
+/** O arquivo de compras da semente 4600061: uma compra de 2025 e uma de 2024 (antes do marco zero) do touro do rebanho inicial. */
+const TEXTO_4600061 = "grupo;data;fornecedor;modalidade;valor;preco;brinco;sexo;pasto;peso;frete;parcelas;vencimento\nC1;23/12/2025;Fazenda Vizinha;kg;4.997,44;9,20;7;M;Pasto C;543,2;;1;\nC2;04/10/2024;Fazenda Vizinha;cabeça;3.333,33;3.333,33;4;M;Pasto B;;;;";
+const MAPA_4600061 = {"colunas": {"grupo": "grupo", "data": "data", "fornecedor": "fornecedor", "modalidade": "modalidade", "valor": "valor_animais", "preco": "preco", "brinco": "brinco", "sexo": "sexo", "pasto": "pasto", "peso": "peso", "frete": "frete", "parcelas": "parcelas", "vencimento": "vencimento"}, "confiancas": {}, "padroes": {"castrado": false, "reprodutor": false}};
 
 test('modelo das três visões: a identidade fecha nas três datas do caso do 07, seção 2.2, e no arrendamento anual da 2.1', () => {
   const t = (o) => Object.assign({ resultado_acumulado: 0, caixa_acumulado: 0, a_receber: 0, a_pagar: 0, custo_rebanho_ativo: 0, insumos_estoque: 0, despesa_antecipada: 0, saldo_abertura: 0, nao_operacional: 0 }, o);
@@ -123,6 +126,29 @@ const CASOS = [
       assert.equal(r.length, 1);
       const al = t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === r[0].rateio_id).map((a) => a.valor_alocado).sort((a, b) => a - b);
       assert.deepEqual(al, [40000, 50000], 'a correção sem mudança grava as alocações do original');
+    },
+  },
+  {
+    // Semente 4600061 (assinatura CUSTOS:AQUISICAO_X_PROJECAO, no conserto anterior desta etapa, na leva de confirmação): a compra
+    // antiga (de antes do marco zero) do touro do rebanho inicial, importada; o primeiro conserto da semente 4500182 levava a
+    // alocação de aquisição dela para a passagem do marco zero (o custo desconhecido do rebanho inicial virava R$ 3.333,33). O
+    // custo de aquisição é da passagem que o registro de negócio abriu, e o lançamento anterior ao marco zero, da passagem
+    // histórica: a alocação sem passagem até a data de referência só vai para a primeira passagem no custeio e na receita.
+    nome: 'compra antiga importada do animal do rebanho inicial: o custo de aquisição dele continua desconhecido, como na projeção',
+    opcoes: { ordem: 'reverse', reuso: true, vazio: false },
+    comandos: [
+      passo(10, 'importacao.criar', { tipo: 'COMPRAS', arquivo_nome: 'compras-10.csv', texto: TEXTO_4600061, formato: { delimitador: ';', codificacao: 'UTF-8', formato_data: 'dd/MM/yyyy', decimal: ',' } }, { avisos: [] }),
+      passo(17, 'importacao.validarBloco', { import_id: '@10.i0', bloco: 1, mapeamento: MAPA_4600061 }, { avisos: [] }),
+      passo(18, 'importacao.importarBloco', { import_id: '@10.i0', bloco: 1, modo: 'TOTAL' }, { avisos: [], simular: true }),
+      passo(20, 'importacao.concluir', { import_id: '@10.i0' }, { avisos: [] }),
+    ],
+    esperado: { 10: 'OK', 17: 'OK', 18: 'OK', 20: 'OK' },
+    depois: (sis, t) => {
+      const touro = t.ANIMAIS.find((a) => a.brinco === '4');
+      const r = sis.api('financeiro.custosAnimal', { de: '2026-01-01' });
+      const item = r.data.itens.find((x) => x.animal_id === touro.animal_id && x.situacao === 'NO_REBANHO');
+      assert.equal(item.aquisicao, null, 'o rebanho inicial sem valor de abertura: custo de aquisição desconhecido');
+      assert.equal(touro.custo_aquisicao === undefined ? null : touro.custo_aquisicao, null);
     },
   },
 ];
