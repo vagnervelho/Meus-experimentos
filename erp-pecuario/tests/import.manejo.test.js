@@ -315,6 +315,35 @@ test('SANIDADE: a vacinação coletiva com o produto do cadastro baixa o estoque
   integra(s, 'sanidade desfeita');
 });
 
+// Fuzz das Fases 1 a 4, passada 2 (CONTRATOS, seção 62.4; semente 4900391): o consumo da vacinação importada re-rateado por um
+// evento RATEIO lançado fora da importação; o desfazer cancelaria o lançamento rateado. Só a trava recusava (INTEGRIDADE_FINANCEIRO,
+// a invariante 25), sem o dependente na lista do desfazer: a mesma conferência do estorno (RATEIO_DEPENDENTE) vale no desfazer.
+test('SANIDADE: o desfazer com o consumo importado re-rateado por um rateio de fora é recusado com DEPENDENTE e o link do rateio; estornado o rateio, o desfazer passa', () => {
+  const s = preparar();
+  const { ids } = s;
+  const cad = cadastrosSanidade(s);
+  const csv = [CAB_SANIDADE, '10/03/2026;vacinação;Vacina X;;;por cabeça;1;;;;100;', '10/03/2026;vacinação;Vacina X;;;por cabeça;1;;;;101;'].join('\n');
+  const c = criar(s, 'SANIDADE', csv);
+  validarTudo(s, c.import_id, MAPA_SANIDADE);
+  importarTudo(s, c.import_id);
+  const vac = eventosDe(s, c.import_id).find((e) => e.event_date === '2026-03-10');
+  const fin = tab(s, 'FINANCEIRO', { event_id: vac.event_id })[0];
+  assert.ok(fin && fin.product_id === cad.produto.product_id, 'o consumo da vacinação importada');
+  const rat = ok(api(s, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: fin.financial_id, criterio: 'MANUAL', escopo_tipo: 'EVENTO', justificativa_rateio: 'O 100 tomou a dose maior' }, animais_rateio: [{ animal_id: ids['100'], valor: 250 }, { animal_id: ids['101'], valor: 120 }] }, 'rerrateio-consumo'), 're-rateio do consumo');
+  const r = desfazer(s, c.import_id);
+  assert.equal(r.ok, false);
+  const cods = r.erro.details.map((d) => d.codigo);
+  assert.ok(cods.indexOf('DEPENDENTE') >= 0, 'o dependente na lista do desfazer: ' + JSON.stringify(r.erro.details.map((d) => d.codigo + ': ' + d.mensagem)));
+  assert.ok(!cods.some((k) => /^INTEGRIDADE_/.test(k)), 'a recusa é a do desfazer, não a da trava: ' + JSON.stringify(cods));
+  const dep = r.erro.details.find((d) => d.codigo === 'DEPENDENTE');
+  assert.match(dep.mensagem, /rateio/);
+  assert.equal(dep.conflito.event_id, rat.event_id, 'o link do rateio que depende do lançamento');
+  ok(api(s, 'evento.estornar', { event_id: rat.event_id, justificativa: 'Rateio refeito' }, 'estorno-rerrateio'), 'estorno do re-rateio');
+  const r2 = desfazer(s, c.import_id);
+  assert.ok(r2.ok, JSON.stringify(r2.erro));
+  integra(s, 'sanidade desfeita depois do estorno do re-rateio');
+});
+
 test('SANIDADE, recusas e duplicidade: o produto ou o protocolo sem cadastro, a vacinação sem produto, o modo total sem a quantidade e a dose do animal no modo total ficam em ERRO; a mesma vacina já gravada no dia fica DUPLICADA e outra vacina no mesmo dia entra; a carência que cobre uma venda para abate já gravada é recusada pela política (BLOQUEIA); a aplicação histórica corrigida pelo formulário continua sem estoque e sem caixa', () => {
   const s = preparar();
   const { ids } = s;

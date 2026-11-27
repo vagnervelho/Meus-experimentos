@@ -2179,21 +2179,32 @@ var EventService = (function () {
    * conferem o mesmo pela invariante 25, em todo caminho (também no desfazer da importação).
    */
   function conferirRateiosDependentes_(m, ev, verbo) {
-    var cru = m.tx.cru;
+    rateiosDependentes(m.tx, ev.event_id).forEach(function (x) {
+      m.conflitos.push(Validation.detalhe({
+        codigo: 'RATEIO_DEPENDENTE', campo: 'event_id',
+        mensagem: 'O lançamento "' + nomeLancamento_(m, x.fin) + '" foi rateado entre os animais em ' + br_(x.rateio.event_date) + '. Estorne esse rateio antes de ' + verbo + ' (depois, rateie de novo).',
+        conflito: conflitoCom_(x.rateio.event_id, x.rateio.event_type, x.rateio.event_subtype, x.rateio.event_date),
+      }));
+    });
+  }
+  /**
+   * Os eventos RATEIO que valem e rateiam um lançamento do evento `eventId` (CONTRATOS, seção 57): [{fin, rateio (o evento)}]. Uma
+   * conta só para o estorno, a correção e o desfazer da importação (ImportService; fuzz das Fases 1 a 4, passada 2: seção 62.4).
+   */
+  function rateiosDependentes(tx, eventId) {
+    var cru = tx.cru;
     var vistos = {};
-    cru.cruPor('FINANCEIRO', 'event_id', ev.event_id).forEach(function (fin) {
+    var out = [];
+    cru.cruPor('FINANCEIRO', 'event_id', eventId).forEach(function (fin) {
       cru.cruPor('RATEIOS', 'financial_id', fin.financial_id).forEach(function (r) {
-        if (r.event_id === ev.event_id || vistos[r.event_id]) return;
+        if (r.event_id === eventId || vistos[r.event_id]) return;
         var dono = cru.cruPorId('EVENTOS', r.event_id);
-        if (!dono || dono.event_type !== 'RATEIO' || !m.repo.eventoVigente(dono.event_id)) return;
+        if (!dono || dono.event_type !== 'RATEIO' || !tx.repo.eventoVigente(dono.event_id)) return;
         vistos[r.event_id] = true;
-        m.conflitos.push(Validation.detalhe({
-          codigo: 'RATEIO_DEPENDENTE', campo: 'event_id',
-          mensagem: 'O lançamento "' + nomeLancamento_(m, fin) + '" foi rateado entre os animais em ' + br_(dono.event_date) + '. Estorne esse rateio antes de ' + verbo + ' (depois, rateie de novo).',
-          conflito: conflitoCom_(dono.event_id, dono.event_type, dono.event_subtype, dono.event_date),
-        }));
+        out.push({ fin: fin, rateio: dono });
       });
     });
+    return out;
   }
   /**
    * O transporte da baixa na correção (RN-046; 03b, seção 11; CONTRATOS, seção 56): cada parcela paga do original vai para a
@@ -4984,6 +4995,7 @@ var EventService = (function () {
     planejarCorrecao: planejarCorrecao,
     conferirRestauracao: conferirRestauracao,
     conferirEstoqueSem: conferirEstoqueSem,
+    rateiosDependentes: rateiosDependentes,
     HISTORICO_IMPORTADO: HISTORICO_IMPORTADO,
     corrigir: corrigir,
     estornar: estornar,

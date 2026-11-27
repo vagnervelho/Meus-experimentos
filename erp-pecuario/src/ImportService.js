@@ -1185,6 +1185,12 @@ var ImportService = (function () {
           out.push(Validation.detalhe({ codigo: 'PARCELA_LIQUIDADA', mensagem: 'O lançamento "' + (f.descricao || f.financial_id) + '" tem parcela já paga: desfaça a baixa antes.', conflito: { event_id: id, tipo: null, data: f.data_competencia || null } }));
         }
       });
+      // O lançamento importado rateado de novo por um evento RATEIO de fora (o consumo da vacinação, re-rateado): a mesma conferência
+      // do estorno (EventService.rateiosDependentes; CONTRATOS, seções 57 e 62.4).
+      EventService.rateiosDependentes(tx, id).forEach(function (x) {
+        var nome = EventCatalog.nomeEvento(x.rateio.event_type, x.rateio.event_subtype);
+        out.push(Validation.detalhe({ codigo: 'DEPENDENTE', mensagem: 'O lançamento "' + (x.fin.descricao || x.fin.financial_id) + '" recebeu o rateio de custo de ' + br_(x.rateio.event_date) + ', lançado fora da importação. Estorne esse rateio antes (depois, rateie de novo).', conflito: { event_id: x.rateio.event_id, tipo: x.rateio.event_type, subtipo: x.rateio.event_subtype || null, data: x.rateio.event_date || null, nome: nome } }));
+      });
     });
     return out;
   }

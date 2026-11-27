@@ -8268,7 +8268,10 @@ function preparoF4(sis, S, r4, qual) {
  * que muda a base do rateio (a morte, o estorno e a correção da pesagem, o estorno da transferência), o valor de abertura pela
  * tabela com o marco zero no período fechado e o estorno e a correção da aplicação de insumo do período fechado.
  */
-const INTERACOES_F4_P2 = [['encontroDeContas', 1.6], ['tituloDivididoCorrigido', 1.4], ['rateioAntigoNaCadeia', 1.2], ['retroativoSobRateio', 2.2], ['aberturaNoFechado', 0.9], ['insumoDoFechadoDesfeito', 1]];
+const INTERACOES_F4_P2 = [['encontroDeContas', 1.6], ['tituloDivididoCorrigido', 1.4], ['rateioAntigoNaCadeia', 1.2], ['retroativoSobRateio', 2.2], ['aberturaNoFechado', 0.9], ['insumoDoFechadoDesfeito', 1],
+  // Depois dos achados da leva (seção 62.4): o registro a que o avulso se refere corrigido ou estornado depois do rateio, e o desfazer
+  // da importação com um lançamento importado rateado de novo por um evento RATEIO de fora.
+  ['registroReferidoMexido', 1.2], ['desfazerComRateio', 0.8]];
 const QUAIS_P2 = new Set(INTERACOES_F4_P2.map((x) => x[0]));
 /** O registro que vale com o lançamento de título livre que tem parcela dividida (pelo desdobramento ou pela baixa em parte). */
 function eventosComTituloDividido(S) {
@@ -8407,6 +8410,29 @@ function interacaoF4P2(sis, S, r4, qual) {
     cmdA.rotulo = 'fase 4: ' + cmdA.rotulo + ' no período fechado';
     return cmdA;
   }
+  if (qual === 'registroReferidoMexido') {
+    // O registro de negócio a que um avulso se refere (a vacinação do veterinário cobrado depois), corrigido (sem mudança ou com) ou
+    // estornado depois do rateio do avulso entre os animais dele: a correção é o mesmo registro (vale a versão de hoje: o rateio
+    // fica desatualizado se os animais mudam, e ratear de novo pelo registro continua aceito); o estorno deixa o rateio sem refazer.
+    const comRef = S.t.FINANCEIRO.filter((f) => S.vig.get(f.event_id) && f.ref_event_id && versaoQueValeModelo(S, f.ref_event_id));
+    const rateados = comRef.filter((f) => rateioModelo(S, f.financial_id, HOJE));
+    const f = sorteio(r4, rateados.length && r4() < 0.8 ? rateados : comRef);
+    const e = f && S.ev.get(versaoQueValeModelo(S, f.ref_event_id));
+    if (!e) return null;
+    const y = r4();
+    if (y < 0.3) return semMudanca(e, 'correção sem mudança do registro a que o avulso se refere (' + e.event_type + ')');
+    if (y < 0.75) { const spec0 = specDoEvento(sis, S, r4, e); if (spec0) return corrigir(e, mutarVarias(sis, S, r4, spec0), 'correção do registro a que o avulso se refere (' + e.event_type + ')'); }
+    if (y < 0.9) { const s = rateioDaCombinacao(sis, S, r4, 'EVENTO', 'CABECAS', f); if (s) return registrar(s, 'rateio de novo pelo registro a que o avulso se refere'); }
+    return estornar(e.event_id, 'estorno do registro a que o avulso se refere (' + e.event_type + ')');
+  }
+  if (qual === 'desfazerComRateio') {
+    // O desfazer da importação concluída com um lançamento importado rateado de novo por um evento RATEIO de fora: recusado com o
+    // dependente (DEPENDENTE, o link do rateio; a mesma conferência do estorno), nunca só pela trava.
+    const imps = S.t.IMPORTACOES.filter((i) => i.status === 'IMPORTADO' && S.t.FINANCEIRO.some((f) => S.vig.get(f.event_id) && (S.ev.get(f.event_id) || {}).import_id === i.import_id && S.t.RATEIOS.some((r) => r.financial_id === f.financial_id && r.event_id !== f.event_id && S.vig.get(r.event_id) && (S.ev.get(r.event_id) || {}).event_type === 'RATEIO')));
+    const imp = sorteio(r4, imps);
+    if (!imp) return null;
+    return { rota: 'importacao.desfazer', dados: { import_id: imp.import_id, justificativa: 'Arquivo errado' }, rotulo: 'fase 4: desfazer a importação com o lançamento re-rateado', recusaEsperada: ['DEPENDENTE'] };
+  }
   if (qual === 'insumoDoFechadoDesfeito') {
     // A aplicação de insumo do período fechado estornada ou corrigida: o consumo (custeio da data da aplicação) é cancelado ou
     // regravado no período fechado (RN-082: a confirmação com a justificativa).
@@ -8457,6 +8483,21 @@ function preparoF4P2(sis, S, r4, qual) {
     const m = marco.slice(0, 7);
     if ((!ate || ate < marco) && fimDoMes(m) < HOJE) return { rota: 'financeiro.fechamento', dados: { acao: 'FECHAR', mes: m, justificativa: 'Conferido com o extrato' }, rotulo: 'fase 4: preparo, o mês do marco zero fechado' };
     return null;
+  }
+  if (qual === 'registroReferidoMexido') {
+    // O rateio pelos animais do registro de um avulso com o registro a que se refere (ou o avulso, quando falta).
+    const sem = S.t.FINANCEIRO.filter((f) => S.vig.get(f.event_id) && f.ref_event_id && versaoQueValeModelo(S, f.ref_event_id) && !rateioModelo(S, f.financial_id, HOJE));
+    const f = sorteio(r4, sem);
+    const s = f && rateioDaCombinacao(sis, S, r4, 'EVENTO', sorteio(r4, ['CABECAS', 'MANUAL']), f);
+    if (s) return { rota: 'evento.registrar', dados: montarDados(sis, s), spec: s, rotulo: 'fase 4: preparo, o rateio do avulso pelo registro a que se refere' };
+    return interacaoF4(sis, S, r4, 'avulsoComReferencia');
+  }
+  if (qual === 'desfazerComRateio') {
+    // O re-rateio (um evento RATEIO pelos animais do registro) de um lançamento de uma importação concluída.
+    const fins = S.t.FINANCEIRO.filter((f) => S.vig.get(f.event_id) && NAO_RATEIA.indexOf(f.natureza) < 0 && ((S.t.IMPORTACOES.find((i) => i.import_id === (S.ev.get(f.event_id) || {}).import_id) || {}).status === 'IMPORTADO') && !(S.ev.get(f.event_id) || {}).pre_marco_zero);
+    const f = sorteio(r4, fins);
+    const s = f && rateioDaCombinacao(sis, S, r4, 'EVENTO', 'CABECAS', f);
+    return s ? { rota: 'evento.registrar', dados: montarDados(sis, s), spec: s, rotulo: 'fase 4: preparo, o re-rateio do lançamento importado' } : null;
   }
   if (qual === 'insumoDoFechadoDesfeito') {
     const ate = S.config.get('fin_bloqueio_ate');
