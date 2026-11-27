@@ -2644,17 +2644,77 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   os oráculos `oraculoFechamento` e `oraculoAlertas`, `oraculoPeriodo` com a divisão no dia fechado e o preço, e os grupos `alert` e
   `per` no b4 da correção; as sementes fixas exigem que os oráculos novos confiram.
 - Executado na retomada desta etapa (27/11/2026), com o código final do servidor e do oráculo: `npm test` antes de mexer, 1.002 testes,
-  1.002 aprovados, 0 falhas (1.410 s, com o teste aleatório da etapa paralela rodando ao lado; as 29 sementes fixas: 989 aceitos, 550
-  recusados, 0 falhas). Teste aleatório com 105 sementes novas × 100 passos (10700000 a 10700104, 3 processos de 35): 6.043 aceitos,
-  3.544 recusados, **0 falhas**; os números de cada oráculo estão em CONTRATOS, seção 59.7. `npm run ui:check`: estática verde
-  (página inicial 368 KB de 450 KB; sob demanda, Financial 81 KB, Events 31 KB, Settings 41 KB, Import 48 KB, Weights 64 KB, Health 24
-  KB e Reproduction 67 KB, de 150 KB cada) e 240 testes de navegador, 237 aprovados e 3 falhas, todas da etapa paralela (E4.6, ainda
-  em andamento): o campo novo `valor_abertura_origem` da ENTRADA_INICIAL aparece como "de vazio para Informado em cada animal" na
-  correção sem mudança do rebanho inicial semeado sem ele (`tests/ui/telas.test.js`, "estornar e corrigir uma entrada…", a 1280 e a
-  360 px, esperam uma diferença só) e a linha a mais na revisão põe o "Ver os animais" sob os botões a 360 px
-  (`tests/ui/interface.test.js`, "leiaute a 360 px"). Conferido numa cópia de trabalho à parte: sem esse campo do catálogo, os três
-  passam. Não foram consertados aqui (são da outra etapa).
+  1.002 aprovados, 0 falhas (1.410 s, com o teste aleatório da etapa paralela rodando ao lado). Teste aleatório com 105 sementes novas ×
+  100 passos (10700000 a 10700104, 3 processos de 35): 6.043 aceitos, 3.544 recusados, **0 falhas**; os números de cada oráculo estão
+  em CONTRATOS, seção 59.7. O primeiro `npm run ui:check` deu 240 testes de navegador, 237 aprovados e 3 falhas, todas da etapa
+  paralela (E4.6, em andamento): o campo novo `valor_abertura_origem` da ENTRADA_INICIAL aparecia como "de vazio para Informado em
+  cada animal" na correção sem mudança do rebanho inicial semeado sem ele (`tests/ui/telas.test.js`, "estornar e corrigir uma
+  entrada…", a 1280 e a 360 px) e a linha a mais na revisão punha o "Ver os animais" sob os botões a 360 px
+  (`tests/ui/interface.test.js`, "leiaute a 360 px"); conferido numa cópia de trabalho à parte (sem esse campo do catálogo, os três
+  passam) e deixado à outra etapa, que o consertou. Execução final: `npm test` com 1.006 testes, 1.006 aprovados, 0 falhas (1.340,5 s;
+  as 29 sementes fixas: 989 aceitos, 550 recusados, 0 falhas); `npm run ui:check` com a estática verde (página inicial montada com 369
+  KB de 450 KB; sob demanda, Financial 81 KB, Events 31 KB, Settings 41 KB, Import 48 KB, Weights 64 KB, Health 24 KB e Reproduction
+  67 KB, de 150 KB cada) e 240 testes de navegador, 240 aprovados, 0 falhas (669 s).
 - Decisões (CONTRATOS, seção 59.6): o fechamento é a alteração auditada do parâmetro, sem evento; cumulativo; a justificativa nos dois
   sentidos; o mês em andamento não fecha; o preço de referência e a divisão da parcela entram na política pela trava; "lançamento sem
   conta" é a conta vazia ou fora do plano; o saldo projetado segue a regra do fluxo; as duas rotas extras ficam documentadas.
   `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
+
+## 27/11/2026 — Fase 4, E4.6: preços de referência e patrimônio
+
+- Rota canônica entregue: `preco.salvar` (comando; TABELA_PRECOS só de inserção, 03a, seção 4.14: o preço de referência por
+  animal, por categoria ou geral, por cabeça, por kg vivo ou por arroba, com a vigência; o preço novo com o mesmo início
+  substitui o anterior dali em diante e o passado fica; o rendimento de carcaça fica gravado na linha). Rotas extras, documentadas
+  em CONTRATOS, seção 60: `financeiro.patrimonio` (consulta: o valor estimado do rebanho em qualquer data — cabeças × peso vigente
+  × preço vigente na data, pela ordem de busca do 07, seção 7 —, com a cobertura, por categoria, por pasto e por animal, e ao lado,
+  nunca somados, o custo do rebanho ativo e o negociado nas vendas; a série mensal sem tabela de snapshots), `preco.aplicarAbertura`
+  (comando: o valor de abertura do rebanho inicial pelo preço do marco zero, numa operação, como a correção de cada rebanho
+  inicial — auditado e reversível pelo DESFAZER) e `preco.simularAbertura` (a prévia do servidor, o mesmo tratador sem gravar).
+- Novo `Patrimonio` (puro). Motor: o rebanho inicial com o modo `valor_abertura_origem` (INFORMADO · TABELA_PRECOS) num tratador
+  só (registro, simulação, correção, substituto, importação e aplicação em massa); o valor pela tabela é fato congelado
+  (`Correcao.CONGELADOS['ENTRADA_INICIAL.valor_tabela']`, seção 50). Tela no Financeiro (sob demanda): Patrimônio, com o estimado
+  e a cobertura, o custo e o negociado, a série (gráfico e tabela), os grupos, cada animal, a tabela de preços com o preço novo e o
+  valor de abertura com a prévia, aplicar e desfazer.
+- Nesta retomada: a cobertura ganhou `peso_medido` (quanto do rebanho valorado por kg ou por arroba tem pesagem recente, ao lado
+  do "com peso estimado"; na frase, em cada ponto da série e nas colunas da tabela da série); a linha da tela marca "(peso
+  estimado)" pelo campo do servidor, não pela situação do peso.
+- Achados, cada um com o teste do caminho escrito e conferido falhando sem o conserto: (1) a linha de TABELA_PRECOS só tinha a
+  conferência da chave estrangeira — a linha mexida à mão (a arroba sem o rendimento, a vigência invertida, o alvo que não é do
+  escopo) passava na verificação e na trava; agora `AuditService.conferirPrecos_`, dentro de `conferirDominio_` (a mesma função da
+  trava), confere cada linha por `Patrimonio.problemasDaLinha`, na checagem FINANCEIRO (continuam 26 checagens); (2) do teste
+  aleatório, semente 9700001 (anterior à etapa, da E4.4): o custo numa data D da cria nascida antes do marco zero (só no
+  histórico) mudava quando ela era comprada depois de D (a passagem histórica sumia); agora `Custos.passagens` olha a data e
+  `Conciliacao.fatos` monta a passagem histórica também de quem entrou depois.
+  (3) da primeira parte desta etapa: a correção do rebanho inicial sem valor de abertura acusava na revisão uma alteração que não
+  houve ("Valor de abertura: de vazio para Informado em cada animal": a entrada sem mudança trazia o modo vazio e a tela punha o
+  padrão), e a linha "Informado em cada animal" do rebanho inicial sem valor empurrava o "Ver os animais" para baixo da barra de
+  botões a 360 px (`tests/ui/telas.test.js` e `tests/ui/interface.test.js` falhavam); agora `Correcao.entrada` traz INFORMADO quando
+  o evento não gravou modo, e a revisão só mostra o modo quando ele diz algo. No gerador do teste aleatório, não no servidor
+  (semente 9710033): o rebanho inicial pela tabela refazia os dados também da cópia de um comando já enviado (a mesma chave com
+  outro conteúdo voltava ao conteúdo do original); a cópia agora fica como foi gerada, com o mesmo sorteio.
+- Testes: `tests/patrimonio.test.js` (14: os exemplos do 03a e do 07, a cobertura com a pesagem recente, P9, `preco.salvar`, a
+  regra de tempo, os três rótulos, o valor de abertura no registro, na correção e em massa, o período fechado, a importação em
+  blocos, os caminhos do valor numa data — a pesagem, a transferência, a morte e a venda no próprio dia, a correção da pesagem e o
+  estorno dela, o estorno do rebanho inicial com dependente —, o rebanho inicial pela tabela corrigido com um animal a mais e um a
+  menos e com o cadastro mudado, a integridade da tabela de preços e a entrada sem mudança do rebanho inicial sem valor), `tests/financeiro.custos.test.js` (a semente 9700001),
+  `tests/ui/fase4.patrimonio.test.js` (4, a 1280 e 360 px; as colunas da cobertura na série). Teste aleatório: `oraculoRecusaAbertura`
+  (a recusa NADA_A_APLICAR pelo modelo do estado de antes) e, no efeito, aplicar de novo muda o valor de algum animal (nenhuma
+  correção vazia); o modelo da cobertura conta `peso_medido`.
+- Executado com o código final: teste aleatório com 105 sementes novas × 100 passos (9720000 a 9720104, 3 processos de 35):
+  5.997 aceitos, 3.479 recusados, **0 falhas** — o patrimônio conferido em 10.912 passos (73.939 animais contra o modelo das linhas
+  cruas de TABELA_PRECOS: 7.376 por cabeça, 3.652 por kg, 2.581 por arroba, 3.289 com pesagem recente, 955 com o valor manual
+  vencido; o custo ao lado = o da conciliação nos 10.912), o valor de abertura pela tabela em 13 registros e 39 aplicações (4 de
+  novo com mudança) e 14 desfazer, 189 animais conferidos com o patrimônio no marco zero, 46 prévias = o gravado, 208 recusas
+  NADA_A_APLICAR conferidas pelo modelo; a viagem no tempo comparou 838.692 unidades, e 193.142 consultas foram conferidas depois
+  das correções sem mudança. As levas exploratórias da etapa (26 sementes a partir de 9700000 e 105 a partir de 9710000, com o
+  código de antes dos últimos consertos) acharam as sementes 9700001 e 9710033. `npm test`: 1.007 testes, 1.007 aprovados, 0 falhas
+  (1.515 s, com o teste aleatório rodando ao lado; as 29 sementes fixas: 989 aceitos, 550 recusados, 0 falhas). `npm run ui:check`:
+  240 testes de navegador, 240 aprovados, 0 falhas (612 s); página inicial montada com 369 KB de 450 KB; sob demanda, Financial
+  81 KB, Events 31 KB, Settings 41 KB, Import 48 KB, Weights 64 KB, Health 24 KB e Reproduction 67 KB, de 150 KB cada. Na retomada,
+  antes de mexer, `npm test` deu 1.004 de 1.004; o primeiro `ui:check` deu 237 de 240 (as três falhas do rebanho inicial, acima).
+- Decisões (CONTRATOS, seção 60): uma rota canônica (`preco.salvar`) e três extras documentadas (`financeiro.patrimonio`,
+  `preco.aplicarAbertura`, `preco.simularAbertura`); a aplicação em massa é a correção de cada rebanho inicial pelo mesmo
+  planejamento de `evento.corrigir`, numa operação, e o desfazer é a mesma correção com o modo tirado; a importação de ANIMAIS não
+  tem o modo da tabela (aplica-se em massa depois); o peso de referência e as regras das categorias e os parâmetros são lidos como
+  estão hoje (a exceção documentada da viagem no tempo, seção 46), e o rendimento da arroba fica gravado no preço; a conferência da
+  linha de preço entra na checagem FINANCEIRO, sem checagem nova. `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
