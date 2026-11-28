@@ -159,6 +159,17 @@ var Correcao = (function () {
         return !vazio_(n.codigo) && linhas_(c, 'IDENTIFICACOES').some(function (r) { return r.tipo === 'BRINCO' && r.animal_id === n.animal_id && k(r.codigo) === k(n.codigo); }) ? { v: true } : null;
       },
     },
+    // A troca (ou a primeira identificação) que o original gravou, com o mesmo animal, o mesmo tipo, o mesmo número e a mesma data:
+    // o número em uso logo antes dela, refeito pelo estado de hoje, não a torna VALOR_IGUAL — a troca lançada depois com data de
+    // antes, para o mesmo número (os zeros à esquerda ignorados), não desfaz o fato gravado (fuzz das Fases 1 a 4, passada 3:
+    // CONTRATOS, seção 63.4). Com outra data, a conferência pelo estado de hoje volta a valer, como no registro.
+    'IDENTIFICACAO.troca': {
+      tipo: 'IDENTIFICACAO', natureza: 'REGRA', de: 'o número em uso logo antes da troca, pelo estado de hoje (VALOR_IGUAL)', depende: 'o animal, o tipo, o número, event_date', grava: 'IDENTIFICACOES',
+      valor: function (c, n) {
+        if (c.original.event_type !== 'IDENTIFICACAO' || c.original.event_date !== n.data) return null;
+        return linhas_(c, 'IDENTIFICACOES').some(function (r) { return r.animal_id === n.animal_id && r.tipo === n.tipo && r.codigo === n.codigo; }) ? { v: true } : null;
+      },
+    },
     // REPRODUCAO e DESMAMA: o parâmetro mudado depois não recusa o fato que o original já tinha.
     'REPRODUCAO.idade_gestacional': {
       tipo: 'REPRODUCAO', natureza: 'REGRA', de: 'CONFIGURACOES.dias_gestacao (a faixa da idade da gestação)', depende: 'o animal, idade_gestacional_dias', grava: 'REPRODUCAO.idade_gestacional_dias',

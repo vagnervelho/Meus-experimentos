@@ -98,8 +98,10 @@ test('a tabela B do contrato (CONTRATOS, 50.4) é a do código: cada valor que a
   // Fase 4, E4.4 (seção 58): entrou RATEIO.descricao (COPIA: a frase com os nomes do cadastro de então; achado do teste aleatório).
   // Fase 4, E4.6 (seção 60): entrou ENTRADA_INICIAL.valor_tabela (DERIVADO: o valor de abertura pela tabela do marco zero fica com
   // a mesma categoria e o mesmo peso no marco zero).
-  assert.equal(doCodigo.length, 27);
+  // Fuzz das Fases 1 a 4, passada 3 (seção 63.4): entrou IDENTIFICACAO.troca (REGRA: a troca do original com o mesmo animal, número e
+  // data não vira VALOR_IGUAL pela troca retroativa de antes para o mesmo número).
+  assert.equal(doCodigo.length, 28);
   assert.deepEqual(doContrato, doCodigo);
   const natureza = (n) => doCodigo.filter((x) => x.endsWith(' ' + n)).length;
-  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [14, 8, 5], 'as contagens que o contrato e o registro de alterações citam');
+  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [14, 8, 6], 'as contagens que o contrato e o registro de alterações citam');
 });

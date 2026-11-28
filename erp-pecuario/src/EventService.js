@@ -930,7 +930,10 @@ var EventService = (function () {
     } else {
       var codigo = typeof d.codigo === 'string' ? Utils.aparar(d.codigo) : '';
       if (!codigo) return;
-      if (emUso && chave(emUso.codigo) === chave(codigo)) { erroItem_(m, it, 'codigo', 'VALOR_IGUAL', 'o ' + nomeTipo + ' ' + codigo + ' já é o que o animal usa.'); return; }
+      // Na correção da mesma troca (o animal, o tipo, o número e a data do original), o número de antes refeito pelo estado de hoje
+      // não a torna VALOR_IGUAL (Correcao, IDENTIFICACAO.troca; CONTRATOS, seção 63.4).
+      var mesmaTroca = !!Correcao.congelado(ctxEv.correcao, 'IDENTIFICACAO.troca', { animal_id: it.animal_id, tipo: tipo, codigo: codigo, data: ev.event_date });
+      if (emUso && chave(emUso.codigo) === chave(codigo) && !mesmaTroca) { erroItem_(m, it, 'codigo', 'VALOR_IGUAL', 'o ' + nomeTipo + ' ' + codigo + ' já é o que o animal usa.'); return; }
       row.codigo = codigo;
       row.codigo_norm = Utils.normalizarBrinco(codigo);
       if (tipo === 'BRINCO') {

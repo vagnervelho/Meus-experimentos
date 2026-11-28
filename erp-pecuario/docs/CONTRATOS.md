@@ -3660,6 +3660,7 @@ tabela são as do código (`Correcao.tabela()`), e `tests/correcao.contrato.test
 | `ESTOQUE.com_movimento` | COPIA | PRODUTOS.controla_estoque | o produto | payload `com_movimento`; o movimento de entrada |
 | `ESTOQUE.nome_produto` | COPIA | PRODUTOS.nome | o produto | FINANCEIRO.descricao (compra do insumo) |
 | `IDENTIFICACAO.brinco` | REGRA | CONFIGURACOES.brinco_somente_numerico e brinco_permite_reuso (as regras do número novo) | o animal e o número | IDENTIFICACOES (BRINCO), em todo tipo que dá brinco |
+| `IDENTIFICACAO.troca` | REGRA | o número em uso logo antes da troca, pelo estado de hoje (VALOR_IGUAL; fuzz das Fases 1 a 4, passada 3, seção 63.4) | o animal, o tipo, o número e a data | IDENTIFICACOES (a troca e a primeira identificação) |
 | `REPRODUCAO.idade_gestacional` | REGRA | CONFIGURACOES.dias_gestacao (a faixa) | o animal e a idade | REPRODUCAO.idade_gestacional_dias |
 | `REPRODUCAO.estacao` | REGRA | ESTACOES_MONTA.data_inicio e data_fim (FORA_DA_ESTACAO) | a estação, o subtipo e a data | REPRODUCAO.estacao_id |
 | `DESMAMA.cria` | REGRA | CONFIGURACOES.idade_desmama_padrao_meses (quem é cria ao pé) | o animal | EVENTO_ANIMAIS (SUJEITO) |
@@ -5490,7 +5491,7 @@ rateio), 5451 (o valor de abertura desfeito) e 5514 (o diagnóstico de doença):
 deixaram de chegar à primeira identificação, ao valor de abertura desfeito e ao diagnóstico de doença. Continua registrada, sem
 mudança, a lacuna da passada 1 (a saída retroativa num mês fechado muda o custo de aquisição de quem saiu nele sem o aviso).
 
-## 63. Fuzz das Fases 1 a 4, passada 3 — `tests/apoio-fuzz.js` (as interações novas, o caixa numa data passada pelo modelo, o não alocado e o demonstrativo numa data passada, o animal de toda alocação da cadeia), `tests/fase4.fuzz.regressoes.test.js`, `tests/fase2.fuzz.test.js`; `Repository` (`alocacoesDaCadeia`), `EventService` (`conferirAnulacao_`), `ImportService` (`dependentesCriados_`), `AuditService` (`conferirFK_`, `quemAponta_`)
+## 63. Fuzz das Fases 1 a 4, passada 3 — `tests/apoio-fuzz.js` (as interações novas, o caixa numa data passada pelo modelo, o não alocado e o demonstrativo numa data passada, o animal de toda alocação da cadeia), `tests/fase4.fuzz.regressoes.test.js`, `tests/fase2.fuzz.test.js`, `tests/correcao.contrato.test.js`; `Repository` (`alocacoesDaCadeia`), `EventService` (`conferirAnulacao_`, `itemIdentificacao_`), `ImportService` (`dependentesCriados_`), `AuditService` (`conferirFK_`, `quemAponta_`), `Correcao` (`IDENTIFICACAO.troca`)
 
 O teste aleatório (seções 36, 61 e 62) ganha as interações que as passadas 1 e 2 não montavam e três oráculos novos. Nenhuma rota
 nem tela muda; o conserto do servidor está na seção 63.4.
@@ -5552,7 +5553,7 @@ anteriores continuam na mesma frequência). A interação sem como ser montada m
 - **A recusa que a interação manda** (`oraculoRecusaEsperada`, seção 62.3) ganha os códigos novos: `PARCELA_REPETIDA`,
   `REFERENCIA_RATEIO`, `DEPENDENTE` (o desfazer com o animal do rateio) e `ARRENDAMENTO_POR_DIAS`.
 
-### 63.4 Achado do sistema — `Repository` (`alocacoesDaCadeia`), `EventService` (`conferirAnulacao_`), `ImportService` (`dependentesCriados_`), `AuditService` (`conferirFK_`, `quemAponta_`)
+### 63.4 Achados do sistema — `Repository` (`alocacoesDaCadeia`), `EventService` (`conferirAnulacao_`, `itemIdentificacao_`), `ImportService` (`dependentesCriados_`), `AuditService` (`conferirFK_`, `quemAponta_`), `Correcao` (`IDENTIFICACAO.troca`)
 
 - **O animal anulado com o custo de um rateio substituído da cadeia: o valor sumia das datas passadas** (achado na prova do gerador,
   pelo oráculo novo das alocações — `ALOCACOES:ANIMAL_ANULADO` — e pela interação `criadorDoRateado`, no sistema): o custo da visita
@@ -5577,3 +5578,18 @@ anteriores continuam na mesma frequência). A interação sem como ser montada m
   de gêmeos que tira a cria; o desfazer da importação da compra), escritos antes do conserto e conferidos falhando sem ele; o caso
   da semente 6100328 (seção 62.4) passa a ser o caminho do dono (o estorno do parto recusado, o rateio de 20/05 estornado, o parto
   e o re-rateio estornados), porque o estado que ele montava não se monta mais pelos comandos.
+- **A troca de brinco corrigida sem mudança era recusada depois da troca retroativa de antes para o mesmo número** (semente 7500367,
+  na leva da etapa; assinatura `CORRECAO:B1:RECUSA:IDENTIFICACAO/SUBSTITUICAO`, o oráculo da correção, no sistema; das Fases 1 e 2):
+  a troca do brinco do 4 pelo 69 em 01/02 e, lançada depois, a troca dele pelo 069 em 01/01 — com os zeros à esquerda ignorados
+  (`brinco_ignora_zeros_esquerda`), o mesmo número —; a correção sem mudança da troca de 01/02, pela entrada do servidor, era
+  recusada (`VALOR_IGUAL`: "o brinco 69 já é o que o animal usa"), porque o tratador refazia o número de antes dela pelo estado de
+  hoje. A regra VALOR_IGUAL é do pedido (a troca que não troca nada), não do fato: o dono pôs um brinco novo de mesmo número no lugar
+  do danificado, e o registro de antes lançado depois não desfaz isso (a verificação e a trava não a acusam). Como no ajuste (seção
+  50.6; `AJUSTE.valor_anterior`: "o ajuste que o estado de hoje torna sem efeito continua sendo o fato gravado"), entrou na tabela B
+  o valor `IDENTIFICACAO.troca` (REGRA): na correção da troca ou da primeira identificação com o mesmo animal, o mesmo tipo, o mesmo
+  número e a mesma data do original, o número em uso logo antes dela não a recusa; com outra data, a conferência pelo estado de hoje
+  volta a valer (VALOR_IGUAL). A tabela B passa a ter 28 valores (14 COPIA, 8 DERIVADO e 6 REGRA; `tests/correcao.contrato.test.js`).
+  Teste do caminho em `tests/fase4.fuzz.regressoes.test.js` (a sequência mínima com o ensaio da correção do passo da falha, a
+  correção sem mudança pela simulação e pelo comando, e a correção para outra data recusada), escrito antes do conserto e conferido
+  falhando sem ele.
+

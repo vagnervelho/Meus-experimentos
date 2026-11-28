@@ -327,6 +327,31 @@ const CASOS = [
     },
   },
   {
+    // Semente 7500367 (assinatura CORRECAO:B1:RECUSA:IDENTIFICACAO/SUBSTITUICAO, na leva da etapa, no sistema): a troca do brinco do 4
+    // pelo 69 em 01/02 e, lançada depois, a troca dele pelo 069 em 01/01 (com os zeros à esquerda ignorados, o mesmo número); a
+    // correção sem mudança da troca de 01/02, pela entrada do servidor, era recusada (VALOR_IGUAL: "o brinco 69 já é o que o animal
+    // usa"), porque o número de antes dela era refeito pelo estado de hoje. Como no ajuste (seção 50.6; Correcao, `AJUSTE.valor_anterior`),
+    // a troca que o original gravou, com o mesmo animal, o mesmo número e a mesma data, continua sendo o fato gravado
+    // (`IDENTIFICACAO.troca`); com outra data, a conferência pelo estado de hoje volta a valer.
+    nome: 'troca de brinco corrigida sem mudança depois da troca retroativa de antes para o mesmo número: aceita; com outra data, VALOR_IGUAL',
+    opcoes: { ordem: 'alpha', reuso: false, vazio: false },
+    comandos: [
+      passo(29, 'evento.registrar', { tipo: 'IDENTIFICACAO', subtipo: 'SUBSTITUICAO', campos: { event_date: '2026-02-01', tipo_identificacao: 'BRINCO' }, animais: [{ animal_id: '@b:4', codigo: '69', motivo: 'DANIFICADO' }] }, { avisos: [] }),
+      passo(33, 'evento.registrar', { tipo: 'IDENTIFICACAO', subtipo: 'SUBSTITUICAO', campos: { event_date: '2026-01-01', tipo_identificacao: 'BRINCO' }, animais: [{ animal_id: '@b:4', codigo: '069', motivo: 'PERDA' }] }, { aceitar: false }),
+      // O ensaio da correção do teste aleatório no passo da falha (corrige sem mudança os eventos que valem e volta ao estado).
+      passo(35, 'config.salvar', { valores: { fin_bloqueio_ate: '2026-09-14' }, justificativa: 'Fechamento do período' }, { correcao: { semente: 100556075, b4: false } }),
+      passo(36, 'evento.corrigir', { tipo: 'IDENTIFICACAO', subtipo: 'SUBSTITUICAO', campos: { event_date: '2026-02-01', tipo_identificacao: 'BRINCO' }, animais: [{ animal_id: '@b:4', codigo: '69', motivo: 'DANIFICADO' }], event_id: '@29.e0', justificativa: 'Conferido de novo' }, { simular: true }),
+      passo(37, 'evento.corrigir', { tipo: 'IDENTIFICACAO', subtipo: 'SUBSTITUICAO', campos: { event_date: '2026-02-10', tipo_identificacao: 'BRINCO' }, animais: [{ animal_id: '@b:4', codigo: '69', motivo: 'DANIFICADO' }], event_id: '@36.e0', justificativa: 'A troca foi no dia 10' }),
+    ],
+    esperado: { 29: 'OK', 33: 'OK', 35: 'OK', 36: 'OK', 37: 'VALIDATION:VALOR_IGUAL' },
+    depois: (sis, t) => {
+      const quatro = t.ANIMAIS.find((a) => a.animal_id === sis.uuid.get('@b:4'));
+      assert.equal(quatro.brinco, '69');
+      const idents = t.IDENTIFICACOES.filter((i) => i.animal_id === quatro.animal_id && i.event_id === sis.uuid.get('@36.e0'));
+      assert.deepEqual(idents.map((i) => [i.codigo, i.data_inicio]), [['69', '2026-02-01']], 'a troca corrigida sem mudança grava o mesmo número na mesma data');
+    },
+  },
+  {
     // E no desfazer da importação (a mesma conta do estorno; CONTRATOS, 62.4): a compra importada do 501, rateado em 20/03 com o 6 e,
     // em 25/03, rateado de novo só para o 6; o desfazer anularia o 501 com o custo do rateio de 20/03.
     nome: 'desfazer a importação do animal com custo de um rateio antigo da cadeia: recusado com o rateio que o segura',
