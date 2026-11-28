@@ -5593,3 +5593,46 @@ anteriores continuam na mesma frequência). A interação sem como ser montada m
   correção sem mudança pela simulação e pelo comando, e a correção para outra data recusada), escrito antes do conserto e conferido
   falhando sem ele.
 
+
+### 63.5 Execuções e decisões
+
+Levas desta etapa (o teste aleatório lê o `src/` a cada semente; o código e o motor do teste de cada leva contada ficaram congelados
+durante ela, conferido pelo resumo dos arquivos): as de prova do gerador, sementes 7100000 a 7100002, 7200000 a 7200039, 7300000 a
+7300059 (interrompidas no meio do conserto do achado 1, que elas não contam) e 7400000 a 7400059 (60 × 100: 3.769 aceitos, 1.775
+recusados, 0 falhas); o achado 1 saiu da primeira, pelo oráculo novo das alocações, antes da leva da etapa. A da etapa, com o
+conserto do achado 1, **500 sementes novas × 100 passos** (7500000 a 7500499: 32.078 aceitos, 14.183 recusados, 1 falha, o achado
+2) — o modelo das três visões em 30.414 passos, 127.366 rateios ao centavo, o caixa numa data passada pelo modelo em 30.378 passos
+(7.100 com a parcela dividida depois de D, 2.023 com o saldo observado conferido, 764 com movimento antes do saldo), o não alocado
+numa data passada em 30.378 passos, o custo numa data passada em 74.072 animais, 160.759 unidades de números em D depois do
+cadastro, 590 rateios de uma data fechada mudados (com o aviso), as recusas esperadas (99 `REFERENCIA_RATEIO`, 28 `PARCELA_RETIDA`,
+15 `BAIXA_PARCIAL_COM_RETENCAO`, 13 `PARCELA_REPETIDA`, 5 `DEPENDENTE`, 3 `ARRENDAMENTO_POR_DIAS`), e das interações novas 159 do
+registro que criou o animal rateado, 120 lotes mistos, 93 entradas sob o rateio, 88 rateios do período fechado, 80 saídas com o
+valor de abertura, 69 pagamentos antes do saldo, 57 arrendamentos mexidos e 36 divisões no dia fechado; a viagem no tempo comparou
+3.961.319 unidades e 18.142 correções sem mudança foram aceitas e conferidas; as 41 recusas da trava, todas das Fases 1 a 3 e por
+desenho (33 da genealogia, 4 do brinco lançado errado, 2 do marco zero com registro antigo, 1 da mãe da desmama, 1 do pasto
+desativado). E a final, com o código final congelado (o conserto do achado 2), **400 sementes novas × 100 passos** (7700000 a
+7700399: 25.577 aceitos, 11.485 recusados, **0 falhas**) — o modelo das três visões em 24.191 passos, 103.103 rateios ao centavo, o
+caixa numa data passada em 24.167 passos (6.284 com a parcela dividida depois de D, 1.764 com o saldo observado, 873 com movimento
+antes do saldo), o não alocado numa data passada em 24.167, o custo numa data passada em 58.501 animais, 128.740 unidades de
+números em D depois do cadastro, 558 rateios de uma data fechada mudados, as recusas esperadas (85 `REFERENCIA_RATEIO`, 31
+`PARCELA_RETIDA`, 12 `PARCELA_REPETIDA`, 6 `BAIXA_PARCIAL_COM_RETENCAO`, 1 `DEPENDENTE`), e das interações novas 128 do registro que
+criou o animal rateado, 80 entradas sob o rateio, 77 lotes mistos, 75 pagamentos antes do saldo, 73 rateios do período fechado, 64
+saídas com o valor de abertura, 37 arrendamentos mexidos e 29 divisões no dia fechado; a viagem no tempo comparou 3.338.312 unidades
+e 14.659 correções sem mudança foram aceitas e conferidas; as 26 recusas da trava, todas das Fases 1 a 3 e por desenho (23 da
+genealogia, 2 do marco zero com registro antigo, 1 do pasto desativado). As sementes fixas (40 × 60 passos) continuam chegando a
+todo tipo ativo e a todo oráculo exigido, também os da passada 3 (1.493 aceitos, 704 recusados, 0 falhas): nenhuma semente fixa nova.
+
+Decisões: todo rateio da cadeia de um lançamento que vale segura o animal (o de hoje e os substituídos — os que valem nas datas de
+antes do re-rateio e também o que hoje não vale em data nenhuma, porque o re-rateio datado antes dele o encobre: ele continua gravado,
+RN-080, e volta a valer se o re-rateio sair), não só o que vale numa data — uma regra só, sem o caso que voltaria a valer pelo estorno
+de outro rateio; o dono estorna antes o rateio substituído (o estorno do antigo não troca o que vale hoje: seção 62.3). A conferência
+do estorno do re-rateio (`RATEIO_ANTERIOR_INVALIDO`, seção 62.4) fica para o estado gravado antes deste conserto, que os comandos não
+montam mais (a integridade o acusa pela chave estrangeira). A regra VALOR_IGUAL da identificação é do pedido, não do fato: a correção
+da mesma troca (o animal, o tipo, o número e a data) não a refaz pelo estado de hoje, como no ajuste (seção 50.6); a troca retroativa
+para o mesmo número continua aceita (a verificação não a acusa: o brinco novo de mesmo número é um fato possível). O modelo do caixa
+numa data repete as decisões documentadas do servidor que o desenho deixou abertas (a parcela dividida vale até o dia da divisão no
+fuso da fazenda; o saldo informado no começo do dia dele). Continua registrada, sem mudança, a lacuna da passada 1 (a saída
+retroativa num mês fechado muda o custo de aquisição de quem saiu nele sem o aviso), que vale também para o valor de abertura
+desfeito depois da saída num mês fechado com o marco zero aberto (RN-082 fala da competência do lançamento criado ou cancelado: a do
+saldo de abertura, no marco zero). Nenhuma rota nova (78); códigos novos: nenhum (`REFERENCIA_RATEIO` e `DEPENDENTE` ganham o rateio
+substituído); a tabela B ganha `IDENTIFICACAO.troca`.
