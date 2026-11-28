@@ -5489,3 +5489,91 @@ retida baixada sozinha, o título dividido corrigido), 5102 (o estorno do rateio
 rateio), 5451 (o valor de abertura desfeito) e 5514 (o diagnóstico de doença): com as interações novas no sorteio, as anteriores
 deixaram de chegar à primeira identificação, ao valor de abertura desfeito e ao diagnóstico de doença. Continua registrada, sem
 mudança, a lacuna da passada 1 (a saída retroativa num mês fechado muda o custo de aquisição de quem saiu nele sem o aviso).
+
+## 63. Fuzz das Fases 1 a 4, passada 3 — `tests/apoio-fuzz.js` (as interações novas, o caixa numa data passada pelo modelo, o não alocado e o demonstrativo numa data passada, o animal de toda alocação da cadeia), `tests/fase4.fuzz.regressoes.test.js`, `tests/fase2.fuzz.test.js`; `Repository` (`alocacoesDaCadeia`), `EventService` (`conferirAnulacao_`), `ImportService` (`dependentesCriados_`), `AuditService` (`conferirFK_`, `quemAponta_`)
+
+O teste aleatório (seções 36, 61 e 62) ganha as interações que as passadas 1 e 2 não montavam e três oráculos novos. Nenhuma rota
+nem tela muda; o conserto do servidor está na seção 63.4.
+
+### 63.1 O que o gerador ainda não gerava (lido em `tests/apoio-fuzz.js` antes de mexer)
+
+Dos comandos da Fase 4, todos saíam do gerador comum ou das interações das passadas 1 e 2 (o avulso em parcelas, a baixa inteira,
+em parte, em lote, com juros e desconto, o desfazer, o desdobramento, o encontro de contas, cada critério × escopo, o re-rateio, o
+arrendamento, o preço, o valor de abertura pela tabela, o fechamento e a reabertura). Faltavam: a baixa em lote só ia com parcelas
+inteiras, na mesma data, sem juros, desconto nem forma por item — nunca o item em parte, o encontro de contas dentro do lote, nem o
+lote que não passa por um item (a retida no meio, a mesma parcela duas vezes, o recebimento com retenção em parte: tudo ou nada); o
+rateio de lançamento do período fechado (o novo, o re-rateio, o estorno e a correção do rateio datado nele) só saía por acaso; a
+divisão da parcela no dia fechado (o fechamento até hoje) quase nunca; o registro que criou um animal com custo do rateio de outro
+lançamento — o estorno, a correção que tira o animal e o desfazer da importação, e o caminho do dono (o re-rateio sem ele, o
+estorno do rateio antigo) — nenhuma interação ia atrás; a entrada lançada depois (o nascimento, a compra) dentro da base de um
+rateio do rebanho ou do pasto (a passada 2 só fazia a saída e a mudança do peso); a saída do animal com o valor de abertura e o
+valor de abertura aplicado ou desfeito depois dela; e o arrendamento rateado mexido (rateado de outro jeito, o estorno do rateio
+dele e o rateio pelos padrões de novo, a posse revista com ele rateado). Dos oráculos: o fluxo de caixa e os títulos numa data
+passada só eram conferidos pela impressão digital da viagem no tempo (muda com qualquer fato até D, sem dizer quanto deveria ser),
+e o saldo observado (o saldo inicial informado, regra de tempo 3) não tinha conferência própria; o custeio não alocado e o
+demonstrativo, só hoje; e as alocações, só a soma e os centavos de cada rateio — não o animal de cada uma.
+
+### 63.2 O gerador das interações novas (`interacaoF4P3`, `preparoF4P3`, no mesmo sorteio do `r4`)
+
+O sorteio das passadas 1 e 2 (seções 61.3 e 62.2) ganha oito interações e passa de perto de 1 em 5 passos para perto de 1 em 4 (as
+anteriores continuam na mesma frequência). A interação sem como ser montada manda o preparo dela, e a seguinte tende a voltar a ela:
+
+| Interação | O que manda (o preparo, quando falta) |
+|---|---|
+| `loteMisto` | A baixa em lote de 2 ou 3 títulos com itens mistos — em parte no título que se divide, juros e desconto por item, a forma de cada um, o valor pago conferido, às vezes o pagamento no período fechado —, às vezes com o recebimento da venda com a retida (o encontro de contas dentro do lote) ou com um item que não passa: a retida no meio (recusa esperada `PARCELA_RETIDA`), a mesma parcela duas vezes (`PARCELA_REPETIDA`), o recebimento com retenção em parte (`BAIXA_PARCIAL_COM_RETENCAO`) — e então nada é gravado (a venda com a retida ou o avulso em parcelas) |
+| `rateioNoFechado` | O rateio ou o re-rateio de um custo compartilhado com a competência no período fechado (datado nele ou depois), o estorno do rateio datado nele, a correção dele para outra data fechada ou para depois do fechamento — o aviso `PERIODO_BLOQUEADO` pelo oráculo do período (o mês fechado; o custo compartilhado do mês fechado) |
+| `divisaoNoDiaFechado` | Com o fechamento até hoje, a divisão de uma parcela de título livre ou a baixa em parte hoje (o fechamento até hoje pelo parâmetro, com a justificativa; o avulso em parcelas) |
+| `criadorDoRateado` | Do animal com custo de um rateio de outro lançamento (o de hoje ou um substituído da cadeia) e uma entrada só (a compra, o parto, o rebanho inicial, a outra entrada): o estorno do registro que o criou (recusa esperada `REFERENCIA_RATEIO`, ou `PARCELA_LIQUIDADA`/`RATEIO_DEPENDENTE` quando o registro tem esses impedimentos antes), o desfazer da importação que o trouxe (`DEPENDENTE`), o re-rateio sem ele (por cabeça, entre os outros do rateio) e o estorno do rateio substituído que o segura (o rateio por cabeça de um custo compartilhado entre animais comprados, nascidos ou do rebanho inicial) |
+| `entradaSobRateio` | O nascimento (de uma vaca no pasto do rateio) ou a compra (para o pasto do rateio), lançados depois com a data dentro do período dos dias ou até a data-base de um rateio do rebanho ou do pasto, por cabeça, pelo peso ou pelos dias (o rateio desses, como na passada 2) |
+| `aberturaComSaida` | A venda ou a morte do animal do rebanho inicial com o valor de abertura, e o valor de abertura pela tabela aplicado ou desfeito depois da saída de um animal do rebanho inicial, com a prévia do servidor (o preço geral do marco zero; o valor de abertura aplicado) |
+| `arrendamentoMexido` | O arrendamento rateado por cabeça, no rebanho ou pelos dias de outro pasto (recusa esperada `ARRENDAMENTO_POR_DIAS`), o estorno do rateio dele, o rateio de novo pelos padrões do servidor (às vezes com o pasto sem gado no período: a base zero) e a posse revista do pasto com o arrendamento rateado (o arrendamento, como na passada 1) |
+| `pagamentoAntesDoSaldo` | Com o saldo de caixa informado numa data do meio, a baixa lançada depois com o pagamento antes dessa data, ou o avulso já pago antes dela — a observação do dono não muda, só o movimento antes do saldo (o saldo informado numa data entre o marco zero e hoje) |
+
+### 63.3 Os oráculos novos
+
+- **O caixa numa data passada pelo modelo** (`oraculoCaixaNaData`, depois de todo passo que grava; `parcelasEmModelo`): em D (a data
+  do retrato da viagem no tempo, ou o fim de um dos cinco meses anteriores, pelo passo), o fluxo de caixa mês a mês (do mês do marco
+  zero a dois meses depois de D) e os títulos em D contra o modelo das linhas cruas — os lançamentos que valem com competência até D
+  (sem o histórico), as parcelas como estavam em D (a dividida vale até o dia da divisão: o primeiro pagamento das que nasceram dela
+  ou o dia em que elas foram registradas, no fuso da fazenda), o realizado e o previsto de cada mês e do período, os vencidos, o
+  saldo inicial que existe em D, o saldo em D (o informado mais os pagamentos desde ele), o movimento antes do saldo e o saldo no fim
+  de cada mês (o realizado no passado, o projetado no futuro), e nos títulos os totais a receber, a pagar, vencidos, recebidos e
+  pagos em D e quantos estão em aberto. E a regra de tempo da observação (b-3 da etapa; RELATORIO_FASE3, 6.6): com o saldo inicial
+  informado antes de D, o saldo no fim da véspera da data dele é o valor informado — o pagamento lançado depois com data anterior
+  muda o movimento antes do saldo, nunca o saldo observado. É a regra de tempo pelo lado do fato retroativo no caixa: o número de D
+  muda só pelo que a regra manda, porque o modelo o refaz da regra a cada passo.
+- **O não alocado e o demonstrativo numa data passada** (`oraculoNaoAlocadoNaData`): pedido em D, o demonstrativo do ano de D (não
+  antes do marco zero) fecha (a ponte de cada mês e a identidade em D) e o custeio não alocado é, de cada lançamento de custeio com
+  competência até D, o que o rateio que valia em D não alocou, na competência dele (o re-rateio de depois não muda o número de D).
+- **O animal de toda alocação da cadeia** (`oraculoAlocacoes`, `ALOCACOES:ANIMAL_ANULADO`): todo rateio de evento vigente de um
+  lançamento que vale — o de hoje e os substituídos, que valem nas datas de antes do re-rateio e voltam a valer se ele sair — só dá
+  custo a animal que existe: com o animal anulado, o valor some do custo por animal e do custeio não alocado das datas em que o
+  rateio vale (07, 2.1: nenhum centavo criado ou perdido).
+- **A recusa que a interação manda** (`oraculoRecusaEsperada`, seção 62.3) ganha os códigos novos: `PARCELA_REPETIDA`,
+  `REFERENCIA_RATEIO`, `DEPENDENTE` (o desfazer com o animal do rateio) e `ARRENDAMENTO_POR_DIAS`.
+
+### 63.4 Achado do sistema — `Repository` (`alocacoesDaCadeia`), `EventService` (`conferirAnulacao_`), `ImportService` (`dependentesCriados_`), `AuditService` (`conferirFK_`, `quemAponta_`)
+
+- **O animal anulado com o custo de um rateio substituído da cadeia: o valor sumia das datas passadas** (achado na prova do gerador,
+  pelo oráculo novo das alocações — `ALOCACOES:ANIMAL_ANULADO` — e pela interação `criadorDoRateado`, no sistema): o custo da visita
+  rateado em 20/05 entre o bezerro e o 6 e, em 25/05, rateado de novo só para o 6; o estorno do parto anulava o bezerro, porque o
+  estorno (e a correção que tira o animal, e o desfazer da importação) só conferia o rateio que vale hoje. O rateio de 20/05 é o
+  que vale de 20/05 a 24/05 (03b, 12.1; seção 57.2): em 22/05 o custo por animal dava R$ 450,00 ao 6 e nada a ninguém mais, e o
+  custeio não alocado de maio era zero — R$ 450,00 sumiam da visão 3 numa data passada (07, 2.1: o custeio alocado é a soma das
+  alocações que valem; nenhum centavo criado ou perdido). O estado era o mesmo que a passada 2 viu pelo estorno do re-rateio
+  (seção 62.4, `RATEIO_ANTERIOR_INVALIDO`), mas lá só se impediu que o rateio voltasse a valer hoje. Agora uma conta só,
+  `Repository.alocacoesDaCadeia(animalId)`, dá as alocações de todo rateio da cadeia de um lançamento que vale, de evento vigente —
+  o de hoje e os substituídos, que valem nas datas de antes do re-rateio e voltam a valer se ele sair —, e a usam o estorno e a
+  correção que anulam o animal (`EventService.conferirAnulacao_`: `CONFLICT REFERENCIA_RATEIO`; do rateio substituído, "que o custo
+  rateado de novo substituiu (ele continua valendo nas datas de antes e volta a valer se o rateio novo sair); estorne esse rateio
+  antes", com o link), o desfazer da importação (`ImportService.dependentesCriados_`, da importação de animais e da de eventos: `DEPENDENTE` com o link do rateio) e a chave
+  estrangeira da integridade (`AuditService.conferirFK_`, a mesma função da trava: a alocação de qualquer rateio da cadeia que aponta
+  para animal anulado é ERRO, "O rateio de custo de 20/05/2026 continuaria dando R$ 450,00 ao animal …, que seria anulado (sem o
+  lançamento que o criou): estorne esse rateio antes"). Estornado o rateio substituído, o estorno do parto passa, e em 22/05 o
+  lançamento fica sem rateio (o custeio inteiro não alocado). Medido numa cópia do projeto: sem a conferência do comando, a trava
+  recusa os mesmos cinco caminhos com `INTEGRIDADE_FK` e a frase nova. Testes do caminho em `tests/fase4.fuzz.regressoes.test.js`
+  (o estorno do parto com o bezerro no rateio substituído, também pela simulação; o rateio da cadeia que hoje não vale em data
+  nenhuma — o re-rateio datado antes dele —, que também segura o animal e volta a valer quando o re-rateio sai; a correção do parto
+  de gêmeos que tira a cria; o desfazer da importação da compra), escritos antes do conserto e conferidos falhando sem ele; o caso
+  da semente 6100328 (seção 62.4) passa a ser o caminho do dono (o estorno do parto recusado, o rateio de 20/05 estornado, o parto
+  e o re-rateio estornados), porque o estado que ele montava não se monta mais pelos comandos.

@@ -231,7 +231,14 @@ test('teste aleatório de todos os comandos da Fase 2 (' + (N ? N + ' sementes n
       // cadeia do rateio, o custo numa data passada pelo modelo e os números numa data antes e depois do cadastro.
       'fase 4: encontroDeContas', 'fase 4: tituloDivididoCorrigido', 'fase 4: retroativoSobRateio', 'recusa esperada: PARCELA_RETIDA',
       'cadeia do rateio: o que vale ficou (estorno do antigo)', 'custos em D: conferidos', 'custos em D: animal conferido com o modelo',
-      'tempo do cadastro: números em D conferidos'].filter((k) => !F.COBERTURA[k]);
+      'tempo do cadastro: números em D conferidos',
+      // Fuzz das Fases 1 a 4, passada 3 (CONTRATOS, seção 63): as interações novas de fato montadas, o caixa numa data passada pelo
+      // modelo (com a parcela dividida depois de D, o saldo observado e o pagamento lançado antes dele), o não alocado numa data
+      // passada, o rateio de uma data fechada e a recusa do registro que criou o animal com custo de rateio.
+      'fase 4: loteMisto', 'fase 4: rateioNoFechado', 'fase 4: divisaoNoDiaFechado', 'fase 4: criadorDoRateado', 'fase 4: entradaSobRateio',
+      'fase 4: aberturaComSaida', 'fase 4: arrendamentoMexido', 'fase 4: pagamentoAntesDoSaldo', 'caixa em D: fluxo e títulos conferidos com o modelo',
+      'caixa em D: parcela dividida depois de D conferida', 'caixa em D: saldo observado igual ao informado', 'caixa em D: com movimento antes do saldo informado',
+      'custos em D: não alocado conferido com o modelo', 'período fechado: rateio que vale numa data fechada mudou', 'recusa esperada: REFERENCIA_RATEIO'].filter((k) => !F.COBERTURA[k]);
     assert.deepEqual(semCobertura, [], 'oráculos novos sem nada conferido nas sementes fixas (' + JSON.stringify(F.COBERTURA) + ')');
   }
 });
