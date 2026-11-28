@@ -1911,7 +1911,7 @@ var EventService = (function () {
       if (vazio_(c.pasture_id)) erroGeral_(m, 'pasture_id', 'CAMPO_OBRIGATORIO', 'O arrendamento é de um pasto: escolha o pasto arrendado.');
       if (vazio_(c.competencia_inicio)) erroGeral_(m, 'competencia_inicio', 'CAMPO_OBRIGATORIO', 'Informe o período do arrendamento (de quando até quando o pasto foi alugado).');
       // O aluguel de pasto arrendado tem o arrendador (03b, seção 10.3, DV-20) e é de um pasto arrendado (PASTOS.posse; revisão da
-      // Fase 4, rodada 1, achado 19) — salvo o pasto que o original corrigido já usava (a posse é cadastro sem vigência: revista
+      // Fase 4, rodada 1, achado 20) — salvo o pasto que o original corrigido já usava (a posse é cadastro sem vigência: revista
       // depois, não recusa a correção do aluguel antigo).
       if (vazio_(c.partner_id)) erroGeral_(m, 'partner_id', 'CAMPO_OBRIGATORIO', 'Informe o arrendador (a quem o aluguel do pasto é pago).');
       var pa = vazio_(c.pasture_id) ? null : m.f.pasto(c.pasture_id);
@@ -1954,7 +1954,7 @@ var EventService = (function () {
       partner_id: nulo_(c.partner_id), documento: nulo_(c.documento), quantidade: typeof c.quantidade === 'number' ? c.quantidade : null,
       pasture_id: nulo_(c.pasture_id), categoria_animal_id: nulo_(c.categoria_animal_id), ref_event_id: nulo_(c.ref_event_id),
       competencia_inicio: nulo_(c.competencia_inicio), competencia_fim: nulo_(c.competencia_fim),
-      parcelas: lista, aceitaPago: true, pagamento: conta.tipo === 'RECEITA' ? 'será recebida' : 'será paga', rateio: null, vencimentoMinimo: ev.event_date,
+      parcelas: lista, aceitaPago: true, pagamento: conta.tipo === 'RECEITA' ? 'será recebida' : 'será paga', rateio: null,
       campo: 'valor', campoParcelas: 'parcelas', rotulo: tipoTxt, inativaAceita: usadoNoOriginal_(m, conta.conta_id),
     }, m.col);
     if (!pl) return;
@@ -4759,7 +4759,7 @@ var EventService = (function () {
    */
   /**
    * O comando muda algum número do período financeiro fechado pelo rateio do lançamento? (Fase 4, E4.3; revisão da Fase 4, rodada
-   * 1, achados 2, 11, 12, 16 e 17; a regra única de Rateio.mudaNoFechamento, a mesma da trava, AuditService.avisoDosRateios_, pedida
+   * 1, achados 2, 11, 12 e 17; a regra única de Rateio.mudaNoFechamento, a mesma da trava, AuditService.avisoDosRateios_, pedida
    * aqui pelo tratador junto com os outros avisos, numa confirmação só.) `sai`: o evento RATEIO que deixa de valer (o original da
    * correção, o estornado); `entra`: {data, alocacoes: {animal_id: centavos}} do rateio novo, que fica no lugar do que sai na ordem
    * da cadeia (ou no fim dela, no registro).

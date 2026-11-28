@@ -134,9 +134,6 @@ var FinancialService = (function () {
       var quem = (lista.length > 1 ? 'Parcela ' + (i + 1) : 'A parcela') + (o.prefixo ? ' ' + o.prefixo : '');
       if (vazio_(x.data_vencimento)) { col.erro(det_('CAMPO_OBRIGATORIO', campo, quem + ': informe o vencimento.', { indice: i })); ok = false; }
       else if (typeof x.data_vencimento !== 'string' || !Utils.dataValida(x.data_vencimento)) { col.erro(det_('FORMATO_INVALIDO', campo, quem + ': o vencimento não é uma data válida.', { indice: i })); ok = false; }
-      // O vencimento não é antes da data do lançamento (o avulso e a divisão da parcela; revisão da Fase 4, rodada 1, achado 18):
-      // o título nasceria vencido antes de existir o gasto.
-      else if (!vazio_(o.vencimentoMinimo) && x.data_vencimento < o.vencimentoMinimo) { col.erro(det_('VENCIMENTO_ANTES_DA_DATA', campo, quem + ': o vencimento (' + br_(x.data_vencimento) + ') é antes da data do lançamento (' + br_(o.vencimentoMinimo) + '). Use um vencimento a partir dela; o que já foi pago vai em "Já pago em" ou na baixa.', { indice: i })); ok = false; }
       if (vazio_(x.valor)) semValor++;
       else if (!inteiroPositivo_(x.valor)) { col.erro(det_('VALOR_FORA_DA_FAIXA', campo, quem + ': o valor precisa ser maior que zero (em centavos inteiros).', { indice: i })); ok = false; }
       else informado += x.valor;
@@ -243,7 +240,7 @@ var FinancialService = (function () {
     var parcelas = [];
     if (s.semCaixa) {
       if (Array.isArray(s.parcelas) && s.parcelas.length) throw Validation.erro('INTERNAL', 'Lançamento sem efeito de caixa não tem parcela (invariante 4).');
-    } else parcelas = resolverParcelas(s.valor, s.parcelas, col, { campo: s.campoParcelas || campo, rotulo: rotulo, prefixo: s.prefixo, pagamento: s.pagamento, aceitaPago: s.aceitaPago === true, vencimentoMinimo: s.vencimentoMinimo });
+    } else parcelas = resolverParcelas(s.valor, s.parcelas, col, { campo: s.campoParcelas || campo, rotulo: rotulo, prefixo: s.prefixo, pagamento: s.pagamento, aceitaPago: s.aceitaPago === true });
     var rat = null;
     if (s.rateio) {
       if (SEM_RATEIO.indexOf(c.natureza) >= 0) throw Validation.erro('INTERNAL', 'Lançamento de natureza ' + c.natureza + ' não é rateado aos animais (invariante 14).');

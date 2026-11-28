@@ -4355,9 +4355,9 @@ entre animais é da E4.3) com as parcelas; `EVENTOS.total_value` = valor.
 | Conta inexistente; de outra natureza (compra e venda de animais, despesa de venda, insumo, saldo de abertura) | `NAO_ENCONTRADO`; `CONTA_INVALIDA`, com o caminho de cada natureza (`CAMINHO_DA_NATUREZA`: "Comprar animais", "Vender animais", a dedução da venda, a entrada de estoque) |
 | Conta, pasto ou categoria inativos | `CONTA_INATIVA`, `PASTO_INATIVO`, `CATEGORIA_INATIVA` — salvo o que o original corrigido já usava |
 | Período: os dois limites ou nenhum; fim ≥ início; início ≥ a data; no máximo 3.653 dias; só CUSTEIO e OUTRA_RECEITA | `CAMPO_OBRIGATORIO`, `PERIODO_INVERTIDO`, `PERIODO_ANTES_DA_DATA`, `VALOR_FORA_DA_FAIXA`, `CAMPO_NAO_SE_APLICA` |
-| Arrendamento de pasto (conta `ARRENDAMENTO_PASTO`): pasto e período obrigatórios | `CAMPO_OBRIGATORIO` |
+| Arrendamento de pasto (conta `ARRENDAMENTO_PASTO`): pasto, período e o arrendador (`partner_id`; 03b, 10.3, DV-20) obrigatórios; o pasto com a posse arrendado — salvo o que o original corrigido já usava (revisão da Fase 4, rodada 1, seção 64.4) | `CAMPO_OBRIGATORIO`; `PASTO_NAO_ARRENDADO` |
 | `ref_event_id`: existe e não é estorno; não é o próprio original; vale (ou é o que o original já referia) | `NAO_ENCONTRADO`; `REFERENCIA_INVALIDA`; `JA_ANULADO` |
-| Parcelas: as regras de `FinancialService.resolverParcelas` (somam o valor, até `MAX_PARCELAS`, vencimento ≥ a data) | as de sempre (`PARCELAS_NAO_SOMAM`…) |
+| Parcelas: as regras de `FinancialService.resolverParcelas` (o vencimento é uma data, os valores em centavos somam o valor, até `MAX_PARCELAS`; o vencimento pode ser antes da data — a conta registrada depois de vencer nasce vencida —: o desenho regra o pagamento, não o vencimento; revisão da Fase 4, rodada 1, seção 64.4) | as de sempre (`SEM_PARCELAS`, `PARCELAS_NAO_SOMAM`, `PARCELAS_DEMAIS`…) |
 | "Já pago em": não depois de hoje nem antes da competência (a premissa da identidade, seção 55) | `DATA_FUTURA`, `PAGAMENTO_ANTES_DA_COMPETENCIA` |
 
 A parcela com "Já pago em" nasce `LIQUIDADA`, com `data_pagamento` e `valor_pago` = valor (sem juros nem desconto: para isso, a
@@ -4421,7 +4421,7 @@ recebimento em que vence (a mesma data, pelo nominal), e o recebimento quitado l
 
 | Rota | Contrato |
 |---|---|
-| `financeiro.fluxoCaixa` | `Caixa.fluxoCaixa(ctx, {data?, de?, ate?, agrupar?})`: D = `data` (padrão hoje; depois de hoje → `DATA_FUTURA`); `agrupar` DIA, SEMANA (segunda a domingo) ou MES (padrão; outro → `VALOR_FORA_DA_LISTA`); período padrão em volta de D (12 meses, 13 semanas ou 30 dias); `de > ate` → `PERIODO_INVERTIDO`; mais de 400 linhas → `VALOR_FORA_DA_FAIXA`. `{data, de, ate, agrupar, saldo_inicial: {valor, data} \| null, movimento_antes_do_saldo, saldo: {valor \| null, motivo (DADOS_INSUFICIENTES), mensagem}, realizado: {entradas, saidas, liquido}, previsto, vencidos: {a_receber, a_pagar}, periodos: [{inicio, fim, rotulo, situacao (PASSADO, ATUAL, FUTURO), realizado, previsto, liquido, saldo_fim}]}`, em centavos. Realizado: Σ `valor_pago` das parcelas pagas até D, na data do pagamento. Previsto: o nominal das parcelas em aberto em D que vencem de D em diante; as vencidas antes de D vão a `vencidos`. Saldo: parte do saldo inicial informado (`caixa_saldo_inicial` no começo do dia `caixa_saldo_inicial_data`): no passado, o realizado até o fim do período; no futuro, o de D mais o previsto |
+| `financeiro.fluxoCaixa` | `Caixa.fluxoCaixa(ctx, {data?, de?, ate?, agrupar?})`: D = `data` (padrão hoje; depois de hoje → `DATA_FUTURA`); `agrupar` DIA, SEMANA (segunda a domingo) ou MES (padrão; outro → `VALOR_FORA_DA_LISTA`); período padrão em volta de D (12 meses, 13 semanas ou 30 dias); `de > ate` → `PERIODO_INVERTIDO`; mais de 400 linhas → `VALOR_FORA_DA_FAIXA`. `{data, de, ate, agrupar, saldo_inicial: {valor, data} \| null, movimento_antes_do_saldo, saldo: {valor \| null, motivo (DADOS_INSUFICIENTES), mensagem}, realizado: {entradas, saidas, liquido}, previsto, vencidos: {a_receber, a_pagar}, periodos: [{inicio, fim, rotulo, situacao (PASSADO, ATUAL, FUTURO), realizado, previsto, liquido, saldo_fim}]}`, em centavos. Realizado: Σ `valor_pago` das parcelas pagas até D, na data do pagamento. Previsto: o nominal das parcelas em aberto em D que vencem de D em diante; as vencidas antes de D vão a `vencidos`. Saldo: parte do saldo inicial informado (`caixa_saldo_inicial` no começo do dia `caixa_saldo_inicial_data`): no passado, o realizado até o fim do período; no futuro, o de D mais os vencidos em aberto (devidos em D) mais o previsto (revisão da Fase 4, rodada 1, seção 64.3) |
 | `financeiro.titulos` (extra) | `Caixa.listarTitulos(ctx, {data?, situacao? (ABERTOS — padrão —, VENCIDOS, A_VENCER, PAGOS), tipo? (RECEITA, DESPESA), de?, ate? (o vencimento; em PAGOS, o pagamento), partner_id?, busca?})`. `{data, hoje, situacao, totais: {a_receber, a_pagar, vencido_receber, vencido_pagar, recebido, pago}, total, soma_receitas, soma_despesas, itens: [{parcela_id, financial_id, event_id, event_type, lancamento, conta_nome, natureza, tipo, parceiro, partner_id, parcela_num, parcelas_do_lancamento, data_vencimento, valor, situacao (PAGA, RECEBIDA, VENCIDA, VENCE_HOJE, A_VENCER), dias_atraso, data_pagamento, valor_pago, juros_multa, desconto, forma_pagamento (só da paga), documento, retida_pelo_comprador, deducoes_retidas, deposito_esperado, acoes? (só quando D = hoje: {baixar, desfazer, dividir, parcial, motivo})}]}` |
 
 **Regra de tempo** (o número pedido numa data D; RELATORIO_FASE3, seção 6.6): só o lançamento com competência até D, a parcela paga
@@ -4582,7 +4582,9 @@ aquisição gravado no cadastro são os de hoje.
   importação com um lançamento importado rateado → `DEPENDENTE` ("recebeu valor do rateio de custo de dd/mm, lançado fora da
   importação"). A trava confere o mesmo pela invariante 25 em todo caminho.
 - **Período fechado**: o comando que muda o rateio vigente de um lançamento em `fin_bloqueio_ate` (o rateio datado até ela, o
-  estorno ou a correção de um datado até ela) pede `PERIODO_BLOQUEADO` com justificativa; o rateio datado depois não pede. Quem
+  estorno ou a correção de um datado até ela; e, desde a revisão da Fase 4, rodada 1, o rateio de qualquer data que mude o valor de
+  um animal que saiu até ela — o custo e o resultado de quem saiu no período fechado; seção 64.2) pede `PERIODO_BLOQUEADO` com
+  justificativa; o rateio datado depois que não mexe em quem saiu até ela não pede. Quem
   pede é o tratador (`EventService.rateioMudaNoFechamento_`: o rateio que vale na data do fechamento antes e depois, pela ordem da
   cadeia), junto com os outros avisos do rateio (a base zero, o peso estimado), numa confirmação só; a aceitação fica no evento
   (`payload_json.avisos_aceitos`, com a justificativa). A trava confere o mesmo critério (`AuditService.avisoDosRateios_`) em
@@ -4729,7 +4731,7 @@ bloco H usava "competência ≥ a entrada atual": o arrendamento de junho (compe
 | `arrobasNaVenda(repo, p, arrobaKg)` | As arrobas do animal na venda que fechou a passagem: o peso de carcaça da linha ÷ `arroba_kg` (CARCACA, apurado) ou o peso vivo da linha × o rendimento da venda ÷ `arroba_kg` (VIVO, estimado salvo o rendimento APURADO); sem peso na linha, null |
 | `doAnimal(fx, id, D, venda)` | `{passagem, contas, lancamentos (todas as alocações do animal até D, com `passagem_atual`, a conta, a classe, o critério, a base, o rateio que vale e a data dele), anteriores}` |
 | `blocoFicha(tx, L, animal)` | O bloco H (hoje): a mesma conta, com os campos de antes (seção 26) e `classes`, `dias`, `custo_diario`, `margem_arroba`, `saida`, `historica` |
-| `listaAnimais(tx, L, fx, D, de, filtros)` | Uma linha por passagem aberta em D ou fechada em [de, D] (o animal que saiu e voltou tem uma linha por passagem), do marco zero em diante: `{chave (animal + dia da entrada: estável na correção), animal_id, codigo_interno, brinco, sexo, categoria, pasture_id, pasto_nome, property_id, situacao (NO_REBANHO, VENDIDO, MORTO, DESCARTADO, BAIXADO_AJUSTE), data_referencia, entrada {data, tipo}, saida {data, tipo} | null, …as contas}` — o brinco, a categoria e o pasto do animal na data de referência (D aberta; o dia da saída fechada: o pasto de antes da saída). `totais` (cada coluna; o resultado e o custo acumulado só das linhas que os têm; `parciais`: quem saiu sem custo de aquisição), `custeio_nao_alocado` do período, `parcial` ("Parcial: N cabeças saíram sem custo de aquisição conhecido", 07, seção 6). D antes do marco zero → `motivo` ANTERIOR_AO_MARCO_ZERO; sem marco zero → DADOS_INSUFICIENTES; `de` antes do marco zero começa nele (`antes_do_marco_zero`) |
+| `listaAnimais(tx, L, fx, D, de, filtros)` | Uma linha por passagem aberta em D ou fechada em [de, D] (o animal que saiu e voltou tem uma linha por passagem), do marco zero em diante: `{chave (animal + dia da entrada: estável na correção), animal_id, codigo_interno, brinco, sexo, categoria, pasture_id, pasto_nome, property_id, situacao (NO_REBANHO, VENDIDO, MORTO, DESCARTADO, BAIXADO_AJUSTE), data_referencia, entrada {data, tipo}, saida {data, tipo} | null, …as contas}` — o brinco, a categoria e o pasto do animal na data de referência (D aberta; o dia da saída fechada: o pasto de antes da saída). `totais` (cada coluna; o resultado só das linhas que o têm; `aquisicao` e `custo_acumulado` como indicadores `{valor (null — DADOS_INSUFICIENTES — sem nenhuma linha com custo de aquisição conhecido), motivo, n, sem, parcial, mensagem}`, o custo acumulado com a `aquisicao` e o `custeio` que ele soma, só das linhas com aquisição: seção 64.5; `parciais`: quem saiu sem custo de aquisição), `custeio_nao_alocado` do período, `parcial` ("Parcial: N cabeças saíram sem custo de aquisição conhecido", 07, seção 6). D antes do marco zero → `motivo` ANTERIOR_AO_MARCO_ZERO; sem marco zero → DADOS_INSUFICIENTES; `de` antes do marco zero começa nele (`antes_do_marco_zero`) |
 | `listaPastos(tx, L, fx, de, ate)` | Por pasto (os com custo ou animal no período e os ativos): `{pasture_id, nome, identificacao, property_id, status, posse, arrendador_id, arrendador_nome, area_hectares, custo (a parte da competência no período dos lançamentos de CUSTEIO com o pasto, 07, 1.1), alocado e nao_alocado (o que não foi alocado pelo rateio que vale em `ate`, na mesma competência do lançamento: alocado + não alocado = custo, sem criar nem perder centavo), animais_dia (07, 3.3: [entrada, saída), `Timeline.diasPermanencia`), custo_ha {valor, motivo}, custo_animal_dia {valor, motivo}, contas [{conta_id, codigo, nome, valor}], lancamentos [{financial_id, event_id, descricao, conta_nome, data_competencia, competencia_inicio, competencia_fim, valor_lancamento, valor_periodo, alocado_periodo, nao_alocado_periodo, alocado_lancamento, criterio, rateio_data}]}`; `por_posse` (PROPRIO, ARRENDADO: pastos, custo, alocado, não alocado, animais-dia, custo por animal-dia), `total`, `custeio_sem_pasto` (o custeio do período sem pasto) e `animais_dia_total` |
 | `consulta(dados)` / `custosAnimal(ctx, dados)` | A rota. dados: `{visao? (ANIMAIS — padrão — \| PASTOS), animal_id?, data? (D; padrão hoje), de? (padrão 1º de janeiro do ano de D), situacao? (TODOS — padrão —, NO_REBANHO, SAIRAM), sexo?, pasture_id?, property_id?, category_id?, busca? (brinco ou código)}`. Com `animal_id`: `{visao: 'ANIMAL', data, animal_id, codigo_interno, historica, animal (a linha da passagem em D) \| null, motivo, mensagem, lancamentos, anteriores}`. Recusas: data inválida → `FORMATO_INVALIDO`; futura → `DATA_FUTURA`; `de` depois de D → `PERIODO_INVERTIDO`; visão, situação ou sexo fora da lista → `VALOR_FORA_DA_LISTA`; animal (ou de fora do rebanho), pasto, propriedade ou categoria inexistente → `NOT_FOUND` |
 
@@ -4879,7 +4881,7 @@ resultante, qualquer que seja o caminho; o tratador que já o pediu (o motor de 
 | cria ou cancela lançamento (o avulso, a compra, a venda, a morte, o descarte, a sanidade, o estoque, o valor de abertura do rebanho inicial — o lançamento do saldo de abertura nasce no marco zero —, o bloco importado, o desfazer; o registro, o retroativo, a correção, a correção do substituto, o estorno e o estorno da correção) | a competência até `fin_bloqueio_ate` | Fase 2 (seção 10.5) |
 | dá, desfaz ou muda uma baixa (também a baixa em parte) | o pagamento, o de antes ou o de depois, até a data | E4.2 (seção 56.3) |
 | **divide uma parcela** (o desdobramento, também o da baixa em parte) | o dia do comando até a data (a parcela dividida vale até o dia do desdobramento: `Caixa.parcelasEm`; com o parâmetro em hoje, a divisão de hoje muda os títulos do dia fechado) | E4.7 |
-| muda o rateio que vale num lançamento na data | o rateio datado até ela, o estorno ou a correção de um datado até ela | E4.3 (seção 57.3) |
+| muda o rateio que vale num lançamento numa data fechada, ou o valor de quem saiu até ela | o rateio que vale em cada data até ela é outro (o novo, o estorno ou a correção, também de um rateio substituído antes do fechamento); depois dela, o valor de um animal que saiu até ela é outro (`Rateio.mudaNoFechamento`) | E4.3 (seção 57.3); seção 64.2 |
 | **grava ou muda um preço de referência** (TABELA_PRECOS, por `preco.salvar` ou por qualquer comando que grave a tabela) | a vigência começando até a data (o patrimônio numa data usa o preço que valia nela: 03a, seção 4.14) — lido no retrato de depois e, quando o comando não leu a aba, pela auditoria do plano, que a UnitOfWork passa à trava (`auditoria`) | E4.7 |
 
 **Uma confirmação só** (achado do teste aleatório desta etapa, semente 10300005): com um aviso do tratador ainda não aceito, o
@@ -4903,9 +4905,9 @@ consulta). `InventoryService.ALERTAS` passa de 12 para 17 códigos (`Caixa.ALERT
 |---|---|---|---|
 | `PARCELA_VENCIDA` | AVISO | os títulos em aberto hoje com vencimento antes de hoje (`Caixa.titulos`, situação VENCIDOS: a lista de "A pagar e a receber"), sem as deduções descontadas pelo comprador (quitadas junto com o recebimento da venda; não se pagam sozinhas). "2 títulos vencidos e em aberto: R$ 300,00 a pagar e R$ 120,00 a receber. O mais antigo venceu em 10/03/2026. Dê a baixa no que já foi pago ou recebido." | `a_pagar`, `a_receber`, `ids` (as parcelas), `itens` [{parcela_id, financial_id, event_id, lancamento, conta_nome, tipo, parceiro, parcela_num, parcelas_do_lancamento, data_vencimento, valor, dias_atraso, deposito_esperado}] |
 | `PARCELA_A_VENCER` | AVISO | os que vencem de hoje até hoje + `alerta_parcela_a_vencer_dias` (padrão 7; 0 desliga), pela mesma lista (A_VENCER com `ate`) | os mesmos, mais `ate` |
-| `SALDO_PROJETADO_NEGATIVO` | AVISO | o saldo de caixa de hoje (o saldo inicial informado mais os pagamentos desde ele) e, a cada dia de vencimento de uma parcela em aberto, o saldo projetado no fim dele (`Caixa.projecao`: as mesmas funções do "saldo no fim" do fluxo de caixa — `saldoInicialEm_`, `saldoRealizado_`, `previstosDesde_`, `saldoProjetado_`; as vencidas antes de hoje ficam fora, como no fluxo); o primeiro dia negativo, sem horizonte. Sem o saldo inicial informado e com algo a pagar de hoje em diante: `nao_avaliados` (DADOS_INSUFICIENTES; P9) | `data`, `saldo` (o do primeiro dia negativo), `saldo_hoje`, `menor: {data, saldo}`, `rota: financeiro/fluxo` |
+| `SALDO_PROJETADO_NEGATIVO` | AVISO | o saldo de caixa de hoje (o saldo inicial informado mais os pagamentos desde ele) e, a cada dia de vencimento de uma parcela em aberto, o saldo projetado no fim dele (`Caixa.projecao`: as mesmas funções do "saldo no fim" do fluxo de caixa — `saldoInicialEm_`, `saldoRealizado_`, `previstosDesde_`, `saldoProjetado_`; as vencidas em aberto entram como devidas hoje, como no fluxo — seção 64.3); o primeiro dia negativo, sem horizonte. Sem o saldo inicial informado e com algo a pagar de hoje em diante: `nao_avaliados` (DADOS_INSUFICIENTES; P9) | `data`, `saldo` (o do primeiro dia negativo), `saldo_hoje`, `menor: {data, saldo}`, `rota: financeiro/fluxo` |
 | `RATEIO_DESATUALIZADO` | AVISO | os lançamentos com um rateio que vale cuja base refeita hoje difere da gravada: `AuditService.basesDesatualizadas(tx, L)`, a mesma função do alerta BASE_RATEIO da verificação de integridade (uma regra só); "Rateie de novo por decisão do dono" — nunca refeito sozinho | `ids` (os lançamentos), `itens` [{financial_id, lancamento, data_competencia, valor, rateio_id, mensagem, mais}] |
-| `LANCAMENTO_SEM_CONTA` | ERRO | o lançamento que vale com a conta vazia ou fora do plano de contas (a linha da conta apagada ou o código mexido à mão na planilha; no resultado ele aparece em "Conta sem cadastro"; a verificação acusa a chave estrangeira) | `ids`, `itens` [{financial_id, event_id, lancamento, data_competencia, valor, conta_id}] |
+| `LANCAMENTO_SEM_CONTA` | ERRO | o lançamento que vale com a conta vazia ou fora do plano de contas (a linha da conta apagada ou o código mexido à mão na planilha; no resultado ele aparece em "Conta sem cadastro"; a verificação acusa a chave estrangeira) | `ids`, `itens` [{financial_id, event_id, lancamento, data_competencia, valor, conta_id, mensagem (a frase do item, sem o identificador da conta: seção 64.5)}] |
 
 No Início, cada alerta financeiro tem a ação para o Financeiro ("Ver os títulos vencidos", "Ver o que vence", "Ver o fluxo de caixa",
 "Ver os rateios", "Ver os lançamentos"); o "não avaliado" do saldo fica só na aba Alertas do Financeiro (o saldo inicial é opcional, e
@@ -4950,7 +4952,8 @@ a linha ficaria para sempre no Início de quem não usa o caixa).
 - "Lançamento sem conta" é o lançamento que vale com a conta vazia ou fora do plano de contas (a planilha mexida à mão): pelo sistema,
   todo lançamento nasce com conta, e a natureza e o tipo gravados mantêm os números certos; o alerta é de ERRO e manda restaurar ou
   investigar.
-- O saldo projetado segue a regra do fluxo de caixa (as vencidas fora, sem horizonte); sem o saldo inicial, "não avaliado" só quando
+- O saldo projetado segue a regra do fluxo de caixa (sem horizonte; desde a revisão da Fase 4, rodada 1, com as vencidas em aberto
+  como devidas hoje: seção 64.3); sem o saldo inicial, "não avaliado" só quando
   há o que pagar de hoje em diante, e só no Financeiro.
 - A dedução retida pelo comprador fica fora dos alertas de títulos (a lista de títulos a mostra, com o depósito esperado).
 - As rotas `financeiro.fechamento` e `financeiro.periodos` são extras (08, seção 16): a tela precisa do comando do mês e dos meses
@@ -5046,9 +5049,9 @@ de D), animais? (true: a lista por animal)}`. Devolve:
   `peso_validade_dias` (a situação PESADO do peso vigente); `peso_estimado`: os valorados por kg ou por arroba com o peso estimado
   (a pesagem vencida, o peso de referência da categoria ou a estimativa visual). O valorado por cabeça não usa peso e não entra em
   nenhum dos dois. Na frase, "N com pesagem recente" vem antes de "N com peso estimado";
-- `por_categoria` e `por_pasto`: `[{chave, nome, cabecas, valoradas, valor, sem_referencia, sem_peso, pct}]`, a mesma soma agrupada
+- `por_categoria` e `por_pasto`: `[{chave, nome, cabecas, valoradas, valor (null sem nenhuma valorada, com o `motivo`), motivo, parcial, sem_referencia, sem_peso, pct}]` (seção 64.5), a mesma soma agrupada
   pelo atributo do animal em D (as partes somam o total, sem centavo a mais ou a menos);
-- `custo`: `{valor, cabecas, com_custo, sem_custo, nascidos, rotulo: 'custo'}` — o custo de aquisição do rebanho ativo em D (a passagem
+- `custo`: `{valor (null, DADOS_INSUFICIENTES, sem nenhuma cabeça com custo: seção 64.5), motivo, parcial, cabecas, com_custo, sem_custo, nascidos, rotulo: 'custo'}` — o custo de aquisição do rebanho ativo em D (a passagem
   aberta em D pela conta de `Custos.contas`; sem filtro, é o termo `custo_rebanho_ativo` da conciliação);
 - `negociado`: `{de, ate, valor, cabecas, vendas, preco_medio_cabeca, rotulo: 'negociado'}` — a receita das vendas (RECEITA_VENDA_ANIMAIS)
   com data no período, pelas alocações do rateio que vale em D; com filtro, o animal no dia da venda (o pasto antes da saída, a
@@ -5641,3 +5644,113 @@ retroativa num mês fechado muda o custo de aquisição de quem saiu nele sem o 
 desfeito depois da saída num mês fechado com o marco zero aberto (RN-082 fala da competência do lançamento criado ou cancelado: a do
 saldo de abertura, no marco zero). Nenhuma rota nova (78); códigos novos: nenhum (`REFERENCIA_RATEIO` e `DEPENDENTE` ganham o rateio
 substituído); a tabela B ganha `IDENTIFICACAO.troca`.
+
+## 64. Conserto da revisão da Fase 4, rodada 1 — `EventService` (`transportarDesdobramentos_`, `encontroMudado_`, `rateioMudaNoFechamento_`, o arrendamento do avulso, a frase do `REFERENCIA_RATEIO`, um recebimento no dia da retida), `Correcao` (`PARCELAS.desdobramento`), `Caixa` (`diaDoDesdobramento`, `acoesDaParcela`, os totais do filtro, o saldo projetado com os vencidos, a divisão no dia da retida, a frase do lançamento sem conta), `Rateio` (`mudaNoFechamento`, `saiuAte`, `desdeDoLancamento`, `avisoNoFechamento`), `AuditService` (`avisoDosRateios_`; `COPIAS_DATA` com `FINANCEIRO.data_competencia`), `FinancialService` (`conferirMaiorResto_`, `conferirValorIndividual_`, invariantes 21 e 24, as ações no detalhe do lançamento), `Conciliacao` (`temPassagemEm`, `alocadasEm`), `Custos` (`totaisAquisicao_`, a alocação sem passagem em D, `nota_rateio`), `Patrimonio` (os grupos e o custo sem zero inventado, o negociado antes do marco zero), `Financial`, `Animals`; `tests/revisao1.fase4.caixa.test.js`, `tests/revisao1.fase4.rateio.test.js`, `tests/revisao1.fase4.telas.test.js`, `tests/ui/revisao1.fase4.test.js`, `tests/apoio-fuzz.js`, `tests/correcao.contrato.test.js`
+
+24 achados (8 altos, 10 médios e 6 baixos). Cada um tem o teste do caminho, escrito antes do conserto e conferido falhando no código
+de antes (uma cópia do `HEAD` com os testes novos). Nenhuma rota nova (78); nenhum tipo de evento novo.
+
+### 64.1 A correção sem mudança de um título dividido (achado 1) — `EventService.transportarDesdobramentos_`, `Correcao` (`PARCELAS.desdobramento`), `Caixa.diaDoDesdobramento`
+
+A divisão da parcela (`parcela.desdobrar`, a baixa em parte) é um fato do título, gravado fora do evento, como a baixa. A correção
+levava só as parcelas que valem (a entrada da seção 56.3) e gravava as que nasceram da divisão como raízes, com o `created_at` da
+correção: numa data de antes da divisão, os títulos e o fluxo passavam a mostrar as parcelas novas (o vencido sumia). Agora, quando
+as parcelas do lançamento correspondente do substituto são, uma a uma, as que valem no original (o mesmo valor, o mesmo vencimento e a
+mesma baixa depois do transporte), o substituto refaz a cadeia do original: as parcelas de origem (CANCELADA, o mesmo número,
+vencimento e valor), as que nasceram delas apontando para elas, com o número delas, e o dia de cada divisão congelado no payload
+(`EVENTOS.payload_json.desdobramentos`: {parcela de origem: dia}). `Caixa.diaDoDesdobramento(tx, fin, p, filhas)` é a regra única do
+dia: o congelado no lugar do dia do registro das que nasceram dela (o primeiro pagamento entre elas continua valendo). Mudado o título
+(outro valor, vencimento ou número de parcelas), as parcelas são as da correção, sem a divisão de antes. A tabela B (50.4) passa a ter
+29 valores (15 COPIA, 8 DERIVADO e 6 REGRA). A correção sem mudança passa a manter também o número de cada parcela (a observação da
+seção 59.6 deixa de valer para o título dividido). Fuzz: `fluxo` e `tit` entram no b4 da correção (os títulos sem os identificadores,
+em ordem canônica, com o número da parcela); o modelo do dia da divisão (`diaDaDivisaoModelo`) lê o dia congelado.
+
+### 64.2 O rateio que muda números do período fechado (achados 2, 11, 12 e 17) — `Rateio.mudaNoFechamento`
+
+A regra única do tratador (`EventService.rateioMudaNoFechamento_`) e da trava (`AuditService.avisoDosRateios_`), sobre a cadeia de
+rateios do lançamento antes e depois do comando (o rateio novo com as alocações que ele vai gravar): em cada data da cadeia e na do
+fechamento, (1) até `fin_bloqueio_ate`, o rateio que vale nela é outro — o custo por animal de uma data fechada, também quando o
+estornado ou corrigido foi substituído antes do fechamento (antes só se comparava o rateio de `fin_bloqueio_ate`); (2) depois dela,
+o valor de um animal que saiu do rebanho entre o primeiro dia a que o lançamento se refere (`Rateio.desdeDoLancamento`: a competência,
+a data-base e o início do período dos rateios) e `fin_bloqueio_ate` é outro no rateio que vale nela — o custo de aquisição de quem
+saiu no mês fechado é pedido pelo rateio do dia em que se pede (`Conciliacao.aquisicoes_`, `Custos`), e o re-rateio datado depois
+do fechamento mudava o resultado de um mês fechado sem o aviso. O aviso é um só, com a frase de `Rateio.avisoNoFechamento` ("mexe em
+números do período financeiro fechado: o custo por animal de uma data fechada ou o custo e o resultado de quem saiu nele"). O
+rateio de depois entre quem não saiu até o fechamento continua sem aviso. Fuzz: `oraculoPeriodo` modela a mesma regra pelas linhas
+cruas (`rateioMexeNoFechadoModelo`).
+
+### 64.3 O caixa — `Caixa`, `EventService`, `FinancialService` (invariante 24)
+
+- **Um recebimento só no dia da dedução retida** (achados 4 e 9; 07, seção 4; 03b, seção 10.3: o encontro de contas é pelo
+  vencimento): a venda (registro e correção) com dois recebimentos no dia de uma dedução retida é recusada
+  (`RETENCAO_EM_DOIS_RECEBIMENTOS`, "junte os recebimentos de dd/mm numa parcela, ou mude o vencimento de um deles"), e a divisão
+  que remarca um recebimento para o dia de outro com a retenção também (o mesmo código); a invariante 24 acusa o estado feito à mão.
+  Antes, a dedução contava em cada recebimento do dia: o depósito esperado, a prévia do lote e o caixa do dia erravam, e a outra
+  baixa, o desfazer e o estorno ficavam impossíveis.
+- **A correção da venda recebida pelo encontro de contas** (achado 10): acrescentar, tirar, mudar o valor ou desmarcar a dedução
+  retida no dia de um recebimento pago é recusado no tratador (`CONFLICT ENCONTRO_DE_CONTAS`, com o recebimento e o caminho: "desfaça
+  antes a baixa do recebimento de dd/mm e corrija a venda; depois, dê a baixa de novo"), em vez da recusa genérica da trava ou da
+  frase "a correção muda o valor ou o vencimento".
+- **As ações de cada parcela no detalhe do lançamento** (achado 13): `financeiro.lancamento` traz em cada parcela `acoes {baixar,
+  desfazer, dividir, parcial, motivo}` pela mesma conta da lista de títulos (`Caixa.acoesDaParcela`); a tela usa só elas (o
+  recebimento com dedução retida: só "Receber", sem "Dividir" nem o valor em parte; a dedução: o motivo).
+- **Os totais do filtro** (achado 14): os `totais` de `financeiro.titulos` respeitam o tipo, o parceiro, a busca e o período (pelo
+  vencimento a parcela em aberto, pelo pagamento a paga); a situação escolhe só a lista. Em "Pagos e recebidos", os cartões são o
+  pago e o recebido.
+- **O saldo projetado com os vencidos** (achado 15; 07, seção 2.1: o previsto são as parcelas abertas, as vencidas também): no
+  "saldo no fim" dos períodos de D em diante e no alerta `SALDO_PROJETADO_NEGATIVO`, os títulos vencidos e em aberto entram como
+  devidos em D (`Caixa.vencidosLiquido_`, a mesma conta no fluxo e na projeção); o primeiro ponto da projeção é o fim de D. A frase
+  do alerta diz "com as vencidas". Fuzz: o modelo do fluxo numa data e o do alerta contam os vencidos.
+
+### 64.4 A integridade, o arrendamento e as parcelas — `FinancialService`, `AuditService`
+
+- **A alocação mexida à mão** (achados 3 e 5; 07, seção 3.2; RN-078): a invariante 8 refaz o maior resto pelo total alocado, pelo
+  critério e pela base gravada de cada animal (desempate pelo código) em todo rateio da cadeia de um lançamento que vale
+  (`conferirMaiorResto_`), e a 15 confere o valor individual da compra e da venda contra o rateio do próprio evento no lançamento
+  principal (`conferirValorIndividual_`). Os dois achados são da fonte: o reparo RECONSTRUIR fica impedido (não grava o custo de
+  aquisição a partir do dado mexido). O critério que não serve ao número de animais fica com o achado da invariante 13.
+- **A competência mexida à mão** (achado 6; 03b, seção 10): `FINANCEIRO.data_competencia` = a data do evento que criou o lançamento,
+  na checagem COPIAS (`COPIAS_DATA`; fonte quebrada), para todo lançamento (o de negócio, o avulso, o saldo de abertura no marco zero).
+- **O arrendamento** (achado 20; 03b, seção 10.3, DV-20): o aluguel de pasto pede o arrendador (`partner_id`; invariante 21) e o pasto
+  com a posse arrendado (`PASTO_NAO_ARRENDADO`, só no tratador: a posse é cadastro sem vigência, e a correção do aluguel antigo de um
+  pasto revisto depois continua aceita).
+- **O vencimento** (achado 19): o desenho regra o pagamento (não antes da competência), não o vencimento; a linha da seção 56.1 que
+  dizia "vencimento ≥ a data" foi corrigida para o que o servidor confere (a conta registrada depois de vencer nasce vencida, e o
+  alerta de vencidos a mostra).
+- **A recusa do REFERENCIA_RATEIO** (achado 18): do rateio de hoje, "corrija esse rateio sem este animal, ou estorne-o, antes (ratear
+  de novo não libera o animal: o rateio de dd/mm continua valendo nas datas de antes do novo)".
+
+### 64.5 Os números e as frases das telas — `Custos`, `Conciliacao`, `Patrimonio`, `Caixa`, `Financial`, `Animals`
+
+- **A alocação a quem ainda não estava no rebanho em D** (achado 8): a regra única `Conciliacao.temPassagemEm` (uma passagem do marco
+  zero em diante começada até D) — sem ela, a alocação de um lançamento das três visões não está em animal nenhum em D: fica fora do
+  custo por animal (`Custos.alocacoesEm`) e entra no custeio não alocado de D (`custeioNaoAlocado`, o demonstrativo, o custo por pasto:
+  `alocadasEm`). Nenhum centavo some da visão 3. Fuzz: o modelo do não alocado numa data passada usa a mesma regra.
+- **O total do custo por animal** (achado 7; P9): `totais.aquisicao` e `totais.custo_acumulado` são indicadores (null com
+  DADOS_INSUFICIENTES sem nenhuma linha com custo de aquisição conhecido; parcial com a contagem das que ficam fora); o custo
+  acumulado é a aquisição mais o custeio só dessas linhas, e a frase do servidor diz quantas cabeças (no rebanho ou que saíram) ficam
+  fora. Fuzz: `oraculoCustos` confere o total pelas linhas.
+- **O patrimônio** (achados 16 e 23): o grupo sem nenhuma cabeça valorada e o custo sem nenhuma cabeça com custo vêm com `valor` null e
+  o motivo (nunca R$ 0,00); o grupo em parte valorado, "parcial"; antes do marco zero, o negociado vem com o motivo e sem o período.
+  Fuzz: `oraculoPatrimonio` confere o "—" dos grupos e do custo.
+- **As frases** (achados 21, 22 e 24): o fechamento diz "caixa, resultado e estoques no custo batem até hoje" (a conciliação não
+  envolve o patrimônio estimado); cada item do `LANCAMENTO_SEM_CONTA` traz a `mensagem` do servidor, sem o identificador da conta; o
+  bloco Financeiro do animal que saiu traz `nota_rateio` quando o rateio depois da saída mudou o custo dele (o bloco é pelo rateio de
+  hoje — o resultado de quem saiu inclui o que foi rateado depois, como o arrendamento do mês da morte no 07, 2.2 —; o custo de cada
+  aplicação, no bloco Sanidade, é o da data da saída, seção 57.2).
+
+### 64.6 Decisões
+
+- A divisão do título é fato do título (como a baixa): a correção sem mudança a refaz no substituto, com o dia congelado no payload; a
+  correção que muda o título não a leva.
+- O período fechado protege também o custo e o resultado de quem saiu nele, pedidos depois: o rateio de qualquer data que mude o
+  valor de um animal que saiu até `fin_bloqueio_ate` pede o aviso (a lacuna da passada 1 do fuzz — a saída retroativa num mês fechado —
+  continua registrada: ela muda o custo de quem saiu pelo lado da saída, não do rateio).
+- O encontro de contas é pelo vencimento: um recebimento só no dia de uma dedução retida (em vez de ligar a dedução a uma parcela, que
+  pediria uma coluna nova no modelo de dados).
+- O saldo projetado conta os vencidos em aberto como devidos hoje (07, 2.1); a coluna "vencidos" continua à parte no fluxo.
+- O bloco Financeiro do animal que saiu é pelo rateio de hoje (o resultado completo da passagem), com a nota do servidor quando
+  difere do da data da saída; a ficha não muda de data por bloco.
+- Sem regra de vencimento × data (o desenho não a tem); o contrato foi corrigido.
+- Códigos novos: `RETENCAO_EM_DOIS_RECEBIMENTOS`, `ENCONTRO_DE_CONTAS` (CONFLICT), `PASTO_NAO_ARRENDADO`. A tabela B ganha
+  `PARCELAS.desdobramento`.

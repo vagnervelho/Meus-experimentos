@@ -30,7 +30,7 @@ function naoPede(s, rota, dados, onde) {
 }
 const mesDe = (s, m) => s.consulta('financeiro.periodos', {}).meses.find((x) => x.mes === m);
 
-// ------------------------------------------------------------------ achados 2, 11, 12, 16 e 17 ----
+// ------------------------------------------------------------------ achados 2, 11, 12 e 17 ----
 test('achado 2: o re-rateio do frete datado depois do fechamento de junho, que muda o custo de aquisição de A3 (morto em 16/06), pede PERIODO_BLOQUEADO — no registro, na correção e no estorno', () => {
   const k = C.caso22('2027-07-01');
   const s = k.s;
@@ -57,7 +57,7 @@ test('achado 2: o re-rateio do frete datado depois do fechamento de junho, que m
   assert.equal(mesDe(s, '2027-06').resultado, -373333);
 });
 
-test('achados 11 e 16: o rateio pelo valor digitado da compra, datado depois do fechamento, que muda o custo de aquisição do vendido no mês fechado, pede PERIODO_BLOQUEADO; o mês fechado não muda sem o aceite', () => {
+test('achados 11 e 17: o rateio pelo valor digitado da compra, datado depois do fechamento, que muda o custo de aquisição do vendido no mês fechado, pede PERIODO_BLOQUEADO; o mês fechado não muda sem o aceite', () => {
   const s = C.montar('2027-02-05');
   const forn = s.ok('parceiro.salvar', { campos: { nome: 'Recriador', tipos: 'FORNECEDOR' } }).partner_id;
   const comp = s.ok('parceiro.salvar', { campos: { nome: 'Vizinho', tipos: 'COMPRADOR' } }).partner_id;
@@ -83,7 +83,7 @@ test('achados 11 e 16: o rateio pelo valor digitado da compra, datado depois do 
   assert.equal(mesDe(s, '2027-02').resultado, 500000 - 330000);
 });
 
-test('achados 12 e 17: o estorno de um rateio datado no período fechado e substituído antes do fechamento muda o custo por animal de uma data fechada e pede PERIODO_BLOQUEADO; a trava pede o mesmo pela regra única', () => {
+test('achado 12: o estorno de um rateio datado no período fechado e substituído antes do fechamento muda o custo por animal de uma data fechada e pede PERIODO_BLOQUEADO; a trava pede o mesmo pela regra única', () => {
   const s = C.montar('2027-02-01');
   const g = (b) => ({ brinco: b, sexo: 'M', castrado: true, reprodutor: false, idade_meses: 20, valor_individual: 100000 });
   const forn = s.ok('parceiro.salvar', { campos: { nome: 'Recriador', tipos: 'FORNECEDOR' } }).partner_id;
@@ -219,8 +219,8 @@ test('achado 8: numa data passada, o custeio rateado ao animal cuja entrada foi 
   assert.ok(ini.event_id);
 });
 
-// ------------------------------------------------------------------ achado 17 ----
-test('achado 17: a recusa REFERENCIA_RATEIO do rateio de hoje diz o caminho que libera o animal (corrigir o rateio sem ele ou estorná-lo); ratear de novo não libera; seguindo a orientação, o estorno da compra passa', () => {
+// ------------------------------------------------------------------ achado 18 ----
+test('achado 18: a recusa REFERENCIA_RATEIO do rateio de hoje diz o caminho que libera o animal (corrigir o rateio sem ele ou estorná-lo); ratear de novo não libera; seguindo a orientação, o estorno da compra passa', () => {
   const s = C.montar('2026-03-10');
   s.ok('evento.registrar', S.entradaInicial([S.bicho({ brinco: '6', sexo: 'F', data_nascimento: '2022-01-01', data_nascimento_confianca: 'CONFIRMADA' })], { event_date: S.D0 }));
   const seis = s.tabela('ANIMAIS').find((a) => a.brinco === '6').animal_id;

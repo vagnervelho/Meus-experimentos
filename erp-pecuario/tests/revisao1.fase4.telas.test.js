@@ -105,14 +105,16 @@ test('achados 16 e 23: o patrimônio sem preço gravado mostra "—" nos grupos 
   assert.deepEqual([antes.negociado.valor, antes.negociado.motivo, antes.negociado.de], [null, 'ANTERIOR_AO_MARCO_ZERO', null]);
 });
 
-// ------------------------------------------------------------------ achados 18 e 19 ----
-test('achados 18 e 19: o avulso e a divisão não aceitam o vencimento antes da data do lançamento; o arrendamento pede o arrendador e o pasto arrendado (a integridade acusa o arrendamento sem o arrendador)', () => {
+// ------------------------------------------------------------------ achados 19 e 20 ----
+test('achados 19 e 20: o contrato das parcelas diz o que o servidor confere (sem regra de vencimento × data: o desenho não a tem); o arrendamento pede o arrendador e o pasto arrendado (a integridade acusa o arrendamento sem o arrendador)', () => {
   const s = C.montar('2026-03-10');
-  const e = s.falha('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-03-10', conta_id: s.conta('COMBUSTIVEL'), valor: 30000 }, parcelas: [{ data_vencimento: '2025-01-01' }] });
-  assert.deepEqual(codigos(e), ['VENCIMENTO_ANTES_DA_DATA']);
-  const av = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-03-10', conta_id: s.conta('COMBUSTIVEL'), valor: 30000 }, parcelas: [{ data_vencimento: '2026-03-10' }] });
-  const p = s.parcelasDe(s.finDo(av.event_id)[0].financial_id)[0];
-  assert.deepEqual(codigos(s.falha('parcela.desdobrar', { parcela_id: p.parcela_id, parcelas: [{ data_vencimento: '2026-03-01' }], justificativa: 'Renegociado' })), ['VENCIMENTO_ANTES_DA_DATA']);
+  // 19: o desenho (03b, seções 10 e 11; RN-076, RN-081) regra o pagamento (não antes da competência), não o vencimento — a conta
+  // registrada depois de vencer nasce vencida, e o alerta de vencidos a mostra. O contrato (56.1) dizia "vencimento ≥ a data".
+  const av = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-03-10', conta_id: s.conta('COMBUSTIVEL'), valor: 30000 }, parcelas: [{ data_vencimento: '2026-03-01' }] });
+  assert.equal(s.consulta('financeiro.titulos', {}).itens.find((x) => x.financial_id === s.finDo(av.event_id)[0].financial_id).situacao, 'VENCIDA');
+  const contratos = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'docs', 'CONTRATOS.md'), 'utf8');
+  const s561 = contratos.slice(contratos.indexOf('### 56.1 '), contratos.indexOf('### 56.2 '));
+  assert.doesNotMatch(s561, /vencimento ≥ a data/, 'o contrato não promete a regra que o servidor não tem');
   // O arrendamento: o arrendador e o pasto arrendado.
   const arr = (extra) => ({ tipo: 'LANCAMENTO_FINANCEIRO', campos: Object.assign({ event_date: '2026-03-01', conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000, pasture_id: S.PASTOS.B, competencia_inicio: '2026-03-01', competencia_fim: '2026-03-31' }, extra || {}), parcelas: [{ data_vencimento: '2026-03-05' }] });
   assert.deepEqual(codigos(s.falha('evento.registrar', arr())).sort(), ['CAMPO_OBRIGATORIO', 'PASTO_NAO_ARRENDADO']);
@@ -129,8 +131,8 @@ test('achados 18 e 19: o avulso e a divisão não aceitam o vencimento antes da 
   assert.ok(s.integridade().achados.some((a) => /precisa do pasto arrendado, do período e do arrendador/.test(a.mensagem)));
 });
 
-// ------------------------------------------------------------------ achado 21 ----
-test('achado 21: o alerta do lançamento sem conta traz a frase de cada item pelo servidor, sem o identificador da conta', () => {
+// ------------------------------------------------------------------ achado 22 ----
+test('achado 22: o alerta do lançamento sem conta traz a frase de cada item pelo servidor, sem o identificador da conta', () => {
   const s = C.montar('2026-03-10');
   const av = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-03-01', conta_id: s.conta('COMBUSTIVEL'), valor: 30000, descricao: 'Diesel' }, parcelas: [{ data_vencimento: '2026-03-20' }] });
   const conta = s.conta('COMBUSTIVEL');

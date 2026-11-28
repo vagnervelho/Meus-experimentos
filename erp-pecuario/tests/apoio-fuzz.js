@@ -2383,7 +2383,7 @@ function preencherAvulso(S, rnd, s, P) {
     s.ini = rnd() < 0.05 ? somaDias(s.data, -2) : somaDias(s.data, sorteio(rnd, [0, 0, 5]));
     s.fim = somaDias(s.ini, sorteio(rnd, [0, 29, 89, 364]));
   }
-  // Revisão da Fase 4, rodada 1 (achado 19): o arrendamento é de um pasto arrendado, pago ao arrendador — o gerador prefere o pasto
+  // Revisão da Fase 4, rodada 1 (achado 20): o arrendamento é de um pasto arrendado, pago ao arrendador — o gerador prefere o pasto
   // arrendado (o mesmo sorteio) e, sem parceiro, o arrendador dele; às vezes sai do pasto próprio (PASTO_NAO_ARRENDADO).
   const arrendados = P.filter((id) => (S.t.PASTOS.find((x) => x.pasture_id === id) || {}).posse === 'ARRENDADO');
   if ((arrend && rnd() < 0.9) || rnd() < 0.2) s.pasto = sorteio(rnd, arrend && arrendados.length ? arrendados : P);
@@ -2477,7 +2477,7 @@ const livresParaRatear = (S) => rateaveis(S).filter((x) => CEM_TIPOS.indexOf((S.
 /** O rateio que vale no lançamento numa data D (sem D, hoje), pelas linhas cruas: o do evento vigente mais adiante na ordem da cadeia. */
 /**
  * O rateio do lançamento `fid` mudou um número do período fechado (até `ate`) entre o estado A e o S? (revisão da Fase 4, rodada 1,
- * achados 2, 11, 12, 16 e 17; CONTRATOS, seção 64.2), pelas linhas cruas: em cada data da cadeia (de antes ou de depois) e na do
+ * achados 2, 11, 12 e 17; CONTRATOS, seção 64.2), pelas linhas cruas: em cada data da cadeia (de antes ou de depois) e na do
  * fechamento, até `ate` o rateio que vale nela é outro (o custo por animal de uma data fechada); depois de `ate`, o valor de um
  * animal que saiu do rebanho entre o primeiro dia a que o lançamento se refere (a competência, a data-base e o início do período
  * dos rateios) e `ate` é outro no rateio que vale nela (o custo e o resultado de quem saiu no período fechado, pedidos depois).
@@ -6675,6 +6675,13 @@ function oraculoCustos(sis, S) {
   if (L.custeio_nao_alocado.valor !== R.custeio_nao_alocado.total) ruim('NAO_ALOCADO', 'o custeio não alocado da lista (' + L.custeio_nao_alocado.valor + ') difere do do demonstrativo (' + R.custeio_nao_alocado.total + ')');
   if (P.total.custo) contar('custos: pastos com custo');
   if (R.resultado.total) contar('custos: demonstrativo com resultado');
+  // Revisão da Fase 4, rodada 1 (achado 7): o total do custo acumulado é a aquisição mais o custeio só das linhas com o custo de
+  // aquisição conhecido — "—" (null) sem nenhuma —, e conta as linhas que ficam fora (P9: nunca o zero inventado).
+  const comAq = L.itens.filter((x) => x.aquisicao !== null);
+  const ca = L.totais.custo_acumulado;
+  const esperadoCa = L.itens.length && !comAq.length ? null : comAq.reduce((t, x) => t + x.aquisicao + x.custeio, 0);
+  if (!ca || ca.valor !== esperadoCa || ca.sem !== L.itens.length - comAq.length || (ca.valor !== null && ca.valor !== ca.aquisicao + ca.custeio)) ruim('TOTAL_ACUMULADO', 'o custo acumulado do total ' + curto(ca) + ', o das linhas com aquisição ' + esperadoCa + ' (' + (L.itens.length - comAq.length) + ' sem)');
+  else contar('custos: total do custo acumulado conferido' + (ca.valor === null ? ' (sem aquisição conhecida)' : ca.parcial ? ' (parcial)' : ''));
   // Fuzz das Fases 1 a 4, passada 1: os totais por posse (próprio × arrendado) somam os pastos pela posse de hoje (cadastro sem
   // vigência, 03a 4.2), e o retrato numérico do custo para a regra de tempo do cadastro.
   (P.por_posse || []).forEach((g) => {
@@ -8387,25 +8394,6 @@ function interacaoF4P2(sis, S, r4, qual) {
     const rets = todas.filter((x) => x.f.event_id === eid && x.f.retida_pelo_comprador === true);
     const abertos = recs.filter((x) => x.p.status === 'ABERTA');
     const pagos = recs.filter((x) => x.p.status === 'LIQUIDADA');
-    // Revisão da Fase 4, rodada 1 (achados 4 e 9): o encontro de contas é pelo vencimento — um recebimento só no dia da retida. A
-    // venda nova com dois recebimentos no dia da retida e o recebimento sem retida remarcado para o dia de outro com ela são
-    // recusados (RETENCAO_EM_DOIS_RECEBIMENTOS).
-    const z0 = r4();
-    if (z0 < 0.08) {
-      const prep = preparoF4P2(sis, S, r4, 'encontroDeContas');
-      if (prep && prep.dados && Array.isArray(prep.dados.parcelas)) {
-        const v = (prep.dados.parcelas[0] && prep.dados.parcelas[0].data_vencimento) || somaDias(prep.dados.campos.event_date, 30);
-        prep.dados.parcelas = [{ data_vencimento: v }, { data_vencimento: v }];
-        (prep.dados.deducoes || []).forEach((d) => { if (d.retida_pelo_comprador) d.data_vencimento = v; });
-        return Object.assign(prep, { spec: null, rotulo: 'fase 4: a venda com dois recebimentos no dia da retida', recusaEsperada: ['RETENCAO_EM_DOIS_RECEBIMENTOS'] });
-      }
-    }
-    if (z0 < 0.16) {
-      const diaRet = new Set(rets.map((z) => z.p.data_vencimento));
-      const livre = sorteio(r4, abertos.filter((x) => !diaRet.has(x.p.data_vencimento)));
-      const alvo = sorteio(r4, Array.from(diaRet).sort());
-      if (livre && alvo) return { rota: 'parcela.desdobrar', dados: { parcela_id: livre.p.parcela_id, parcelas: [{ data_vencimento: alvo }], justificativa: 'O comprador antecipou' }, rotulo: 'fase 4: o recebimento remarcado para o dia da retida', recusaEsperada: ['RETENCAO_EM_DOIS_RECEBIMENTOS'] };
-    }
     const y = r4();
     if (abertos.length && y < 0.45) {
       const x = sorteio(r4, abertos);
@@ -8426,6 +8414,24 @@ function interacaoF4P2(sis, S, r4, qual) {
       if (r4() < 0.5) return semMudanca(e, 'correção sem mudança da venda com a retida');
       const memo = sis.specs.get(eid);
       if (memo) { const spec = r4() < 0.5 ? js(memo.spec) : mutarVarias(sis, S, r4, js(memo.spec)); return corrigir(e, spec, 'correção da venda com a retida'); }
+    }
+    // Revisão da Fase 4, rodada 1 (achados 4 e 9): o encontro de contas é pelo vencimento — um recebimento só no dia da retida. A
+    // venda nova com dois recebimentos no dia da retida e o recebimento sem retida remarcado para o dia de outro com ela são
+    // recusados (RETENCAO_EM_DOIS_RECEBIMENTOS). Na faixa do sorteio que ia toda para o estorno (as sequências de antes não mudam).
+    if (y >= 0.9 && y < 0.94) {
+      const prep = preparoF4P2(sis, S, r4, 'encontroDeContas');
+      if (prep && prep.dados && Array.isArray(prep.dados.parcelas)) {
+        const v = (prep.dados.parcelas[0] && prep.dados.parcelas[0].data_vencimento) || somaDias(prep.dados.campos.event_date, 30);
+        prep.dados.parcelas = [{ data_vencimento: v }, { data_vencimento: v }];
+        (prep.dados.deducoes || []).forEach((d) => { if (d.retida_pelo_comprador) d.data_vencimento = v; });
+        return Object.assign(prep, { spec: null, rotulo: 'fase 4: a venda com dois recebimentos no dia da retida', recusaEsperada: ['RETENCAO_EM_DOIS_RECEBIMENTOS'] });
+      }
+    }
+    if (y >= 0.94 && y < 0.97) {
+      const diaRet = new Set(rets.map((z) => z.p.data_vencimento));
+      const livre = sorteio(r4, abertos.filter((x) => !diaRet.has(x.p.data_vencimento)));
+      const alvo = sorteio(r4, Array.from(diaRet).sort());
+      if (livre && alvo) return { rota: 'parcela.desdobrar', dados: { parcela_id: livre.p.parcela_id, parcelas: [{ data_vencimento: alvo }], justificativa: 'O comprador antecipou' }, rotulo: 'fase 4: o recebimento remarcado para o dia da retida', recusaEsperada: ['RETENCAO_EM_DOIS_RECEBIMENTOS'] };
     }
     return estornar(eid, 'estorno da venda com a retida');
   }

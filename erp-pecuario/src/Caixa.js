@@ -361,7 +361,7 @@ var Caixa = (function () {
     // soma dias), e o valor de cada uma, da divisão igual (FinancialService.resolverParcelas).
     if (!lista.length && !vazio_(d.quantas)) lista = FinancialService.vencimentos({ primeiro: d.primeiro, quantas: d.quantas, intervalo: vazio_(d.intervalo) ? 'MES' : d.intervalo }).datas.map(function (dt) { return { data_vencimento: dt, forma_pagamento: nulo_(d.forma_pagamento) }; });
     lista.forEach(function (x, i) { if (x && typeof x === 'object' && !vazio_(x.forma_pagamento)) conferirForma_(tx, col, x.forma_pagamento, 'Parcela ' + (i + 1) + ': '); });
-    var novas = FinancialService.resolverParcelas(p.valor, lista, col, { campo: 'parcelas', rotulo: 'a parcela', pagamento: 'será dividida', vencimentoMinimo: alvo.fin.data_competencia });
+    var novas = FinancialService.resolverParcelas(p.valor, lista, col, { campo: 'parcelas', rotulo: 'a parcela', pagamento: 'será dividida' });
     if (novas && novas.length === 1 && novas[0].data_vencimento === p.data_vencimento) col.erro(det_('VALOR_IGUAL', 'parcelas', quem + 'a parcela nova é igual à de hoje (o mesmo valor e o mesmo vencimento): mude o vencimento ou divida em mais de uma.'));
     // O recebimento remarcado para o dia de uma dedução descontada pelo comprador (o encontro de contas é pelo vencimento: um
     // recebimento só nesse dia; revisão da Fase 4, rodada 1, achado 4).
@@ -814,7 +814,7 @@ var Caixa = (function () {
       out.alertas.push({
         codigo: 'LANCAMENTO_SEM_CONTA', nivel: 'ERRO', n: semConta.length, ids: semConta.map(function (f) { return f.financial_id; }), entidade: 'FINANCEIRO', grupo: 'FINANCEIRO', rota: 'financeiro/alertas',
         mensagem: semConta.length + (semConta.length === 1 ? ' lançamento sem conta' : ' lançamentos sem conta') + ' no plano de contas (a conta foi apagada ou mexida na planilha): no resultado, ' + (semConta.length === 1 ? 'ele aparece' : 'eles aparecem') + ' em "Conta sem cadastro". Restaure o plano de contas pelo backup ou investigue a edição manual.',
-        // A frase de cada item vem do servidor, sem o identificador da conta (revisão da Fase 4, rodada 1, achado 21).
+        // A frase de cada item vem do servidor, sem o identificador da conta (revisão da Fase 4, rodada 1, achado 22).
         itens: semConta.slice(0, MAX_ITENS_ALERTA).map(function (f) {
           return {
             financial_id: f.financial_id, event_id: f.event_id, lancamento: nomeLanc_(tx, f), data_competencia: f.data_competencia, valor: f.valor, conta_id: nulo_(f.conta_id),

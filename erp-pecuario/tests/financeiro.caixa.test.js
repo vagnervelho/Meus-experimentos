@@ -49,7 +49,7 @@ test('avulso: despesa com parcelas, a receita já recebida no ato, o arrendament
   const p2 = s.parcelas(s.finDo(r2.event_id)[0].financial_id)[0];
   assert.deepEqual([p2.status, p2.data_pagamento, p2.valor_pago, p2.juros_multa, p2.desconto, s.finDo(r2.event_id)[0].status_pagamento], ['LIQUIDADA', '2026-03-02', 150000, null, null, 'LIQUIDADO']);
   // O arrendamento: pasto, período e arrendador obrigatórios (03b, 10.3, DV-20); o pasto é arrendado (revisão da Fase 4, rodada
-  // 1, achado 19); o resultado de cada mês recebe a parte dos dias (07, seção 1.1).
+  // 1, achado 20); o resultado de cada mês recebe a parte dos dias (07, seção 1.1).
   const sem = s.falha('evento.registrar', avulso(s, { conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000 }));
   assert.deepEqual(codigos(sem).sort(), ['CAMPO_OBRIGATORIO', 'CAMPO_OBRIGATORIO', 'CAMPO_OBRIGATORIO']);
   const viz = s.ok('parceiro.salvar', { campos: { nome: 'Vizinho do pasto', tipos: 'ARRENDADOR' } }).partner_id;
@@ -382,9 +382,10 @@ test('fluxo de caixa (07, seção 2.1): realizado e previsto por mês, semana e 
   const dia2 = s.ok('financeiro.fluxoCaixa', { agrupar: 'DIA', de: '2026-03-02', ate: '2026-03-06' });
   assert.deepEqual(dia2.periodos.map((p) => p.saldo_fim), dia.periodos.map((p) => p.saldo_fim));
   assert.deepEqual([dia.movimento_antes_do_saldo, dia2.movimento_antes_do_saldo], [0, -5000]);
-  // A projeção: o saldo de hoje mais o previsto até o fim de cada período.
+  // A projeção: o saldo de hoje, os vencidos em aberto (devidos hoje: a parcela de 12/03, R$ 300,00; revisão da Fase 4, rodada 1,
+  // achado 15) e o previsto até o fim de cada período.
   const proj = s.ok('financeiro.fluxoCaixa', { agrupar: 'MES', de: '2026-03-01', ate: '2026-04-30' });
-  assert.deepEqual(proj.periodos.map((p) => p.saldo_fim), [70000 + 50000, 70000 + 50000 - 30000]);
+  assert.deepEqual(proj.periodos.map((p) => p.saldo_fim), [70000 - 30000 + 50000, 70000 - 30000 + 50000 - 30000]);
   // Recusas: data futura, agrupamento desconhecido, período invertido.
   assert.deepEqual(codigos(s.falha('financeiro.fluxoCaixa', { data: '2026-03-21' })), ['DATA_FUTURA']);
   assert.deepEqual(codigos(s.falha('financeiro.fluxoCaixa', { agrupar: 'ANO' })), ['VALOR_FORA_DA_LISTA']);

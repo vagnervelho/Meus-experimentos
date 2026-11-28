@@ -3007,3 +3007,48 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   fechado sem o aviso), que vale também para o valor de abertura desfeito depois da saída num mês fechado com o marco zero aberto.
   Nenhuma rota nova (78); nenhum código novo; a tabela B ganha `IDENTIFICACAO.troca`. `docs/fase-0/` não mudou. Esta etapa não fez
   commit nem push.
+
+## 28/11/2026 — Fase 4, conserto da revisão (rodada 1: 24 achados, 8 altos, 10 médios e 6 baixos)
+
+- **O título dividido na correção** (achado 1; CONTRATOS, seção 64.1): a correção sem mudança de um título com parcela dividida
+  (o desdobramento, a baixa em parte) gravava as parcelas que nasceram da divisão como raízes, e numa data de antes da divisão os
+  títulos e o fluxo mostravam o título novo (o vencido sumia). O substituto refaz a cadeia do original (as parcelas de origem
+  CANCELADA, a origem e o número de cada uma) quando o título não muda, com o dia de cada divisão congelado no payload
+  (`desdobramentos`; `Correcao.congelado('PARCELAS.desdobramento')`, a tabela B com 29 valores; `Caixa.diaDoDesdobramento`). O b4 da
+  correção do teste aleatório ganha os grupos `fluxo` e `tit`.
+- **O rateio no período fechado** (achados 2, 11, 12 e 17; seção 64.2): uma regra só (`Rateio.mudaNoFechamento`) no tratador e na
+  trava — o rateio que vale em cada data até o fechamento (também o estorno de um rateio substituído antes dele) e, depois dele, o
+  valor de quem saiu até o fechamento (o custo e o resultado de quem saiu no mês fechado). O re-rateio de depois que mudava o resultado
+  de um mês fechado passa a pedir `PERIODO_BLOQUEADO`. `oraculoPeriodo` modela a mesma regra.
+- **O caixa** (achados 4, 9, 10, 13, 14 e 15; seção 64.3): um recebimento só no dia da dedução retida (`RETENCAO_EM_DOIS_RECEBIMENTOS`
+  na venda e na divisão; a invariante 24); a correção da venda recebida que muda a dedução retida recusada no tratador com o caminho
+  (`ENCONTRO_DE_CONTAS`); as ações de cada parcela no detalhe do lançamento pela mesma conta dos títulos (`Caixa.acoesDaParcela`); os
+  totais dos títulos pelo filtro (e, nos pagos, o pago e o recebido); o saldo projetado e o alerta com os vencidos em aberto.
+- **A integridade** (achados 3, 5 e 6; seção 64.4): o maior resto refeito pelas bases gravadas em todo rateio da cadeia
+  (`conferirMaiorResto_`), o valor individual da compra e da venda contra o rateio do evento (`conferirValorIndividual_`) e a
+  competência do lançamento = a data do evento (`COPIAS_DATA`) — os três da fonte (o reparo fica impedido).
+- **As regras e as frases** (achados 18, 19, 20, 21, 22, 23 e 24; seções 64.4 e 64.5): a frase do `REFERENCIA_RATEIO` com o caminho
+  que libera o animal; o contrato das parcelas sem a regra de vencimento que o servidor não tem; o arrendamento com o arrendador e o
+  pasto arrendado (`PASTO_NAO_ARRENDADO`; a invariante 21); "caixa, resultado e estoques no custo" no fechamento; a frase de cada
+  lançamento sem conta pelo servidor; o negociado antes do marco zero com o motivo; a nota do bloco Financeiro do animal que saiu.
+- **Os números das telas** (achados 7, 8 e 16; seção 64.5): o custeio rateado a quem ainda não estava no rebanho em D vai para o não
+  alocado de D (`Conciliacao.temPassagemEm`, uma regra só); o total do custo acumulado como indicador (null sem aquisição conhecida, a
+  soma que a frase mostra); o patrimônio sem R$ 0,00 inventado nos grupos e no custo.
+- Testes: `tests/revisao1.fase4.caixa.test.js` (3 testes: o título dividido corrigido sem mudança, numa data antes da divisão, com a
+  correção do substituto, o estorno da correção e a correção que muda o título; os dois recebimentos no dia da retida e o recebimento
+  remarcado; a correção da venda recebida pelo encontro de contas), `tests/revisao1.fase4.rateio.test.js` (8 testes: o re-rateio do
+  frete depois do fechamento de junho; o rateio da compra depois do fechamento; o estorno do rateio substituído; a alocação mexida à
+  mão na compra, no arrendamento e no rateio por cabeça; a competência mexida à mão; o custeio de quem ainda não estava no rebanho
+  numa data; a frase do `REFERENCIA_RATEIO` seguida até o estorno), `tests/revisao1.fase4.telas.test.js` (8 testes: o total do custo
+  acumulado, as ações de cada parcela no detalhe, os totais do filtro, o saldo projetado com os vencidos, o patrimônio sem zero
+  inventado e o negociado antes do marco zero, o contrato das parcelas e o arrendamento, o lançamento sem conta, a nota da ficha do
+  animal que saiu), `tests/ui/revisao1.fase4.test.js` (Playwright, 3 testes a 1280 e a 360 px), todos escritos antes do conserto e
+  conferidos falhando numa cópia do código de antes; `tests/correcao.contrato.test.js` (a tabela B com 29 valores); ajustados ao
+  desenho `tests/financeiro.caixa.test.js` (o arrendamento com o arrendador e o pasto arrendado; o saldo projetado com o vencido),
+  `tests/financeiro.custos.test.js`, `tests/financeiro.fechamento.test.js`, `tests/financeiro.rateio.test.js`,
+  `tests/financeiro.resultado.test.js` e `tests/ui/fase4.rateio.test.js` (o arrendamento), `tests/patrimonio.test.js` (o custo "—").
+- Teste aleatório (`tests/apoio-fuzz.js`): os grupos `fluxo` e `tit` no b4 da correção (os títulos sem os identificadores); o dia da
+  divisão congelado no modelo do caixa numa data; o rateio do período fechado pela regra nova (`rateioMexeNoFechadoModelo`); os
+  vencidos no saldo projetado do fluxo e do alerta; a alocação de quem ainda não estava no rebanho no não alocado de D; o total do
+  custo acumulado; o "—" dos grupos e do custo do patrimônio; o gerador da venda com dois recebimentos no dia da retida e do
+  recebimento remarcado para ele (recusas esperadas), e o do arrendamento pelo pasto arrendado com o arrendador.

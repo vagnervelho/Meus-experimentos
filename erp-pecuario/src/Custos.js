@@ -335,7 +335,7 @@ var Custos = (function () {
     var ctSem = itens.filter(function (x) { return typeof x.aquisicao !== 'number'; }).reduce(function (t, x) { return t + (x.custeio || 0); }, 0);
     var nada = itens.length > 0 && !com.length;
     var cab = function (n) { return n + (n === 1 ? ' cabeça' : ' cabeças'); };
-    var semTxt = sem ? cab(sem) + ' sem custo de aquisição conhecido (o rebanho inicial sem valor de abertura) fica' + (sem === 1 ? '' : 'm') + ' fora da soma' + (ctSem ? ', com ' + Utils.formatarReais(ctSem) + ' de custeio' : '') + '.' : '';
+    var semTxt = sem ? cab(sem) + ' sem custo de aquisição conhecido (como o rebanho inicial sem valor de abertura) fica' + (sem === 1 ? '' : 'm') + ' fora da soma' + (ctSem ? ', com ' + Utils.formatarReais(ctSem) + ' de custeio' : '') + '.' : '';
     var base = { motivo: nada ? 'DADOS_INSUFICIENTES' : null, n: com.length, sem: sem, parcial: com.length > 0 && sem > 0 };
     return {
       aquisicao: Object.assign({ valor: nada ? null : aq, mensagem: nada ? 'Nenhuma das ' + cab(itens.length) + ' tem custo de aquisição conhecido.' : sem ? 'Parcial: ' + semTxt : null }, base),
