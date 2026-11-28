@@ -2047,6 +2047,7 @@ var EventService = (function () {
     });
     // O universo: o evento de negócio (o `ref_event_id` ou o criador), o pasto, a categoria.
     var ref = null;
+    var refEstornado = false;
     var nomes = {};
     if (escopo === 'EVENTO') {
       // O registro como vale hoje (a correção dele é o mesmo registro: Repository.versaoQueVale); o escopo grava a referência do
@@ -2054,8 +2055,11 @@ var EventService = (function () {
       ref = vazio_(fin.ref_event_id) ? fin.event_id : fin.ref_event_id;
       var versao = m.repo.versaoQueVale(ref);
       var anc = versao ? cru.cruPorId('EVENTOS', versao) : null;
-      if (!anc) erroGeral_(m, 'escopo_tipo', 'JA_ANULADO', 'O registro a que o lançamento se refere foi estornado: escolha outro escopo.');
-      else nomes.evento = EventCatalog.nomeEvento(anc.event_type, anc.event_subtype) + ' de ' + br_(anc.event_date);
+      // Estornado, o registro não tem animais: a recusa vem depois, salvo na correção com as mesmas entradas, que grava a base do
+      // original (Correcao 'RATEIO.bases'; o rateio fica desatualizado, sem como ser refeito: seção 62.4).
+      refEstornado = !anc;
+      var gravado = anc || cru.cruPorId('EVENTOS', ref);
+      if (gravado) nomes.evento = EventCatalog.nomeEvento(gravado.event_type, gravado.event_subtype) + ' de ' + br_(gravado.event_date);
     } else if (escopo === 'PASTO') {
       ref = !vazio_(c.pasture_id) ? c.pasture_id : nulo_(fin.pasture_id);
       if (arrend && !vazio_(c.pasture_id) && c.pasture_id !== fin.pasture_id) erroGeral_(m, 'pasture_id', 'ARRENDAMENTO_POR_DIAS', 'O arrendamento é do pasto ' + nomePasto_(m, fin.pasture_id) + ': os dias são os dos animais nele.');
@@ -2099,6 +2103,7 @@ var EventService = (function () {
     var spec = { criterio: crit, escopo_tipo: escopo, escopo_ref: escopo === 'LISTA' || escopo === 'REBANHO' ? null : ref, animais: animaisPedidos, periodo_inicio: ini, periodo_fim: fim, data_base: dataBase };
     // A base: a gravada pelo original quando as entradas dela não mudam (correção sem mudança); senão, a conta de hoje.
     var cong = Correcao.congelado(ctxEv.correcao, 'RATEIO.bases', { financial_id: fin.financial_id, criterio: crit, escopo_tipo: escopo, escopo_ref: spec.escopo_ref, periodo_inicio: ini, periodo_fim: fim, data_base: dataBase, animais: animaisPedidos });
+    if (refEstornado && !cong) { erroGeral_(m, 'escopo_tipo', 'JA_ANULADO', 'O registro a que o lançamento se refere foi estornado: escolha outro escopo.'); return; }
     var L = AnimalService.leitor(m.tx, { fonte: m.f, parametros: m.params });
     var b;
     if (cong) {

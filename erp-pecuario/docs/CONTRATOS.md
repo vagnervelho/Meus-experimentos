@@ -5439,3 +5439,11 @@ continuam na mesma frequência). A interação sem como ser montada manda o prep
   Estorne antes o rateio de dd/mm"), com o link dele; estornado esse antes, o estorno do re-rateio passa e o lançamento fica sem
   rateio. Teste do caminho em `tests/fase4.fuzz.regressoes.test.js` (o parto estornado com o rateio antigo do bezerro, pela simulação
   e pelo comando), escrito antes do conserto e conferido falhando sem ele.
+- **A correção sem mudança do rateio pelo registro estornado era recusada** (semente 6200319, na leva final; assinatura
+  `CORRECAO:B1:RECUSA:RATEIO`, no sistema): o avulso com o registro a que se refere, rateado pelos animais dele, e depois o registro
+  estornado; a correção com as mesmas entradas da base recusava `JA_ANULADO` antes de olhar a base gravada — nos outros casos a
+  correção com as mesmas entradas grava a base do original (seções 50.4 e 57; o rateio fica desatualizado, sem como ser refeito, e o
+  caminho é ratear de outro jeito). Agora o tratador (`EventService.rateio_`) só recusa o registro estornado quando a base não é a
+  gravada (`Correcao.congelado('RATEIO.bases')`): ratear de novo pelo registro, ou mudar uma entrada da base, é recusado; mudar só o
+  valor a ratear, que não é entrada da base, divide o outro valor pela base gravada. Teste do caminho em
+  `tests/fase4.fuzz.regressoes.test.js`, escrito antes do conserto e conferido falhando sem ele.

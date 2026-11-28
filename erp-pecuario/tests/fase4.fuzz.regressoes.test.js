@@ -204,6 +204,34 @@ const CASOS = [
     },
   },
   {
+    // Semente 6200319 (assinatura CORRECAO:B1:RECUSA:RATEIO, na leva final, no sistema): o rateio do avulso pelos animais do registro
+    // a que ele se refere, e depois o registro estornado; a correção sem mudança do rateio era recusada (JA_ANULADO). Com as mesmas
+    // entradas da base, a base é a gravada (seção 57: o rateio fica desatualizado, sem como ser refeito, e o caminho é ratear de outro
+    // jeito) — também com outro valor a ratear, que não é entrada da base (seção 50.4); ratear de novo pelo registro, ou mudar uma
+    // entrada da base, é a conta de hoje, e o registro estornado não tem animais.
+    nome: 'registro a que o avulso se refere estornado depois do rateio: a correção sem mudança do rateio é aceita com a base gravada; ratear de novo pelo registro, não',
+    comandos: [
+      passo(0, 'evento.registrar', { tipo: 'PESAGEM', campos: { event_date: '2026-03-05', tipo_pesagem: 'ROTINA', metodo_pesagem: 'BALANCA' }, animais: [{ animal_id: '@b:6', peso: 300 }, { animal_id: '@b:7', peso: 320 }] }),
+      passo(1, 'evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-03-10', conta_id: '@conta', valor: 90000, descricao: 'Visita da veterinária', ref_event_id: '@0.e0' }, parcelas: [{ data_vencimento: '2026-04-10' }] }),
+      passo(2, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'EVENTO' } }),
+      passo(3, 'evento.estornar', { event_id: '@0.e0', justificativa: 'Lançado errado' }),
+      passo(4, 'evento.corrigir', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'EVENTO' }, event_id: '@2.e0', justificativa: 'Conferido de novo' }, { simular: true }),
+      passo(5, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-25', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'EVENTO', justificativa_rateio: 'De novo' } }),
+      passo(6, 'evento.corrigir', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'EVENTO', valor: 45000 }, event_id: '@4.e0', justificativa: 'Só a metade' }),
+      passo(7, 'evento.corrigir', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: '@1.m0', criterio: 'MANUAL', escopo_tipo: 'EVENTO', valor: 45000, justificativa_rateio: 'O 6 deu mais trabalho' }, animais_rateio: [{ animal_id: '@b:6', valor: 30000 }, { animal_id: '@b:7', valor: 15000 }], event_id: '@6.e0', justificativa: 'Pelo valor de cada um' }),
+    ],
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK', 4: 'OK', 5: 'VALIDATION:JA_ANULADO', 6: 'OK', 7: 'VALIDATION:JA_ANULADO' },
+    depois: (sis, t) => {
+      const r = t.RATEIOS.filter((x) => x.event_id === sis.uuid.get('@4.e0'));
+      assert.equal(r.length, 1);
+      assert.deepEqual(t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === r[0].rateio_id).map((a) => a.valor_alocado).sort((a, b) => a - b), [45000, 45000], 'a correção sem mudança grava as alocações do original');
+      const r6 = t.RATEIOS.filter((x) => x.event_id === sis.uuid.get('@6.e0'));
+      assert.deepEqual(t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === r6[0].rateio_id).map((a) => a.valor_alocado), [22500, 22500], 'o outro valor a ratear, pela base gravada');
+      const integ = sis.api('sistema.integridade', {});
+      assert.ok(integ.data.achados.some((a) => a.checagem === 'BASE_RATEIO' && /estornado/.test(a.mensagem)), 'o rateio fica desatualizado, sem como ser refeito');
+    },
+  },
+  {
     // Semente 6100328 (na leva final, conferida entre as recusas da trava; CONFLICT INTEGRIDADE_FK, no sistema): o rateio do custo a
     // um animal só, re-rateado depois para outro; o animal do primeiro anulado (o registro que o criou estornado ou desfeito — o
     // rateio dele já não valia, e nada o segurava); o estorno do re-rateio traria de volta o primeiro, com o custo num animal
