@@ -1,0 +1,3 @@
+955a76e
+# Commit a implantar no Apps Script: o último com npm test (1.050/1.050) e ui:check (246/246) verdes, informados pela etapa de conserto da revisão 1 da Fase 4.
+# A sessão de nuvem atualiza esta linha quando houver versão nova verificada.
