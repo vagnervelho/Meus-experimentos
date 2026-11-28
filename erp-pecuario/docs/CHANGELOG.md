@@ -3108,4 +3108,19 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
 - Testes alterados pela decisão nova (não enfraquecidos): `tests/estoque.test.js` e o passo `saida-perda` da aceitação
   (`TestRunner`) conferem a perda como custeio; `tests/jornada.fase3.test.js` conta a perda das 4 doses no custo sanitário (não
   alocado); `tests/financeiro.rateio.test.js` confere a recusa de deixar um animal de fora e o estorno do re-rateio com R$ 0,02;
-  `tests/correcao.contrato.test.js` com a tabela B de 32 valores.
+  `tests/correcao.contrato.test.js` com a tabela B de 32 valores; `tests/venda.test.js` e `tests/revisao5.interface.test.js` (achados
+  pelo `npm test` completo da etapa: montavam o rebanho do marco zero dentro do período fechado sem o aviso, que a regra do rebanho no
+  fechado agora pede) conferem que o aviso é pedido e o aceitam com a justificativa, com as asserções de antes.
+- Conferido que cada teste do caminho falha no código de antes (`955a76e`, com os testes de agora) pela asserção do achado: os 18 de
+  servidor e os 8 de navegador (nos cenários que juntam achados, as asserções conferidas uma a uma). O achado 22 conferido por
+  mutação: com só o conserto do achado 4 desfeito, as sementes fixas acusam a correção sem mudança (semente 5102, passo 37,
+  `CORRECAO:B1:SEGUINTE:tit`).
+- Teste aleatório da etapa, com o código final: **300 sementes novas × 100 passos** (12400000 a 12400299, 4 processos de 75): 19.189
+  aceitos, 8.793 recusados, **0 falhas** (os números de cada oráculo na seção 65.8 do CONTRATOS). A primeira leva com essas sementes
+  acusou a 12400018, consertada; a leva foi refeita inteira. Depois dela mudaram só dois comentários fora de lugar (`EventService` e
+  `tests/apoio-fuzz.js`).
+- Executado com o código final: NPMTEST_FINAL. `npm run ui:check`: estática verde (página inicial montada com 369 KB de 450 KB; sob
+  demanda, Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 83 KB, Events 31 KB e Settings 41 KB, de 150 KB
+  cada) e **254 testes de navegador, 254 aprovados, 0 falhas** (11 min 17 s).
+- Nenhuma rota nova (78), nenhum tipo de evento nem coluna nova; código novo `FALTA_NO_RATEIO`; a tabela B ganha `ESTOQUE.custo_perda`,
+  `ESTOQUE.conta_perda` e `ESTOQUE.nome_perda`. `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.

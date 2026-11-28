@@ -5920,4 +5920,38 @@ com custo). O período fechado pede o aviso pela competência do lançamento (se
 
 ### 65.8 Teste aleatório e execuções
 
-(preenchido no fim da etapa)
+O gerador (`tests/apoio-fuzz.js`) ganhou o custo por passagem de quem saiu e voltou pelo modelo (`custoPorPassagemModelo`: o rateio
+por dias repartido pelos dias das estadas do modelo, contadas como em D) e a interação da volta sob o rateio por dias
+(`escolherVoltaPorDias`, gerador à parte: compra de volta quem saiu e rateia por dias um custeio do período da saída e da volta); o
+dia do registro da divisão pela fonte (`diaDoRegistroModelo`, que nunca lê o congelado) e o b1 da correção com o comando seguinte de
+caixa (`b1DepoisDoSeguinte`); o período fechado pelo rebanho no `oraculoPeriodo`; a perda do insumo conferida contra o movimento; o
+alocado numa data pela regra única. As sementes fixas ganham a 5814 e a 5831.
+
+**O teste prova o que diz** (achado 22): numa cópia do código final com só o conserto do achado 4 desfeito (`Caixa.diaDoRegistroDaDivisao`
+de novo com o pagamento de uma das parcelas), as sementes fixas acusam a correção sem mudança na semente 5102, passo 37
+(`CORRECAO:B1:SEGUINTE:tit`: depois de `parcela.desfazerBaixa`, os títulos de 26/10/2026 diferem com e sem a correção). Os 18 testes
+de servidor e os 8 de navegador (4 cenários a 1280 e a 360 px) desta seção falham no código de antes (`955a76e`) pela asserção do
+achado, cada um (nos cenários de navegador que juntam achados, com as asserções conferidas uma a uma).
+
+Leva desta etapa, com o código final: **300 sementes novas × 100 passos** (12400000 a 12400299, 4 processos de 75): 19.189 aceitos,
+8.793 recusados, **0 falhas** — o caixa numa data passada pelo modelo em 18.160 passos (4.052 com a parcela dividida depois de D, 820
+com o dia da divisão do substituto derivado do registro corrigido, 1.353 com o saldo observado igual ao informado); 11.316 correções
+sem mudança aceitas e conferidas (580.253 consultas conferidas depois delas) e o comando seguinte de caixa conferido com e sem a
+correção 2.881 vezes (2.246 baixas e 635 baixas desfeitas; 111 com título dividido; 68 recusados nos dois caminhos); o custo por
+passagem de quem saiu e voltou conferido com o modelo 2.340 vezes (323 compras de volta, 16 custeios do período da saída e da volta);
+o período fechado pelo rebanho (20 registros que mudam o resultado ou o custo do fechado e 378 com o aviso pelo patrimônio) e o
+rateio que vale numa data fechada mudado 514 vezes (75 pelo valor de quem saiu no fechado); a perda do insumo conferida 46 vezes (9 na
+correção, com o custo do original); o não alocado numa data em 18.160 passos (15 com a alocação de quem ainda não estava no rebanho);
+as recusas esperadas (58 `REFERENCIA_RATEIO`, 18 `PARCELA_RETIDA`, 8 `PARCELA_REPETIDA`, 5 `DEPENDENTE`, 4 `ARRENDAMENTO_POR_DIAS`, 3
+`RETENCAO_EM_DOIS_RECEBIMENTOS`, 3 `BAIXA_PARCIAL_COM_RETENCAO`); a viagem no tempo comparou 2.635.835 unidades. A primeira leva com
+essas sementes acusou a 12400018 (o desfazer da importação de mortes de um mês fechado sem o aviso; seção 65.3), minimizada a 7
+comandos (`tests/fase2.fuzz.regressoes.test.js`) e consertada; a leva foi refeita inteira com o código final. Depois dela, em `src/`
+e no motor do teste mudaram só dois comentários fora de lugar (em `EventService` e em `tests/apoio-fuzz.js`), levados para a
+função que descrevem.
+
+O `npm test` completo depois da leva acusou dois testes antigos que montavam o rebanho do marco zero dentro do período fechado sem o
+aviso (`tests/venda.test.js` e `tests/revisao5.interface.test.js`; o comportamento novo é o da seção 65.3): os dois passam a conferir
+que o aviso é pedido e a aceitá-lo com a justificativa, e as asserções de antes ficam todas.
+
+Execuções com o código final: NPMTEST_FINAL; `npm run ui:check` 254 testes de navegador, 254 aprovados, 0 falhas (11 min 17 s), e a
+estática dentro do orçamento (página inicial montada com 369 KB de 450 KB; Financial 83 KB de 150 KB).
