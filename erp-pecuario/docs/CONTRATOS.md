@@ -4886,7 +4886,7 @@ resultante, qualquer que seja o caminho; o tratador que já o pediu (o motor de 
 | **divide uma parcela** (o desdobramento, também o da baixa em parte) | o dia do comando até a data (a parcela dividida vale até o dia do desdobramento: `Caixa.parcelasEm`; com o parâmetro em hoje, a divisão de hoje muda os títulos do dia fechado) | E4.7 |
 | muda o rateio que vale num lançamento numa data fechada, ou o valor de quem saiu até ela | o rateio que vale em cada data até ela é outro (o novo, o estorno ou a correção, também de um rateio substituído antes do fechamento); depois dela, o valor de um animal que saiu até ela é outro (`Rateio.mudaNoFechamento`) | E4.3 (seção 57.3); seção 64.2 |
 | **grava ou muda um preço de referência** (TABELA_PRECOS, por `preco.salvar` ou por qualquer comando que grave a tabela) | a vigência começando até a data (o patrimônio numa data usa o preço que valia nela: 03a, seção 4.14) — lido no retrato de depois e, quando o comando não leu a aba, pela auditoria do plano, que a UnitOfWork passa à trava (`auditoria`) | E4.7 |
-| **cria, cancela ou corrige um registro sem lançamento com data até a data** (a morte e a baixa na contagem sem custo, a pesagem, o nascimento; o registro, o retroativo, a correção, o estorno e o desfazer; o bloco importado com registro até a data pede no bloco, e a conclusão não pede) | o retrato de antes e o de depois diferem, do mês do primeiro registro mexido até o fechamento, no resultado de um mês fechado (o custo de aquisição de quem saiu nele), no custo do rebanho ativo no fim de um mês fechado ou no patrimônio estimado no fim dele (`AuditService.avisoDoRebanho_`; o comando com todos os registros depois da data não faz a conta) | seção 65.3 |
+| **cria, cancela ou corrige um registro sem lançamento com data até a data** (a morte e a baixa na contagem sem custo, a pesagem, o nascimento, a entrada sem valor — o rebanho do marco zero, a outra entrada; o registro, o retroativo, a correção, o estorno e o desfazer; o bloco importado com registro até a data pede no bloco, e a conclusão não pede) | o retrato de antes e o de depois diferem, do mês do primeiro registro mexido até o fechamento, no resultado de um mês fechado (o custo de aquisição de quem saiu nele), no custo do rebanho ativo no fim de um mês fechado ou no patrimônio estimado no fim dele (`AuditService.avisoDoRebanho_`; o comando com todos os registros depois da data não faz a conta) | seção 65.3 |
 
 **Uma confirmação só** (achado do teste aleatório desta etapa, semente 10300005): com um aviso do tratador ainda não aceito, o
 comando para antes da trava; agora a `UnitOfWork` monta o plano e o retrato de depois também nesse ponto (`avisosDaTravaAntecipados_`,
@@ -5846,7 +5846,10 @@ da importação de mortes de janeiro, fechado, mudava o resultado dele sem o avi
 passa a ler TABELA_PRECOS. Os
 indicadores zootécnicos (animais-dia, lotação, GMD) do período fechado continuam fora do fechamento financeiro. Fuzz: `oraculoPeriodo`
 modela o resultado e o custo do rebanho pelos fatos das três visões de antes e de depois; com um registro até o fechamento mexido, o
-aviso pelo patrimônio (que o oráculo não refaz) não é "à toa".
+aviso pelo patrimônio (que o oráculo não refaz) não é "à toa". A entrada sem valor com data no fechado (o rebanho do marco zero, a outra entrada) também pede o
+aviso quando muda as cabeças ou a cobertura do patrimônio estimado de uma data fechada, como o valor de abertura, que já o pedia pelo
+lançamento (achado do `npm test` completo da etapa: `tests/venda.test.js` e `tests/revisao5.interface.test.js` montavam o rebanho
+do marco zero dentro do fechado sem o aviso; os dois passam a conferir que ele é pedido e a aceitá-lo com a justificativa).
 
 ### 65.4 A perda do insumo (achado 7) — `EventService` (o acerto), `AuditService` (COPIAS), `Correcao`
 
@@ -5905,7 +5908,8 @@ com custo). O período fechado pede o aviso pela competência do lançamento (se
 - A alocação por dias de quem saiu e voltou se reparte entre as passagens pelos dias de cada uma, contados como em D (a regra de tempo),
   sem gravar nada novo (a base gravada continua a do animal).
 - O período fechado protege, pela trava, também o resultado, o custo do rebanho e o patrimônio que vêm de registros sem lançamento
-  (morte, baixa, pesagem, nascimento); os indicadores zootécnicos ficam fora.
+  (morte, baixa, pesagem, nascimento, a entrada sem valor — também o rebanho do marco zero com data no fechado); os indicadores
+  zootécnicos ficam fora.
 - A perda e o vencimento do insumo (e a contagem a menor) são custeio não alocado pelo custo da unidade; a sobra na contagem não é
   receita.
 - No rateio pelo valor digitado do próprio registro, todo animal fica na lista (sem valor zero: a base é positiva).
