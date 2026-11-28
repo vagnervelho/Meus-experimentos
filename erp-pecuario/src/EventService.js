@@ -4684,6 +4684,19 @@ var EventService = (function () {
       if (volta) cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', volta.rateio_id).forEach(function (a) { animais.push(a.animal_id); });
       if (rateioMudaNoFechamento_(m, fin.financial_id, alvo.event_id, null)) avisoRateioNoFechamento_(m, fin);
       var ve = volta ? cru.cruPorId('EVENTOS', volta.event_id) || {} : null;
+      // O rateio que volta a valer não pode dar custo a animal anulado (o registro que o criou foi estornado ou desfeito depois
+      // que o re-rateio o tirou da conta): estorne antes esse rateio (fuzz das Fases 1 a 4, passada 2; CONTRATOS, seção 62.4).
+      if (volta) {
+        var anulados = cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', volta.rateio_id).map(function (a) { return cru.cruPorId('ANIMAIS', a.animal_id); })
+          .filter(function (x) { return x && (x.situacao_cadastral === 'ANULADO' || x.situacao_cadastral === 'PENDENTE'); });
+        if (anulados.length) {
+          m.conflitos.push(Validation.detalhe({
+            codigo: 'RATEIO_ANTERIOR_INVALIDO', campo: 'event_id',
+            mensagem: 'Sem este rateio, voltaria a valer o rateio de ' + br_(ve.event_date) + ' do lançamento "' + nomeLancamento_(m, fin) + '", que dá custo a ' + anulados.map(nomeAnimal_).join(', ') + ', que não existe mais no rebanho (o registro que criou o animal foi estornado ou desfeito). Estorne antes o rateio de ' + br_(ve.event_date) + ' (depois, rateie de novo, se for o caso).',
+            conflito: conflitoCom_(volta.event_id, ve.event_type, ve.event_subtype, ve.event_date),
+          }));
+        }
+      }
       impacto = {
         financial_id: fin.financial_id, lancamento: nomeLancamento_(m, fin), total_alocado: r.total_alocado,
         volta: volta ? { event_id: volta.event_id, event_type: ve.event_type || null, event_date: ve.event_date || null, criterio: volta.criterio, total_alocado: volta.total_alocado } : null,

@@ -5337,10 +5337,10 @@ títulos a vencer nem à correção tardia com o cadastro mudado. Lacuna do dese
 o descarte) num mês fechado muda o custo de aquisição de quem saiu naquele mês sem o aviso do período fechado — RN-082 fala de
 criar ou cancelar lançamento e de mexer em baixa, e a saída sem custo nem receita não cria lançamento.
 
-## 62. Fuzz das Fases 1 a 4, passada 2 — `tests/apoio-fuzz.js` (as interações novas, o custo numa data passada pelo modelo, os números numa data depois do cadastro, a cadeia do rateio, os títulos iguais, a recusa esperada), `tests/fase4.fuzz.regressoes.test.js`, `tests/fase2.fuzz.test.js`; `Repository` (`versaoQueVale`), `EventService` (`rateio_`), `Rateio` (`bases`), `FinancialService` (o detalhe do lançamento), `Conciliacao` (`fatos`), `Timeline` (`aquisicoes`)
+## 62. Fuzz das Fases 1 a 4, passada 2 — `tests/apoio-fuzz.js` (as interações novas, o custo numa data passada pelo modelo, os números numa data depois do cadastro, a cadeia do rateio, os títulos iguais, a recusa esperada), `tests/fase4.fuzz.regressoes.test.js`, `tests/fase2.fuzz.test.js`, `tests/import.manejo.test.js`; `Repository` (`versaoQueVale`), `EventService` (`rateio_`, `rateiosDependentes`, `rateioDoEstorno_`), `ImportService` (`dependentesEventos_`), `Rateio` (`bases`), `FinancialService` (o detalhe do lançamento), `Conciliacao` (`fatos`), `Timeline` (`aquisicoes`)
 
 O teste aleatório (seções 36 e 61) ganha as interações que a passada 1 não montava e quatro oráculos novos. Nenhuma rota nem tela
-muda; o conserto do servidor está na seção 62.4.
+muda; os consertos do servidor estão na seção 62.4.
 
 ### 62.1 O que o gerador ainda não gerava (lido em `tests/apoio-fuzz.js` antes de mexer)
 
@@ -5403,7 +5403,7 @@ continuam na mesma frequência). A interação sem como ser montada manda o prep
   (`animaisDoRegistro`), a base refeita do rateio pelo registro (`rateioDesatualizadoModelo`: estornado, não há como refazer) e a
   âncora da passagem de cada alocação (`fatosDasVisoes`) são os da versão que vale hoje (seção 62.4).
 
-### 62.4 Achados do sistema — `Repository` (`versaoQueVale`), `EventService` (`rateio_`, `rateiosDependentes`), `Rateio` (`bases`), `FinancialService` (o detalhe do lançamento), `Conciliacao` (`fatos`), `Timeline` (`aquisicoes`), `ImportService` (`dependentesEventos_`)
+### 62.4 Achados do sistema — `Repository` (`versaoQueVale`), `EventService` (`rateio_`, `rateiosDependentes`, `rateioDoEstorno_`), `Rateio` (`bases`), `FinancialService` (o detalhe do lançamento), `Conciliacao` (`fatos`), `Timeline` (`aquisicoes`), `ImportService` (`dependentesEventos_`)
 
 - **O registro a que o lançamento se refere, corrigido, deixava o lançamento apontando para a versão substituída** (semente 4800251;
   assinatura `CORRECAO:B1:RECUSA:RATEIO`, o oráculo da correção): o custo da exposição ao touro cobrado depois (o avulso com
@@ -5429,3 +5429,13 @@ continuam na mesma frequência). A interação sem como ser montada manda o prep
   e pelo desfazer da importação (`DEPENDENTE`, "recebeu o rateio de custo de dd/mm, lançado fora da importação. Estorne esse rateio
   antes", com o link), como a seção 57 já prometia. Teste do caminho em `tests/import.manejo.test.js`, escrito antes do conserto e
   conferido falhando sem ele; o gerador ganhou a interação `desfazerComRateio`.
+- **O estorno do re-rateio que traria de volta um rateio com animal anulado só era recusado pela trava** (semente 6100328, na leva
+  final, conferida entre as recusas da trava; `CONFLICT INTEGRIDADE_FK`, no sistema): o custo rateado a um animal só, re-rateado
+  depois para outro; o animal do primeiro anulado (o registro que o criou — a compra importada — desfeito: o rateio dele já não
+  valia, e nada o segurava); o estorno do re-rateio faria o primeiro voltar a valer, com o custo num animal que não existe mais. A
+  recusa estava certa, mas só pela trava, com o texto genérico ("estorne antes o que depende dele"). Agora o estorno do rateio
+  (`EventService.rateioDoEstorno_`) confere o rateio que volta a valer: com animal anulado ou pendente nele, `CONFLICT
+  RATEIO_ANTERIOR_INVALIDO` ("Sem este rateio, voltaria a valer o rateio de dd/mm … que dá custo a … que não existe mais no rebanho.
+  Estorne antes o rateio de dd/mm"), com o link dele; estornado esse antes, o estorno do re-rateio passa e o lançamento fica sem
+  rateio. Teste do caminho em `tests/fase4.fuzz.regressoes.test.js` (o parto estornado com o rateio antigo do bezerro, pela simulação
+  e pelo comando), escrito antes do conserto e conferido falhando sem ele.

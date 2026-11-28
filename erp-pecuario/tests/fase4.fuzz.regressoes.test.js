@@ -203,6 +203,30 @@ const CASOS = [
       assert.equal(det.ok, true, JSON.stringify(det.error));
     },
   },
+  {
+    // Semente 6100328 (na leva final, conferida entre as recusas da trava; CONFLICT INTEGRIDADE_FK, no sistema): o rateio do custo a
+    // um animal só, re-rateado depois para outro; o animal do primeiro anulado (o registro que o criou estornado ou desfeito — o
+    // rateio dele já não valia, e nada o segurava); o estorno do re-rateio traria de volta o primeiro, com o custo num animal
+    // anulado: só a trava recusava, com o texto genérico ("estorne antes o que depende dele"). Agora o estorno do rateio confere o
+    // rateio que volta a valer e diz qual estornar antes, com o link dele (RATEIO_ANTERIOR_INVALIDO).
+    nome: 'estorno do re-rateio que traria de volta um rateio com animal anulado: recusado com o rateio a estornar antes',
+    comandos: [
+      passo(0, 'evento.registrar', { tipo: 'NASCIMENTO', campos: { event_date: '2026-04-24', tipo_parto: 'NORMAL' }, animais: [{ animal_id: '@b:1' }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'M', brinco: '72', peso: 30, metodo_pesagem: 'BALANCA' }] }),
+      avulso(1, 90000, '2026-05-01'),
+      passo(2, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-05-20', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-05-15' }, animais_rateio: [{ animal_id: '@0.a0' }] }),
+      passo(3, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-05-25', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-05-15', justificativa_rateio: 'O custo foi do 6' }, animais_rateio: [{ animal_id: '@b:6' }] }),
+      passo(4, 'evento.estornar', { event_id: '@0.e0', justificativa: 'Lançado errado' }),
+      passo(5, 'evento.estornar', { event_id: '@3.e0', justificativa: 'Lançado errado' }, { simular: true }),
+      passo(6, 'evento.estornar', { event_id: '@2.e0', justificativa: 'Lançado errado' }),
+      passo(7, 'evento.estornar', { event_id: '@3.e0', justificativa: 'Lançado errado' }),
+    ],
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK', 4: 'OK', 5: 'CONFLICT:RATEIO_ANTERIOR_INVALIDO', 6: 'OK', 7: 'OK' },
+    depois: (sis, t) => {
+      const lanc = t.FINANCEIRO.find((f) => f.financial_id === sis.uuid.get('@1.m0'));
+      assert.equal(lanc.animal_id, null, 'sem rateio que valha, o lançamento fica sem animal direto');
+      assert.equal(t.RATEIOS.filter((r) => r.financial_id === lanc.financial_id).length, 2, 'as linhas dos rateios ficam (RN-080)');
+    },
+  },
 ];
 
 CASOS.forEach((caso) => {
