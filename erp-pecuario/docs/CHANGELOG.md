@@ -3051,4 +3051,6 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   divisão congelado no modelo do caixa numa data; o rateio do período fechado pela regra nova (`rateioMexeNoFechadoModelo`); os
   vencidos no saldo projetado do fluxo e do alerta; a alocação de quem ainda não estava no rebanho no não alocado de D; o total do
   custo acumulado; o "—" dos grupos e do custo do patrimônio; o gerador da venda com dois recebimentos no dia da retida e do
-  recebimento remarcado para ele (recusas esperadas), e o do arrendamento pelo pasto arrendado com o arrendador.
+  recebimento remarcado para ele (recusas esperadas, na faixa do sorteio que ia para o estorno), e o do arrendamento pelo pasto
+  arrendado com o arrendador. As sementes fixas (`tests/fase2.fuzz.test.js`) ganham a 5716: com o arrendamento só no pasto arrendado,
+  nenhuma das 40 anteriores chegava a aceitar uma primeira identificação (procurada nas sementes 5601 a 5756).

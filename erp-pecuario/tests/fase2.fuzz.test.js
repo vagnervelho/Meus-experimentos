@@ -106,7 +106,9 @@ const { createGas } = require('./harness');
 // estorno do rateio antigo da cadeia, a 5114 o fato retroativo sob o rateio e a 5451 o valor de abertura pela tabela desfeito; com
 // as duas interações acrescentadas depois dos achados (o registro a que o avulso se refere, o desfazer com o rateio), nenhuma chegava
 // a um diagnóstico de doença: a 5514 chega.
-const FIXAS = [20261115, 11, 47, 101, 2718, 3001, 3107, 3213, 3318, 9001, 9055, 1009, 1111, 1234, 4242, 777, 57, 8, 1, 31, 56, 262, 29, 445, 505, 611, 503, 273, 267, 5022, 5032, 5003, 5014, 5051, 5241, 5103, 5102, 5114, 5451, 5514];
+// Revisão da Fase 4, rodada 1: com o arrendamento só no pasto arrendado e com o arrendador (o gerador prefere esse pasto) e as
+// recusas novas do encontro de contas no sorteio, nenhuma das anteriores chegava a aceitar uma primeira identificação: a 5716 chega.
+const FIXAS = [20261115, 11, 47, 101, 2718, 3001, 3107, 3213, 3318, 9001, 9055, 1009, 1111, 1234, 4242, 777, 57, 8, 1, 31, 56, 262, 29, 445, 505, 611, 503, 273, 267, 5022, 5032, 5003, 5014, 5051, 5241, 5103, 5102, 5114, 5451, 5514, 5716];
 const PASSOS = Number(process.env.FUZZ_PASSOS || 60);
 const N = Number(process.env.FUZZ_SEMENTES || 0);
 const INICIO = process.env.FUZZ_INICIO !== undefined ? Number(process.env.FUZZ_INICIO) : Date.now() % 1000000000;
