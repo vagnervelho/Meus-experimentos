@@ -307,9 +307,19 @@ O caminho crítico é spike → persistência → UnitOfWork → motor → anima
 - [x] E3.7 Gráficos — SVG próprio (SP-08) em `Components`, com a tabela equivalente; testados no Chromium, não no quadro do HtmlService
 - [ ] Validação da Fase 3 na conta do dono — `runAcceptanceTests` com os cenários da Fase 3, as telas sob demanda no app real, o modo curral no celular, no curral, produtos e protocolos cadastrados com o veterinário, PR-06, PR-07, PR-10 e PR-11 (`docs/RELATORIO_FASE3.md`, seção 3)
 
-### Fases 4 e 5
+### Fase 4 — Financeiro
 
-- [ ] Fase 4: E4.1 a E4.7
+- [x] E4.1 LANCAMENTO_FINANCEIRO avulso; edição do plano de contas — um tratador para registrar, simular, corrigir e estornar; as naturezas que nascem nos eventos recusadas com a tela certa; o arrendamento só no pasto arrendado e com o arrendador; `conta.salvar` (o código não muda, a classificação trava depois do primeiro lançamento, conta não se apaga); o plano de contas da fazenda real a revisar pelo dono
+- [x] E4.2 Parcelas: baixa (inteira, em parte, em lote, com juros e desconto), desfazer, desdobramento, encontro de contas; fluxo de caixa previsto e realizado numa data — caixa único (a forma de pagamento); um recebimento só no dia de uma dedução retida; a baixa e a divisão transportadas pela correção; o saldo a partir do saldo inicial informado, que o dono precisa informar
+- [x] E4.3 RATEIO por cabeça, peso vivo, dias de permanência e valor digitado; re-rateio; rateio desatualizado só como alerta; arrendamento rateado pelos dias no pasto arrendado dentro do período do aluguel — sem importador de rateio (o enum de importação não tem tipo financeiro)
+- [x] E4.4 Custos por animal (por passagem pela fazenda) e por pasto; resultado por animal; o bloco H da ficha pela mesma conta — a posse e a área do pasto lidas como estão hoje (cadastro sem vigência)
+- [x] E4.5 Resultado gerencial por competência, mês a mês, por natureza e por conta, com o caixa ao lado; a identidade das três visões (07, seção 2.1) como função pura, conferida depois de cada comando dos testes, em cada passo do teste aleatório e em todo fim de mês da base de demonstração; CT-19 inteiro no nível 1 e no fake do nível 2; a conciliação ganhou tela (o 07 dizia "sem tela no MVP")
+- [x] E4.6 TABELA_PRECOS e patrimônio numa data, com a cobertura, por categoria, por pasto e por animal, e a série mensal; o valor de abertura pelo preço do marco zero no registro e em massa, auditado e reversível — os preços de referência da fazenda a definir pelo dono
+- [x] E4.7 Fechamento do mês como comando auditado (fechar e reabrir com justificativa, cumulativo) e a política do período fechado em todo caminho pela trava única, estendida a todo comando que muda um número fechado; alertas financeiros (vencidos, a vencer, saldo projetado negativo, rateio desatualizado, lançamento sem conta) no Início e no Financeiro
+- [ ] Validação da Fase 4 na conta do dono — conferir as três visões com um mês real e definir os preços de referência (o "O dono faz" da seção 4); `runAcceptanceTests` com os 27 cenários das Fases 1 a 4 (CT-15 no nível 2), nos planos ACEITACAO e DEMO; abrir o Financeiro, o Histórico e as Configurações (agora sob demanda) no app real; informar o saldo inicial do caixa e fechar o primeiro mês pelo roteiro do guia; os tempos no Sheets; ratificar as decisões da fase (`docs/RELATORIO_FASE4.md`, seção 3)
+
+### Fase 5
+
 - [ ] Fase 5: E5.1 a E5.5
 
 ## 9. O que depende do dono antes da Fase 1

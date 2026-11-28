@@ -3162,3 +3162,22 @@ Detalhe no CONTRATOS, seção 66. Todos os 17 achados CORRIGIDOS; nenhum refutad
   que nenhuma das anteriores aceitava com o gerador novo). O oráculo da passagem encerrada conferido por mutação: com a composição
   desligada numa cópia do código (`Rateio.trechosDe` sem os trechos), ele acusa a compra de volta que muda a passagem vendida
   (semente 13000402, com a interação da volta mais frequente na cópia); com o conserto, a mesma semente passa.
+- **A retomada da etapa** (o trabalho foi interrompido pelo reinício do contêiner no meio da leva do teste aleatório): a leva
+  interrompida acusou a semente 13100039 (passo 81, `RECUSA_ESPERADA:ACEITO`), um falso positivo do oráculo — o estorno da chegada da
+  bezerra nascida antes do marco zero, com custo de rateio, é aceito pelo sistema (o parto histórico a mantém, com o custo), e o gerador
+  esperava a recusa porque `criadorUnico` só olhava as linhas desde o marco zero; consertado o oráculo e fixado em
+  `tests/fase4.fuzz.regressoes.test.js`. O achado 16 ganhou a sequência fixa das parcelas gêmeas no mesmo arquivo (com o gerador de
+  hoje a semente 77700107 não passa mais por elas: numa cópia com a chave sem a forma, ela passa). Os dois testes novos falham sem o
+  conserto do oráculo (conferido por mutação). Um comentário do eixo das barras citava o achado errado (`Components`).
+- Conferido de novo na retomada que cada teste do caminho falha no código de antes (`0a558ef`, com os testes de agora), pela asserção
+  do achado: os 19 de servidor (`tests/revisao3.fase4.caixa.test.js`, `rateio` e `telas`) e os 4 de navegador
+  (`tests/ui/revisao3.fase4.test.js`, com só o `data-tabela` da raiz da tabela posto na cópia).
+- Teste aleatório da etapa, com o código final: **300 sementes novas × 100 passos** (13200000 a 13200299): 19.329 aceitos, 8.728
+  recusados, **0 falhas** (os números de cada oráculo na seção 66.8 do CONTRATOS).
+- Executado com o código final: `npm test` **1.090 testes, 1.090 aprovados, 0 falhas** (30 min 8 s, junto com a leva; as 46 sementes
+  fixas × 60 passos: 1.773 aceitos, 782 recusados, 0 falhas). `npm run ui:check`: estática verde (página inicial montada com 370 KB de
+  450 KB; sob demanda, Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 84 KB, Events 31 KB e Settings 41 KB,
+  de 150 KB cada) e **258 testes de navegador, 258 aprovados, 0 falhas** (9 min 41 s).
+- Nenhuma rota nova (78), nenhum tipo de evento nem coluna nova; códigos novos `TIPO_DA_PARCELA_PAGA`, `RATEIO_SUBSTITUIDO` e
+  `ARRENDAMENTO_FORA_DO_PERIODO`; campos novos de payload `VENDA.deducoes[].retida` e `RATEIO.composicao_dias`. `docs/fase-0/` não
+  mudou. Esta etapa não fez commit nem push.

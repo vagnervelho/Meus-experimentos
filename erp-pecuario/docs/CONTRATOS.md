@@ -6099,3 +6099,13 @@ conta.
   anterior ao marco zero que criou o animal (nascimento, compra, entrada) agora o mantém: a chegada depois dele não é o criador. Fixado
   em `tests/fase4.fuzz.regressoes.test.js` ("estorno da chegada da bezerra nascida antes do marco zero"), que falha com o
   `criadorUnico` de antes. O aceite é o do desenho; o defeito era do oráculo, não do servidor.
+- **A leva da etapa** (o código final): **300 sementes novas × 100 passos** (13200000 a 13200299; 3 processos para as 79 primeiras e
+  4 para as 221 restantes): 19.329 aceitos, 8.728 recusados, **0 falhas**. Uma leva anterior (13100000 em diante, interrompida pelo
+  reinício do contêiner) acusou a 13100039 (o falso positivo acima); consertado o oráculo, a leva foi refeita com sementes novas. Nas
+  221 sementes da segunda parte: a passagem encerrada igual depois de um fato posterior a ela 2.255 vezes (538 com o trecho fora das
+  passagens); a composição gravada conferida com o modelo 319 vezes (40 na correção que mantém a do original); o rateio por dias pelos
+  trechos gravados no custo em D 193 vezes (21 repartidos entre passagens); a interação da rodada montada 307 vezes; as recusas
+  esperadas TIPO_DA_PARCELA_PAGA 182, RATEIO_SUBSTITUIDO 82, ARRENDAMENTO_FORA_DO_PERIODO 40, REFERENCIA_RATEIO 40 e
+  RETENCAO_MAIOR_QUE_RECEBIMENTO 3; o caixa realizado do registro igual depois da correção 85; o saldo inicial do caixa que muda um
+  mês fechado (com o aviso) 15; o cadastro sem aviso com os números do fechado iguais 757 (187 pelo `config.salvar`, 43 pelo
+  `animal.editar`, 36 pelo `categoria.salvar`).
