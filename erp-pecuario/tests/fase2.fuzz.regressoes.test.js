@@ -209,6 +209,13 @@ const CASOS = [
     // Antes do conserto: o passo 1 era recusado (VALIDATION BRINCO_APOSENTADO).
     esperado: { 0: 'OK', 1: 'OK' },
   },
+  {
+    nome: 'revisão da Fase 4, rodada 2 (semente 12400018): o desfazer da importação de mortes com data no mês fechado muda o resultado do mês fechado e pede PERIODO_BLOQUEADO (o bloco também pede; a conclusão não)',
+    opcoes: { ordem: 'reverse', reuso: true, vazio: false },
+    comandos: [{"k":16,"rota":"evento.registrar","dados":{"tipo":"COMPRA","campos":{"event_date":"2026-01-17","partner_id":"@f:fornecedor","valor_animais":3,"pasto_destino_id":"@p:B","modalidade":"CABECA","preco_unitario":1},"animais":[{"sexo":"F","pasto_destino_id":"@p:A","brinco":"62","raca":"NELORE","data_nascimento":"2021-12-30","data_nascimento_confianca":"ESTIMADA"},{"sexo":"M","pasto_destino_id":"@p:A","brinco":"82","idade_meses":4,"castrado":false,"reprodutor":true,"brinco_origem":"V6"},{"sexo":"F","pasto_destino_id":"@p:C","brinco":"118"}],"parcelas":[{"data_vencimento":"2026-02-16"}],"custos":[{"tipo":"FRETE","valor":1,"partner_id":"@f:transportador"}]},"avisos":AVISOS,"aceitar":true},{"k":64,"rota":"financeiro.fechamento","dados":{"acao":"FECHAR","mes":"2026-01","justificativa":"Conferido com o extrato"},"avisos":AVISOS,"aceitar":true},{"k":66,"rota":"importacao.criar","dados":{"tipo":"MORTES","arquivo_nome":"mortes-66.csv","texto":"data;causa;brinco\n24/01/2026;picada de cobra;118\n01/01/2026;doença;62","formato":{"delimitador":";","codificacao":"UTF-8","formato_data":"dd/MM/yyyy","decimal":","}},"avisos":AVISOS,"aceitar":true},{"k":69,"rota":"importacao.validarBloco","dados":{"import_id":"@66.i0","bloco":1,"mapeamento":{"colunas":{"data":"data","causa":"causa","brinco":"brinco"},"confiancas":{},"padroes":{}}},"avisos":AVISOS,"aceitar":true},{"k":72,"rota":"importacao.importarBloco","dados":{"import_id":"@66.i0","bloco":1,"modo":"PARCIAL_APROVADO","aprovacao":{"importar":1,"ignorar":1}},"avisos":AVISOS,"aceitar":true},{"k":73,"rota":"importacao.concluir","dados":{"import_id":"@66.i0"},"avisos":AVISOS,"aceitar":true},{"k":91,"rota":"importacao.desfazer","dados":{"import_id":"@66.i0","justificativa":"Arquivo errado"},"avisos":AVISOS,"aceitar":true}],
+    // Antes do conserto: o desfazer (passo 91) era aceito sem o aviso, com o resultado de janeiro (fechado) mudando.
+    esperado: { 16: 'OK', 64: 'OK', 66: 'OK', 69: 'OK', 72: 'OK', 73: 'OK', 91: 'OK' },
+  },
 ];
 
 CASOS.forEach((caso) => {

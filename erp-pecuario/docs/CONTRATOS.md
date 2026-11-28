@@ -5840,7 +5840,10 @@ fim do mês e o patrimônio estimado no fim dele (o valor, as cabeças e as valo
 frase do que muda ("O registro de 20/06/2027 que este comando mexe muda números do período financeiro fechado (até 30/06/2027): o
 resultado de 06/2027 (o custo de quem saiu do rebanho). Confirme com uma justificativa."). O registro do bloco importado ainda não vale
 (vale na conclusão): como o lançamento do bloco, o aviso é pedido no bloco que traz registro com data até o fechamento (sem a conta
-dos números, que só mudam na conclusão), e a conclusão não o pede. A trava passa a ler TABELA_PRECOS. Os
+dos números, que só mudam na conclusão), e a conclusão não o pede; o registro que deixa de valer sem linha nova (o desfazer da
+importação) entra pela diferença entre os que valem antes e depois (achado do teste aleatório da etapa, semente 12400018: o desfazer
+da importação de mortes de janeiro, fechado, mudava o resultado dele sem o aviso; `tests/fase2.fuzz.regressoes.test.js`). A trava
+passa a ler TABELA_PRECOS. Os
 indicadores zootécnicos (animais-dia, lotação, GMD) do período fechado continuam fora do fechamento financeiro. Fuzz: `oraculoPeriodo`
 modela o resultado e o custo do rebanho pelos fatos das três visões de antes e de depois; com um registro até o fechamento mexido, o
 aviso pelo patrimônio (que o oráculo não refaz) não é "à toa".

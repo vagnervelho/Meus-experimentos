@@ -2696,7 +2696,9 @@ var AuditService = (function () {
     var ver = function (e) { var x = e && e.event_type !== 'ESTORNO' ? e.event_date : null; if (!vazio_(x) && Utils.dataValida(x) && (o.desde === null || x < o.desde)) o.desde = x; };
     var antes = function (id) { return vazio_(id) ? null : t.antes.cru.cruPorId('EVENTOS', id); };
     var vale = typeof t.depois.repo.eventoVigente === 'function' ? function (id) { return t.depois.repo.eventoVigente(id); } : function () { return true; };
+    var doLote = {};
     ((t.lote || {}).EVENTOS || []).forEach(function (e) {
+      doLote[e.event_id] = true;
       // O registro do bloco importado ainda não vale (vale na conclusão da importação): o aviso é pedido no bloco, como o do
       // lançamento do bloco (seção 59.2), sem a conta dos números (que ainda não mudaram).
       if (e.event_type !== 'ESTORNO' && !vale(e.event_id)) { if (!vazio_(e.event_date) && e.event_date <= ate && (o.pendente === null || e.event_date < o.pendente)) o.pendente = e.event_date; }
@@ -2704,6 +2706,13 @@ var AuditService = (function () {
       ver(antes(e.reversal_of_event_id));
     });
     (t.auditoria || []).forEach(function (l) { if (l.entidade === 'EVENTOS') ver(antes(l.entity_id)); });
+    // O registro que deixa de valer sem linha nova (o desfazer da importação, a anulação): a diferença entre os que valem antes e
+    // depois. O que passa a valer sem estar no lote (a conclusão da importação) já pediu o aviso no bloco.
+    if (t.antes.repo.carregada('EVENTOS') && t.depois.repo.carregada('EVENTOS')) {
+      var vd = {};
+      t.depois.repo.vigentes('EVENTOS').forEach(function (e) { vd[e.event_id] = true; });
+      t.antes.repo.vigentes('EVENTOS').forEach(function (e) { if (!vd[e.event_id]) ver(e); });
+    }
     return o;
   }
   /** Os números do período fechado que vêm do rebanho, num retrato (a trava): o resultado e o custo do rebanho de cada fim de mês e o patrimônio estimado. */
