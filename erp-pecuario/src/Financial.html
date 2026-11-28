@@ -115,6 +115,8 @@ var TelaFinanceiro = (function () {
     return h('div', { class: 'campo' }, h('label', { class: 'campo-rotulo', for: id, text: rotulo }), controle);
   }
   function link(rota, texto) { return h('a', { class: 'botao botao-texto', href: Roteador.href(rota), dataset: { rota: rota } }, texto); }
+  /** As marcas do eixo dos gráficos de dinheiro, em reais (o valor do servidor vem em centavos; revisão da Fase 4, rodada 2). */
+  function eixoReais(v) { return Fmt.numero(v / 100, v % 100 ? 2 : 0); }
   function selecao(id, opcoes, valor) {
     return h('select', { id: id }, opcoes.map(function (o) { return h('option', { value: o[0], text: o[1], selected: o[0] === valor }); }));
   }
@@ -601,12 +603,12 @@ var TelaFinanceiro = (function () {
         corpo.appendChild(UI.nota('De ' + Fmt.data(r.de) + ' a ' + Fmt.data(r.ate) + '. Realizado: o que foi pago ou recebido até ' + Fmt.data(r.data) + '. Previsto: as parcelas em aberto, pelo vencimento, de ' + Fmt.data(r.data) + ' em diante; as vencidas antes ficam em "Vencidos" e, no saldo projetado, entram como devidas em ' + Fmt.data(r.data) + '.', 'info'));
         corpo.appendChild(UI.grafico({
           tipo: 'barras', titulo: 'Líquido de cada período (realizado e previsto)', rotuloX: 'Período', rotuloValor: 'R$', dado: 'fluxo-liquido', zero: true,
-          series: [{ nome: 'Líquido', pontos: r.periodos.map(function (p) { return { x: p.rotulo, y: p.liquido }; }) }], formatar: Fmt.dinheiro, vazio: 'Sem movimento no período.',
+          series: [{ nome: 'Líquido', pontos: r.periodos.map(function (p) { return { x: p.rotulo, y: p.liquido }; }) }], formatar: Fmt.dinheiro, rotuloEixo: eixoReais, vazio: 'Sem movimento no período.',
         }));
         if (r.saldo_inicial) {
           corpo.appendChild(UI.grafico({
             tipo: 'linha', titulo: 'Saldo de caixa no fim de cada período', rotuloX: 'Período', rotuloValor: 'R$', dado: 'fluxo-saldo',
-            series: [{ nome: 'Saldo', pontos: r.periodos.map(function (p) { return { x: p.rotulo, y: p.saldo_fim, nota: p.saldo_fim === null ? 'antes do saldo informado' : null }; }) }], formatar: Fmt.dinheiro,
+            series: [{ nome: 'Saldo', pontos: r.periodos.map(function (p) { return { x: p.rotulo, y: p.saldo_fim, nota: p.saldo_fim === null ? 'antes do saldo informado' : null }; }) }], formatar: Fmt.dinheiro, rotuloEixo: eixoReais,
           }));
         }
         corpo.appendChild(UI.tabela({
@@ -1036,7 +1038,7 @@ var TelaFinanceiro = (function () {
         corpo.appendChild(UI.nota('Três valores diferentes, que não se somam: o estimado (o rebanho pela tabela de preços), o custo (o que o rebanho custou) e o negociado (o que as vendas renderam).', 'info'));
         if (r.serie.length) {
           corpo.appendChild(UI.grafico({
-            tipo: 'linha', titulo: 'Valor estimado do rebanho no fim de cada mês', rotuloX: 'Mês', rotuloValor: 'R$', dado: 'patrimonio-serie', formatar: Fmt.dinheiro,
+            tipo: 'linha', titulo: 'Valor estimado do rebanho no fim de cada mês', rotuloX: 'Mês', rotuloValor: 'R$', dado: 'patrimonio-serie', formatar: Fmt.dinheiro, rotuloEixo: eixoReais,
             series: [{ nome: 'Valor estimado', pontos: r.serie.map(function (p) { return { x: Fmt.data(p.data), y: p.valor, nota: p.valor === null ? Fmt.rotulo('MOTIVO', p.motivo) : p.parcial ? 'parcial' : null }; }) }],
             vazio: 'Sem valor de referência nos meses: grave os preços na tabela abaixo.',
           }));

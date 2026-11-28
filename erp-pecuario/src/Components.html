@@ -401,7 +401,9 @@ var UI = (function () {
   function linha_(o, xs, series, W, ponto, vals) {
     var q = quadro_(o, W, vals, xs[xs.length - 1]);
     var px = function (i) { return xs.length > 1 ? q.L + q.pw * i / (xs.length - 1) : q.L + q.pw / 2; };
-    var salto = Math.ceil(xs.length / (Math.floor(q.pw / (maior_(xs.map(larguraTexto_)) + 10)) + 1));
+    // Uma marca a cada `salto` itens, com o espaço entre duas marcas de pelo menos a largura do rótulo e 12 px de folga (as datas
+    // do eixo de baixo coladas a 360 px; revisão da Fase 4, rodada 2).
+    var salto = xs.length > 1 ? Math.max(1, Math.ceil((maior_(xs.map(larguraTexto_)) + 12) * (xs.length - 1) / q.pw)) : 1;
     xs.forEach(function (x, i) { if (i % salto === 0) q.svg.appendChild(texto_(px(i), q.base, String(x), null, 'middle')); });
     series.forEach(function (sr, k) {
       var cls = 'grafico-serie-' + (k % 8);

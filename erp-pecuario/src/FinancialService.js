@@ -1086,7 +1086,7 @@ var FinancialService = (function () {
   var POR_PAGINA_MAX = 500;
   /** Abas que as consultas de lançamentos leem (com acesso cru: a situação de cada lançamento vem do predicado do evento). */
   function leiturasLancamentos() {
-    return Utils.unicos(Timeline.LEITURAS.concat(['PLANO_CONTAS', 'PARCEIROS', 'PRODUTOS', 'ANEXOS']));
+    return Utils.unicos(Conciliacao.leituras().concat(['PLANO_CONTAS', 'PARCEIROS', 'PRODUTOS', 'ANEXOS']));
   }
   function filtroData_(o, campo) {
     var v = o[campo];
@@ -1144,7 +1144,7 @@ var FinancialService = (function () {
    * em aberto e vencido hoje, o critério do rateio vigente em `data` (sem data, o de hoje) e o que ficou sem alocar. Todo
    * número vem pronto: a tela não soma.
    */
-  function lancamentoPublico_(tx, fin, hoje, data) {
+  function lancamentoPublico_(tx, fin, hoje, data, fx) {
     var situacao = situacaoLancamento_(tx, fin);
     var conta = tx.repo.porId('PLANO_CONTAS', fin.conta_id);
     var parc = tx.repo.porId('PARCEIROS', fin.partner_id);
@@ -1166,6 +1166,15 @@ var FinancialService = (function () {
     });
     var r = rateioDoLancamento_(tx, fin, situacao === 'ATIVO', data);
     var alocado = r.alocacoes.reduce(function (s, a) { return s + (a.valor_alocado || 0); }, 0);
+    var nAnimais = r.alocacoes.length;
+    // Numa data (a lista até `ate`), o alocado em D é a regra única das três visões (Conciliacao.alocadasEm: a alocação a quem ainda
+    // não estava no rebanho em D é custeio não alocado de D; revisão da Fase 4, rodada 2, achado 8).
+    var lf = fx && situacao === 'ATIVO' && !vazio_(data) ? fx.porFin[fin.financial_id] : null;
+    if (lf) {
+      var em = Conciliacao.alocadasEm(fx, lf, data);
+      alocado = em.reduce(function (s, a) { return s + (a.valor || 0); }, 0);
+      nAnimais = em.length;
+    }
     var semRateio = SEM_RATEIO.indexOf(fin.natureza) >= 0;
     return {
       financial_id: fin.financial_id, event_id: fin.event_id, event_type: ev.event_type || null, event_subtype: nulo_(ev.event_subtype),
@@ -1181,7 +1190,7 @@ var FinancialService = (function () {
       status_pagamento: sp.status_pagamento, data_pagamento: sp.data_pagamento,
       parcelas: validas.length, em_aberto: aberto, vencido: vencido, proximo_vencimento: proximo,
       criterio: r.rateio ? r.rateio.criterio : null, alocado: semRateio ? null : alocado,
-      nao_alocado: semRateio ? null : fin.valor - alocado, animais: r.alocacoes.length,
+      nao_alocado: semRateio ? null : fin.valor - alocado, animais: nAnimais,
       _todas: todas, _rateio: r,
     };
   }
@@ -1216,6 +1225,8 @@ var FinancialService = (function () {
         var pagina = typeof o.pagina === 'number' && o.pagina >= 1 ? Math.floor(o.pagina) : 1;
         var itens = [];
         var totais = { receitas: 0, despesas: 0 };
+        var fx = ate ? Conciliacao.fatos(tx) : null;
+        if (fx) { fx.porFin = {}; fx.lancamentos.concat(fx.historico).forEach(function (l) { fx.porFin[l.financial_id] = l; }); }
         tx.cru.cru('FINANCEIRO').forEach(function (fin) {
           var sit = situacaoLancamento_(tx, fin);
           if (sit === null || (situacao !== 'TODOS' && sit !== situacao)) return;
@@ -1224,7 +1235,7 @@ var FinancialService = (function () {
           if ((!vazio_(o.conta_id) && fin.conta_id !== o.conta_id) || (!vazio_(o.partner_id) && fin.partner_id !== o.partner_id) || (!vazio_(o.pasture_id) && fin.pasture_id !== o.pasture_id)) return;
           if (!vazio_(o.event_type) && (tx.cru.cruPorId('EVENTOS', fin.event_id) || {}).event_type !== o.event_type) return;
           if (busca && Utils.normalizarTexto([fin.descricao, fin.documento].filter(function (x) { return !vazio_(x); }).join(' ')).indexOf(busca) < 0) return;
-          var item = lancamentoPublico_(tx, fin, tx.hoje, ate);
+          var item = lancamentoPublico_(tx, fin, tx.hoje, ate, fx);
           if (pagamento && item.status_pagamento !== pagamento) return;
           itens.push(item);
           if (item.tipo === 'RECEITA') totais.receitas += item.valor; else totais.despesas += item.valor;

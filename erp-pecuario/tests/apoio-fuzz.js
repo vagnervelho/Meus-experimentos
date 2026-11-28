@@ -1965,9 +1965,7 @@ registrarTipo('ESTOQUE', {
       if (E.total_value !== cp.valor) erro('valor do evento ' + E.total_value + ', pedido ' + cp.valor);
       return;
     }
-    // O acerto: sem lançamento; a contagem lança a diferença para o saldo na data (sem este evento), a perda e o
-    // vencimento tiram a quantidade.
-    if (fins.length) erro('acerto de estoque com lançamento financeiro');
+    // O acerto: a contagem lança a diferença para o saldo na data (sem este evento), a perda e o vencimento tiram a quantidade.
     let esperado;
     if (cp.motivo_ajuste === 'CONTAGEM') {
       // Rodada 3 da revisão da Fase 3 (achado 16): no mesmo dia, só os movimentos antes da contagem na ordem do dia (a
@@ -1978,6 +1976,20 @@ registrarTipo('ESTOQUE', {
       esperado = somaQtd([cp.saldo_contado, -somaQtd(antes.map((mv) => (mv.tipo === 'SAIDA' ? -mv.quantidade : mv.quantidade)))]);
     } else esperado = -cp.quantidade;
     if (movs.length !== 1 || movs[0].tipo !== 'AJUSTE' || movs[0].quantidade !== esperado || movs[0].data !== cp.event_date) erro('movimento do acerto ' + JSON.stringify(movs.map((mv) => [mv.tipo, mv.quantidade])) + ', esperado ' + esperado);
+    // Revisão da Fase 4, rodada 2 (achado 7): o acerto que tira do estoque vira a perda do insumo — o lançamento CUSTEIO sem parcela e
+    // sem rateio, pelo custo da unidade (o do acerto original na correção do mesmo produto; senão, o do cadastro) × a quantidade
+    // tirada; a sobra, ou o produto sem custo, nenhum.
+    const orig = originalDaCorrecao(c);
+    const movOrig = orig && orig.event_type === 'ESTOQUE' ? c.A.t.MOVIMENTOS_ESTOQUE.find((mv) => mv.event_id === orig.event_id && mv.tipo === 'AJUSTE' && mv.product_id === prod.product_id && mv.quantidade < 0) : null;
+    const cu = movOrig ? (movOrig.custo_unitario > 0 ? movOrig.custo_unitario : null) : prod.custo_unitario > 0 ? prod.custo_unitario : null;
+    const valor = esperado < 0 && cu ? Math.round(Number((-esperado * cu * 100).toFixed(6))) : 0;
+    if (esperado < 0 && (movs[0] || {}).custo_unitario !== cu) erro('custo da unidade no movimento da perda ' + (movs[0] || {}).custo_unitario + ', esperado ' + cu);
+    if (valor > 0) {
+      const f = fins[0];
+      if (fins.length !== 1 || f.natureza !== 'CUSTEIO' || f.valor !== valor || f.quantidade !== -esperado || f.product_id !== prod.product_id) erro('perda do insumo ' + JSON.stringify(fins.map((x) => [x.natureza, x.valor, x.quantidade])) + ', esperada ' + JSON.stringify(['CUSTEIO', valor, -esperado]));
+      else if (S.t.PARCELAS.some((p) => p.financial_id === f.financial_id) || S.t.RATEIOS.some((r) => r.financial_id === f.financial_id)) erro('a perda do insumo tem parcela ou rateio');
+      else contar('estoque: perda do insumo conferida' + (movOrig ? ' (custo do original)' : ''));
+    } else if (fins.length) erro('acerto de estoque sem perda com custo e com lançamento financeiro');
   },
 });
 /** O original de uma correção no retrato de antes (A), ou null fora da correção. */
@@ -6281,6 +6293,74 @@ function escolherCorrecao(S, rc, k) {
   return { semente: Math.floor(rc() * 1e9), b4: rc() < 0.4 };
 }
 const tipoEChave = (e) => e.event_type + (e.event_subtype ? '/' + e.event_subtype : '');
+/** As parcelas que valem dos lançamentos de um evento, cada uma com a chave sem identificador (o lançamento pela ordem, a conta). */
+function parcelasDoEventoModelo(S, eid) {
+  const fins = S.t.FINANCEIRO.filter((f) => f.event_id === eid).sort((a, b) => cmp([a.natureza, a.conta_id || '', String(a.valor).padStart(14, '0')].join('|'), [b.natureza, b.conta_id || '', String(b.valor).padStart(14, '0')].join('|')));
+  const out = [];
+  fins.forEach((f, i) => S.t.PARCELAS.filter((p) => p.financial_id === f.financial_id && p.status !== 'CANCELADA').forEach((p) => out.push({ p, f, chave: [i, f.conta_id || '', p.parcela_num, p.data_vencimento, p.valor, p.status, p.data_pagamento || ''].join('|') })));
+  return out.sort((a, b) => cmp(a.chave, b.chave));
+}
+/**
+ * O b1 depois do comando seguinte de caixa (revisão da Fase 4, rodada 2, achado 22): no estado com a correção sem mudança aceita,
+ * o comando sobre uma parcela do substituto; no estado sem ela (`foto1`), o mesmo comando sobre a parcela correspondente do
+ * original; nos dois, os títulos e o fluxo nas datas do registro, de cada pagamento e de hoje, sem os identificadores. O estado
+ * fica o de `foto1`.
+ */
+function b1DepoisDoSeguinte(sis, S, e, novo, foto1, plano, contexto, k, i) {
+  const rnd = aleatorio((plano.semente + 7919 * (i + 1)) % 2147483647);
+  const ps0 = parcelasDoEventoModelo(S, e.event_id);
+  if (!ps0.length) return [];
+  const pagas = ps0.filter((x) => x.p.status === 'LIQUIDADA');
+  const abertas = ps0.filter((x) => x.p.status === 'ABERTA');
+  let x0 = null;
+  let cmd = null;
+  if (pagas.length && (!abertas.length || rnd() < 0.6)) {
+    x0 = pagas[Math.floor(rnd() * pagas.length)];
+    cmd = (id) => ['parcela.desfazerBaixa', { parcela_id: id, justificativa: 'Conferência do extrato' }];
+  } else if (abertas.length) {
+    x0 = abertas[Math.floor(rnd() * abertas.length)];
+    const de = x0.f.data_competencia > (S.marco || D0) ? x0.f.data_competencia : S.marco || D0;
+    if (de > HOJE) return [];
+    const dia = entreDatas(rnd, de, HOJE);
+    cmd = (id) => ['parcela.baixar', { parcela_id: id, data_pagamento: dia, justificativa: 'Pago conforme o extrato' }];
+  } else return [];
+  const S2 = estado(tabelas(sis));
+  const x2 = parcelasDoEventoModelo(S2, novo).find((y) => y.chave === x0.chave);
+  if (!x2) return [falha('CORRECAO:B1:SEGUINTE:PARCELA', contexto + 'a parcela ' + x0.chave + ' do original não tem a correspondente no substituto')];
+  const datas = Array.from(new Set([e.event_date, HOJE].concat(S.t.PARCELAS.filter((p) => p.data_pagamento).map((p) => p.data_pagamento)).concat(S.t.PARCELAS.filter((p) => p.created_at).map((p) => diaNoFuso(String(p.created_at)))))).filter((d) => d >= (S.marco || D0) && d <= HOJE).sort();
+  const escolhidas = datas.length > 6 ? alguns(rnd, datas, 6).sort() : datas;
+  const numeros = (troca) => escolhidas.map((D) => bateriaTempo(sis, { D, animais: [], amostra: [], pastos: [], estacoes: [], categoria: null, fichas: {} }, { grupos: new Set(['fluxo', 'tit']), semIds: true })
+    .map((u) => Object.assign({}, u, { valor: semIdsDeLinha(troca ? trocarIds(u.valor, troca) : u.valor) })));
+  const extra = (c) => ({ idempotencyKey: 'seg-' + c + '-' + k + '-' + i, avisosAceitos: AVISOS.concat(['PERIODO_BLOQUEADO']) });
+  const comJust = (d) => Object.assign({}, d, { justificativa_aviso: 'Conferido com o pecuarista' });
+  const [rota, d2] = cmd(x2.p.parcela_id);
+  const rc = sis.api(rota, comJust(d2), extra('c'));
+  const comCorrecao = rc.ok ? numeros(new Map([[novo, e.event_id]])) : null;
+  sis.gas.estado.restaurar(foto1);
+  const [, d0] = cmd(x0.p.parcela_id);
+  const rs = sis.api(rota, comJust(d0), extra('s'));
+  const semCorrecao = rs.ok ? numeros(null) : null;
+  sis.gas.estado.restaurar(foto1);
+  const out = [];
+  if (rc.ok !== rs.ok) {
+    out.push(falha('CORRECAO:B1:SEGUINTE:RECUSA', contexto + rota + ' ' + (rc.ok ? 'aceito' : 'recusado (' + rc.error.code + ' ' + rc.error.message + ')') + ' com a correção e ' + (rs.ok ? 'aceito' : 'recusado (' + rs.error.code + ' ' + rs.error.message + ')') + ' sem ela'));
+    return out;
+  }
+  if (!rc.ok) { contar('correção: comando seguinte de caixa recusado nos dois caminhos'); return out; }
+  let n = 0;
+  escolhidas.forEach((D, j) => {
+    const m1 = new Map(comCorrecao[j].map((u) => [u.chave, u]));
+    semCorrecao[j].forEach((u) => {
+      const x = m1.get(u.chave);
+      const d = primeiraDiferenca(u.valor, x ? x.valor : undefined, u.chave);
+      if (d && n++ < 2) out.push(falha('CORRECAO:B1:SEGUINTE:' + u.grupo, contexto + 'depois de ' + rota + ', a consulta em ' + D + ' difere com e sem a correção: ' + d.caminho + ' ' + curto(d.antes) + ' (sem) → ' + curto(d.depois) + ' (com)'));
+    });
+  });
+  contar('correção: comando seguinte de caixa conferido com e sem a correção (' + rota + ')');
+  if (S.t.PARCELAS.some((p) => p.parcela_origem_id && fatosDoLancamento(S, p.financial_id, e.event_id))) contar('correção: comando seguinte de caixa com título dividido');
+  return out;
+}
+const fatosDoLancamento = (S, fid, eid) => S.t.FINANCEIRO.some((f) => f.financial_id === fid && f.event_id === eid);
 /** O oráculo inteiro num passo: os cadastros mudados, as correções sem mudança e o estado de volta ao do passo. */
 function oraculoCorrecao(sis, S0, k, plano) {
   if (S0.emCurso.length) return [];
@@ -6329,6 +6409,10 @@ function oraculoCorrecao(sis, S0, k, plano) {
       const dOutros = diferencasDeMapa(outrosRegistros(S, [e.event_id]), outrosRegistros(S2, [e.event_id, novo]));
       dOutros.slice(0, 1).forEach((x) => out.push(falha('CORRECAO:B1:OUTROS', contexto + 'outro registro mudou: ' + x.k + ' ' + curto(x.antes) + ' → ' + curto(x.depois))));
       diferencasDeMapa(antesCad, cadastrosProjetados(S2, [e.event_id, novo])).slice(0, 1).forEach((x) => out.push(falha('CORRECAO:B1:PROJECAO', contexto + x.k + ' mudou: ' + curto(x.antes) + ' → ' + curto(x.depois))));
+      // (b1 depois do comando seguinte; revisão da Fase 4, rodada 2, achado 22) O mesmo comando de caixa nos dois caminhos — com a
+      // correção sem mudança e sem ela: desfazer a baixa de uma parcela do registro, ou dar a baixa numa aberta com outro dia — e
+      // os títulos e o fluxo de datas passadas iguais. A correção sem mudança não muda nada, também depois do comando seguinte.
+      out.push.apply(out, b1DepoisDoSeguinte(sis, S, e, novo, foto1, plano, contexto, k, i));
       if (datas.length) {
         b4feito = true;
         // Os identificadores do substituto nas respostas (o evento da entrada, da saída, da pesagem) são os do original.
@@ -6872,12 +6956,45 @@ function oraculoPeriodo(cmd, A, S, pedidos) {
     });
     if (mexidos.length) contar('período fechado: preço de referência no fechamento');
   }
+  // Revisão da Fase 4, rodada 2 (achado 6): o registro sem lançamento (a morte, a baixa na contagem, a pesagem, o nascimento) com data
+  // até o fechamento que muda o resultado de um mês fechado (o custo de quem saiu) ou o custo do rebanho no fim dele, pelo modelo
+  // das três visões das linhas cruas de antes e de depois. O patrimônio estimado (que o modelo não refaz aqui) também pede o
+  // aviso: com um registro até o fechamento mexido, o aviso não é à toa.
+  let rebanhoNoFechado = false;
+  if (ate && !mexidos.length) {
+    let desde = null;
+    const ver = (d) => { if (d && (desde === null || d < desde)) desde = d; };
+    S.t.EVENTOS.forEach((e) => {
+      const a = A.ev.get(e.event_id);
+      if (a && A.vig.get(e.event_id) === S.vig.get(e.event_id)) return;
+      if (e.event_type !== 'ESTORNO') ver(e.event_date);
+      if (e.reversal_of_event_id) ver((A.ev.get(e.reversal_of_event_id) || {}).event_date);
+    });
+    if (desde && desde <= ate && S.marco && ate >= S.marco) {
+      rebanhoNoFechado = true;
+      const de = desde < S.marco ? S.marco : desde;
+      const FA = fatosDasVisoes(A);
+      const FS = fatosDasVisoes(S);
+      mesesEntre(de, ate).forEach((m) => {
+        if (mexidos.length) return;
+        const ini = m + '-01' < de ? de : m + '-01';
+        const fimM = somaDias(mesSeguinte(m) + '-01', -1);
+        const fim = fimM > ate ? ate : fimM;
+        const ra = resultadoModelo(FA, ini, fim, hoje);
+        const rs = resultadoModelo(FS, ini, fim, hoje);
+        if (ra.total !== rs.total || ra.custo_aquisicao.total !== rs.custo_aquisicao.total) mexidos.push('o registro de ' + desde + ' muda o resultado de ' + m + ' (' + ra.total + ' → ' + rs.total + ')');
+        else if (posicaoModelo(FA, fim, hoje).custo_rebanho_ativo !== posicaoModelo(FS, fim, hoje).custo_rebanho_ativo) mexidos.push('o registro de ' + desde + ' muda o custo do rebanho em ' + fim);
+      });
+      if (mexidos.length) contar('período fechado: registro do rebanho que muda o resultado ou o custo do fechado');
+      else if (pedidos.indexOf('PERIODO_BLOQUEADO') >= 0) contar('período fechado: registro do rebanho com o aviso (o patrimônio)');
+    }
+  }
   const pediu = pedidos.indexOf('PERIODO_BLOQUEADO') >= 0;
   const out = [];
   if (mexidos.length && pol === 'BLOQUEIA') out.push(falha('PERIODO:BLOQUEIA', cmd.rota + ' aceito com a política BLOQUEIA no período fechado até ' + ate + ': ' + mexidos.slice(0, 3).join('; ')));
   if (mexidos.length && pol === 'AVISA' && !pediu) out.push(falha('PERIODO:SEM_AVISO', cmd.rota + ' mexeu no período fechado até ' + ate + ' sem pedir a confirmação PERIODO_BLOQUEADO: ' + mexidos.slice(0, 3).join('; ')));
   if (mexidos.length && pol === 'AVISA' && pediu && semJustificativa(cmd)) out.push(falha('PERIODO:SEM_JUSTIFICATIVA', cmd.rota + ' aceito no período fechado sem a justificativa do aviso'));
-  if (!mexidos.length && pediu) out.push(falha('PERIODO:AVISO_A_TOA', cmd.rota + ' pediu a confirmação PERIODO_BLOQUEADO (até ' + ate + ') sem criar nem cancelar lançamento do período'));
+  if (!mexidos.length && pediu && !rebanhoNoFechado) out.push(falha('PERIODO:AVISO_A_TOA', cmd.rota + ' pediu a confirmação PERIODO_BLOQUEADO (até ' + ate + ') sem criar nem cancelar lançamento do período'));
   return out;
 }
 
@@ -7130,6 +7247,8 @@ function rodar(semente, passos) {
   const rp = aleatorio((semente ^ 0x5bd1e995) >>> 0);
   // Fuzz das Fases 1 a 4, passada 1: as interações da Fase 4, num gerador à parte.
   const r4 = aleatorio((semente ^ 0x3c6ef372) >>> 0);
+  // Revisão da Fase 4, rodada 2: a volta ao rebanho sob o rateio por dias, num gerador à parte.
+  const r5 = aleatorio((semente ^ 0x27d4eb2f) >>> 0);
   const log = [];
   const stats = { aceitos: 0, recusados: 0, porRotulo: {}, porEvento: {} };
   let t = tabelas(sis);
@@ -7143,6 +7262,7 @@ function rodar(semente, passos) {
     escolherFechamento(S, rf, cmd);
     escolherPatrimonio(sis, S, rp, cmd);
     escolherFase4(sis, S, r4, cmd);
+    escolherVoltaPorDias(sis, S, r5, cmd);
     const tempo = escolherTempo(sis, S, rt, k);
     if (tempo) cmd.tempo = tempo;
     const correcao = escolherCorrecao(S, rc, k);
@@ -8074,6 +8194,59 @@ function specDoEvento(sis, S, r4, e) {
   if ((e.event_type === 'LANCAMENTO_FINANCEIRO' || e.event_type === 'RATEIO') && T && T.doGravado) return T.doGravado({ sis, S, rnd: r4, ls: [], idents: [], brincoDe: () => null, data: e.event_date, ids: [] }, e) || null;
   return specDoGravado(sis, S, r4, e);
 }
+/**
+ * A volta ao rebanho sob o rateio por dias (revisão da Fase 4, rodada 2, achados 1 e 2; gerador à parte `r5`, perto de 1 em 18
+ * passos): com um animal que saiu do rebanho, a compra de volta dele (às vezes em outro pasto); com um animal que já voltou, o
+ * rateio por dias (no rebanho ou no pasto em que ele esteve) de um lançamento de custeio, com o período cobrindo a saída e a
+ * volta. O custo por passagem em D (`custoPorPassagemModelo`) confere a parte de cada passagem.
+ */
+function escolherVoltaPorDias(sis, S, r5, cmd) {
+  if (!S.marco || S.marco > HOJE || r5() > 0.055) return;
+  if (cmd.chaveFixa || cmd.reenvio || cmd.outraChave || cmd.chaveDe !== undefined || cmd.estornoImediato || cmd.correcaoIdentica || cmd.correcaoTardia || cmd.desfazerImediato || cmd.previaAbertura || /^(importacao|operacao)\./.test(cmd.rota) || /^fase 4/.test(cmd.rotulo || '') || cmd.rotulo === 'saldo inicial do caixa') return;
+  const F = fatosDasVisoes(S);
+  const voltaram = Array.from(F.passagens.entries()).filter(([id, ps]) => ps.length >= 2 && existe(S, id) && ps[ps.length - 1].entrada.data <= HOJE).map(([id]) => id).sort();
+  let novo = null;
+  if (voltaram.length && r5() < 0.75) {
+    const id = sorteio(r5, voltaram);
+    const ps = F.passagens.get(id);
+    const k2 = 1 + Math.floor(r5() * (ps.length - 1));
+    const saida = ps[k2 - 1].saida;
+    if (!saida) return;
+    const ini = maiorData(S.marco, somaDias(saida.data, -Math.floor(r5() * 60) - 1));
+    const fim = menorData(HOJE, somaDias(ps[k2].entrada.data, Math.floor(r5() * 60)));
+    const fins = rateaveis(S).filter((f) => f.natureza === 'CUSTEIO' && !ARREND(S, f) && !f.product_id && (S.ev.get(f.event_id) || {}).event_type === 'LANCAMENTO_FINANCEIRO' && f.data_competencia <= fim);
+    const f = sorteio(r5, fins);
+    if (!f) {
+      // Sem lançamento de custeio a ratear: o avulso do período (a mão de obra de quem cuidou do rebanho), para o próximo sorteio.
+      const conta = S.t.PLANO_CONTAS.find((c) => c.ativo !== false && c.codigo === 'MAO_DE_OBRA') || sorteio(r5, S.t.PLANO_CONTAS.filter((c) => c.ativo !== false && c.natureza === 'CUSTEIO' && c.codigo !== 'ARRENDAMENTO_PASTO'));
+      if (!conta || ini > fim) return;
+      const spec = { tipo: 'LANCAMENTO_FINANCEIRO', data: ini, conta: conta.conta_id, valor: sorteio(r5, [90000, 123457]), descricao: 'Mão de obra do período', ini, fim, parcelas: [{ venc: fim }] };
+      const novoA = { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'revisão 2: custeio do período de quem saiu e voltou' };
+      contar(novoA.rotulo);
+      ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada'].forEach((k) => { delete cmd[k]; });
+      Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novoA);
+      return;
+    }
+    const est = estadasModelo(S, id).filter((x) => x.pasto && x.ini <= fim && (x.fim === null || x.fim > ini));
+    const noPasto = est.length && r5() < 0.5 ? sorteio(r5, est).pasto : null;
+    const spec = { tipo: 'RATEIO', data: entreDatas(r5, maiorData(fim, f.data_competencia), HOJE), fin: f.financial_id, criterio: 'DIAS_PERMANENCIA', escopo: noPasto ? 'PASTO' : 'REBANHO', ini, fim, just: 'Os dias de quem saiu e voltou' };
+    if (noPasto) spec.pasto = noPasto;
+    if (rateioModelo(S, f.financial_id, HOJE)) spec.just = 'De novo pelos dias de quem saiu e voltou';
+    novo = { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'revisão 2: rateio por dias de quem saiu e voltou' };
+  } else {
+    const fora = MOVEIS(S).filter((id) => existe(S, id) && SAIDA_DO_REBANHO.indexOf(S.animais.get(id).situacao_cadastral) >= 0);
+    const id = sorteio(r5, fora);
+    if (!id) return;
+    const data = dataPara(S, r5, [id]);
+    const pasto = (sorteio(r5, pastosAtivos(S)) || {}).pasture_id;
+    if (!data || !pasto) return;
+    const spec = { tipo: 'COMPRA', data, pasto, novos: [], voltas: [id], neg: negocioLimpo(r5, 1) };
+    novo = { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'revisão 2: compra de volta de quem saiu' };
+  }
+  contar(novo.rotulo);
+  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada'].forEach((k) => { delete cmd[k]; });
+  Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novo);
+}
 function interacaoF4(sis, S, r4, qual) {
   if (QUAIS_P3.has(qual)) return interacaoF4P3(sis, S, r4, qual);
   if (QUAIS_P2.has(qual)) return interacaoF4P2(sis, S, r4, qual);
@@ -8739,6 +8912,105 @@ function conferirPastosPeloModelo(S, P, de, ate, ruim, sufixo) {
  * até D, pelo rateio que valia em D, por natureza e classe —, todo animal com alocação até D na lista de D, e o custo por pasto nos
  * 90 dias até D (a competência no período, o custeio sem pasto, os animais-dia).
  */
+/** As estadas do animal como em D (as linhas com data até D: a saída de depois de D não existe em D). */
+function estadasModeloAte(S, id, D) {
+  const out = [];
+  let atual = null;
+  S.linhasDe(id).forEach((l) => {
+    if (DE_FATO(l) || l.data > D) return;
+    if (l.efeito === -1) { if (atual) { atual.fim = l.data; atual = null; } return; }
+    if (l.efeito === 1 || l.destino) {
+      if (atual) atual.fim = l.data;
+      atual = { ini: l.data, fim: null, pasto: l.destino || (atual ? atual.pasto : null) };
+      out.push(atual);
+    }
+  });
+  return out.filter((x) => x.fim === null || x.fim > x.ini);
+}
+/**
+ * O custo por passagem em D do animal que saiu e voltou, pelas linhas cruas (revisão da Fase 4, rodada 2, achados 1 e 2; 07, 3.3):
+ * cada alocação vai para a passagem aberta ou fechada pelo registro de negócio do lançamento; a do rateio por dias se reparte
+ * entre as passagens pelos dias de cada uma no escopo dentro do período (contados como em D), pelo maior resto (no empate, mais
+ * dias e a passagem mais antiga); as outras, para a última passagem começada até a data de referência do rateio (sem ela, a
+ * primeira). Map(animal_id → [{entrada, custeio, receitas, despesas_venda, classes}]) só de quem tem duas passagens ou mais até D;
+ * o animal com o rateio por dias da categoria fica de fora (o modelo não sabe a categoria).
+ */
+function custoPorPassagemModelo(S, D) {
+  const F = fatosDasVisoes(S);
+  const porRateio = new Map();
+  S.t.ALOCACOES_FINANCEIRAS.forEach((a) => { (porRateio.get(a.rateio_id) || porRateio.set(a.rateio_id, []).get(a.rateio_id)).push(a); });
+  const classeDe = new Map(S.t.PLANO_CONTAS.map((c) => [c.conta_id, c.classe_custo_animal]));
+  const out = new Map();
+  const fora = new Set();
+  const marco = S.marco || D0;
+  const linha = (id, p) => {
+    const lista = out.get(id);
+    return lista.find((x) => x.entrada === p.entrada.data);
+  };
+  F.passagens.forEach((ps, id) => {
+    const ate = ps.filter((p) => p.entrada.data <= D);
+    if (ate.length >= 2) out.set(id, ate.map((p) => ({ entrada: p.entrada.data, custeio: 0, receitas: 0, despesas_venda: 0, SANITARIO: 0, ALIMENTACAO: 0, REPRODUCAO: 0, OUTROS: 0 })));
+  });
+  S.t.FINANCEIRO.forEach((f) => {
+    if (!S.vig.get(f.event_id) || f.data_competencia > D || NAO_RATEIA.indexOf(f.natureza) >= 0 || f.natureza === 'AQUISICAO_ANIMAIS') return;
+    const e = S.ev.get(f.event_id);
+    if (!e || e.pre_marco_zero === true) return;
+    const r = rateioModelo(S, f.financial_id, D);
+    if (!r) return;
+    const ancora = versaoQueValeModelo(S, f.ref_event_id || f.event_id) || f.ref_event_id || f.event_id;
+    (porRateio.get(r.rateio_id) || []).forEach((a) => {
+      if (!out.has(a.animal_id)) return;
+      const ps = F.passagens.get(a.animal_id).filter((p) => p.entrada.data <= D);
+      const somar = (p, v) => {
+        const x = linha(a.animal_id, p);
+        if (f.natureza === 'CUSTEIO') { x.custeio += v; const cl = classeDe.get(f.conta_id); x[['SANITARIO', 'ALIMENTACAO', 'REPRODUCAO'].indexOf(cl) >= 0 ? cl : 'OUTROS'] += v; }
+        else if (f.natureza === 'DESPESA_VENDA') x.despesas_venda += v;
+        else x.receitas += v;
+      };
+      const v = a.valor_alocado || 0;
+      const ancorada = ps.find((p) => p.entrada.ev === ancora || (p.saida && p.saida.ev === ancora));
+      if (ancorada) { somar(ancorada, v); return; }
+      if (r.criterio === 'DIAS_PERMANENCIA' && r.periodo_inicio && r.periodo_fim) {
+        if (r.escopo_tipo === 'CATEGORIA') { fora.add(a.animal_id); return; }
+        const cand = ps.filter((p) => p.entrada.data <= r.periodo_fim && !(p.saida && p.saida.data <= D && p.saida.data <= r.periodo_inicio));
+        if (cand.length >= 2) {
+          const de = r.periodo_inicio > marco ? r.periodo_inicio : marco;
+          const depois = somaDias(r.periodo_fim, 1);
+          const dias = cand.map(() => 0);
+          estadasModeloAte(S, a.animal_id, D).forEach((x) => {
+            if (r.escopo_tipo === 'PASTO' && x.pasto !== r.escopo_ref) return;
+            const i0 = x.ini > de ? x.ini : de;
+            const f0 = x.fim === null || x.fim > depois ? depois : x.fim;
+            if (!(i0 < f0)) return;
+            const n = Math.round((Date.parse(f0) - Date.parse(i0)) / 86400000);
+            for (let k2 = cand.length - 1; k2 >= 0; k2--) {
+              const p = cand[k2];
+              const aberta = !(p.saida && p.saida.data <= D);
+              if (p.entrada.data <= i0 && (aberta || i0 < p.saida.data)) { dias[k2] += n; return; }
+            }
+          });
+          const total = dias.reduce((t, x) => t + x, 0);
+          const com = dias.filter((x) => x > 0).length;
+          if (total && com >= 2) {
+            const partes = cand.map((p, k2) => ({ p, k2, d: dias[k2], q: Math.floor((v * dias[k2]) / total), resto: (v * dias[k2]) % total }));
+            let sobra = v - partes.reduce((t, x) => t + x.q, 0);
+            partes.filter((x) => x.d > 0).sort((x, y) => y.resto - x.resto || y.d - x.d || x.k2 - y.k2).forEach((x) => { if (sobra > 0) { x.q += 1; sobra -= 1; } });
+            partes.filter((x) => x.d > 0).forEach((x) => somar(x.p, x.q));
+            contar('custos em D: rateio por dias repartido entre passagens (modelo)');
+            return;
+          }
+          if (total && com === 1) { somar(cand[dias.findIndex((x) => x > 0)], v); return; }
+        }
+      }
+      const ref = r.data_base || r.periodo_fim || f.data_competencia;
+      let achada = null;
+      ps.forEach((p) => { if (p.entrada.data <= ref) achada = p; });
+      somar(achada || ps[0], v);
+    });
+  });
+  fora.forEach((id) => out.delete(id));
+  return out;
+}
 function oraculoCustosNaData(sis, S, k) {
   if (!S.marco || S.marco > HOJE) return [];
   const D = dataDoCustoPassado(sis, S, k);
@@ -8779,6 +9051,20 @@ function oraculoCustosNaData(sis, S, k) {
     else conferidos++;
   });
   if (conferidos) contar('custos em D: animal conferido com o modelo', conferidos);
+  // Quem saiu e voltou: cada passagem listada contra o modelo por passagem (o rateio por dias repartido pelos dias de cada uma).
+  let porPassagem = 0;
+  custoPorPassagemModelo(S, D).forEach((ms, id) => {
+    if (!existe(S, id)) return;
+    (listados.get(id) || []).forEach((x) => {
+      const m = ms.find((y) => y.entrada === x.entrada.data);
+      if (!m) { ruim('PASSAGEM_FORA_DO_MODELO', x.codigo_interno + ': a passagem de ' + x.entrada.data + ' não está no modelo'); return; }
+      const srv = [x.custeio, x.receitas, x.despesas_venda, x.sanitario, x.alimentacao, x.reproducao, x.outros];
+      const mod = [m.custeio, m.receitas, m.despesas_venda, m.SANITARIO, m.ALIMENTACAO, m.REPRODUCAO, m.OUTROS];
+      if (JSON.stringify(srv) !== JSON.stringify(mod)) ruim('MODELO_PASSAGEM', x.codigo_interno + ' (passagem de ' + x.entrada.data + '): servidor ' + JSON.stringify(srv) + ', modelo por passagem ' + JSON.stringify(mod));
+      else porPassagem++;
+    });
+  });
+  if (porPassagem) contar('custos em D: passagem de quem saiu e voltou conferida com o modelo', porPassagem);
   const nPastos = conferirPastosPeloModelo(S, rp.data, de, D, ruim, '');
   if (nPastos) contar('custos em D: pasto conferido com o modelo', nPastos);
   return out;
@@ -9158,12 +9444,33 @@ function preparoF4P3(sis, S, r4, qual) {
  * ou o dia em que elas foram registradas, no fuso da fazenda — ou, no substituto que refez a cadeia do título na correção, o dia
  * da divisão do original, congelado no payload dele (`desdobramentos`; revisão da Fase 4, rodada 1, achado 1).
  */
-function diaDaDivisaoModelo(S, p, f) {
+/**
+ * O dia do registro da divisão da parcela `p` (as que nasceram dela, `f`), pela fonte e nunca pelo dia congelado que o código grava
+ * (revisão da Fase 4, rodada 2, achado 22): a cadeia refeita pela correção sem mudança (a parcela de origem e as que nasceram dela
+ * gravadas junto com o substituto) vem do registro corrigido — a parcela dividida dele com o mesmo número, vencimento e valor —,
+ * subindo a cadeia; senão, o primeiro dia do registro das que nasceram dela.
+ */
+function diaDoRegistroModelo(S, p, f, guarda) {
   const fin = S.t.FINANCEIRO.find((x) => x.financial_id === p.financial_id);
   const ev = fin && S.ev.get(fin.event_id);
-  const cong = ev && ev.payload_json && ev.payload_json.desdobramentos ? ev.payload_json.desdobramentos[p.parcela_id] || null : null;
-  let dia = cong;
-  f.forEach((q) => [cong ? null : q.created_at ? diaNoFuso(String(q.created_at)) : null, q.status === 'LIQUIDADA' ? q.data_pagamento || null : null].forEach((x) => { if (x && (dia === null || x < dia)) dia = x; }));
+  const junto = (r) => ev && String(r.created_at) === String(ev.created_at);
+  if (ev && ev.reversal_of_event_id && ev.event_type !== 'ESTORNO' && (guarda || 0) < 50 && junto(p) && f.length && f.every(junto)) {
+    const fins = new Set(S.t.FINANCEIRO.filter((x) => x.event_id === ev.reversal_of_event_id).map((x) => x.financial_id));
+    const todas = S.t.PARCELAS.filter((q) => fins.has(q.financial_id));
+    const cand = todas.filter((q) => q.status === 'CANCELADA' && q.parcela_num === p.parcela_num && q.data_vencimento === p.data_vencimento && q.valor === p.valor && todas.some((y) => y.parcela_origem_id === q.parcela_id));
+    if (cand.length) return diaDoRegistroModelo(S, cand[0], todas.filter((y) => y.parcela_origem_id === cand[0].parcela_id), (guarda || 0) + 1);
+  }
+  let dia = null;
+  f.forEach((q) => { const x = q.created_at ? diaNoFuso(String(q.created_at)) : null; if (x && (dia === null || x < dia)) dia = x; });
+  return dia;
+}
+/** O dia da divisão em D: o do registro dela (pela fonte) ou o primeiro pagamento entre as que nasceram dela, o que vier antes. */
+function diaDaDivisaoModelo(S, p, f) {
+  let dia = diaDoRegistroModelo(S, p, f);
+  f.forEach((q) => { const x = q.status === 'LIQUIDADA' ? q.data_pagamento || null : null; if (x && (dia === null || x < dia)) dia = x; });
+  const fin = S.t.FINANCEIRO.find((x) => x.financial_id === p.financial_id);
+  const ev = fin && S.ev.get(fin.event_id);
+  if (ev && ev.payload_json && ev.payload_json.desdobramentos && ev.payload_json.desdobramentos[p.parcela_id]) contar('caixa em D: dia da divisão do substituto derivado do registro corrigido');
   return dia;
 }
 function parcelasEmModelo(S, fid, D) {

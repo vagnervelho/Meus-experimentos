@@ -1837,7 +1837,37 @@ var EventService = (function () {
       }
       e.quantidade = e.variacao;
       e.saldo_na_data = saldoNaData;
-      ctxEv.plano.MOVIMENTOS_ESTOQUE.push({ mov_id: m.tx.novoId(), product_id: produto.product_id, event_id: ev.event_id, data: ev.event_date, tipo: 'AJUSTE', quantidade: e.variacao, custo_unitario: null, lote: lote, validade: nulo_(c.validade), observacoes: obs });
+      // O acerto que tira do estoque (a perda, o vencimento, a contagem a menor): o insumo sai do estoque e vira resultado (07,
+      // seção 5; revisão da Fase 4, rodada 2, achado 7), como no consumo — o lançamento CUSTEIO sem parcela, pelo custo unitário
+      // do produto congelado no movimento, na conta da categoria do produto, sem rateio (custeio não alocado). Sem custo no
+      // cadastro, só o movimento (como a aplicação sem custo). A sobra na contagem não vira receita: só o movimento.
+      var cuPerda = null;
+      if (e.variacao < 0) {
+        var doProd = { product_id: produto.product_id };
+        var cuCong = Correcao.congelado(ctxEv.correcao, 'ESTOQUE.custo_perda', doProd);
+        var contaCong = Correcao.congelado(ctxEv.correcao, 'ESTOQUE.conta_perda', doProd);
+        var nomePerda = Correcao.congelado(ctxEv.correcao, 'ESTOQUE.nome_perda', doProd);
+        cuPerda = cuCong ? cuCong.v : typeof produto.custo_unitario === 'number' && produto.custo_unitario > 0 ? produto.custo_unitario : null;
+        var perdida = -e.variacao;
+        var valorPerda = HealthService.valorConsumo(perdida, cuPerda);
+        e.perda = { custo_unitario: cuPerda, valor: valorPerda > 0 ? valorPerda : 0 };
+        if (valorPerda > 0) {
+          var contaPerda = (contaCong && m.repo.porId('PLANO_CONTAS', contaCong.v)) || FinancialService.conta(m.repo, HealthService.CONTA_DA_CATEGORIA[produto.categoria] || 'TRATAMENTOS');
+          var plP = FinancialService.planejar(m.tx, {
+            evento: ev, conta: contaPerda, naturezas: ['CUSTEIO'], valor: valorPerda,
+            descricao: 'Perda de ' + (nomePerda ? nomePerda.v : produto.nome) + ': ' + HealthService.quantidadeTexto(perdida, produto.unidade) + ' (' + MOTIVO_DA_PERDA[e.motivo] + ')',
+            quantidade: perdida, product_id: produto.product_id, semCaixa: true, rateio: null, campo: 'quantidade', rotulo: 'a perda do insumo',
+          }, m.col);
+          if (plP) {
+            FinancialService.juntar(ctxEv.plano, plP);
+            ev.total_value = valorPerda;
+            resumoFinanceiro_(m, ctxEv, [resumoLancamento_(m, plP, m.repo.porId('PLANO_CONTAS', plP.linhas.FINANCEIRO[0].conta_id), { papel: 'PERDA' })], [plP]);
+            var aP = FinancialService.avisoPeriodo(m.params, ev.event_date, 'A perda do insumo');
+            if (aP) avisoItem_(m, null, aP.codigo, aP.mensagem);
+          }
+        }
+      }
+      ctxEv.plano.MOVIMENTOS_ESTOQUE.push({ mov_id: m.tx.novoId(), product_id: produto.product_id, event_id: ev.event_id, data: ev.event_date, tipo: 'AJUSTE', quantidade: e.variacao, custo_unitario: cuPerda, lote: lote, validade: nulo_(c.validade), observacoes: obs });
     }
     var aa = movimentosAntesDepois_(m, ctxEv, produto.product_id);
     // Na correção, o produto do original que sai do lançamento também muda de saldo.
@@ -1845,6 +1875,8 @@ var EventService = (function () {
     contagemPosterior_(m, produto, aa.antes, aa.depois, ctxEv);
     e.saldo = produto.controla_estoque === true ? { antes: HealthService.saldo(aa.antes, null), depois: HealthService.saldo(aa.depois, null) } : null;
   }
+  /** O motivo do acerto na descrição da perda do insumo. */
+  var MOTIVO_DA_PERDA = Object.freeze({ CONTAGEM: 'contagem a menor', PERDA: 'perda', VENCIMENTO: 'vencimento' });
   /** Resumo do estoque para a revisão (impactos). */
   function resumoEstoque_(ctxEv) {
     var e = ctxEv.estoque;
@@ -1852,7 +1884,7 @@ var EventService = (function () {
     return {
       subtipo: e.subtipo, product_id: e.produto.product_id, nome: e.produto.nome, unidade: e.produto.unidade, controla_estoque: e.produto.controla_estoque === true,
       quantidade: e.quantidade, motivo: e.motivo, saldo_contado: e.saldo_contado, saldo_na_data: e.saldo_na_data === undefined ? null : e.saldo_na_data,
-      qtd_apresentacao: e.qtd_apresentacao, fator_conversao: e.fator_conversao, valor: e.valor, saldo: e.saldo || null,
+      qtd_apresentacao: e.qtd_apresentacao, fator_conversao: e.fator_conversao, valor: e.valor, saldo: e.saldo || null, perda: e.perda || null,
       custo_unitario: e.valor !== null && e.quantidade ? HealthService.custoUnitarioEntrada(e.valor, e.quantidade) : null,
       // O produto do cadastro sem custo por unidade (03a, seção 4.6: vazio = consumo sem custo; desenho-base 16.9: a compra
       // fica no estoque, fora do resultado): o que foi pago nunca vira custo. A revisão diz, e manda preencher o cadastro.
@@ -2361,7 +2393,9 @@ var EventService = (function () {
           parcela_id: copia[o.parcela_id], financial_id: novoId, parcela_num: o.parcela_num, data_vencimento: o.data_vencimento, valor: o.valor, status: 'CANCELADA',
           forma_pagamento: nulo_(o.forma_pagamento), documento: nulo_(o.documento), parcela_origem_id: vazio_(o.parcela_origem_id) ? null : copia[o.parcela_origem_id],
         });
-        dias[copia[o.parcela_id]] = Caixa.diaDoDesdobramento(m.tx, fin, o.linha, o.filhas);
+        // Só o dia do registro da divisão (o pagamento de uma das que nasceram dela vai com a baixa transportada e pode ser
+        // desfeito depois: revisão da Fase 4, rodada 2, achado 4).
+        dias[copia[o.parcela_id]] = Caixa.diaDoRegistroDaDivisao(m.tx, fin, o.linha, o.filhas);
       });
       cad.v.folhas.forEach(function (f) {
         f.nova.parcela_num = f.parcela_num;

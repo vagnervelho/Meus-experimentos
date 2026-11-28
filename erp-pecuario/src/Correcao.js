@@ -142,6 +142,27 @@ var Correcao = (function () {
         return { v: typeof c.pj.com_movimento === 'boolean' ? c.pj.com_movimento : linhas_(c, 'MOVIMENTOS_ESTOQUE').some(function (x) { return x.tipo === 'ENTRADA' && x.product_id === n.product_id; }) };
       },
     },
+    // ESTOQUE: o acerto que tira do estoque (a perda, o vencimento, a contagem a menor) do mesmo produto — o custo da quantidade
+    // perdida e a conta dela são os do acerto original (revisão da Fase 4, rodada 2, achado 7).
+    'ESTOQUE.custo_perda': {
+      tipo: 'ESTOQUE', natureza: 'COPIA', de: 'PRODUTOS.custo_unitario', depende: 'product_id', grava: 'MOVIMENTOS_ESTOQUE.custo_unitario (acerto); FINANCEIRO.valor (perda)',
+      valor: function (c, n) {
+        var mov = linhas_(c, 'MOVIMENTOS_ESTOQUE').filter(function (x) { return x.tipo === 'AJUSTE' && x.product_id === n.product_id && typeof x.quantidade === 'number' && x.quantidade < 0; })[0];
+        return mov ? { v: typeof mov.custo_unitario === 'number' && mov.custo_unitario > 0 ? mov.custo_unitario : null } : null;
+      },
+    },
+    'ESTOQUE.conta_perda': {
+      tipo: 'ESTOQUE', natureza: 'COPIA', de: 'PRODUTOS.categoria (a conta da perda)', depende: 'product_id', grava: 'FINANCEIRO.conta_id (perda)',
+      valor: function (c, n) { var f = consumoDoProduto_(c, n.product_id); return f && f.natureza === 'CUSTEIO' ? { v: f.conta_id } : null; },
+    },
+    'ESTOQUE.nome_perda': {
+      tipo: 'ESTOQUE', natureza: 'COPIA', de: 'PRODUTOS.nome (na descrição da perda do insumo)', depende: 'product_id', grava: 'FINANCEIRO.descricao (perda)',
+      valor: function (c, n) {
+        var f = consumoDoProduto_(c, n.product_id);
+        var m = f && /^Perda de (.+): [^:]+$/.exec(f.descricao || '');
+        return m ? { v: m[1] } : null;
+      },
+    },
     'ESTOQUE.nome_produto': {
       tipo: 'ESTOQUE', natureza: 'COPIA', de: 'PRODUTOS.nome (na descrição da compra do insumo)', depende: 'product_id', grava: 'FINANCEIRO.descricao (compra do insumo)',
       valor: function (c, n) {

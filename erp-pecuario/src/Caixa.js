@@ -85,10 +85,27 @@ var Caixa = (function () {
    * (revisão da Fase 4, rodada 1, achado 1); o primeiro pagamento entre elas continua valendo.
    */
   function diaDoDesdobramento(tx, fin, p, filhas) {
+    return diaDoDesdobramento_(tx, filhas, congeladoDaDivisao_(tx, fin, p));
+  }
+  /** O dia da divisão congelado no payload do evento do lançamento (`desdobramentos`), ou null. */
+  function congeladoDaDivisao_(tx, fin, p) {
     var ev = fin ? (tx.cru ? tx.cru.cruPorId('EVENTOS', fin.event_id) : tx.repo.porId('EVENTOS', fin.event_id)) : null;
     var mapa = ev && ev.payload_json && typeof ev.payload_json === 'object' ? ev.payload_json.desdobramentos : null;
-    var cong = mapa && typeof mapa === 'object' && typeof mapa[p.parcela_id] === 'string' && Utils.dataValida(mapa[p.parcela_id]) ? mapa[p.parcela_id] : null;
-    return diaDoDesdobramento_(tx, filhas, cong);
+    return mapa && typeof mapa === 'object' && typeof mapa[p.parcela_id] === 'string' && Utils.dataValida(mapa[p.parcela_id]) ? mapa[p.parcela_id] : null;
+  }
+  /**
+   * O dia do registro da divisão da parcela `p` (sem os pagamentos das que nasceram dela, que são outros fatos e vão com a baixa):
+   * o congelado no payload, quando o lançamento é de um substituto que refez a cadeia, ou o primeiro dia do registro das que
+   * nasceram dela. É o que a correção sem mudança congela (EventService.transportarDesdobramentos_; revisão da Fase 4, rodada 2,
+   * achado 4: congelar o mínimo com o pagamento prendia no substituto o dia de uma baixa que podia ser desfeita depois) e o que a
+   * integridade confere (AuditService, COPIAS). null quando nada nasceu dela.
+   */
+  function diaDoRegistroDaDivisao(tx, fin, p, filhas) {
+    var cong = congeladoDaDivisao_(tx, fin, p);
+    if (cong) return cong;
+    var d = null;
+    (filhas || []).forEach(function (q) { var x = diaDo_(tx, q.created_at); if (x && (d === null || x < d)) d = x; });
+    return d;
   }
   /**
    * As parcelas do lançamento como estavam no fim do dia D (D vazio = hoje, as que valem): [{p (a linha), paga (até D)}]. A
@@ -831,6 +848,7 @@ var Caixa = (function () {
     leituras: leituras,
     parcelasEm: parcelasEm,
     diaDoDesdobramento: diaDoDesdobramento,
+    diaDoRegistroDaDivisao: diaDoRegistroDaDivisao,
     acoesDaParcela: acoesDaParcela,
     periodos: periodos,
     comandoBaixar: comandoBaixar,

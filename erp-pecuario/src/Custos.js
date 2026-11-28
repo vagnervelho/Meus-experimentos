@@ -80,6 +80,13 @@ var Custos = (function () {
       r.alocacoes.forEach(function (a) {
         if (so && !so[a.animal_id]) return;
         var ps = passagens(fx, a.animal_id, D);
+        // O rateio por dias de quem saiu e voltou: a parte de cada passagem pelos dias dela (Conciliacao.partesPorDias, a regra
+        // única; revisão da Fase 4, rodada 2, achados 1 e 2).
+        var partes = Conciliacao.partesPorDias(fx, l, r, a, ps, D);
+        if (partes) {
+          partes.forEach(function (x) { (out[a.animal_id] = out[a.animal_id] || []).push({ l: l, r: r, a: x.a, passagem: x.passagem }); });
+          return;
+        }
         // A alocação de antes da primeira passagem do animal (o parto ou a entrada corrigidos para depois da data de referência do
         // rateio: o rateio fica desatualizado, o alerta BASE_RATEIO, e nunca é refeito em silêncio) continua do animal — o custeio
         // alocado é a soma das alocações (07, 2.1, visão 3) — e vai para a primeira passagem dele até D (fuzz das Fases 1 a 4). Não
@@ -174,7 +181,9 @@ var Custos = (function () {
     return {
       passagem_atual: atual, financial_id: x.l.financial_id, event_id: x.l.event_id, event_type: x.l.event_type, event_date: x.l.event_date,
       data_competencia: x.l.data, conta_codigo: c.codigo || null, conta_nome: c.nome || null, natureza: x.l.natureza, tipo: x.l.tipo,
-      classe_custo_animal: x.l.classe, descricao: x.l.descricao, valor_lancamento: x.l.valor, valor_alocado: x.a.valor, criterio: x.r.criterio || null,
+      classe_custo_animal: x.l.classe, descricao: x.l.descricao, valor_lancamento: x.l.valor, valor_alocado: x.a.valor,
+      // A alocação inteira do animal quando ela se reparte entre as passagens (o rateio por dias de quem saiu e voltou).
+      valor_alocado_animal: x.a.valor_animal === undefined ? x.a.valor : x.a.valor_animal, criterio: x.r.criterio || null,
       base_valor: x.a.base === undefined ? null : x.a.base, base_total: x.r.base_total === undefined ? null : x.r.base_total, partner_id: x.l.partner_id || null,
       rateio_event_id: x.r.event_id || null, rateio_data: x.r.data || null, pre_marco_zero: x.l.pre_marco_zero === true,
     };

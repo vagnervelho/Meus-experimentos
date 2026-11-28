@@ -102,7 +102,7 @@ var Conciliacao = (function () {
   // ------------------------------------------------------------------ fatos ----
   /** As abas que `fatos` lê (a consulta declara estas; o Timeline precisa de acesso cru para a ordem do dia). */
   function leituras() {
-    return Utils.unicos(Timeline.LEITURAS.concat(['FINANCEIRO', 'PARCELAS', 'RATEIOS', 'ALOCACOES_FINANCEIRAS', 'PLANO_CONTAS']));
+    return Utils.unicos(Timeline.LEITURAS.concat(['FINANCEIRO', 'PARCELAS', 'RATEIOS', 'ALOCACOES_FINANCEIRAS', 'PLANO_CONTAS', 'CATEGORIAS']));
   }
   /**
    * Os fatos das três visões, lidos uma vez das linhas vigentes: {marco_zero, lancamentos, permanencias}. Lançamento:
@@ -157,6 +157,7 @@ var Conciliacao = (function () {
           var alocs = tx.cru ? tx.cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', r.rateio_id) : repo.por('ALOCACOES_FINANCEIRAS', 'rateio_id', r.rateio_id);
           return {
             rateio_id: r.rateio_id, event_id: r.event_id, event_type: er.event_type || null, data: er.event_date || null, criterio: r.criterio || null, escopo_tipo: r.escopo_tipo || null,
+            escopo_ref: vazio_(r.escopo_ref) ? null : r.escopo_ref,
             data_base: vazio_(r.data_base) ? null : r.data_base, periodo_inicio: vazio_(r.periodo_inicio) ? null : r.periodo_inicio, periodo_fim: vazio_(r.periodo_fim) ? null : r.periodo_fim,
             base_total: r.base_total === undefined ? null : r.base_total,
             alocacoes: alocs.map(function (a) { return { animal_id: a.animal_id, valor: a.valor_alocado || 0, base: a.base_valor === undefined ? null : a.base_valor }; }),
@@ -180,7 +181,16 @@ var Conciliacao = (function () {
       if (lista.length) permanencias[id] = lista;
       if (h) historicas[id] = [h];
     });
-    return { marco_zero: f.marcoZero || null, lancamentos: lancamentos, historico: historico, permanencias: permanencias, historicas: historicas, contas: contas, so: so };
+    // As linhas de cada animal (a parte de cada passagem no rateio por dias: `partesPorDias`) e a categoria do animal num dia (o
+    // escopo CATEGORIA), lida sob demanda: só o animal que saiu e voltou com dias no período a pede.
+    var leitor = null;
+    var categoriaEm = function (id, dia) {
+      if (!leitor) leitor = AnimalService.leitor(tx, { fonte: f });
+      var a = repo.porId('ANIMAIS', id);
+      var c = a ? AnimalService.categoriaEm(leitor, a, dia) : null;
+      return c ? c.category_id : null;
+    };
+    return { marco_zero: f.marcoZero || null, lancamentos: lancamentos, historico: historico, permanencias: permanencias, historicas: historicas, contas: contas, so: so, linhas: porAnimal, categoriaEm: categoriaEm };
   }
   /** A ponta (entrada ou saída) de uma passagem, pela linha da linha do tempo. */
   function ponta_(x) {
@@ -247,6 +257,66 @@ var Conciliacao = (function () {
   }
   function permanenciaDe_(fx, l, animalId, r) {
     return passagemNaLista(fx.permanencias[animalId], l, r);
+  }
+  /** O escopo do rateio por dias para os dias de um animal (a lista é só ele: a alocação já diz que ele estava nela). */
+  function escopoDosDias_(r, animalId) {
+    if (r.escopo_tipo === 'PASTO' || r.escopo_tipo === 'CATEGORIA') return vazio_(r.escopo_ref) ? null : { tipo: r.escopo_tipo, ref: r.escopo_ref };
+    if (r.escopo_tipo === 'LISTA') return { tipo: 'LISTA', ref: [animalId] };
+    return r.escopo_tipo === 'REBANHO' ? { tipo: 'REBANHO' } : null;
+  }
+  /**
+   * As partes de uma alocação por dias de permanência entre as passagens do animal em D (revisão da Fase 4, rodada 2, achados 1 e
+   * 2; 07, seção 3.3: "animal já baixado recebe o custo dos dias em que esteve presente"; 03a, 4.3.3: a reentrada é outra
+   * permanência). A alocação é uma linha por animal (a base soma os dias de todas as estadas dele no escopo dentro do período); com
+   * dias em mais de uma passagem, o valor se reparte entre elas pelos dias de cada uma, pelo maior resto (07, 3.2; no empate, mais
+   * dias e depois a passagem mais antiga), sem criar nem perder centavo. Os dias são contados como em D (Timeline.diasPermanencia
+   * sobre as linhas do animal com data até D — a regra de tempo: a saída depois de D não existe em D) e cada estada cai na passagem
+   * em que começou. null quando não há o que repartir: outro critério, o lançamento do histórico, o registro de negócio que abre ou
+   * fecha a passagem (a regra de `passagemNaLista`), uma passagem só com dias, ou nenhum dia achado (o rateio desatualizado: a
+   * regra de `passagemNaLista`). Senão [{passagem, a: {animal_id, valor (a parte), base (os dias da passagem), base_animal,
+   * valor_animal}}], na ordem das passagens.
+   */
+  function partesPorDias(fx, l, r, a, ps, D) {
+    if (!r || r.criterio !== 'DIAS_PERMANENCIA' || vazio_(r.periodo_inicio) || vazio_(r.periodo_fim) || l.pre_marco_zero === true) return null;
+    var ini = r.periodo_inicio;
+    var fim = r.periodo_fim;
+    var lista = (ps || []).filter(function (p) { return !p.historica && p.entrada.data <= D; });
+    if (lista.some(function (p) { return p.entrada.event_id === l.ancora || (p.saida && p.saida.event_id === l.ancora); })) return null;
+    var cand = lista.filter(function (p) { return p.entrada.data <= fim && !(p.saida && p.saida.data <= D && p.saida.data <= ini); });
+    if (cand.length < 2) return null;
+    var escopo = escopoDosDias_(r, a.animal_id);
+    if (!escopo || (escopo.tipo === 'CATEGORIA' && typeof fx.categoriaEm !== 'function')) return null;
+    var linhas = ((fx.linhas || {})[a.animal_id] || []).filter(function (x) { return !vazio_(x.event_date) && x.event_date <= D; });
+    var dp = Timeline.diasPermanencia(linhas, { inicio: ini, fim: fim }, escopo, { marcoZero: fx.marco_zero, categoriaEm: fx.categoriaEm });
+    var item = (dp.itens || []).filter(function (x) { return x.animal_id === a.animal_id; })[0];
+    if (!item) return null;
+    var dias = cand.map(function () { return 0; });
+    item.intervalos.forEach(function (iv) {
+      for (var k = cand.length - 1; k >= 0; k--) {
+        var p = cand[k];
+        var aberta = !(p.saida && p.saida.data <= D);
+        if (p.entrada.data <= iv.inicio && (aberta || iv.inicio < p.saida.data)) { dias[k] += iv.dias; return; }
+      }
+    });
+    var total = dias.reduce(function (t, x) { return t + x; }, 0);
+    var com = dias.filter(function (x) { return x > 0; }).length;
+    if (!total || com < 2) {
+      if (com !== 1) return null;
+      var so = dias.indexOf(total);
+      return [{ passagem: cand[so], a: { animal_id: a.animal_id, valor: a.valor, base: a.base, base_animal: a.base, valor_animal: a.valor } }];
+    }
+    var V = a.valor || 0;
+    var partes = cand.map(function (p, k) {
+      var prod = V * dias[k];
+      var q = Math.floor(prod / total);
+      return { k: k, passagem: p, dias: dias[k], valor: q, resto: prod - q * total };
+    });
+    var sobra = V - partes.reduce(function (t, x) { return t + x.valor; }, 0);
+    partes.slice().filter(function (x) { return x.dias > 0; }).sort(function (x, y) { return y.resto - x.resto || y.dias - x.dias || x.k - y.k; })
+      .forEach(function (x) { if (sobra > 0) { x.valor += 1; sobra -= 1; } });
+    return partes.filter(function (x) { return x.dias > 0; }).map(function (x) {
+      return { passagem: x.passagem, a: { animal_id: a.animal_id, valor: x.valor, base: x.dias, base_animal: a.base, valor_animal: a.valor } };
+    });
   }
   /**
    * O rateio do lançamento que vale em D (o último rateio com data até D) ou null; sem a lista de rateios, um rateio só com as
@@ -756,6 +826,7 @@ var Conciliacao = (function () {
     leituras: leituras,
     fatos: fatos,
     passagemNaLista: passagemNaLista,
+    partesPorDias: partesPorDias,
     rateioEm: rateioEm,
     alocacoesEm: alocacoesEm,
     alocadasEm: alocadasEm,

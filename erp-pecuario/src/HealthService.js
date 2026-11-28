@@ -481,24 +481,29 @@ var HealthService = (function () {
         animais_atendidos: Utils.unicos(doProt.map(function (r) { return r.animal_id; })).length,
       };
     });
-    out.custos = periodo ? custoSanitario(L.repo, periodo) : null;
+    out.custos = periodo ? custoSanitario(L.repo, periodo, L.tx && L.repo.carregada('EVENTO_ANIMAIS') ? Conciliacao.fatos(L.tx) : null) : null;
     return out;
   }
   /**
    * Custo sanitário do período (07, seção 8.4): lançamentos vigentes de contas de classe SANITARIO com competência no
-   * período, o alocado aos animais e o não alocado, por conta. {inicio, fim, total, alocado, nao_alocado, por_conta}.
+   * período, o alocado aos animais e o não alocado, por conta. {inicio, fim, total, alocado, nao_alocado, por_conta}. `fx` (os fatos
+   * das três visões, Conciliacao.fatos): o alocado no fim do período pela regra única do Financeiro (Conciliacao.alocadasEm: a
+   * alocação a quem ainda não estava no rebanho nele é não alocado; revisão da Fase 4, rodada 2, achado 17).
    */
-  function custoSanitario(repo, periodo) {
+  function custoSanitario(repo, periodo, fx) {
     var out = { inicio: periodo.inicio, fim: periodo.fim, total: 0, alocado: 0, nao_alocado: 0, por_conta: [] };
     if (!repo.carregada('FINANCEIRO') || !repo.carregada('PLANO_CONTAS')) return out;
     var porConta = {};
+    var porFin = {};
+    if (fx) fx.lancamentos.concat(fx.historico).forEach(function (l) { porFin[l.financial_id] = l; });
     repo.vigentes('FINANCEIRO').forEach(function (fin) {
       if (fin.data_competencia < periodo.inicio || fin.data_competencia > periodo.fim) return;
       var conta = repo.porId('PLANO_CONTAS', fin.conta_id);
       if (!conta || conta.classe_custo_animal !== 'SANITARIO') return;
       // O que valia no fim do período (o re-rateio de depois não muda o custo pedido nele: regra de tempo; seção 57.2).
       var alocado = 0;
-      if (repo.carregada('RATEIOS') && repo.carregada('ALOCACOES_FINANCEIRAS')) repo.alocacoesEm(fin.financial_id, periodo.fim).forEach(function (a) { alocado += a.valor_alocado || 0; });
+      if (fx && porFin[fin.financial_id]) Conciliacao.alocadasEm(fx, porFin[fin.financial_id], periodo.fim).forEach(function (a) { alocado += a.valor || 0; });
+      else if (repo.carregada('RATEIOS') && repo.carregada('ALOCACOES_FINANCEIRAS')) repo.alocacoesEm(fin.financial_id, periodo.fim).forEach(function (a) { alocado += a.valor_alocado || 0; });
       var k = conta.conta_id;
       if (!porConta[k]) porConta[k] = { conta_id: k, codigo: conta.codigo, nome: conta.nome, total: 0, alocado: 0 };
       porConta[k].total += fin.valor;
@@ -511,7 +516,7 @@ var HealthService = (function () {
     return out;
   }
   function leiturasAgenda() {
-    return Utils.unicos(AnimalService.leituras().concat(LEITURAS_CADASTRO, ['FINANCEIRO', 'RATEIOS', 'ALOCACOES_FINANCEIRAS', 'PLANO_CONTAS']));
+    return Utils.unicos(AnimalService.leituras().concat(LEITURAS_CADASTRO, Conciliacao.leituras()));
   }
   function dataDaConsulta_(L, v, campo) {
     if (vazio_(v)) return L.hoje;

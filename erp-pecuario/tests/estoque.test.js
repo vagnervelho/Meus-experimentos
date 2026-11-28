@@ -90,8 +90,12 @@ test('03a, seção 4.7: entrada de 2 frascos de 50 doses (100, R$ 1,80), saída 
   const ids = ok(api(s, 'evento.registrar', S.entradaInicial(Array.from({ length: 30 }, (_, i) => S.bicho({ brinco: String(1000 + i) }))), 'reb')).animais.map((a) => a.animal_id);
   const v = ok(api(s, 'evento.registrar', { tipo: 'SANIDADE', subtipo: 'VACINACAO', campos: { event_date: '2026-03-10', produto_id: p.product_id, modo_dose: 'POR_CABECA', dose_referencia: 1 }, animais: ids.map((animal_id) => ({ animal_id })) }, 'vac'));
   const perda = ok(api(s, 'evento.registrar', estoque('AJUSTE', '2026-03-20', { product_id: p.product_id, motivo_ajuste: 'PERDA', quantidade: 5, notes: 'Frasco quebrado' }), 'perda'));
-  assert.deepEqual(tab(s, 'MOVIMENTOS_ESTOQUE', { event_id: perda.event_id }).map((m) => [m.tipo, m.quantidade, m.observacoes]), [['AJUSTE', -5, 'Frasco quebrado']]);
-  assert.deepEqual([s.tabela('EVENTOS').find((x) => x.event_id === perda.event_id).total_value || null, tab(s, 'FINANCEIRO', { event_id: perda.event_id }).length], [null, 0], 'o acerto não é lançamento');
+  assert.deepEqual(tab(s, 'MOVIMENTOS_ESTOQUE', { event_id: perda.event_id }).map((m) => [m.tipo, m.quantidade, m.observacoes, m.custo_unitario]), [['AJUSTE', -5, 'Frasco quebrado', 1.8]]);
+  // Revisão da Fase 4, rodada 2 (achado 7; 07, seção 5: o insumo vira resultado quando sai do estoque): a perda das 5 doses é
+  // custeio sem parcela e sem rateio, pelo custo da dose (5 × R$ 1,80 = R$ 9,00), na conta da categoria do produto.
+  const fp = tab(s, 'FINANCEIRO', { event_id: perda.event_id });
+  assert.deepEqual([s.tabela('EVENTOS').find((x) => x.event_id === perda.event_id).total_value, fp.map((f) => [f.natureza, f.valor, f.quantidade, f.status_pagamento, f.descricao])], [900, [['CUSTEIO', 900, 5, 'SEM_CAIXA', 'Perda de Vacina X: 5 doses (perda)']]], 'a perda do insumo é custeio');
+  assert.equal(tab(s, 'PARCELAS', { financial_id: fp[0].financial_id }).length + tab(s, 'RATEIOS', { financial_id: fp[0].financial_id }).length, 0, 'sem parcela e sem rateio');
   assert.equal(prod(s, p.product_id).estoque_atual, 65, '100 − 30 − 5');
   const consumo = tab(s, 'FINANCEIRO', { event_id: v.event_id });
   assert.deepEqual(consumo.map((f) => [f.natureza, f.valor, f.quantidade, f.status_pagamento]), [['CUSTEIO', 5400, 30, 'SEM_CAIXA']], '30 × R$ 1,80 = R$ 54,00, sem parcela');

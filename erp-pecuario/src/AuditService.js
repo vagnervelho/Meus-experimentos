@@ -414,6 +414,11 @@ var AuditService = (function () {
   function br_(d) {
     return Utils.dataValida(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : String(d);
   }
+  /** O dia (yyyy-MM-dd) de um instante no fuso da fazenda, ou null. */
+  function diaNoFuso_(tx, instante) {
+    if (vazio_(instante)) return null;
+    return Utils.hoje(instante, tx.ctx && tx.ctx.fuso ? tx.ctx.fuso : 'UTC');
+  }
   function rotuloAnimal_(a, id) {
     if (!a) return 'animal ' + id;
     return (a.codigo_interno || 'animal') + (vazio_(a.brinco) ? '' : ' (brinco ' + a.brinco + ')');
@@ -1854,7 +1859,24 @@ var AuditService = (function () {
             if (x.product_id !== fe.product_id || x.quantidade !== fe.quantidade || x.custo_unitario !== HealthService.custoUnitarioEntrada(fe.valor, fe.quantidade)) achado('MOVIMENTOS_ESTOQUE', x.mov_id, 'quantidade', nome + ': o movimento de entrada não confere com a compra (produto, quantidade e custo unitário = valor ÷ quantidade).', 'ENTRADA');
           });
         } else {
-          if (fins.length) achado('FINANCEIRO', fins[0].financial_id, 'event_id', nome + ': o acerto de estoque tem lançamento financeiro, que ele não grava.', 'AJUSTE_FIN');
+          // A perda do insumo (revisão da Fase 4, rodada 2, achado 7): o acerto que tira do estoque com o custo no movimento grava
+          // um lançamento CUSTEIO sem parcela e sem rateio, do produto, com a quantidade tirada e o valor = quantidade × custo; o
+          // que não tira (a sobra na contagem) ou não tem custo, nenhum.
+          var mv0 = movs.length === 1 ? movs[0] : null;
+          var tira = mv0 && typeof mv0.quantidade === 'number' && mv0.quantidade < 0 && typeof mv0.custo_unitario === 'number' && mv0.custo_unitario > 0;
+          var valorPerda = tira ? HealthService.valorConsumo(-mv0.quantidade, mv0.custo_unitario) : 0;
+          if (!(valorPerda > 0)) {
+            if (fins.length) achado('FINANCEIRO', fins[0].financial_id, 'event_id', nome + ': o acerto de estoque tem lançamento financeiro, mas não tirou do estoque nada com custo.', 'AJUSTE_FIN');
+            if (mv0 && !vazio_(mv0.custo_unitario) && !(mv0.quantidade < 0)) achado('MOVIMENTOS_ESTOQUE', mv0.mov_id, 'custo_unitario', nome + ': o acerto que não tira do estoque tem custo no movimento.', 'AJUSTE_CUSTO');
+          } else {
+            var fp = fins[0];
+            if (fins.length !== 1 || fp.natureza !== 'CUSTEIO' || fp.product_id !== mv0.product_id || fp.quantidade !== -mv0.quantidade || fp.valor !== valorPerda) {
+              achado(fins.length ? 'FINANCEIRO' : 'EVENTOS', fins.length ? fp.financial_id : ev.event_id, fins.length ? 'valor' : 'FINANCEIRO', nome + ': a perda do insumo precisa de um lançamento de custeio do produto com a quantidade tirada (' + Utils.formatarNumero(-mv0.quantidade) + ') e o valor = quantidade × custo da unidade (' + Utils.formatarReais(valorPerda) + ').', 'PERDA');
+            } else {
+              if (repo.carregada('PARCELAS') && repo.por('PARCELAS', 'financial_id', fp.financial_id).length) achado('FINANCEIRO', fp.financial_id, 'financial_id', nome + ': a perda do insumo tem parcela, mas não é caixa.', 'PERDA_PARCELA');
+              if (repo.carregada('RATEIOS') && rateiosProprios_(tx, ev.event_id, fp.financial_id).length) achado('FINANCEIRO', fp.financial_id, 'financial_id', nome + ': a perda do insumo foi rateada aos animais, mas é custeio não alocado.', 'PERDA_RATEIO');
+            }
+          }
           if (movs.length !== 1 || !(typeof movs[0].quantidade === 'number' && movs[0].quantidade !== 0)) achado('EVENTOS', ev.event_id, 'MOVIMENTOS_ESTOQUE', nome + ': o acerto de estoque precisa de exatamente um movimento diferente de zero.', 'AJUSTE');
           else if ((pj.motivo_ajuste === 'PERDA' || pj.motivo_ajuste === 'VENCIMENTO') && movs[0].quantidade > 0) achado('MOVIMENTOS_ESTOQUE', movs[0].mov_id, 'quantidade', nome + ': a perda ou o vencimento aumenta o estoque no movimento gravado.', 'SINAL');
           else if (pj.motivo_ajuste === 'CONTAGEM' && typeof pj.saldo_contado === 'number') {
@@ -1983,6 +2005,7 @@ var AuditService = (function () {
     conferirPesagens_(tx, col, eventos);
     conferirInsumos_(tx, col, eventos, f);
     conferirReproducao_(tx, col, eventos, proj);
+    conferirDesdobramentos_(tx, col, eventos);
     var linhasDe = function (t) {
       if (!esc) return repo.vigentes(t);
       var out = [];
@@ -2011,6 +2034,60 @@ var AuditService = (function () {
         if (ev && r[campo] !== ev.event_date) {
           col.achado('COPIAS', { tabela: t, id: r[Schema.pk(t)], campo: campo, mensagem: t + ': a data ' + br_(r[campo]) + ' difere da data do evento (' + br_(ev.event_date) + ').', chaves: r[Schema.pk(t)] + '|DATA', event_id: ev.event_id, animal_id: r.animal_id });
         }
+      });
+    });
+  }
+  /**
+   * O dia da divisão congelado no substituto (EVENTOS.payload_json.desdobramentos: {parcela de origem: dia}; revisão da Fase 4,
+   * rodada 2, achado 5): é o fato que a correção sem mudança grava (EventService.transportarDesdobramentos_) e o caixa lê numa data
+   * (Caixa.parcelasEm). Cada chave é uma parcela CANCELADA, com as que nasceram dela, de um lançamento do próprio evento; o dia é
+   * uma data até o dia do registro do substituto e é o dia do registro da divisão da parcela correspondente (o mesmo número,
+   * vencimento e valor) do registro corrigido (`reversal_of_event_id`; Caixa.diaDoRegistroDaDivisao). Fonte quebrada (COPIAS):
+   * mexido à mão, o vencido e o previsto de datas passadas mudam.
+   */
+  function conferirDesdobramentos_(tx, col, eventos) {
+    var repo = tx.repo;
+    if (!repo.carregada('PARCELAS') || !repo.carregada('FINANCEIRO')) return;
+    var cru = tx.cru;
+    var parcelasDe = function (fid) { return cru ? cru.cruPor('PARCELAS', 'financial_id', fid) : repo.por('PARCELAS', 'financial_id', fid); };
+    var finsDe = function (eid) { return cru ? cru.cruPor('FINANCEIRO', 'event_id', eid) : repo.por('FINANCEIRO', 'event_id', eid); };
+    var evento = function (id) { return vazio_(id) ? null : cru ? cru.cruPorId('EVENTOS', id) : repo.porId('EVENTOS', id); };
+    var origens = function (eid) {
+      var out = [];
+      finsDe(eid).forEach(function (fin) {
+        var todas = parcelasDe(fin.financial_id);
+        todas.forEach(function (p) {
+          var filhas = todas.filter(function (q) { return q.parcela_origem_id === p.parcela_id; });
+          if (p.status === 'CANCELADA' && filhas.length) out.push({ fin: fin, p: p, filhas: filhas });
+        });
+      });
+      return out;
+    };
+    eventos.forEach(function (ev) {
+      var pj = ev && ev.payload_json && typeof ev.payload_json === 'object' ? ev.payload_json : null;
+      var mapa = pj ? pj.desdobramentos : null;
+      if (mapa === undefined || mapa === null) return;
+      var achado = function (chave, msg) {
+        col.achado('COPIAS', { tabela: 'EVENTOS', id: ev.event_id, campo: 'payload_json', mensagem: 'EVENTOS: o dia da divisão do título gravado no registro "' + rotuloEvento_(ev) + '" ' + msg, chaves: ev.event_id + '|DESDOBRAMENTO|' + chave, event_id: ev.event_id });
+      };
+      if (typeof mapa !== 'object' || Array.isArray(mapa)) { achado('MAPA', 'não é uma lista de parcelas com o dia (mexido à mão).'); return; }
+      var proprias = origens(ev.event_id);
+      var doOriginal = null;
+      var registro = diaNoFuso_(tx, ev.created_at);
+      Object.keys(mapa).sort().forEach(function (pid) {
+        var dia = mapa[pid];
+        var o = proprias.filter(function (x) { return x.p.parcela_id === pid; })[0];
+        if (!o) { achado(pid, 'aponta para uma parcela que não foi dividida neste lançamento (mexido à mão).'); return; }
+        var quem = 'da parcela de ' + Utils.formatarReais(o.p.valor) + ' com vencimento em ' + br_(o.p.data_vencimento);
+        if (typeof dia !== 'string' || !Utils.dataValida(dia)) { achado(pid, quem + ' não é uma data (' + String(dia).slice(0, 30) + ').'); return; }
+        if (registro && dia > registro) { achado(pid, quem + ' (' + br_(dia) + ') é depois do dia do próprio registro (' + br_(registro) + ').'); return; }
+        var orig = ev.event_type === 'ESTORNO' ? null : evento(ev.reversal_of_event_id);
+        if (!orig) { achado(pid, quem + ' não tem o registro corrigido de onde a divisão veio.'); return; }
+        if (doOriginal === null) doOriginal = origens(orig.event_id);
+        var esperados = doOriginal.filter(function (x) { return x.p.parcela_num === o.p.parcela_num && x.p.data_vencimento === o.p.data_vencimento && x.p.valor === o.p.valor; })
+          .map(function (x) { return Caixa.diaDoRegistroDaDivisao(tx, x.fin, x.p, x.filhas); });
+        if (!esperados.length) { achado(pid, quem + ' não corresponde a uma parcela dividida do registro corrigido.'); return; }
+        if (esperados.indexOf(dia) < 0) achado(pid, quem + ' é ' + br_(dia) + ', e a divisão no registro corrigido foi registrada em ' + br_(esperados[0]) + ' (mexido à mão).');
       });
     });
   }
@@ -2142,7 +2219,7 @@ var AuditService = (function () {
   var DETALHES_COM_ANIMAL = Object.freeze(['IDENTIFICACOES', 'PESAGENS', 'REPRODUCAO', 'AJUSTES', 'BAIXAS', 'SANIDADE']);
   /** Abas que a trava lê (além das do comando) quando ele toca animal, evento, lançamento ou parâmetro: as das checagens de domínio. */
   function leiturasTrava() {
-    return Utils.unicos(Timeline.LEITURAS.concat(['CATEGORIAS', 'PLANO_CONTAS', 'COMPRAS', 'VENDAS', 'BAIXAS', 'PROPRIEDADES', 'PARCEIROS', 'ANEXOS', 'IMPORTACOES', 'OPERACOES', 'ESTACOES_MONTA'], EventCatalog.LEITURAS_INSUMOS));
+    return Utils.unicos(Timeline.LEITURAS.concat(['CATEGORIAS', 'PLANO_CONTAS', 'COMPRAS', 'VENDAS', 'BAIXAS', 'PROPRIEDADES', 'PARCEIROS', 'ANEXOS', 'IMPORTACOES', 'OPERACOES', 'ESTACOES_MONTA', 'TABELA_PRECOS'], EventCatalog.LEITURAS_INSUMOS));
   }
   /**
    * O que o comando toca, pelo plano (sem ler a planilha): linhas novas (`lote`: {ABA: [registros]}), mudanças de
@@ -2613,6 +2690,70 @@ var AuditService = (function () {
     var a0 = FinancialService.avisoPeriodo(params, ate, '-');
     return a0 ? [Validation.detalhe({ codigo: a0.codigo, campo: 'justificativa_aviso', mensagem: Rateio.avisoNoFechamento(mexido.descricao || mexido.natureza || mexido.financial_id, ate) })] : [];
   }
+  /** O primeiro dia dos registros que o comando cria, cancela ou corrige (o novo, o corrigido, o estornado, o do bloco importado), ou null. */
+  function primeiroDiaDoComando_(t) {
+    var d = null;
+    var ver = function (x) { if (!vazio_(x) && Utils.dataValida(x) && (d === null || x < d)) d = x; };
+    var antes = function (id) { return vazio_(id) ? null : t.antes.cru.cruPorId('EVENTOS', id); };
+    ((t.lote || {}).EVENTOS || []).forEach(function (e) {
+      if (e.event_type !== 'ESTORNO') ver(e.event_date);
+      var alvo = antes(e.reversal_of_event_id);
+      if (alvo) ver(alvo.event_date);
+    });
+    (t.auditoria || []).forEach(function (l) { if (l.entidade === 'EVENTOS') { var e = antes(l.entity_id); if (e) ver(e.event_date); } });
+    return d;
+  }
+  /** Os números do período fechado que vêm do rebanho, num retrato (a trava): o resultado e o custo do rebanho de cada fim de mês e o patrimônio estimado. */
+  function numerosDoFechado_(tx, desde, ate, comPatrimonio) {
+    var fx = Conciliacao.fatos(tx);
+    var hoje = tx.hoje || ate;
+    var out = [];
+    var L = comPatrimonio ? AnimalService.leitor(tx) : null;
+    var T = comPatrimonio ? Patrimonio.tabela(tx.repo) : null;
+    Conciliacao.meses(desde, ate).forEach(function (m) {
+      var ini = m + '-01' < desde ? desde : m + '-01';
+      var fimM = Utils.somaDias(Utils.somaMeses(m + '-01', 1), -1);
+      var fim = fimM > ate ? ate : fimM;
+      var r = Conciliacao.resultado(fx, ini, fim, hoje);
+      var p = Conciliacao.posicao(fx, fim, hoje);
+      var x = { mes: m, fim: fim, resultado: r.total, custo_aquisicao: r.custo_aquisicao.total, custo_rebanho: p.custo_rebanho_ativo, patrimonio: null };
+      if (comPatrimonio) {
+        var v = Patrimonio.valoracao(L, T, fim, {});
+        x.patrimonio = v.motivo ? null : [v.total, v.cobertura.cabecas, v.cobertura.valoradas].join('|');
+      }
+      out.push(x);
+    });
+    return out;
+  }
+  /**
+   * O rebanho do período fechado (revisão da Fase 4, rodada 2, achado 6; RN-082 e CONTRATOS, 59.2: o número do período fechado só
+   * muda com o aviso aceito): o comando sem lançamento que cria, cancela ou corrige um registro com data até `fin_bloqueio_ate` (a
+   * morte, a baixa na contagem, a pesagem, o nascimento; o registro, o retroativo, a correção, o estorno, o bloco importado e o
+   * desfazer) pede PERIODO_BLOQUEADO quando muda, pelo retrato de antes e o de depois, o resultado de um mês fechado (o custo de
+   * aquisição de quem saiu nele), o custo do rebanho ativo no fim de um mês fechado ou o patrimônio estimado no fim dele — do mês
+   * do primeiro registro mexido até o fechamento. Só o comando com um registro até a data faz a conta (o de hoje não a faz).
+   */
+  function avisoDoRebanho_(t, params) {
+    var ate = params.fin_bloqueio_ate;
+    var mz = params.data_marco_zero;
+    if (vazio_(mz) || ate < mz || !t.antes.repo.carregada('FINANCEIRO') || !t.depois.repo.carregada('FINANCEIRO')) return [];
+    var desde = primeiroDiaDoComando_(t);
+    if (desde === null || desde > ate) return [];
+    if (desde < mz) desde = mz;
+    var comPatrimonio = t.antes.repo.carregada('TABELA_PRECOS') && t.depois.repo.carregada('TABELA_PRECOS') && t.antes.repo.carregada('CATEGORIAS');
+    var a = numerosDoFechado_(t.antes, desde, ate, comPatrimonio);
+    var b = numerosDoFechado_(t.depois, desde, ate, comPatrimonio);
+    var achado = null;
+    a.forEach(function (x, i) {
+      var y = b[i];
+      if (achado || !y) return;
+      if (x.resultado !== y.resultado || x.custo_aquisicao !== y.custo_aquisicao) achado = 'o resultado de ' + br_(x.fim).slice(3) + ' (o custo de quem saiu do rebanho)';
+      else if (x.custo_rebanho !== y.custo_rebanho) achado = 'o custo do rebanho em ' + br_(x.fim);
+      else if (x.patrimonio !== y.patrimonio) achado = 'o patrimônio estimado em ' + br_(x.fim);
+    });
+    if (!achado) return [];
+    return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: 'O registro de ' + br_(desde) + ' que este comando mexe muda números do período financeiro fechado (até ' + br_(ate) + '): ' + achado + '. Confirme com uma justificativa.' })];
+  }
   /**
    * Avisos da trava (CONTRATOS, seção 10.5, item 6, e seção 59.2): o que o ESTADO RESULTANTE pede confirmar, por qualquer
    * caminho, pelo retrato de antes e o de depois do comando. Hoje, o período financeiro fechado (RN-082; desenho-base, seção
@@ -2644,7 +2785,9 @@ var AuditService = (function () {
       var baixas = avisoDasBaixas_(t, params);
       if (baixas.length) return baixas;
       var rateios = avisoDosRateios_(t, params);
-      return rateios.length ? rateios : avisoDosPrecos_(t, params);
+      if (rateios.length) return rateios;
+      var precos = avisoDosPrecos_(t, params);
+      return precos.length ? precos : avisoDoRebanho_(t, params);
     }
     mexidos.sort(function (a, b) { return a.f.data_competencia < b.f.data_competencia ? -1 : a.f.data_competencia > b.f.data_competencia ? 1 : 0; });
     var m = mexidos[0];

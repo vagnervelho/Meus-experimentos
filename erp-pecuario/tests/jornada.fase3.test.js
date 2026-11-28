@@ -403,11 +403,12 @@ test('jornada da Fase 3 pela API: um ano de pesagens, sanidade, reprodução, de
   assert.equal(criasVivas.length, 14);
   assert.deepEqual(pend(ag, recria), [], 'a recria vermifugada em 10/11');
   assert.deepEqual(ag.carencia, [], 'nenhum animal em carência hoje');
-  // Custo sanitário do período por conta (o modelo): vacinas 46 e 45 doses × R$ 2,50; vermífugos e antibiótico (Medicamentos); a visita.
+  // Custo sanitário do período por conta (o modelo): vacinas 46 e 45 doses × R$ 2,50 e as 4 do frasco que caiu (a perda do insumo é
+  // custeio, sem animal: revisão da Fase 4, rodada 2, achado 7); vermífugos e antibiótico (Medicamentos); a visita.
   const vermifugos = (60 + 24 + 60 + 78) * 4; // mL × R$ 0,04
-  const esperadoCustos = { VACINAS: (46 + 45) * 250, MEDICAMENTOS: vermifugos + 15 * 120, SERVICOS_VETERINARIOS: 15000 };
+  const esperadoCustos = { VACINAS: (46 + 45 + 4) * 250, MEDICAMENTOS: vermifugos + 15 * 120, SERVICOS_VETERINARIOS: 15000 };
   assert.deepEqual(Object.fromEntries(ag.custos.por_conta.map((c) => [c.codigo, c.total])), esperadoCustos);
-  assert.deepEqual([ag.custos.total, ag.custos.nao_alocado], [Object.values(esperadoCustos).reduce((s, x) => s + x, 0), 0], 'tudo alocado aos animais tratados');
+  assert.deepEqual([ag.custos.total, ag.custos.nao_alocado], [Object.values(esperadoCustos).reduce((s, x) => s + x, 0), 4 * 250], 'tudo alocado aos animais tratados, menos a perda das 4 doses');
   // Estoque: aftosa 100 − 46 − 4 + 50 − 45 (−5 estornados) = 55; antibiótico 500 − 15 = 485.
   assert.deepEqual([saldo(aftosa), saldo(antibiotico), saldo(ivermectina)], [55, 485, null], 'o vermífugo sem controle de estoque não tem saldo');
   const movs = j.tabela('MOVIMENTOS_ESTOQUE').filter((m) => m.product_id === aftosa && j.tabela('EVENTOS').find((e) => e.event_id === m.event_id).status === 'CONFIRMADO');
