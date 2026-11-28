@@ -5953,5 +5953,5 @@ O `npm test` completo depois da leva acusou dois testes antigos que montavam o r
 aviso (`tests/venda.test.js` e `tests/revisao5.interface.test.js`; o comportamento novo é o da seção 65.3): os dois passam a conferir
 que o aviso é pedido e a aceitá-lo com a justificativa, e as asserções de antes ficam todas.
 
-Execuções com o código final: NPMTEST_FINAL; `npm run ui:check` 254 testes de navegador, 254 aprovados, 0 falhas (11 min 17 s), e a
+Execuções com o código final: `npm test` 1.069 testes, 1.069 aprovados, 0 falhas (22 min 22 s; as 43 sementes fixas × 60 passos: 1.574 aceitos, 784 recusados, 0 falhas); `npm run ui:check` 254 testes de navegador, 254 aprovados, 0 falhas (11 min 17 s), e a
 estática dentro do orçamento (página inicial montada com 369 KB de 450 KB; Financial 83 KB de 150 KB).

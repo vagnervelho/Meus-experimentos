@@ -3119,7 +3119,8 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   aceitos, 8.793 recusados, **0 falhas** (os números de cada oráculo na seção 65.8 do CONTRATOS). A primeira leva com essas sementes
   acusou a 12400018, consertada; a leva foi refeita inteira. Depois dela mudaram só dois comentários fora de lugar (`EventService` e
   `tests/apoio-fuzz.js`).
-- Executado com o código final: NPMTEST_FINAL. `npm run ui:check`: estática verde (página inicial montada com 369 KB de 450 KB; sob
+- Executado com o código final: `npm test` **1.069 testes, 1.069 aprovados, 0 falhas** (22 min 22 s; as 43 sementes fixas × 60 passos: 1.574 aceitos, 784
+  recusados, 0 falhas). `npm run ui:check`: estática verde (página inicial montada com 369 KB de 450 KB; sob
   demanda, Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 83 KB, Events 31 KB e Settings 41 KB, de 150 KB
   cada) e **254 testes de navegador, 254 aprovados, 0 falhas** (11 min 17 s).
 - Nenhuma rota nova (78), nenhum tipo de evento nem coluna nova; código novo `FALTA_NO_RATEIO`; a tabela B ganha `ESTOQUE.custo_perda`,
