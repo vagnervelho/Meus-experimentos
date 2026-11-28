@@ -112,8 +112,8 @@ test('achado 2: a composição gravada no rateio por dias, mexida à mão na pla
   assert.equal(rel.reparavel, false);
 });
 
-// ------------------------------------------------------------------ achado 12 ----
-test('achado 12: o rateio corrigido para o dia de um re-rateio que veio depois dele, ou para depois, é recusado (não valeria em data nenhuma); antes dele, aceito', () => {
+// ------------------------------------------------------------------ achado 13 ----
+test('achado 13: o rateio corrigido para o dia de um re-rateio que veio depois dele, ou para depois, é recusado (não valeria em data nenhuma); antes dele, aceito', () => {
   const s = C.montar('2027-06-01');
   const forn = s.ok('parceiro.salvar', { campos: { nome: 'Forn', tipos: 'FORNECEDOR' } }).partner_id;
   const cp = s.ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2027-06-01', partner_id: forn, pasto_destino_id: S.PASTOS.A, modalidade: 'CABECA', valor_animais: 200000 }, animais: [g('X1', 100000), g('X2', 100000)], parcelas: [{ data_vencimento: '2027-06-01' }] });
@@ -143,8 +143,8 @@ test('achado 12: o rateio corrigido para o dia de um re-rateio que veio depois d
   assert.deepEqual(ali('2027-06-22'), { X1: 0, X2: 0 });
 });
 
-// ------------------------------------------------------------------ achado 14 ----
-test('achado 14: o arrendamento só se rateia pelos dias do período do aluguel (a competência do lançamento); a integridade acusa o rateio gravado fora dele', () => {
+// ------------------------------------------------------------------ achado 15 ----
+test('achado 15: o arrendamento só se rateia pelos dias do período do aluguel (a competência do lançamento); a integridade acusa o rateio gravado fora dele', () => {
   const o = C.caso22('2027-06-30');
   const s = o.s;
   s.hoje('2027-09-01');
@@ -164,8 +164,8 @@ test('achado 14: o arrendamento só se rateia pelos dias do período do aluguel 
   assert.ok(rel.achados.some((a) => a.severidade === 'ERRO' && /fora dele/.test(a.mensagem)), JSON.stringify(rel.achados.map((a) => a.mensagem)).slice(0, 600));
 });
 
-// ------------------------------------------------------------------ achado 9 ----
-test('achado 9: o re-rateio pelo valor digitado do saldo de abertura entre os animais que tinham valor de abertura é aceito (quem ficou sem valor continua com o custo desconhecido); deixar de fora um deles é recusado (FALTA_NO_RATEIO); na compra, todos', () => {
+// ------------------------------------------------------------------ achado 10 ----
+test('achado 10: o re-rateio pelo valor digitado do saldo de abertura entre os animais que tinham valor de abertura é aceito (quem ficou sem valor continua com o custo desconhecido); deixar de fora um deles é recusado (FALTA_NO_RATEIO); na compra, todos', () => {
   const s = C.montar('2026-01-10');
   const ini = s.ok('evento.registrar', S.entradaInicial([
     S.bicho({ brinco: '1', sexo: 'F', data_nascimento: '2020-01-01', data_nascimento_confianca: 'ESTIMADA', valor_abertura: 300000 }),

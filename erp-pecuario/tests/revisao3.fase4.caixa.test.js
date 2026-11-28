@@ -138,8 +138,8 @@ test('achado 4: a correção que troca a conta de um avulso já pago de despesa 
   assert.equal(saldo('2027-03-10'), 500000, 'sem baixa, o aporte em aberto não mexe no caixa');
 });
 
-// ------------------------------------------------------------------ achado 13 ----
-test('achado 13: a correção que acrescenta a dedução descontada pelo comprador num recebimento já baixado sem dedução é recusada com a frase certa (sem falar em encontro de contas)', () => {
+// ------------------------------------------------------------------ achado 14 ----
+test('achado 14: a correção que acrescenta a dedução descontada pelo comprador num recebimento já baixado sem dedução é recusada com a frase certa (sem falar em encontro de contas)', () => {
   const o = C.caso22('2027-11-19');
   const s = o.s;
   s.hoje('2027-11-20');

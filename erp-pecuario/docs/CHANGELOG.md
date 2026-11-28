@@ -3125,3 +3125,36 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   cada) e **254 testes de navegador, 254 aprovados, 0 falhas** (11 min 17 s).
 - Nenhuma rota nova (78), nenhum tipo de evento nem coluna nova; código novo `FALTA_NO_RATEIO`; a tabela B ganha `ESTOQUE.custo_perda`,
   `ESTOQUE.conta_perda` e `ESTOQUE.nome_perda`. `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
+
+## 28/11/2026 — Fase 4, conserto da revisão (rodada 3: 17 achados, 2 altos, 10 médios e 5 baixos)
+
+Detalhe no CONTRATOS, seção 66. Todos os 17 achados CORRIGIDOS; nenhum refutado nem adiado.
+
+- **As marcas de um lançamento só** (achado 1, alto; 66.1): a integridade (e a trava única) acusa, como fonte quebrada, a marca de
+  descontada pelo comprador fora da dedução da venda, a referência a outro registro fora do lançamento avulso e a marca da dedução
+  diferente da gravada no payload da venda (`deducoes[].retida`, gravada desde agora).
+- **A parte de cada passagem no rateio por dias** (achado 2, alto; 66.2): o rateio grava a composição da base (os trechos de cada
+  animal no dia do rateio, `composicao_dias`), e a parte de cada passagem de quem saiu e voltou é a dos trechos dela — nunca os dias
+  recontados numa data. A volta lançada depois do rateio, a transferência retroativa da passagem nova e a volta com o mês da saída
+  fechado não mudam mais o resultado da venda. A correção sem mudança leva a composição; a integridade a confere.
+- **O caixa** (achados 3, 4, 6 e 14; 66.3): a baixa com desconto não deixa o depósito do dia negativo
+  (`RETENCAO_MAIOR_QUE_RECEBIMENTO`, também na integridade); a correção que troca despesa por receita num lançamento pago é recusada
+  (`TIPO_DA_PARCELA_PAGA`); a frase da correção sobre o recebimento baixado sem dedução não fala mais em encontro de contas.
+- **A margem por arroba** (achado 5; 66.4): na venda por kg vivo e por cabeça com o peso, pelas arrobas estimadas pelo rendimento
+  padrão (marcada estimada); sem peso, "—" com a frase certa.
+- **O período fechado pelo cadastro** (achados 7, 12 e 11; 66.5): o saldo inicial do caixa, a data dele, os parâmetros do patrimônio e
+  a categoria revista pedem PERIODO_BLOQUEADO quando mudam o saldo ou o patrimônio de um fim de mês fechado; a correção de cadastro
+  mexe desde o marco zero; o bloco do histórico (antes do marco zero) não pede o aviso, e a frase do bloco não afirma a mudança; a
+  justificativa do pedido vale como a do aviso no `config.salvar`, no `categoria.salvar` e no `animal.editar`.
+- **O rateio** (achados 10, 13 e 15; 66.6): o re-rateio pelo valor digitado cobra só os animais que receberam o lançamento no registro
+  (o saldo de abertura não cobra quem não tinha valor de abertura); o rateio substituído não é corrigido para depois do re-rateio
+  (`RATEIO_SUBSTITUIDO`); o arrendamento só se rateia pelos dias do período do aluguel (`ARRENDAMENTO_FORA_DO_PERIODO`, também na
+  integridade).
+- **As telas** (achados 8, 9 e 17; 66.7): as tabelas do Financeiro não cortam mais linhas em "Linhas por página" (as
+  listas paginam, o demonstrativo e a série aparecem inteiros; os alertas com mais de 50 itens dizem quantos são); os vencidos do
+  fluxo em dois cartões; o eixo das barras sem marcas coladas a 360 px e com a faixa negativa do tamanho do menor valor.
+- **O teste aleatório** (achados 2 e 16; 66.8): as propriedades novas (a passagem encerrada não muda com fato posterior a ela; a
+  composição gravada = a do modelo; o caixa do registro não muda na correção; o fechado não muda por cadastro sem o aviso), o
+  `oraculoPeriodo` com o saldo inicial e a correção de cadastro, as interações da rodada (`rodada3` e o desconto grande no encontro de
+  contas) e o rateio por dias antes da volta; a chave das parcelas gêmeas com a forma de pagamento (o falso positivo da semente
+  77700107, que entra nas fixas).

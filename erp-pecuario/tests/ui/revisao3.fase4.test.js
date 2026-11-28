@@ -4,9 +4,9 @@
  *  - As tabelas do Financeiro sem cortar linhas em "Linhas por página" (achado 8): com o parâmetro em 10, os títulos em aberto, os
  *    pagos, o fluxo por dia e os preços com a paginação (todas as linhas alcançáveis, a conta "N itens" igual à do servidor); o
  *    resultado por mês com "(=) Resultado", a série do patrimônio com uma linha por ponto do gráfico e o fechamento com todos os meses.
- *  - O fluxo de caixa com um cartão para o a pagar vencido e outro para o a receber vencido (achado 9 da lente da interface).
+ *  - O fluxo de caixa com um cartão para o a pagar vencido e outro para o a receber vencido (achado 10 da lente da interface).
  *  - O gráfico de barras do fluxo a 360 px com valores de centenas de milhares de reais: as marcas do eixo sem encostar (12 px de
- *    folga) e a faixa negativa do tamanho do menor valor (achado 16).
+ *    folga) e a faixa negativa do tamanho do menor valor (achado 17).
  * A 1280 e a 360 px, sem rolagem horizontal e com os alvos de toque; nenhum número feito no aparelho.
  */
 const test = require('node:test');
@@ -110,7 +110,7 @@ for (const largura of [1280, 360]) {
   });
 }
 
-test('achado 9 da interface (360 px): o fluxo de caixa mostra o a pagar vencido e o a receber vencido em cartões separados; só o a receber vencido, o cartão dele diz R$ 3.000,00', async () => {
+test('achado 9 (360 px): o fluxo de caixa mostra o a pagar vencido e o a receber vencido em cartões separados; só o a receber vencido, o cartão dele diz R$ 3.000,00', async () => {
   const s = A.sistema();
   A.semear(s);
   s.registrar({ tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-10-20', conta_id: conta(s, 'OUTRAS_RECEITAS_OPERACIONAIS'), valor: 300000, descricao: 'Aluguel do curral' }, parcelas: [{ data_vencimento: '2026-11-01' }] }, 'rec-1');
@@ -126,7 +126,7 @@ test('achado 9 da interface (360 px): o fluxo de caixa mostra o a pagar vencido 
   await a.fechar();
 });
 
-test('achado 16 (360 px): o gráfico de barras do fluxo com centenas de milhares de reais e um mês negativo pequeno: as marcas do eixo com 12 px de folga, e a faixa negativa pequena', async () => {
+test('achado 17 (360 px): o gráfico de barras do fluxo com centenas de milhares de reais e um mês negativo pequeno: as marcas do eixo com 12 px de folga, e a faixa negativa pequena', async () => {
   const s = A.sistema();
   A.semear(s);
   s.registrar({ tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-11-01', conta_id: conta(s, 'OUTRAS_RECEITAS_OPERACIONAIS'), valor: 18000000, descricao: 'Venda de silagem' }, parcelas: [{ data_vencimento: '2026-12-20' }] }, 'rec-grande');

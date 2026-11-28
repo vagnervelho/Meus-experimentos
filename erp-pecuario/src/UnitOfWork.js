@@ -396,7 +396,9 @@ var UnitOfWork = (function () {
     if (pendentes.length) throw Validation.erro('NEEDS_CONFIRMATION', 'Confira os avisos antes de confirmar.', pendentes.map(Validation.detalhe));
     var just = tx.dados && !vazio_(tx.dados.justificativa_aviso) ? String(tx.dados.justificativa_aviso) : null;
     if (avisos.some(function (a) { return a.codigo === 'PERIODO_BLOQUEADO'; }) && just === null) {
-      var msg = 'Para mexer num lançamento do período financeiro fechado, escreva a justificativa.';
+      // O aviso vem também do parâmetro, do cadastro e do registro do rebanho (revisão da Fase 4, rodada 3, achados 7 e 11): a frase
+      // fala dos números do período, não só do lançamento.
+      var msg = 'Para mexer em números do período financeiro fechado, escreva a justificativa.';
       throw Validation.erro('VALIDATION', msg, [Validation.detalhe({ codigo: 'CAMPO_OBRIGATORIO', campo: 'justificativa_aviso', mensagem: msg })]);
     }
     var resumo = {};

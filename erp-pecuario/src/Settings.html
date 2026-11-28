@@ -89,7 +89,7 @@ var TelaConfig = (function () {
         return h('div', { class: 'campo' }, h('label', { class: 'campo-rotulo', for: id, text: Fmt.rotulo('AVISO', c) }), sel);
       }));
     }
-    var just = Campos.criar({ id: 'justificativa', rotulo: 'Motivo da mudança (opcional)', tipo: 'texto' }, { idBase: 'cfgj-' + grupo });
+    var just = Campos.criar({ id: 'justificativa', rotulo: 'Motivo da mudança (obrigatório quando muda número de mês fechado)', tipo: 'texto' }, { idBase: 'cfgj-' + grupo });
     var status = h('div', { role: 'status', 'aria-live': 'polite' });
     var salvarB = UI.botao('Salvar ' + Fmt.rotulo('GRUPO_CONFIG', grupo).toLowerCase(), { tipo: 'primario', aoClicar: salvar });
     var env = Cadastro.envio({ rota: 'config.salvar', botao: salvarB, rotuloBotao: 'Salvar ' + Fmt.rotulo('GRUPO_CONFIG', grupo).toLowerCase(), status: status, bloco: bloco, aoSucesso: function (r) {

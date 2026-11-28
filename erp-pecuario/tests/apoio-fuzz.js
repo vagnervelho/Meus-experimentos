@@ -6297,7 +6297,7 @@ const tipoEChave = (e) => e.event_type + (e.event_subtype ? '/' + e.event_subtyp
 function parcelasDoEventoModelo(S, eid) {
   const fins = S.t.FINANCEIRO.filter((f) => f.event_id === eid).sort((a, b) => cmp([a.natureza, a.conta_id || '', String(a.valor).padStart(14, '0')].join('|'), [b.natureza, b.conta_id || '', String(b.valor).padStart(14, '0')].join('|')));
   const out = [];
-  // A forma de pagamento entra na chave (revisão da Fase 4, rodada 3, achado 15; semente 77700107): as gêmeas de uma baixa em parte
+  // A forma de pagamento entra na chave (revisão da Fase 4, rodada 3, achado 16; semente 77700107): as gêmeas de uma baixa em parte
   // desfeita (o mesmo valor e vencimento, em aberto) diferem só pela forma, e a baixa sem forma fica com a forma da parcela.
   fins.forEach((f, i) => S.t.PARCELAS.filter((p) => p.financial_id === f.financial_id && p.status !== 'CANCELADA').forEach((p) => out.push({ p, f, chave: [i, f.conta_id || '', p.parcela_num, p.data_vencimento, p.valor, p.status, p.data_pagamento || '', p.forma_pagamento || ''].join('|') })));
   return out.sort((a, b) => cmp(a.chave, b.chave));
@@ -7307,6 +7307,8 @@ function rodar(semente, passos) {
   const r4 = aleatorio((semente ^ 0x3c6ef372) >>> 0);
   // Revisão da Fase 4, rodada 2: a volta ao rebanho sob o rateio por dias, num gerador à parte.
   const r5 = aleatorio((semente ^ 0x27d4eb2f) >>> 0);
+  // Revisão da Fase 4, rodada 3: as interações da rodada, num gerador à parte.
+  const r6 = aleatorio((semente ^ 0x165667b1) >>> 0);
   const log = [];
   const stats = { aceitos: 0, recusados: 0, porRotulo: {}, porEvento: {} };
   let t = tabelas(sis);
@@ -7321,6 +7323,7 @@ function rodar(semente, passos) {
     escolherPatrimonio(sis, S, rp, cmd);
     escolherFase4(sis, S, r4, cmd);
     escolherVoltaPorDias(sis, S, r5, cmd);
+    escolherRodada3(sis, S, r6, cmd);
     const tempo = escolherTempo(sis, S, rt, k);
     if (tempo) cmd.tempo = tempo;
     const correcao = escolherCorrecao(S, rc, k);
@@ -8990,10 +8993,32 @@ function oraculoPassagemEncerrada(sis, cmd, r, A, S, gravou, dv0) {
   const desde = datas.slice().sort()[0];
   const out = [];
   let conferidas = 0;
+  // O trecho da composição que não cai em passagem nenhuma do animal (o rateio desatualizado por um fato retroativo: a saída lançada
+  // depois com data antes do trecho) vai para a passagem da regra de `passagemNaLista`, até que um fato o ponha numa passagem (a volta):
+  // aí ele vai para ela, de propósito (CONTRATOS, 66.2). O animal com um trecho assim fica fora da propriedade.
+  const FA = fatosDasVisoes(A);
+  const foraDaPassagem = new Map();
+  const temTrechoFora = (id) => {
+    if (foraDaPassagem.has(id)) return foraDaPassagem.get(id);
+    const ps = FA.passagens.get(id) || [];
+    let fora = false;
+    A.t.ALOCACOES_FINANCEIRAS.forEach((a) => {
+      if (fora || a.animal_id !== id) return;
+      const r = A.t.RATEIOS.find((x) => x.rateio_id === a.rateio_id);
+      if (!r || r.criterio !== 'DIAS_PERMANENCIA' || !A.vig.get(r.event_id)) return;
+      const ts = trechosGravados(A, r, id, a.base_valor);
+      if (!ts) { fora = true; return; }
+      if (ts.some((t) => !ps.some((p) => p.entrada.data <= t[0] && (!p.saida || t[0] < p.saida.data)))) fora = true;
+    });
+    foraDaPassagem.set(id, fora);
+    if (fora) contar('passagem encerrada: animal com trecho fora das passagens (fora da propriedade)');
+    return fora;
+  };
   antes.mapa.forEach((v, chave) => {
     if (out.length >= 2) return;
     const [id, , saida] = chave.split('|');
     if (!(saida < desde)) return;
+    if (temTrechoFora(id)) return;
     // A passagem (e as outras do animal) continuam: o comando não tirou nenhuma.
     const doAnimal = Array.from(antes.mapa.keys()).filter((k) => k.split('|')[0] === id);
     if (doAnimal.some((k) => !agora.mapa.has(k)) || (antes.abertas.get(id) || []).some((k) => !(agora.abertas.get(id) || []).includes(k))) return;
@@ -9404,10 +9429,7 @@ function compararNumerica(sis, cmd, antes) {
  */
 const INTERACOES_F4_P3 = [['loteMisto', 1.4], ['rateioNoFechado', 1.3], ['divisaoNoDiaFechado', 0.5], ['criadorDoRateado', 1.8], ['entradaSobRateio', 1.4], ['aberturaComSaida', 0.9], ['arrendamentoMexido', 1],
   // A observação do dono (regra de tempo 3): o pagamento lançado depois com data anterior ao saldo de caixa informado.
-  ['pagamentoAntesDoSaldo', 1],
-  // Revisão da Fase 4, rodada 3 (achados 4, 12 e 14): a conta do avulso pago trocada de lado, o rateio substituído corrigido para
-  // depois do re-rateio e o arrendamento rateado pelos dias de fora do aluguel.
-  ['rodada3', 1.2]];
+  ['pagamentoAntesDoSaldo', 1]];
 const QUAIS_P3 = new Set(INTERACOES_F4_P3.map((x) => x[0]));
 const maiorData = (a, b) => (a > b ? a : b);
 const menorData = (a, b) => (a < b ? a : b);
@@ -9502,8 +9524,24 @@ function oraculoCaixaDoEvento(cmd, r, A, S) {
   if (a !== '[]') contar('correção: caixa realizado do registro igual depois da correção');
   return [];
 }
+/**
+ * Revisão da Fase 4, rodada 3 (achados 4, 13 e 15): as interações da rodada num gerador à parte (`r6`, perto de 1 em 14 passos; as
+ * sequências das sementes fixas não mudam com elas): a interação, ou o preparo dela (o avulso já pago, o arrendamento).
+ */
+function escolherRodada3(sis, S, r6, cmd) {
+  if (!S.marco || S.marco > HOJE || r6() > 0.07) return;
+  if (cmd.chaveFixa || cmd.reenvio || cmd.outraChave || cmd.chaveDe !== undefined || cmd.estornoImediato || cmd.correcaoIdentica || cmd.correcaoTardia || cmd.desfazerImediato || cmd.previaAbertura || /^(importacao|operacao)\./.test(cmd.rota) || /^(fase 4|revisão 2)/.test(cmd.rotulo || '') || cmd.rotulo === 'saldo inicial do caixa') return;
+  let novo = interacaoRodada3(sis, S, r6);
+  if (novo) contar('revisão 3: interação montada');
+  else {
+    novo = r6() < 0.5 ? interacaoF4(sis, S, r6, 'avulsoParcelado') : preparoF4(sis, S, r6, 'arrendamento');
+    contar('revisão 3: ' + (novo ? 'preparo' : 'sem como montar'));
+  }
+  if (!novo) return;
+  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada'].forEach((k) => { delete cmd[k]; });
+  Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novo);
+}
 function interacaoF4P3(sis, S, r4, qual) {
-  if (qual === 'rodada3') return interacaoRodada3(sis, S, r4);
   const marco = S.marco;
   const ate = S.config.get('fin_bloqueio_ate') || null;
   const registrar = (spec, rotulo, extra) => (spec ? Object.assign({ rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'fase 4: ' + rotulo }, extra || {}) : null);
@@ -9704,11 +9742,6 @@ function interacaoF4P3(sis, S, r4, qual) {
 }
 function preparoF4P3(sis, S, r4, qual) {
   const marco = S.marco;
-  if (qual === 'rodada3') {
-    // O avulso já pago (para a troca da conta) ou o arrendamento do pasto arrendado (para o rateio fora do aluguel).
-    if (r4() < 0.5) return interacaoF4(sis, S, r4, 'avulsoParcelado');
-    return preparoF4(sis, S, r4, 'arrendamento');
-  }
   const ate = S.config.get('fin_bloqueio_ate') || null;
   if (qual === 'loteMisto') return r4() < 0.5 ? preparoF4P2(sis, S, r4, 'encontroDeContas') : interacaoF4(sis, S, r4, 'avulsoParcelado');
   if (qual === 'rateioNoFechado') {

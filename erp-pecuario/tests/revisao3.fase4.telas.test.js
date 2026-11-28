@@ -133,8 +133,8 @@ test('achado 11: a correção de cadastro (animal.editar) que muda o patrimônio
   s.ok('animal.editar', { animal_id: id['10'], campos: { nome: 'Brabo' }, justificativa: 'Apelido' }, []);
 });
 
-// ------------------------------------------------------------------ achado 10 ----
-test('achado 10: o bloco da importação com só registros do histórico (antes do marco zero) não pede PERIODO_BLOQUEADO; o bloco com registro no fechado depois do marco zero pede, com a frase "podem mudar"', () => {
+// ------------------------------------------------------------------ achado 12 ----
+test('achado 12: o bloco da importação com só registros do histórico (antes do marco zero) não pede PERIODO_BLOQUEADO; o bloco com registro no fechado depois do marco zero pede, com a frase "podem mudar"', () => {
   const b64 = (t) => Buffer.from(t, 'utf8').toString('base64');
   const FORMATO = { delimitador: ';', codificacao: 'UTF-8', formato_data: 'dd/MM/yyyy', decimal: ',' };
   const s = S.sistema({ config: { importacao_lote_linhas: '2' } });

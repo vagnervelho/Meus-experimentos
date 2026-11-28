@@ -626,7 +626,7 @@ var TelaFinanceiro = (function () {
         ind.appendChild(UI.indicador('Saldo em ' + Fmt.data(r.data), saldo.texto, saldo.motivo ? r.saldo.mensagem : r.saldo_inicial ? 'a partir do saldo de ' + Fmt.data(r.saldo_inicial.data) : null, 'saldo'));
         ind.appendChild(UI.indicador('Realizado no período', Fmt.dinheiro(r.realizado.liquido), 'entradas ' + Fmt.dinheiro(r.realizado.entradas) + ' · saídas ' + Fmt.dinheiro(r.realizado.saidas), 'realizado'));
         ind.appendChild(UI.indicador('Previsto no período', Fmt.dinheiro(r.previsto.liquido), 'a receber ' + Fmt.dinheiro(r.previsto.entradas) + ' · a pagar ' + Fmt.dinheiro(r.previsto.saidas), 'previsto'));
-        // Um cartão para cada lado (revisão da Fase 4, rodada 3, achado 9): o número grande é o do título dele.
+        // Um cartão para cada lado (revisão da Fase 4, rodada 3, achado 10): o número grande é o do título dele.
         ind.appendChild(UI.indicador('A pagar vencido', Fmt.dinheiro(r.vencidos.a_pagar), 'em aberto, vencido antes de ' + Fmt.data(r.data), 'vencidos-pagar'));
         ind.appendChild(UI.indicador('A receber vencido', Fmt.dinheiro(r.vencidos.a_receber), 'em aberto, vencido antes de ' + Fmt.data(r.data), 'vencidos-receber'));
         corpo.appendChild(ind);

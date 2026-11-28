@@ -117,7 +117,7 @@ var Rateio = (function () {
         // O lançamento do próprio registro (a compra, a venda: 100%) fica com todo animal dele (revisão da Fase 4, rodada 2, achado
         // 9): o animal tirado da lista ficaria sem custo de aquisição, como se não fosse conhecido.
         // `todosDoRegistro`: true (todos os animais do registro) ou a lista dos que receberam o lançamento no registro (o rateio do
-        // próprio evento: o saldo de abertura só vai a quem tinha valor de abertura; revisão da Fase 4, rodada 3, achado 9).
+        // próprio evento: o saldo de abertura só vai a quem tinha valor de abertura; revisão da Fase 4, rodada 3, achado 10).
         if (s.todosDoRegistro) {
           var exigidos = Array.isArray(s.todosDoRegistro) ? s.todosDoRegistro : null;
           linhas.forEach(function (l) {

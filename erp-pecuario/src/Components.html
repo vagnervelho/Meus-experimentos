@@ -439,7 +439,7 @@ var UI = (function () {
       if (total(x) !== null) textos.push(larguraTexto_(o.formatar(total(x))));
     });
     var esc = escalaGrafico(menor_(vals), maior_(vals), W < 480 ? 3 : 5, true, vals.every(function (v) { return v % 1 === 0; }));
-    // A faixa negativa só do tamanho que o menor valor pede (revisão da Fase 4, rodada 3, achado 16: uma barra de −1.150,00 ao lado
+    // A faixa negativa só do tamanho que o menor valor pede (revisão da Fase 4, rodada 3, achado 17: uma barra de −1.150,00 ao lado
     // de 200.000,00 ficava com um terço da largura): o começo do eixo no décimo do passo logo abaixo do menor valor.
     var menorV = menor_(vals);
     if (esc.min < 0 && menorV > esc.min && esc.marcas.length > 1) {

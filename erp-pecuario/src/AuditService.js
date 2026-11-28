@@ -2709,7 +2709,7 @@ var AuditService = (function () {
       // O registro do bloco importado ainda não vale (vale na conclusão da importação): o aviso é pedido no bloco, como o do
       // lançamento do bloco (seção 59.2), sem a conta dos números (que ainda não mudaram).
       // O registro do histórico (anterior ao marco zero, efeito 0) não entra em número nenhum do período fechado, que começa no marco
-      // zero (revisão da Fase 4, rodada 3, achado 10).
+      // zero (revisão da Fase 4, rodada 3, achado 12).
       if (e.event_type !== 'ESTORNO' && !vale(e.event_id)) { if (!vazio_(e.event_date) && e.event_date <= ate && e.pre_marco_zero !== true && !(mz && e.event_date < mz) && (o.pendente === null || e.event_date < o.pendente)) o.pendente = e.event_date; }
       else ver(e);
       ver(antes(e.reversal_of_event_id));

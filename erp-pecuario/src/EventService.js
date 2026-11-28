@@ -2137,7 +2137,7 @@ var EventService = (function () {
       if (Utils.dataValida(ini) && Utils.dataValida(fim)) {
         if (fim < ini) erroGeral_(m, 'periodo_fim', 'PERIODO_INVERTIDO', 'O fim do período (' + br_(fim) + ') é antes do início (' + br_(ini) + ').');
         else if (Utils.diasNoIntervalo(ini, fim) > PERIODO_MAX_DIAS) erroGeral_(m, 'periodo_fim', 'VALOR_FORA_DA_FAIXA', 'O período vai até dez anos.');
-        // O aluguel do pasto é dos dias do período dele (03b, 10.3; revisão da Fase 4, rodada 3, achado 14): os dias de outro período
+        // O aluguel do pasto é dos dias do período dele (03b, 10.3; revisão da Fase 4, rodada 3, achado 15): os dias de outro período
         // dariam o aluguel a quem não estava no pasto enquanto ele valia.
         else if (arrend && Utils.dataValida(fin.competencia_inicio) && Utils.dataValida(fin.competencia_fim) && (ini < fin.competencia_inicio || fim > fin.competencia_fim)) {
           erroGeral_(m, ini < fin.competencia_inicio ? 'periodo_inicio' : 'periodo_fim', 'ARRENDAMENTO_FORA_DO_PERIODO', 'O arrendamento ' + nomeFin + ' é de ' + br_(fin.competencia_inicio) + ' a ' + br_(fin.competencia_fim) + ': os dias de permanência são os desse período (de ' + br_(ini) + ' a ' + br_(fim) + ' passa dele). Deixe o período em branco, ou escolha dias dentro dele.');
@@ -2158,7 +2158,7 @@ var EventService = (function () {
     if (m.col.temErros()) return;
     var animaisPedidos = lista.map(function (x) { return { animal_id: x.animal_id, valor: typeof x.valor === 'number' ? x.valor : null }; });
     // O lançamento do próprio registro (100%) se divide entre os animais que o receberam no registro: os do rateio dele (revisão da
-    // Fase 4, rodada 3, achado 9 — o saldo de abertura não vai a quem ficou sem valor de abertura; na compra e na venda, todos).
+    // Fase 4, rodada 3, achado 10 — o saldo de abertura não vai a quem ficou sem valor de abertura; na compra e na venda, todos).
     var doRegistro = null;
     if (cem) {
       doRegistro = [];
@@ -2193,7 +2193,7 @@ var EventService = (function () {
     if (original) historico.forEach(function (r, i) { if (r.event_id === original.event_id) posOriginal = i; });
     var anterior = original ? (posOriginal > 0 ? historico[posOriginal - 1] : null) : historico.length ? historico[historico.length - 1] : null;
     // A correção fica no lugar do original na cadeia (desenho-base 16.1): com a data levada para o dia de um re-rateio que veio
-    // depois dele, ou para depois, o rateio corrigido não valeria em data nenhuma (revisão da Fase 4, rodada 3, achado 12).
+    // depois dele, ou para depois, o rateio corrigido não valeria em data nenhuma (revisão da Fase 4, rodada 3, achado 13).
     if (original && posOriginal >= 0 && Utils.dataValida(ev.event_date) && ev.event_date !== original.event_date) {
       var substituto = historico.slice(posOriginal + 1).map(function (r) { return cru.cruPorId('EVENTOS', r.event_id) || {}; }).filter(function (e) { return Utils.dataValida(e.event_date) && e.event_date <= ev.event_date; })[0];
       if (substituto) erroGeral_(m, 'event_date', 'RATEIO_SUBSTITUIDO', 'Este rateio já foi substituído pelo de ' + br_(substituto.event_date) + ': com a data de ' + br_(ev.event_date) + ', ele não valeria em data nenhuma. Corrija o rateio de ' + br_(substituto.event_date) + ' ou lance um rateio novo.');
@@ -2334,7 +2334,7 @@ var EventService = (function () {
       recusou = true;
       m.conflitos.push(Validation.detalhe({
         codigo: 'ENCONTRO_DE_CONTAS', campo: 'deducoes',
-        // Sem dedução descontada antes, a baixa foi comum (revisão da Fase 4, rodada 3, achado 13): a frase não fala em encontro de contas.
+        // Sem dedução descontada antes, a baixa foi comum (revisão da Fase 4, rodada 3, achado 14): a frase não fala em encontro de contas.
         mensagem: nomes[p.data_vencimento]
           ? 'O recebimento de ' + Utils.formatarReais(p.valor) + ' de ' + br_(p.data_vencimento) + ' desta venda já foi recebido em ' + br_(p.data_pagamento) + ' pelo encontro de contas, que quitou junto ' + nomes[p.data_vencimento].join(', ') + ', descontado pelo comprador, e a correção muda o que o comprador desconta nesse dia. Desfaça antes a baixa do recebimento de ' + br_(p.data_vencimento) + ' (em "A pagar e a receber") e corrija a venda; depois, dê a baixa de novo.'
           : 'O recebimento de ' + Utils.formatarReais(p.valor) + ' de ' + br_(p.data_vencimento) + ' desta venda já foi recebido em ' + br_(p.data_pagamento) + ' sem nada descontado pelo comprador, e a correção faz o comprador descontar uma dedução nesse dia. Para ele descontar nesse recebimento, desfaça antes a baixa dele (em "A pagar e a receber") e corrija a venda; depois, dê a baixa de novo.',
