@@ -810,7 +810,7 @@ var FinancialService = (function () {
       var porPeriodo = crit === 'DIAS_PERMANENCIA';
       if (porPeriodo && (vazio_(r.periodo_inicio) || vazio_(r.periodo_fim) || r.periodo_fim < r.periodo_inicio)) achado(25, 'RATEIOS', r.rateio_id, 'O rateio de ' + quando + ' pelos dias de permanência precisa do período (início até o fim).');
       else if (!vazio_(pj.composicao_dias)) {
-        var probComp = problemasDaComposicao_(pj.composicao_dias, r.criterio === 'DIAS_PERMANENCIA', r, allocs);
+        var probComp = problemasDaComposicao_(pj.composicao_dias, r.criterio === 'DIAS_PERMANENCIA' || (r.criterio === 'DIRETO' && crit === 'DIAS_PERMANENCIA'), r, allocs);
         if (probComp) achadoFonte(25, 'EVENTOS', ev.event_id, 'O rateio de ' + quando + ' do lançamento ' + nome + ' guarda os dias de cada animal (a parte de cada passagem de quem saiu e voltou), e eles não conferem: ' + probComp + '. Restaure o backup ou investigue a edição manual.');
       }
       if (!porPeriodo && (!vazio_(r.periodo_inicio) || !vazio_(r.periodo_fim))) achado(25, 'RATEIOS', r.rateio_id, 'O rateio de ' + quando + ' tem período, que só os dias de permanência gravam.');
@@ -830,9 +830,12 @@ var FinancialService = (function () {
     if (!porPeriodo) return 'o rateio não é pelos dias de permanência';
     if (typeof comp !== 'object' || !comp.animais || typeof comp.animais !== 'object' || !Utils.dataValida(comp.inicio)) return 'a composição gravada não se lê';
     if (comp.inicio < r.periodo_inicio || comp.inicio > r.periodo_fim) return 'o início dos dias (' + br_(comp.inicio) + ') fica fora do período';
+    // No DIRETO (um animal só, a base gravada em valor), os trechos são do animal inteiro, listados, e não somam a base.
+    var direto = r.criterio === 'DIRETO';
     var base = {};
     allocs.forEach(function (a) { base[a.animal_id] = a.base_valor; });
     var ids = Object.keys(comp.animais);
+    if (direto && allocs.some(function (a) { return !Array.isArray(comp.animais[a.animal_id]); })) return 'os dias do animal do rateio não estão na composição';
     for (var i = 0; i < ids.length; i++) {
       var t = comp.animais[ids[i]];
       if (base[ids[i]] === undefined) return 'um animal com dias não tem alocação no rateio';
@@ -846,7 +849,7 @@ var FinancialService = (function () {
         depois = Utils.somaDias(x[0], x[1]);
         soma += x[1];
       }
-      if (soma !== base[ids[i]]) return 'os dias de um animal somam ' + soma + ', e a base gravada dele é ' + base[ids[i]];
+      if (!direto && soma !== base[ids[i]]) return 'os dias de um animal somam ' + soma + ', e a base gravada dele é ' + base[ids[i]];
     }
     var cabem = Utils.diasNoIntervalo(comp.inicio, r.periodo_fim);
     for (var j = 0; j < allocs.length; j++) {

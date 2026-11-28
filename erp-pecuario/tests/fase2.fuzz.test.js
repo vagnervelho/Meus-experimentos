@@ -113,7 +113,9 @@ const { createGas } = require('./harness');
 // tratamento) chegam (procuradas nas sementes 5800 a 5831).
 // Revisão da Fase 4, rodada 3 (achado 16): a 77700107 acusava a correção sem mudança no passo 37 (CORRECAO:B1:SEGUINTE:tit) num sistema
 // certo — as parcelas gêmeas de uma baixa em parte desfeita casadas por uma chave sem a forma de pagamento; com a forma na chave, passa.
-const FIXAS = [20261115, 11, 47, 101, 2718, 3001, 3107, 3213, 3318, 9001, 9055, 1009, 1111, 1234, 4242, 777, 57, 8, 1, 31, 56, 262, 29, 445, 505, 611, 503, 273, 267, 5022, 5032, 5003, 5014, 5051, 5241, 5103, 5102, 5114, 5451, 5514, 5716, 5814, 5831, 77700107];
+// Com as interações da rodada 3 (gerador à parte) e os avisos novos do período fechado, nenhuma das anteriores chegava a aceitar uma
+// exposição à monta nem uma inseminação: a 5941 (a exposição) e a 5906 (a inseminação) chegam (procuradas nas sementes 5900 a 5999).
+const FIXAS = [20261115, 11, 47, 101, 2718, 3001, 3107, 3213, 3318, 9001, 9055, 1009, 1111, 1234, 4242, 777, 57, 8, 1, 31, 56, 262, 29, 445, 505, 611, 503, 273, 267, 5022, 5032, 5003, 5014, 5051, 5241, 5103, 5102, 5114, 5451, 5514, 5716, 5814, 5831, 77700107, 5941, 5906];
 const PASSOS = Number(process.env.FUZZ_PASSOS || 60);
 const N = Number(process.env.FUZZ_SEMENTES || 0);
 const INICIO = process.env.FUZZ_INICIO !== undefined ? Number(process.env.FUZZ_INICIO) : Date.now() % 1000000000;

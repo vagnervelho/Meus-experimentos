@@ -3136,7 +3136,8 @@ Detalhe no CONTRATOS, seção 66. Todos os 17 achados CORRIGIDOS; nenhum refutad
 - **A parte de cada passagem no rateio por dias** (achado 2, alto; 66.2): o rateio grava a composição da base (os trechos de cada
   animal no dia do rateio, `composicao_dias`), e a parte de cada passagem de quem saiu e voltou é a dos trechos dela — nunca os dias
   recontados numa data. A volta lançada depois do rateio, a transferência retroativa da passagem nova e a volta com o mês da saída
-  fechado não mudam mais o resultado da venda. A correção sem mudança leva a composição; a integridade a confere.
+  fechado não mudam mais o resultado da venda; também no rateio pelos dias com um animal só (DIRETO). A correção sem mudança leva a
+  composição; a integridade a confere.
 - **O caixa** (achados 3, 4, 6 e 14; 66.3): a baixa com desconto não deixa o depósito do dia negativo
   (`RETENCAO_MAIOR_QUE_RECEBIMENTO`, também na integridade); a correção que troca despesa por receita num lançamento pago é recusada
   (`TIPO_DA_PARCELA_PAGA`); a frase da correção sobre o recebimento baixado sem dedução não fala mais em encontro de contas.
@@ -3156,5 +3157,8 @@ Detalhe no CONTRATOS, seção 66. Todos os 17 achados CORRIGIDOS; nenhum refutad
 - **O teste aleatório** (achados 2 e 16; 66.8): as propriedades novas (a passagem encerrada não muda com fato posterior a ela; a
   composição gravada = a do modelo; o caixa do registro não muda na correção; o fechado não muda por cadastro sem o aviso), o
   `oraculoPeriodo` com o saldo inicial e a correção de cadastro, as interações da rodada (`rodada3` e o desconto grande no encontro de
-  contas) e o rateio por dias antes da volta; a chave das parcelas gêmeas com a forma de pagamento (o falso positivo da semente
-  77700107, que entra nas fixas).
+  contas, num gerador à parte) e o rateio por dias antes da volta; a chave das parcelas gêmeas com a forma de pagamento (o falso
+  positivo da semente 77700107, que entra nas fixas). As fixas ganham também a 5941 e a 5906 (a exposição à monta e a inseminação,
+  que nenhuma das anteriores aceitava com o gerador novo). O oráculo da passagem encerrada conferido por mutação: com a composição
+  desligada numa cópia do código (`Rateio.trechosDe` sem os trechos), ele acusa a compra de volta que muda a passagem vendida
+  (semente 13000402, com a interação da volta mais frequente na cópia); com o conserto, a mesma semente passa.

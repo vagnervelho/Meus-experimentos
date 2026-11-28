@@ -8936,7 +8936,7 @@ function oraculoTituloIgual(cmd, r, A, S) {
 function oraculoComposicao(cmd, r, A, S) {
   if (!r || !r.ok || !/^evento\.(registrar|corrigir)$/.test(cmd.rota) || (r.meta && (r.meta.duplicado || r.meta.semAlteracao)) || !r.data || !r.data.event_id) return [];
   const linha = S.t.RATEIOS.find((x) => x.event_id === r.data.event_id);
-  if (!linha || linha.criterio !== 'DIAS_PERMANENCIA' || linha.escopo_tipo === 'CATEGORIA') return [];
+  if (!linha || !porDiasModelo(S, linha) || linha.escopo_tipo === 'CATEGORIA') return [];
   const alocs = S.t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === linha.rateio_id);
   if (!alocs.length) return [];
   // A correção com as mesmas entradas da base (o critério, o escopo, o período, a data-base e os animais escolhidos) mantém a base do
@@ -9002,13 +9002,17 @@ function oraculoPassagemEncerrada(sis, cmd, r, A, S, gravou, dv0) {
     if (foraDaPassagem.has(id)) return foraDaPassagem.get(id);
     const ps = FA.passagens.get(id) || [];
     let fora = false;
+    // A data de referência de cada alocação (os trechos do rateio por dias; a data-base dos outros): fora de toda passagem do
+    // animal, o rateio está desatualizado por um fato retroativo, e a alocação vai pela regra de `passagemNaLista`.
+    const dentro = (d) => ps.some((p) => p.entrada.data <= d && (!p.saida || d < p.saida.data));
     A.t.ALOCACOES_FINANCEIRAS.forEach((a) => {
       if (fora || a.animal_id !== id) return;
       const r = A.t.RATEIOS.find((x) => x.rateio_id === a.rateio_id);
-      if (!r || r.criterio !== 'DIAS_PERMANENCIA' || !A.vig.get(r.event_id)) return;
-      const ts = trechosGravados(A, r, id, a.base_valor);
-      if (!ts) { fora = true; return; }
-      if (ts.some((t) => !ps.some((p) => p.entrada.data <= t[0] && (!p.saida || t[0] < p.saida.data)))) fora = true;
+      if (!r || !A.vig.get(r.event_id) || r.escopo_tipo === 'EVENTO') return;
+      if (porDiasModelo(A, r)) {
+        const ts = trechosGravados(A, r, id, a.base_valor);
+        if (!ts || ts.some((t) => !dentro(t[0]))) fora = true;
+      } else if (r.data_base && !dentro(r.data_base)) fora = true;
     });
     foraDaPassagem.set(id, fora);
     if (fora) contar('passagem encerrada: animal com trecho fora das passagens (fora da propriedade)');
@@ -9162,6 +9166,14 @@ function trechosModelo(S, id, r) {
   });
   return { de, trechos: out };
 }
+/** O critério pedido do rateio (o do payload quando ficou com um animal só e virou DIRETO). */
+function criterioPedido(S, r) {
+  const e = S.ev.get(r.event_id) || {};
+  const pj = typeof e.payload_json === 'string' ? JSON.parse(e.payload_json || 'null') : e.payload_json;
+  return (pj && pj.criterio_pedido) || r.criterio;
+}
+/** O rateio pelos dias de permanência (também o DIRETO de um animal só pedido pelos dias: revisão da Fase 4, rodada 3). */
+const porDiasModelo = (S, r) => r.criterio === 'DIAS_PERMANENCIA' || (r.criterio === 'DIRETO' && criterioPedido(S, r) === 'DIAS_PERMANENCIA');
 /** A composição gravada no rateio por dias (o payload do evento RATEIO): os trechos de um animal, ou null sem ela (o rateio antigo). */
 function trechosGravados(S, r, id, base) {
   const e = S.ev.get(r.event_id) || {};
@@ -9230,7 +9242,7 @@ function custoPorPassagemModelo(S, D) {
         contar('custos em D: rateio por dias repartido entre passagens (modelo)');
         return true;
       };
-      const gravados = r.criterio === 'DIAS_PERMANENCIA' && r.periodo_inicio && r.periodo_fim ? trechosGravados(S, r, a.animal_id, a.base_valor) : null;
+      const gravados = porDiasModelo(S, r) && r.periodo_inicio && r.periodo_fim ? trechosGravados(S, r, a.animal_id, a.base_valor) : null;
       if (gravados && ps.length >= 2) {
         const dias = ps.map(() => 0);
         let sem = 0;
@@ -9238,7 +9250,7 @@ function custoPorPassagemModelo(S, D) {
         if (sem) dias[ps.indexOf(naRef())] += sem;
         contar('custos em D: rateio por dias pelos trechos gravados (modelo)');
         if (repartir(ps, dias)) return;
-      } else if (!gravados && r.criterio === 'DIAS_PERMANENCIA' && r.periodo_inicio && r.periodo_fim) {
+      } else if (!gravados && porDiasModelo(S, r) && r.periodo_inicio && r.periodo_fim) {
         if (r.escopo_tipo === 'CATEGORIA') { fora.add(a.animal_id); return; }
         const cand = ps.filter((p) => p.entrada.data <= r.periodo_fim && !(p.saida && p.saida.data <= D && p.saida.data <= r.periodo_inicio));
         if (cand.length >= 2) {
@@ -9477,7 +9489,8 @@ function interacaoRodada3(sis, S, r4) {
     spec.conta = c.conta_id;
     // A correção leva a baixa do original (o transporte), sem o "Já pago em" (PAGAMENTO_NA_CORRECAO).
     (spec.parcelas || []).forEach((q) => { delete q.pago; });
-    return corrigir(e, spec, 'a conta do avulso pago trocada de lado', { recusaEsperada: ['TIPO_DA_PARCELA_PAGA'] });
+    // Com o lançamento no período fechado e a política BLOQUEIA, a recusa é a do fechado (antes do conflito).
+    return corrigir(e, spec, 'a conta do avulso pago trocada de lado', { recusaEsperada: ['TIPO_DA_PARCELA_PAGA', 'PERIODO_BLOQUEADO'] });
   }
   if (y < 0.7) {
     // Os rateios (eventos RATEIO) de cada lançamento, na ordem da cadeia; o que já foi substituído por um de depois.
@@ -9494,7 +9507,7 @@ function interacaoRodada3(sis, S, r4) {
     if (!spec) return null;
     spec.data = entreDatas(r4, a.depois, HOJE);
     if (spec.data === a.e.event_date) return null;
-    return corrigir(a.e, spec, 'o rateio substituído corrigido para depois do re-rateio', { recusaEsperada: ['RATEIO_SUBSTITUIDO'] });
+    return corrigir(a.e, spec, 'o rateio substituído corrigido para depois do re-rateio', { recusaEsperada: ['RATEIO_SUBSTITUIDO', 'PERIODO_BLOQUEADO'] });
   }
   const f = sorteio(r4, rateaveis(S).filter((x) => ARREND(S, x) && x.pasture_id && x.competencia_inicio && x.competencia_fim));
   if (!f) return null;

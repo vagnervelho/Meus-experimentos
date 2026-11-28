@@ -2213,8 +2213,16 @@ var EventService = (function () {
     }
     // A composição da base por dias (os trechos de cada animal no dia do rateio; na correção sem mudança, a do original): a parte de
     // cada passagem de quem saiu e voltou é dela, e um fato lançado depois não a muda (revisão da Fase 4, rodada 3, achado 2). O
-    // rateio com um animal só (DIRETO) grava a base em valor e não se reparte.
-    ctxEv.composicaoDias = r.criterio === 'DIAS_PERMANENCIA' && r.itens.length && b.composicao ? b.composicao : null;
+    // rateio pelos dias com um animal só (DIRETO: a base gravada em valor) grava os trechos dele explícitos (sem o padrão, que é
+    // da base em dias), e a alocação inteira dele se reparte entre as passagens pelos dias do mesmo jeito.
+    var porDias = r.criterio === 'DIAS_PERMANENCIA' || (r.criterio === 'DIRETO' && crit === 'DIAS_PERMANENCIA');
+    var comp = porDias && r.itens.length && b.composicao ? b.composicao : null;
+    if (comp && r.criterio === 'DIRETO') {
+      var todos = {};
+      b.itens.forEach(function (x) { todos[x.animal_id] = Array.isArray(comp.animais[x.animal_id]) ? comp.animais[x.animal_id] : [[comp.inicio, x.base]]; });
+      comp = { inicio: comp.inicio, animais: todos };
+    }
+    ctxEv.composicaoDias = comp;
     if (baseZero) avisoItem_(m, null, 'RATEIO_BASE_ZERO', 'Base zero: ' + b.motivo + '. Nada será alocado, e o lançamento ' + nomeFin + ' fica inteiro como "sem alocar aos animais".');
     // O período fechado: o rateio que valia no fechamento muda (o registro datado até ele; a correção que tira ou põe um).
     var alocNova = {};

@@ -5959,7 +5959,7 @@ estática dentro do orçamento (página inicial montada com 369 KB de 450 KB; Fi
 ## 66. Conserto da revisão da Fase 4, rodada 3 — `FinancialService` (as marcas de um lançamento só, a composição da base por dias, o depósito do dia, o arrendamento no período do aluguel), `Conciliacao` (`partesPorDias` pela composição gravada), `Rateio` (`composicao_`, `trechosDe`, `FALTA_NO_RATEIO` dos que receberam), `EventService` (`rateio_`: a composição, `RATEIO_SUBSTITUIDO`, `ARRENDAMENTO_FORA_DO_PERIODO`; `transportarBaixas_`: `TIPO_DA_PARCELA_PAGA`; `encontroMudado_`: a frase; o payload `deducoes` com a marca), `Correcao` (`RATEIO.bases` com a composição), `Caixa` (`RETENCAO_MAIOR_QUE_RECEBIMENTO` na baixa, `saldoEm`, `itens_mensagem`), `Custos` (a margem por arroba pelo rendimento padrão), `AuditService` (`avisoDosParametros_`, `PARAMETROS_DO_FECHADO`, a correção de cadastro desde o marco zero, o bloco do histórico), `Timeline` (`semPresenca`), `Config` e `AnimalService` (a justificativa do pedido como a do aviso), `Components` (`UI.tabela` sem cortar, `data-tabela`, o eixo das barras), `Financial` (a paginação das listas, os cartões dos vencidos, a frase dos itens do alerta); `tests/revisao3.fase4.caixa.test.js`, `tests/revisao3.fase4.rateio.test.js`, `tests/revisao3.fase4.telas.test.js`, `tests/ui/revisao3.fase4.test.js`, `tests/apoio-fuzz.js`, `tests/fase2.fuzz.test.js`
 
 17 achados (2 altos, 10 médios e 5 baixos), todos CORRIGIDOS. Cada um tem o teste do caminho, escrito antes do conserto e conferido
-falhando no código de antes (uma cópia do `HEAD` com os testes novos: 5 + 7 + 6 testes de servidor e 4 de navegador, os dois do achado 8 a 1280 e a 360 px). Nenhuma rota
+falhando no código de antes (uma cópia do `HEAD` com os testes novos: 5 + 8 + 6 testes de servidor e 4 de navegador, os dois do achado 8 a 1280 e a 360 px). Nenhuma rota
 nova (78), nenhum tipo de evento nem coluna nova; três códigos novos (`TIPO_DA_PARCELA_PAGA`, `RATEIO_SUBSTITUIDO`,
 `ARRENDAMENTO_FORA_DO_PERIODO`); dois campos novos de payload (`VENDA.deducoes[].retida`, `RATEIO.composicao_dias`).
 
@@ -5987,7 +5987,8 @@ rateio novo reparte de outro jeito (CONTRATOS 57 e 65.1). A correção sem mudan
 base (`Correcao 'RATEIO.bases'`). A integridade confere a composição contra as alocações (invariante 25, fonte quebrada): só no rateio
 por dias; o início no período; os trechos de cada animal listado em ordem, sem se sobrepor, dentro do período, somando a base dele; o
 animal fora da lista com a base que cabe no período. O rateio gravado antes da composição continua com os dias contados como em D (a
-regra da rodada 2). O DIRETO (um animal só) não a grava.
+regra da rodada 2). O rateio pelos dias com um animal só (DIRETO: a base gravada em valor; o critério pedido no payload) grava os
+trechos dele explícitos (sem o padrão) e se reparte do mesmo jeito; a integridade confere a lista e os trechos, sem a soma.
 
 ### 66.3 O caixa (achados 3, 4, 6 e 14) — `Caixa.tratadorBaixar_`, `EventService.transportarBaixas_`, `encontroMudado_`
 
@@ -6078,4 +6079,10 @@ conta.
   impossível (CONFLICT `INTEGRIDADE_LINHA_DO_TEMPO`, "a chegada na fazenda … está antes do nascimento"): uma recusa do desenho, que o
   oráculo passa a aceitar só nesse caso.
 - **O falso positivo** (achado 16): a chave das parcelas do evento no b1 depois do comando seguinte (`parcelasDoEventoModelo`) inclui a
-  forma de pagamento (as gêmeas de uma baixa em parte desfeita diferem só por ela); a semente 77700107 entra nas fixas.
+  forma de pagamento (as gêmeas de uma baixa em parte desfeita diferem só por ela); a semente 77700107 entra nas fixas, e também a
+  5941 e a 5906 (a exposição à monta e a inseminação aceitas: com o gerador novo, nenhuma das anteriores chegava a elas).
+- **O teste prova o que diz** (achado 2): numa cópia do código com a composição desligada (`Rateio.trechosDe` sem os trechos: a parte
+  pelos dias recontados, a regra de antes), o oráculo da passagem encerrada acusa a compra de volta que muda a passagem vendida
+  (semente 13000402, passo 68, com a interação da volta mais frequente na cópia: `PASSAGEM_ENCERRADA:MUDOU`); com o conserto, a mesma
+  semente passa. Os 19 testes de servidor e os 4 de navegador desta seção falham no código de antes (`0a558ef`) pela asserção do
+  achado (os de navegador com só o `data-tabela` da raiz da tabela posto na cópia, para os encontrar).

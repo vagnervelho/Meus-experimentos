@@ -169,6 +169,7 @@ var Conciliacao = (function () {
             base_total: r.base_total === undefined ? null : r.base_total,
             // A composição da base por dias gravada no rateio (Rateio.trechosDe; revisão da Fase 4, rodada 3, achado 2).
             composicao: er.payload_json && er.payload_json.composicao_dias && typeof er.payload_json.composicao_dias === 'object' ? er.payload_json.composicao_dias : null,
+            criterio_pedido: er.payload_json && !vazio_(er.payload_json.criterio_pedido) ? er.payload_json.criterio_pedido : null,
             alocacoes: alocs.map(function (a) { return { animal_id: a.animal_id, valor: a.valor_alocado || 0, base: a.base_valor === undefined ? null : a.base_valor }; }),
           };
         }),
@@ -290,7 +291,8 @@ var Conciliacao = (function () {
    * valor_animal}}], na ordem das passagens.
    */
   function partesPorDias(fx, l, r, a, ps, D) {
-    if (!r || r.criterio !== 'DIAS_PERMANENCIA' || vazio_(r.periodo_inicio) || vazio_(r.periodo_fim) || l.pre_marco_zero === true) return null;
+    var porDias = !!r && (r.criterio === 'DIAS_PERMANENCIA' || (r.criterio === 'DIRETO' && r.criterio_pedido === 'DIAS_PERMANENCIA'));
+    if (!porDias || vazio_(r.periodo_inicio) || vazio_(r.periodo_fim) || l.pre_marco_zero === true) return null;
     var ini = r.periodo_inicio;
     var fim = r.periodo_fim;
     var lista = (ps || []).filter(function (p) { return !p.historica && p.entrada.data <= D; });

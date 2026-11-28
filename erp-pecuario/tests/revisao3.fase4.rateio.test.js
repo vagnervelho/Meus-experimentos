@@ -191,3 +191,26 @@ test('achado 10: o re-rateio pelo valor digitado do saldo de abertura entre os a
   assert.equal(a3.custo_aquisicao_origem, 'DESCONHECIDO');
   assert.deepEqual(['1', '2'].map((b) => s.tabela('ANIMAIS').find((a) => a.animal_id === id[b]).custo_aquisicao), [250000, 250000]);
 });
+
+test('achado 2, o rateio pelos dias com um animal só (DIRETO): a volta lançada depois não leva a alocação da passagem vendida para a nova', () => {
+  const s = C.montar('2027-05-01');
+  const viz = s.ok('parceiro.salvar', { campos: { nome: 'Vizinho', tipos: 'ARRENDADOR' } }).partner_id;
+  s.ok('pasto.salvar', { pasture_id: S.PASTOS.B, campos: { posse: 'ARRENDADO', arrendador_id: viz, area_hectares: 20 }, justificativa: 'Arrendado' });
+  const forn = s.ok('parceiro.salvar', { campos: { nome: 'Recriador', tipos: 'FORNECEDOR' } }).partner_id;
+  const comp = s.ok('parceiro.salvar', { campos: { nome: 'Frigo', tipos: 'COMPRADOR' } }).partner_id;
+  const cp = s.ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2027-05-01', partner_id: forn, pasto_destino_id: S.PASTOS.B, modalidade: 'CABECA', preco_unitario: 300000, valor_animais: 300000 }, animais: [g('A1')], parcelas: [{ data_vencimento: '2027-05-01' }] });
+  const id = cp.animais[0].animal_id;
+  s.hoje('2027-06-10');
+  s.ok('evento.registrar', { tipo: 'VENDA', campos: { event_date: '2027-06-10', partner_id: comp, finalidade: 'ABATE', modalidade: 'CABECA', preco_unitario: 400000, valor_bruto: 400000 }, animais: [{ animal_id: id }], parcelas: [{ data_vencimento: '2027-06-10' }] });
+  s.hoje('2027-08-01');
+  const l = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2027-06-01', conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 122000, pasture_id: S.PASTOS.B, partner_id: viz, competencia_inicio: '2027-06-01', competencia_fim: '2027-07-31', descricao: 'Arrendamento jun-jul' }, parcelas: [{ data_vencimento: '2027-06-05', pago_em: '2027-06-05' }] });
+  const F = s.finDo(l.event_id)[0].financial_id;
+  s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2027-08-01', financial_id: F } });
+  assert.deepEqual(s.tabela('RATEIOS').filter((r) => r.financial_id === F).map((r) => r.criterio), ['DIRETO'], 'um animal só: DIRETO');
+  assert.deepEqual(passagensDe(s, id, '2027-08-01').map((x) => [x.alimentacao, x.resultado]), [[122000, -22000]]);
+  s.hoje('2027-08-05');
+  s.ok('evento.registrar', { tipo: 'OUTRA_ENTRADA', campos: { event_date: '2027-07-20', description: 'Voltou do comprador' }, animais: [{ animal_id: id, pasto_destino_id: S.PASTOS.B }] }, C.TODOS);
+  const ps = passagensDe(s, id, '2027-08-05');
+  assert.deepEqual(ps.map((x) => x.alimentacao), [122000, 0], 'a alocação inteira fica com a passagem vendida (os 9 dias dela)');
+  assert.equal(ps[0].resultado, -22000, 'o resultado da venda não muda');
+});
