@@ -5754,3 +5754,25 @@ cruas (`rateioMexeNoFechadoModelo`).
 - Sem regra de vencimento × data (o desenho não a tem); o contrato foi corrigido.
 - Códigos novos: `RETENCAO_EM_DOIS_RECEBIMENTOS`, `ENCONTRO_DE_CONTAS` (CONFLICT), `PASTO_NAO_ARRENDADO`. A tabela B ganha
   `PARCELAS.desdobramento`.
+
+### 64.7 Teste aleatório e execuções
+
+O gerador (`tests/apoio-fuzz.js`) ganhou a venda com dois recebimentos no dia da retida e o recebimento remarcado para ele (recusas
+esperadas `RETENCAO_EM_DOIS_RECEBIMENTOS`, na faixa do sorteio do encontro de contas que ia para o estorno: as sequências de antes não
+mudam) e o arrendamento pelo pasto arrendado com o arrendador (o mesmo sorteio; às vezes o pasto próprio, recusado). Os oráculos
+novos ou estendidos: os grupos `fluxo` e `tit` no b4 da correção; o dia da divisão congelado no modelo do caixa numa data
+(`diaDaDivisaoModelo`); o rateio do período fechado (`rateioMexeNoFechadoModelo`); os vencidos no saldo projetado do fluxo e do
+alerta; a alocação de quem ainda não estava no rebanho no não alocado numa data; o total do custo acumulado pelas linhas; o "—" dos
+grupos e do custo do patrimônio. As sementes fixas ganham a 5716 (nenhuma das 40 anteriores chegava a aceitar uma primeira
+identificação depois da mudança do gerador do arrendamento).
+
+Leva desta etapa, com o código final congelado (o resumo de `src/*.js` e do motor do teste conferido igual antes e depois):
+**300 sementes novas × 100 passos** (12300000 a 12300299, 4 processos de 75): 19.462 aceitos, 8.555 recusados, **0 falhas** — o
+caixa numa data passada pelo modelo em 18.437 passos (4.639 com a parcela dividida depois de D, 1.097 com o saldo observado), o
+saldo projetado conferido 2.790 vezes (2.541 com vencidos, 1.338 negativo), o rateio do período fechado 436 vezes (25 pelo valor de
+quem saiu no mês fechado, a regra nova), o não alocado numa data em 18.437 passos (37 com a alocação de quem ainda não estava no
+rebanho), o total do custo acumulado em 18.437 passos (2.101 sem aquisição conhecida, 12.686 parcial), 11.347 correções sem mudança
+aceitas e conferidas (571.775 consultas conferidas depois delas, com o fluxo e os títulos), 35 títulos iguais conferidos (22 com
+parcela dividida), as recusas esperadas (45 `REFERENCIA_RATEIO`, 15 `PARCELA_RETIDA`, 6 `PARCELA_REPETIDA`, 4
+`RETENCAO_EM_DOIS_RECEBIMENTOS`, 3 `BAIXA_PARCIAL_COM_RETENCAO`, 3 `DEPENDENTE`, 2 `ARRENDAMENTO_POR_DIAS`); a viagem no tempo
+comparou 2.561.602 unidades. Uma leva anterior com o gerador de antes do ajuste da faixa do sorteio foi interrompida (não conta).
