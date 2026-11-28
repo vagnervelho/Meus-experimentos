@@ -15,7 +15,7 @@ no navegador do ambiente de desenvolvimento. Nada foi implantado nem executado n
 fecham depois que o dono rodar `runDiagnostics` e `runAcceptanceTests` na conta dele; na Fase 2, validar as contas de compra e
 venda com um caso real e confirmar a forma de venda (PR-09); na Fase 3, abrir as telas novas no app real, testar o modo curral no
 celular, no curral, cadastrar produtos e protocolos com o veterinário e confirmar PR-06, PR-07, PR-10 e PR-11; na Fase 4, conferir
-as três visões (caixa, resultado e patrimônio) com um mês real, definir os preços de referência, informar o saldo inicial do caixa
+as três visões do dinheiro (caixa, resultado e custo por animal) com um mês real, definir os preços de referência, informar o saldo inicial do caixa
 e fechar o primeiro mês. Detalhes em [`docs/RELATORIO_FASE1.md`](docs/RELATORIO_FASE1.md),
 [`docs/RELATORIO_FASE2.md`](docs/RELATORIO_FASE2.md), [`docs/RELATORIO_FASE3.md`](docs/RELATORIO_FASE3.md) e
 [`docs/RELATORIO_FASE4.md`](docs/RELATORIO_FASE4.md).
@@ -66,7 +66,7 @@ veterinário e o dono decidem, sem prescrever tratamento):
 - As telas novas e a importação são carregadas quando o menu as abre, para a página inicial continuar leve no celular.
 
 O que a Fase 4 acrescenta (o dinheiro da fazenda em três visões que fecham entre si ao centavo: o caixa, o resultado e o
-patrimônio):
+custo por animal; e, ao lado, o valor estimado do rebanho):
 
 - Lançamentos avulsos (energia, diesel, salários, contabilidade, arrendamento de pasto, aportes e retiradas) com parcelas, e o
   plano de contas editável.
