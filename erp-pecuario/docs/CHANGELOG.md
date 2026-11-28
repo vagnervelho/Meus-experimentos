@@ -3054,3 +3054,18 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   recebimento remarcado para ele (recusas esperadas, na faixa do sorteio que ia para o estorno), e o do arrendamento pelo pasto
   arrendado com o arrendador. As sementes fixas (`tests/fase2.fuzz.test.js`) ganham a 5716: com o arrendamento só no pasto arrendado,
   nenhuma das 40 anteriores chegava a aceitar uma primeira identificação (procurada nas sementes 5601 a 5756).
+- Teste aleatório da etapa, com o código final congelado (o resumo de `src/*.js` e do motor do teste igual antes e depois):
+  **300 sementes novas × 100 passos** (12300000 a 12300299, 4 processos de 75): 19.462 aceitos, 8.555 recusados, **0 falhas** (os
+  números de cada oráculo na seção 64.7 do CONTRATOS). Uma leva anterior, com o gerador de antes do ajuste da faixa do sorteio do
+  encontro de contas, foi interrompida e não conta. Depois da leva mudou só o `Financial.html` (o motivo na lista dos títulos só no
+  título sem ação), que o teste aleatório do servidor não carrega.
+- Executado com o código final: `npm test` **1.050 testes, 1.050 aprovados, 0 falhas** (18 min 2 s; as 41 sementes fixas × 60
+  passos: 1.534 aceitos, 721 recusados, 0 falhas). `npm run ui:check`: estática verde (página inicial montada com 369 KB de 450 KB;
+  sob demanda, Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 82 KB, Events 31 KB e Settings 41 KB, de 150 KB
+  cada) e **246 testes de navegador, 246 aprovados, 0 falhas** (10 min 40 s).
+- Decisões (CONTRATOS, seção 64.6): a divisão do título é fato do título e vai no substituto quando a correção não muda o título; o
+  período fechado protege também o custo e o resultado de quem saiu nele; um recebimento só no dia da dedução retida; os vencidos em
+  aberto entram no saldo projetado como devidos hoje; o bloco Financeiro do animal que saiu é pelo rateio de hoje, com a nota do
+  servidor; sem regra de vencimento × data (o contrato foi corrigido). Códigos novos: `RETENCAO_EM_DOIS_RECEBIMENTOS`,
+  `ENCONTRO_DE_CONTAS`, `PASTO_NAO_ARRENDADO`; a tabela B ganha `PARCELAS.desdobramento`. Nenhuma rota nova (78). `docs/fase-0/` não
+  mudou. Esta etapa não fez commit nem push.

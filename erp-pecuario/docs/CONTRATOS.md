@@ -5778,3 +5778,7 @@ aceitas e conferidas (571.775 consultas conferidas depois delas, com o fluxo e o
 parcela dividida), as recusas esperadas (45 `REFERENCIA_RATEIO`, 15 `PARCELA_RETIDA`, 6 `PARCELA_REPETIDA`, 4
 `RETENCAO_EM_DOIS_RECEBIMENTOS`, 3 `BAIXA_PARCIAL_COM_RETENCAO`, 3 `DEPENDENTE`, 2 `ARRENDAMENTO_POR_DIAS`); a viagem no tempo
 comparou 2.561.602 unidades. Uma leva anterior com o gerador de antes do ajuste da faixa do sorteio foi interrompida (não conta).
+
+Execuções com o código final: `npm test` 1.050 testes, 1.050 aprovados, 0 falhas (as 41 sementes fixas × 60 passos: 1.534 aceitos,
+721 recusados, 0 falhas); `npm run ui:check` 246 testes de navegador, 246 aprovados, 0 falhas, e a estática dentro do orçamento
+(página inicial montada com 369 KB de 450 KB; Financial 82 KB de 150 KB).
