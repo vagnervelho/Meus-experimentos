@@ -381,7 +381,11 @@ corrigir) chama `SIMULAR` e o commit envia `dataVersionEsperada` (se mudou → C
   fica ANULADO (fora das listas e da unicidade de brinco).
 - Política de período (FIN-07): resultados são sempre recalculados dos dados vigentes (reapresentação);
   `CONFIGURACOES.fin_bloqueio_ate`: comando que cria/cancela lançamento com competência até essa data, ou mexe em
-  baixa com pagamento até essa data, exige aceite do aviso PERIODO_BLOQUEADO com justificativa.
+  baixa com pagamento até essa data, exige aceite do aviso PERIODO_BLOQUEADO com justificativa. Na implementação (Fase 4):
+  o aviso vale para todo comando que muda um número do período fechado (também a divisão da parcela, o rateio, o preço, o
+  registro sem lançamento que muda o resultado, o custo do rebanho ou o patrimônio de um mês fechado, os parâmetros do
+  saldo inicial e da arroba e a correção de cadastro), e o fechamento é um comando por mês, cumulativo, com justificativa
+  (RN-082 em `05-regras-de-negocio.md`).
 - Edição de cadastro: campos `[cad]` = comando direto + AUDITORIA; campos `*` sensíveis = evento
   AJUSTE_INVENTARIO/CORRECAO_CADASTRO com justificativa (a tela trata os dois no mesmo formulário).
 
@@ -549,11 +553,15 @@ relatório de testes da Fase 1. Segunda linha de defesa: histórico de versões 
      CUSTEIO; resultado realizado (só com saída) = receita alocada − despesas de venda alocadas − aquisição −
      custeio alocado. Mostrar ao lado "custeio não alocado do período".
   Teste automatizado de conciliação entre as visões (resultado acumulado × caixa + a receber − a pagar + custo do
-  rebanho ativo + insumos em estoque − abertura − não operacional).
+  rebanho ativo + insumos em estoque − abertura − não operacional). Na implementação (Fase 4), a identidade completa do
+  `07-financeiro-e-indicadores.md`, seção 2.1 (com a despesa e a receita antecipadas), é função pura conferida depois de
+  cada comando nos testes, e a conciliação também tem tela (Financeiro → Resultado).
 - **Insumos**: viram custo no consumo, não na compra. Compra de insumo = desembolso [ESTOQUE_INSUMOS] (com
   quantidade e movimento de ENTRADA quando `controla_estoque = S`). Aplicação = lançamento automático de consumo
   [CUSTEIO], sem parcela, valor = quantidade × custo unitário congelado, alocado aos animais (igual por cabeça ou
-  proporcional à dose). Serviço ou produto pago no ato = CUSTEIO com parcela. Custo médio/PEPS fora do MVP.
+  proporcional à dose). Serviço ou produto pago no ato = CUSTEIO com parcela. Custo médio/PEPS fora do MVP. Na
+  implementação (Fase 4): a perda, o vencimento e a contagem a menor viram CUSTEIO sem parcela e não alocado, pelo custo
+  unitário congelado no movimento; a sobra não vira receita (`07-financeiro-e-indicadores.md`, seção 5).
 - **Razão único por animal**: ALOCACOES_FINANCEIRAS é a única fonte de leitura de valor por animal; toda alocação
   tem `rateio_id` (COMPRA e VENDA gravam RATEIOS com escopo EVENTO). Invariantes: Σ ≤ valor; 100% obrigatório nos
   lançamentos de COMPRA/VENDA; "não alocado" = valor − Σ, sempre visível. Predicado único de "alocação vigente".
@@ -567,7 +575,8 @@ relatório de testes da Fase 1. Segunda linha de defesa: histórico de versões 
   = lançamentos próprios [AQUISICAO_ANIMAIS] com parceiro e vencimento próprios; rateio pelo critério escolhido.
 - **Venda**: receita = bruto − desconto comercial; cada dedução (frete, comissão, taxas/retenções; tipo em LISTAS,
   sem alíquota codificada) = lançamento [DESPESA_VENDA] com `retida_pelo_comprador`; retida → liquidada
-  automaticamente na baixa da receita (encontro de contas; a tela mostra "depósito esperado"). Receita e cada
+  automaticamente na baixa da receita (encontro de contas; a tela mostra "depósito esperado"; na implementação, um
+  recebimento só no dia de uma dedução retida, e o desconto da baixa não deixa o depósito negativo). Receita e cada
   despesa são rateadas pelo mesmo critério. Peso só do lote: sem PESAGENS por padrão; rateio por peso usa a última
   pesagem individual escalada (estimado) ou cai para CABECAS com aviso.
 - **Fórmulas de negociação** (calculadas na leitura, base rotulada): preço médio/cabeça = valor ÷ qtd; preço/kg vivo

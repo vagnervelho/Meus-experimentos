@@ -131,6 +131,16 @@ Resultado acumulado até D = caixa líquido acumulado até D + a receber em D �
 - Despesa antecipada, líquida de receita antecipada: parte dos lançamentos CUSTEIO com competência posterior a D, menos a parte dos lançamentos OUTRA_RECEITA com competência posterior a D (receita com período, pela regra da 1.1, recebida antes de vencer a competência). O termo não está na identidade resumida do desenho-base; é exigido pela competência por período. No arrendamento anual da 1.1, pago em 05/01, em 31/03: resultado −5.917,81 = caixa −24.000,00 + despesa antecipada 18.082,19.
 - Entradas líquidas não operacionais: Σ lançamentos NAO_OPERACIONAL de tipo RECEITA − Σ de tipo DESPESA.
 
+**Na implementação (Fase 4).** A identidade é uma função pura (`Conciliacao.identidade`), conferida no fim de cada mês e no período
+depois de todo comando dos testes de sistema, em cada passo do teste aleatório (contra um modelo do próprio teste) e em todo fim de
+mês da base de demonstração. Ao contrário do "sem tela no MVP" acima, a conciliação ganhou tela: Financeiro → Resultado mostra,
+para o ano ou o mês, a identidade linha a linha e a ponte de cada mês, só com o que o servidor conferiu (a rota de consulta
+`financeiro.conciliacao` serve também o CT-19 e a conferência do dono). Regra de tempo: em D contam o lançamento com competência até
+D, a parcela paga até D e a saída até D; os lançamentos de evento anterior ao marco zero ficam fora das três visões. A despesa
+antecipada líquida vale para toda natureza de resultado com período (com as regras desta seção, só CUSTEIO e OUTRA_RECEITA têm
+período); dentro do mês, a parte até o dia D usa o maior resto pelos dias, com os centavos que sobram nos primeiros dias, para o fim
+de cada mês ser a soma dos meses. O patrimônio estimado (seção 7) não entra na identidade.
+
 ### 2.2 Caso numérico: uma compra, uma morte, uma venda
 
 Três garrotes, A1, A2 e A3 (códigos internos A-000101 a A-000103).
@@ -292,6 +302,8 @@ O insumo entra no resultado quando é aplicado, não quando é comprado (PR-11).
 3. **Produto ou serviço pago no ato**: lançamento CUSTEIO com parcela, no próprio evento. Caixa no pagamento; custeio na competência; alocação aos animais do evento.
 
 Exemplo: frasco de 50 doses por R$ 90,00 (R$ 1,80 por dose) e vacinação de 30 animais. Casos 1 e 2: caixa −90,00; resultado −54,00; 20 doses (R$ 36,00) em estoque; R$ 1,80 por animal. Caso 3 (frasco lançado direto na vacinação, sobra descartada): caixa e resultado −90,00; R$ 3,00 por animal.
+
+**Na implementação (Fase 4): perda de insumo.** Esta seção não dizia o que acontece com a dose que sai do estoque sem ser aplicada. Decidido pelo princípio do custo no consumo: a perda, o vencimento e a contagem a menor (o acerto do evento ESTOQUE que tira do saldo) gravam um lançamento CUSTEIO sem parcela e sem rateio (custeio não alocado), pelo custo da unidade congelado no movimento; nada no caixa. A sobra na contagem não vira receita. No exemplo, perder as 20 doses que sobraram leva R$ 36,00 do estoque ao custeio não alocado.
 
 ## 6. Custo por animal (§11.2)
 

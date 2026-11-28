@@ -1,4 +1,4 @@
-# Guia de implantação — ERP Pecuário, Fases 1 a 3
+# Guia de implantação — ERP Pecuário, Fases 1 a 4
 
 Para o dono do sistema. Não é preciso conhecer Apps Script: cada passo diz onde clicar, o que deve aparecer e o que
 fazer quando aparece outra coisa. A primeira implantação deve levar menos de uma hora, mais o tempo da importação do
@@ -6,15 +6,18 @@ rebanho (estimativa, ainda não medida na sua conta).
 
 > **Já tem a Fase 1 implantada?** Vá direto à seção 11.1 (atualização para a Fase 2) e depois à 11.2.
 >
-> **Já tem a Fase 2 implantada?** Vá direto à seção 11.2 (atualização para a Fase 3, com o roteiro do modo curral).
+> **Já tem a Fase 2 implantada?** Vá direto à seção 11.2 (atualização para a Fase 3, com o roteiro do modo curral) e depois
+> à 11.3.
+>
+> **Já tem a Fase 3 implantada?** Vá direto à seção 11.3 (atualização para a Fase 4, com o roteiro do fechamento do mês).
 
 > Faça tudo com a **conta Google pessoal que será a dona do sistema**. Só essa conta abre o app; a planilha-banco,
 > os backups e as fotos ficam no Google Drive dela.
 
 Sumário: 1 Criar o projeto · 2 Enviar o código · 3 Os arquivos, um a um · 4 `setup` · 5 `runDiagnostics` ·
 6 `runAcceptanceTests` · 7 Abrir o aplicativo · 8 Marco zero e importação do rebanho · 9 Backup e restauração ·
-10 O que nunca fazer na planilha · 11 Atualizar o sistema depois (11.1 Fase 2; 11.2 Fase 3 e o modo curral) · 12 Quando
-algo der errado.
+10 O que nunca fazer na planilha · 11 Atualizar o sistema depois (11.1 Fase 2; 11.2 Fase 3 e o modo curral; 11.3 Fase 4 e o
+fechamento do mês) · 12 Quando algo der errado.
 
 ---
 
@@ -35,7 +38,7 @@ Mantenha o projeto no **projeto Cloud padrão** que o Apps Script cria. Não é 
 ## 2. Enviar o código
 
 Há dois caminhos. O recomendado é o `clasp`, a ferramenta oficial do Google, pelo script `npm run gas:push` (o mesmo
-fluxo que você já usou no Inbox Intelligence). A cópia manual funciona, mas são 38 arquivos e cada atualização exige
+fluxo que você já usou no Inbox Intelligence). A cópia manual funciona, mas são 47 arquivos e cada atualização exige
 repetir tudo.
 
 ### 2.1 Pelo `npm run gas:push` (recomendado)
@@ -59,7 +62,7 @@ repetir tudo.
    terminal, na mesma execução.
 5. O script mostra a conta e o projeto e pergunta *"Enviar src/ para esse projeto, substituindo todos os arquivos dele,
    e publicar o Web App (acesso: somente você)? [s/N]"*. Confira e responda `s`.
-6. O clasp envia os 38 arquivos (os 24 `.js` viram `.gs`, mais os 13 `.html` e o manifesto), apaga o `Código.gs` vazio
+6. O clasp envia os 47 arquivos (os 32 `.js` viram `.gs`, mais os 14 `.html` e o manifesto), apaga o `Código.gs` vazio
    do projeto novo e publica o Web App. No fim aparece a URL `https://script.google.com/macros/s/…/exec`. Guarde-a.
 7. Recarregue o editor do Apps Script e abra **Serviços** na barra lateral: devem aparecer **Sheets** e **Drive**. Se
    algum faltar, adicione-o ali (*Google Sheets API* v4 com o nome `Sheets`; *Drive API* v3 com o nome `Drive`).
@@ -81,8 +84,8 @@ cada publicação gasta uma das 200 versões que o Apps Script guarda); `--yes` 
 3. Para cada arquivo `src/*.html`: **+** → **HTML** → o nome **sem** `.html`, com as maiúsculas exatamente como na
    tabela (`Index`, `Styles`, `JavaScript`...: a página carrega as partes pelo nome) → cole → Ctrl+S.
 4. Apague o `Código.gs` inicial (três pontinhos ao lado do nome → *Excluir*).
-5. Copie cada arquivo da visualização *Raw* do GitHub, para não levar formatação junto. Confira no fim: 24 arquivos
-   `.gs`, 13 `.html` e o manifesto.
+5. Copie cada arquivo da visualização *Raw* do GitHub, para não levar formatação junto. Confira no fim: 32 arquivos
+   `.gs`, 14 `.html` e o manifesto.
 6. Confira os **Serviços** como no passo 2.1.7.
 7. Publique o Web App: **Implantar** → **Nova implantação** → tipo **App da Web** → *Executar como*: **Eu** → *Quem
    pode acessar*: **Somente eu** → **Implantar**. Nunca escolha "Qualquer pessoa".
@@ -107,27 +110,35 @@ todos precisam estar presentes; um que falte faz a função parar com erro.
 | Arquivo em `src/` | Nome no editor | O que faz | Depende de |
 |---|---|---|---|
 | `Code.js` | `Code` | As oito funções que você executa ou que o Google chama: `doGet`, `api`, `setup`, `runAcceptanceTests`, `runDiagnostics`, `verifyIntegrity`, `trgManutencaoDiaria`, `trgIntegridadeSemanal`; cada uma confere primeiro se quem chama é o dono | Api, AuditService, Maintenance, TestRunner |
-| `Api.js` | `Api` | Porta única do aplicativo: confere o dono, encaminha cada pedido da tela ao serviço certo, devolve sempre uma resposta padronizada, guarda rascunhos, monta a página inicial (compactada) e entrega as telas carregadas sob demanda (Importação, Pesagens, Sanidade, Reprodução) | AnimalService, AuditService, Config, Database, EventCatalog, EventService, FileService, HealthService, ImportService, InventoryService, Maintenance, PastureService, ReproductionService, TestRunner, UnitOfWork, Utils, Validation, WeightService |
-| `Config.js` | `Config` | Parâmetros, listas, categorias e parceiros (cadastros das Configurações) | AuditService, EventService, Schema, Timeline, UnitOfWork, Utils, Validation |
+| `Api.js` | `Api` | Porta única do aplicativo: confere o dono, encaminha cada pedido da tela ao serviço certo, devolve sempre uma resposta padronizada, guarda rascunhos, monta a página inicial (compactada) e entrega as telas carregadas sob demanda (Importação, Pesagens, Sanidade, Reprodução, Financeiro, Histórico de eventos e Configurações) | AnimalService, AuditService, Caixa, Conciliacao, Config, Custos, Database, EventCatalog, EventService, Fechamento, FileService, FinancialService, HealthService, Identificacao, ImportService, InventoryService, Maintenance, PastureService, Patrimonio, ReproductionService, TestRunner, UnitOfWork, Utils, Validation, WeightService |
+| `Config.js` | `Config` | Parâmetros, listas, categorias, parceiros e o plano de contas (cadastros das Configurações); a data do fechamento passa pela mesma regra do Financeiro | AuditService, EventService, Fechamento, Schema, Timeline, UnitOfWork, Utils, Validation |
 | `Schema.js` | `Schema` | Gerado automaticamente: as 34 abas da planilha-banco, colunas, tipos, listas fechadas e valores iniciais. Não edite à mão | — |
 | `Database.js` | `Database` | Leitura e gravação na planilha pelas três formas de gravação, conversão de tipos, teste de ida e volta dos valores, trava (lock), relógio, identificadores e propriedades | Schema, Utils, Validation |
 | `Repository.js` | `Repository` | Quais linhas valem, índices em memória, contadores (número do evento, código do animal) | Schema, Validation |
 | `UnitOfWork.js` | `UnitOfWork` | Toda gravação: trava, registro da operação, as três fases, recuperação de operação interrompida, proteção contra envio repetido, leitura conferida | AuditService, Repository, Schema, Utils, Validation |
-| `AuditService.js` | `AuditService` | Trilha de auditoria (eventos, ajustes e alterações), verificação de integridade (26 conferências, inclusive linha do tempo, partos, genealogia, as contas do financeiro e, desde a Fase 3, pesagens, aplicações, estoque de insumos e registros reprodutivos), reparo, e a trava que confere cada gravação antes de gravar | EventCatalog, EventService, FinancialService, HealthService, Repository, ReproductionService, Schema, Timeline, UnitOfWork, Utils, Validation |
+| `AuditService.js` | `AuditService` | Trilha de auditoria (eventos, ajustes e alterações), verificação de integridade (26 conferências, inclusive linha do tempo, partos, genealogia, as contas do financeiro e, desde a Fase 3, pesagens, aplicações, estoque de insumos e registros reprodutivos e, desde a Fase 4, lançamentos avulsos, baixas, divisões de parcela, rateios e preços), reparo, a trava que confere cada gravação antes de gravar e o aviso do mês fechado | AnimalService, Caixa, Conciliacao, EventCatalog, EventService, FinancialService, HealthService, Patrimonio, Rateio, Repository, ReproductionService, Schema, Timeline, UnitOfWork, Utils, Validation |
 | `EventCatalog.js` | `EventCatalog` | A definição dos tipos de evento (campos, regras, quem aparece no formulário, nome de cada lançamento) | Utils, Validation |
-| `EventService.js` | `EventService` | Registrar, corrigir, estornar e simular eventos: entradas, nascimento, compra, venda, transferência, morte, descarte, identificação, marcação e ajustes; na Fase 3, pesagem, sanidade, estoque de insumos, reprodução, desmama, castração e ocorrência; brinco único, genealogia, avisos com confirmação, guarda de duplicidade, histórico importado | AnimalService, AuditService, EventCatalog, FileService, FinancialService, HealthService, InventoryService, PastureService, ReproductionService, Schema, Timeline, UnitOfWork, Utils, Validation, WeightService |
-| `FinancialService.js` | `FinancialService` | O dinheiro de cada evento: lançamentos, parcelas (a pagar e a receber), rateio entre os animais ao centavo, a conta da negociação de compra e de venda (por cabeça, kg, arroba de peso vivo ou de carcaça, lote), deduções da venda, as conferências que garantem que os valores fecham, o custo do animal na ficha | EventCatalog, Timeline, Utils, Validation |
-| `HealthService.js` | `HealthService` | Sanidade: cadastro de produtos (insumos) e protocolos, estoque, dose, consumo e custo da aplicação, carência, agenda sanitária e alertas | AnimalService, AuditService, Config, InventoryService, Schema, UnitOfWork, Utils, Validation |
+| `EventService.js` | `EventService` | Registrar, corrigir, estornar e simular eventos: entradas, nascimento, compra, venda, transferência, morte, descarte, identificação, marcação e ajustes; na Fase 3, pesagem, sanidade, estoque de insumos, reprodução, desmama, castração e ocorrência; na Fase 4, lançamento financeiro avulso, rateio e valor de abertura pela tabela de preços; brinco único, genealogia, avisos com confirmação, guarda de duplicidade, histórico importado | AnimalService, AuditService, Caixa, Correcao, EventCatalog, FileService, FinancialService, HealthService, InventoryService, PastureService, Patrimonio, Rateio, ReproductionService, Schema, Timeline, UnitOfWork, Utils, Validation, WeightService |
+| `Correcao.js` | `Correcao` | Desde a Fase 3: o ponto único da correção de um lançamento (a entrada sem mudança, o que muda e o que fica do original, como o custo e a baixa já gravados) | EventCatalog, FinancialService, Rateio, Timeline, Utils, Validation |
+| `Identificacao.js` | `Identificacao` | Desde a Fase 3: o resolvedor único do brinco numa data (o curral, o tronco, o seletor, as buscas e a importação acham o animal pelo brinco que ele usava naquele dia) | AnimalService, EventCatalog, InventoryService, Timeline, UnitOfWork, Utils, Validation |
+| `FinancialService.js` | `FinancialService` | O dinheiro de cada evento: lançamentos, parcelas (a pagar e a receber), rateio entre os animais ao centavo, a conta da negociação de compra e de venda (por cabeça, kg, arroba de peso vivo ou de carcaça, lote), deduções da venda, as conferências que garantem que os valores fecham, a lista e o detalhe dos lançamentos do Financeiro | AnimalService, Caixa, Conciliacao, EventCatalog, FileService, Rateio, Timeline, UnitOfWork, Utils, Validation |
+| `Caixa.js` | `Caixa` | Desde a Fase 4: contas a pagar e a receber, baixa (inteira, em parte, em lote), desfazer, divisão da parcela, encontro de contas da venda, fluxo de caixa realizado e previsto e os alertas financeiros | AnimalService, AuditService, Config, FinancialService, Rateio, UnitOfWork, Utils, Validation |
+| `Rateio.js` | `Rateio` | Desde a Fase 4: o rateio de custos compartilhados entre os animais (por cabeça, peso vivo, dias de permanência ou valor digitado), o arrendamento pelos dias no pasto e o rateio desatualizado | AnimalService, InventoryService, Timeline, Utils |
+| `Conciliacao.js` | `Conciliacao` | Desde a Fase 4: as três visões do dinheiro (caixa, resultado e estoques no custo), a conferência de que fecham ao centavo e o resultado do mês e do ano por competência | AnimalService, Rateio, Timeline, UnitOfWork, Utils, Validation |
+| `Custos.js` | `Custos` | Desde a Fase 4: custo por animal e por pasto, resultado de cada animal que saiu e o bloco Financeiro da ficha | AnimalService, Conciliacao, Timeline, UnitOfWork, Utils, Validation |
+| `Patrimonio.js` | `Patrimonio` | Desde a Fase 4: preços de referência, o valor estimado do rebanho em qualquer data com a cobertura e o valor de abertura do rebanho inicial pela tabela | AnimalService, AuditService, Conciliacao, Config, Custos, EventService, InventoryService, Timeline, UnitOfWork, Utils, Validation |
+| `Fechamento.js` | `Fechamento` | Desde a Fase 4: fechar e reabrir o mês do financeiro, com a justificativa, e a lista dos meses com a situação de cada um | AuditService, Caixa, Conciliacao, Config, UnitOfWork, Utils, Validation |
+| `HealthService.js` | `HealthService` | Sanidade: cadastro de produtos (insumos) e protocolos, estoque, dose, consumo e custo da aplicação, carência, agenda sanitária e alertas | AnimalService, AuditService, Conciliacao, Config, InventoryService, Schema, Timeline, UnitOfWork, Utils, Validation |
 | `ReproductionService.js` | `ReproductionService` | Reprodução: partos, estações de monta, situação de cada fêmea, previsão de parto, indicadores da estação, lista de fêmeas e alertas, regras de manejo (touro castrado, desmama e castração repetidas) | AnimalService, AuditService, Config, Timeline, UnitOfWork, Utils, Validation |
 | `WeightService.js` | `WeightService` | Pesagens: ganho, ganho médio diário (GMD), curva, projeção de peso e a tela de desempenho (por pasto, por categoria, por lote, evolução mensal) | AnimalService, Config, EventCatalog, InventoryService, Timeline, UnitOfWork, Utils, Validation |
 | `Timeline.js` | `Timeline` | Linha do tempo de cada animal (ordem dos eventos e o que pode vir depois do quê), situação atual calculada pelos eventos, rebanho e pasto numa data, dias de permanência, situação reprodutiva e saldo de insumos | Config, FinancialService, HealthService, Repository, Schema, Utils, Validation |
-| `AnimalService.js` | `AnimalService` | Lista do rebanho, ficha do animal (inclusive peso, sanidade, reprodução, custo de aquisição e lançamentos), árvore genealógica, edição com auditoria, animal de fora do rebanho (touro de sêmen, mãe de outra fazenda) | AuditService, Config, EventCatalog, EventService, FinancialService, HealthService, ReproductionService, Schema, Timeline, UnitOfWork, Utils, Validation, WeightService |
+| `AnimalService.js` | `AnimalService` | Lista do rebanho, ficha do animal (inclusive peso, sanidade, reprodução, custo de aquisição e lançamentos), árvore genealógica, edição com auditoria, animal de fora do rebanho (touro de sêmen, mãe de outra fazenda) | AuditService, Config, Custos, EventCatalog, EventService, HealthService, ReproductionService, Schema, Timeline, UnitOfWork, Utils, Validation, WeightService |
 | `PastureService.js` | `PastureService` | Propriedades, pastos (próprios e arrendados), lista e painel do pasto em qualquer data | AnimalService, AuditService, Config, InventoryService, Schema, Timeline, UnitOfWork, Utils, Validation |
-| `InventoryService.js` | `InventoryService` | Posição do rebanho hoje e numa data, quem pode receber cada lançamento, números da Visão geral (movimento do período, a pagar e a receber), alertas (inclusive os sanitários e os de parto) | AnimalService, EventCatalog, FinancialService, HealthService, ReproductionService, Timeline, UnitOfWork, Utils, Validation |
-| `ImportService.js` | `ImportService` | Importação de planilhas de animais, do histórico (compras, vendas, transferências, nascimentos e mortes) e do manejo (pesagens, sanidade, reprodução e ocorrências): leitura, colunas, validação, duplicidades, aprovação, lotes, conclusão, desfazer, relatório e conferência com o marco zero | AuditService, EventCatalog, EventService, Maintenance, Repository, Schema, Timeline, UnitOfWork, Utils, Validation |
+| `InventoryService.js` | `InventoryService` | Posição do rebanho hoje e numa data, quem pode receber cada lançamento, números da Visão geral (movimento do período, a pagar e a receber), alertas (inclusive os sanitários, os de parto e, desde a Fase 4, os financeiros) | AnimalService, Caixa, EventCatalog, FinancialService, HealthService, Identificacao, ReproductionService, Timeline, UnitOfWork, Utils, Validation |
+| `ImportService.js` | `ImportService` | Importação de planilhas de animais, do histórico (compras, vendas, transferências, nascimentos e mortes) e do manejo (pesagens, sanidade, reprodução e ocorrências): leitura, colunas, validação, duplicidades, aprovação, lotes, conclusão, desfazer, relatório e conferência com o marco zero | AuditService, EventCatalog, EventService, Identificacao, Maintenance, Repository, Schema, Timeline, UnitOfWork, Utils, Validation |
 | `FileService.js` | `FileService` | Google Drive: pastas do sistema, planilhas, cópias, lixeira, leitura de arquivos; fotos e documentos do animal, do lançamento e dos lançamentos financeiros (nota fiscal, GTA, boleto) | AuditService, Schema, UnitOfWork, Utils, Validation |
 | `Maintenance.js` | `Maintenance` | Configuração inicial (`setup`), backup, retenção, restauração, rotina diária e semanal, gatilhos, estado do sistema | AuditService, Database, FileService, Schema, Timeline, UnitOfWork, Utils, Validation |
-| `TestRunner.js` | `TestRunner` | Testes de aceitação, base de demonstração, diagnóstico e página de concorrência, sempre numa base de teste separada | Api, Database, FileService, Maintenance, Schema, UnitOfWork, Utils, Validation |
+| `TestRunner.js` | `TestRunner` | Testes de aceitação, base de demonstração, diagnóstico e página de concorrência, sempre numa base de teste separada | Api, Database, FileService, FinancialService, Maintenance, Schema, UnitOfWork, Utils, Validation |
 | `Utils.js` | `Utils` | Datas `aaaa-mm-dd`, dinheiro em centavos, rateio, brinco, textos e números no formato brasileiro, identificadores | Validation |
 | `Validation.js` | `Validation` | Erros do sistema e mensagens, validação de cada valor pelo tipo da coluna | Schema, Utils |
 
@@ -135,19 +146,20 @@ todos precisam estar presentes; um que falte faz a função parar com erro.
 
 | Arquivo em `src/` | Nome no editor | O que faz | Depende de |
 |---|---|---|---|
-| `Index.html` | `Index` | A página do app; inclui nesta ordem: Styles, JavaScript, Components, Dashboard, Animals, Pastures, Events, Settings. As telas Import, Weights, Health e Reproduction não entram nela: o app as pede ao servidor quando o menu as abre (carga sob demanda) | todas as abaixo |
+| `Index.html` | `Index` | A página do app; inclui nesta ordem: Styles, JavaScript, Components, Dashboard, Animals, Pastures. As telas Events, Settings, Import, Weights, Health, Reproduction e Financial não entram nela: o app as pede ao servidor quando o menu as abre (carga sob demanda) | todas as abaixo |
 | `Styles.html` | `Styles` | Aparência (cores, tamanhos de letra e de toque, celular e computador) | — |
 | `JavaScript.html` | `JavaScript` | Núcleo da tela: conversa com o servidor, dados guardados no aparelho, navegação, rascunhos, menu | Styles |
 | `Components.html` | `Components` | Peças das telas: botões, tabelas, gráficos, formulários do catálogo, seletor de animais, registrar evento | JavaScript |
 | `Dashboard.html` | `Dashboard` | Tela Início (Visão geral) | JavaScript, Components |
-| `Animals.html` | `Animals` | Rebanho (lista, filtros, CSV) e ficha do animal (linha do tempo, peso com a curva, sanidade, reprodução, árvore, edição, fotos) | JavaScript, Components |
+| `Animals.html` | `Animals` | Rebanho (lista, filtros, CSV) e ficha do animal (linha do tempo, peso com a curva, sanidade, reprodução, financeiro com o custo e o resultado, árvore, edição, fotos) | JavaScript, Components |
 | `Pastures.html` | `Pastures` | Pastos e painel do pasto, também numa data passada | JavaScript, Components |
-| `Events.html` | `Events` | Histórico de eventos, detalhe (com o financeiro e os documentos), estorno e correção de qualquer lançamento | JavaScript, Components |
-| `Settings.html` | `Settings` | Configurações: parâmetros, listas, categorias, propriedades, parceiros, sistema (backup, restauração, integridade, diagnóstico) e auditoria | JavaScript, Components |
+| `Events.html` | `Events` | Histórico de eventos, detalhe (com o financeiro, o rateio e os documentos), estorno e correção de qualquer lançamento. Carregada sob demanda desde a Fase 4 | JavaScript, Components |
+| `Settings.html` | `Settings` | Configurações: parâmetros, listas, categorias, propriedades, parceiros, plano de contas, sistema (backup, restauração, integridade, diagnóstico) e auditoria. Carregada sob demanda desde a Fase 4 | JavaScript, Components |
 | `Import.html` | `Import` | Assistente de importação de animais, do histórico de eventos e do manejo (5 telas), com a conferência com o marco zero. Carregada sob demanda | JavaScript, Components |
 | `Weights.html` | `Weights` | Pesagens: desempenho (peso e GMD por pasto, por categoria e por lote, curvas) e o modo curral. Carregada sob demanda | JavaScript, Components |
 | `Health.html` | `Health` | Sanidade: agenda, aplicações, produtos e estoque, protocolos. Carregada sob demanda | JavaScript, Components |
 | `Reproduction.html` | `Reproduction` | Reprodução: fêmeas, diagnóstico no tronco, indicadores, estações de monta; a aba Reprodução da ficha. Carregada sob demanda | JavaScript, Components |
+| `Financial.html` | `Financial` | Financeiro: lançamentos (e o novo lançamento), a pagar e a receber (baixa, baixa em lote, divisão), fluxo de caixa, resultado com a conciliação, custos por animal e por pasto, patrimônio com a tabela de preços, alertas e fechamento do mês. Carregada sob demanda | JavaScript, Components |
 
 ## 4. Executar `setup` (configuração inicial)
 
@@ -231,11 +243,12 @@ completo ao Drive (escopo "drive")..." ou o SP-02 sai `FALHOU`. O que fazer:
 
 ## 6. Executar `runAcceptanceTests` (testes de aceitação)
 
-Os testes de aceitação rodam os cenários das Fases 1 a 3 (nascimento, transferência, compra, venda, estorno, inventário em
+Os testes de aceitação rodam os 27 cenários das Fases 1 a 4 (nascimento, transferência, compra, venda, estorno, inventário em
 data, integridade, rateio na compra, venda por arroba, lançamento retroativo, correção de compra, importação com a
 reconciliação, concorrência, `setup` repetido, corpus de tipos e restauração; na Fase 3, pesagem e ganho de peso, vacinação
-coletiva com estoque e custo, agenda sanitária e carência, estoque de insumos e os indicadores da estação de monta) com os
-serviços reais do Google, numa base de
+coletiva com estoque e custo, agenda sanitária e carência, estoque de insumos e os indicadores da estação de monta; na Fase 4,
+a baixa de parcela que não se perde na correção, a conciliação do caixa com o resultado, a baixa, o fechamento do mês e o
+patrimônio) com os serviços reais do Google, numa base de
 teste nova (`ERP Pecuário — BASE DE TESTE`, na pasta `Testes`). A base real não é tocada; o último cenário confere isso.
 
 1. Função **`runAcceptanceTests`** → **Executar**.
@@ -251,16 +264,19 @@ teste nova (`ERP Pecuário — BASE DE TESTE`, na pasta `Testes`). A base real n
 5. Cenário que FALHOU: o relatório traz o passo e o detalhe. Envie o arquivo; não use o sistema com dados reais até
    entender a falha.
 
-**Base de demonstração (opcional).** Para ver o sistema com 304 animais e 3 anos de eventos (cerca de 410 lançamentos:
+**Base de demonstração (opcional).** Para ver o sistema com 304 animais e 3 anos de eventos (cerca de 580 lançamentos:
 partos, compras, vendas, transferências, mortes, descartes, identificações, correções e estornos; pesagens a cada 120 dias,
-vacinações e vermifugações pelos protocolos, três estações de monta com diagnóstico, desmama, castração e ocorrências) sem
-tocar a base real:
+vacinações e vermifugações pelos protocolos, três estações de monta com diagnóstico, desmama, castração e ocorrências; e, na
+Fase 4, um ano financeiro com energia, diesel, salários, contabilidade, sal rateado, roçada, o arrendamento do pasto do vizinho
+nos meses em que ele tem gado, os preços de referência, as baixas de todos os títulos nos dias 10 e 25 e o penúltimo mês
+fechado) sem tocar a base real:
 em **Configurações do projeto → Propriedades do script**, crie `TEST_PLAN` com o valor `DEMO`; rode `runAcceptanceTests`
 de novo até `completo: true` (são várias execuções: cada uma grava o que cabe em uns 4 minutos e a seguinte continua do
 lançamento em que parou); abra a URL do app com `?ambiente=DEMO` no fim (aparece a faixa "BASE DE TESTE"). Depois apague
 a propriedade `TEST_PLAN` para voltar aos testes de aceitação. Se uma execução parar com `"ok": false`, o campo `falha`
 diz o lançamento recusado: envie o relatório. No relatório final, `demonstracao.manejo` traz o ganho médio diário do
-rebanho, as taxas de cada estação de monta e a cobertura dos protocolos, conferidos pelo próprio teste. Se você já tinha
+rebanho, as taxas de cada estação de monta e a cobertura dos protocolos, e `demonstracao.financeiro` traz a conciliação de
+todo fim de mês, o resultado do ano, o patrimônio mensal e o fechamento, conferidos pelo próprio teste. Se você já tinha
 uma base de demonstração de uma versão anterior, apague a propriedade `DEMO_SPREADSHEET_ID` antes (o plano mudou e a base
 antiga não continua).
 
@@ -520,6 +536,103 @@ de gerar a nova (seção 6, "Base de demonstração"). São cerca de 410 lançam
   Restaurar**, com o motivo) e só então envie o código da Fase 2. O que foi lançado depois do backup se perde e precisa
   ser lançado de novo quando você voltar à Fase 3; anote antes.
 - **Se só as telas novas não abrirem** (passo 5), não volte atrás: mande a captura; o resto do app funciona.
+
+### 11.3 Atualização para a Fase 4 (financeiro)
+
+O que muda para você: o menu ganha **Financeiro**, com as abas **Lançamentos**, **A pagar e a receber**, **Fluxo de caixa**,
+**Resultado**, **Custos**, **Patrimônio**, **Alertas** e **Fechamento**. O app passa a registrar **lançamentos avulsos** (energia,
+diesel, salários, contabilidade, arrendamento de pasto, aportes e retiradas), a **dar baixa** nos títulos (inteira, em parte ou em
+lote, com juros, multa e desconto; desfazer; dividir uma parcela), a **ratear** os custos entre os animais (por cabeça, peso vivo,
+dias de permanência ou valor digitado; o arrendamento pelos dias que cada animal passou no pasto arrendado) e a **fechar o mês**.
+Ele mostra o fluxo de caixa realizado e previsto, o resultado do mês e do ano com a conciliação, o custo e o resultado de cada
+animal e de cada pasto e o patrimônio do rebanho com a cobertura. O **Histórico de eventos** e as **Configurações** passam a ser
+carregados quando você os abre (como as telas da Fase 3). A planilha-banco não muda de forma: as 34 abas, as colunas e os
+parâmetros do financeiro já vieram na Fase 1.
+
+1. **Antes de tudo, um backup.** **Configurações → Sistema → Fazer backup agora**. Anote a data e a hora.
+2. **Envie o código de novo**, como na seção 2 (`git pull` e `npm run gas:push -- --no-deploy`). São agora **47 arquivos**:
+   entraram `Caixa`, `Conciliacao`, `Custos`, `Fechamento`, `Patrimonio` e `Rateio` (Script) e a tela `Financial` (HTML); se você
+   ainda está com a Fase 2, entram também `WeightService`, `Identificacao` e `Correcao` (Script) e `Weights`, `Health` e
+   `Reproduction` (HTML). Na cópia manual, crie os que faltam com o nome exato e substitua o conteúdo de todos os outros.
+3. **Rode `setup` uma vez** (seção 4). Ele não deve criar aba, coluna nem valor inicial. Confira `banco_criado: false`, `abas` e
+   `sementes` sem criação, os dois gatilhos e `integridade` sem erros. A verificação agora confere também o dinheiro que já está
+   gravado (as parcelas, as baixas, o rateio de cada compra e venda refeito ao centavo pelas bases gravadas, a data de cada
+   lançamento contra a do evento): se aparecer erro sem a opção de reparar, alguém mexeu num valor na planilha à mão; restaure o
+   backup do passo 1 ou mande o relatório.
+4. **Rode `runAcceptanceTests`** até `"completo": true` (seção 6). São 27 cenários das Fases 1 a 4 (os novos: a baixa que não se
+   perde na correção, a conciliação do caixa com o resultado, a baixa com o mês fechado e o patrimônio). Envie o relatório JSON e
+   faça a página de concorrência (seção 6, passo 4), se ainda não fez.
+5. **Confira no app** (pela `/dev`; o app aberto mostra "Nova versão disponível" → **Recarregar**):
+   - **As telas abrem.** Toque em **Financeiro**, em **Eventos** (o histórico) e em **Configurações**. Elas não vêm com a página:
+     o app as pede ao servidor na primeira vez (aparece um esqueleto cinza por um instante). **Isto ainda não foi visto no Google
+     de verdade**, e agora vale também para o histórico e as configurações, que você usa todo dia. Se alguma ficar em branco, ou
+     mostrar "Não foi possível abrir…" mesmo com sinal bom e depois de **Tentar de novo**, mande uma captura da tela: o registro
+     de eventos (o botão do topo) continua funcionando, e a correção vem numa versão nova.
+   - **Configurações → Parâmetros**: informe o **Saldo inicial do caixa** e a **Data do saldo inicial do caixa** (o saldo da
+     conta da fazenda num dia que você tem no extrato). Sem ele, o fluxo de caixa mostra o movimento, mas não o saldo.
+   - **Configurações → Plano de contas**: confira as contas (as 29 que vêm prontas costumam bastar). Dá para criar, renomear e
+     desativar; o código de uma conta não muda, e depois do primeiro lançamento a classificação dela trava.
+   - **Financeiro → Patrimônio → Tabela de preços**: **defina os preços de referência** (o que só você pode fazer): o preço geral
+     por kg vivo ou por arroba e, se quiser, o de cada categoria (bezerro, vaca, boi), com a data de início. Se o rebanho inicial
+     entrou sem valor de abertura, **Aplicar o preço do marco zero** dá a ele o valor pela tabela daquele dia (a tela mostra antes
+     o que vai mudar, e dá para desfazer).
+   - **Pastos**: no pasto arrendado, confira que a posse está "Arrendado (alugado)" e que o arrendador está informado; o lançamento do
+     arrendamento só é aceito nesse pasto.
+   - **Configurações → Sistema → Verificar a integridade agora**: "Tudo certo", e anote o tempo que aparece na tela.
+6. **Confira as três visões com um mês real** (o roteiro abaixo) e conte o que bateu e o que não bateu. É a evidência que fecha a
+   Fase 4.
+7. Publique (`npm run gas:push`, sem `--no-deploy`) quando a `/dev` estiver conferida.
+
+**Roteiro do fechamento do mês.** Faça no começo de cada mês, para o mês que acabou. Da primeira vez, escolha um mês já encerrado
+que você tenha no papel (extrato do banco, notas e recibos) e use-o para conferir as três visões.
+
+1. **Lance o que falta.** Em **Financeiro → Lançamentos → Novo lançamento**, lance as despesas e receitas do mês que não vieram de
+   um evento de animal (energia, diesel, salários, contabilidade, manutenção de pasto, o arrendamento do pasto do vizinho, a venda
+   de esterco, um aporte). Use a **data de competência** do mês a que a despesa pertence, e **Já pago em** quando ela já foi paga.
+   Compras, vendas, mortes com custo e aplicações já trouxeram os seus lançamentos.
+2. **Rateie os custos compartilhados.** No detalhe de um lançamento (sal, arrendamento, roçada), **Ratear entre os animais**: o
+   arrendamento vai sozinho pelos dias de permanência no pasto arrendado; o sal, por cabeça no pasto. A tela mostra o valor de
+   cada animal antes de gravar. Se você lançar depois um fato do mesmo período (uma pesagem, uma transferência), o rateio aparece
+   como **desatualizado** nos alertas: confira e, se for o caso, **Ratear de novo** (com a justificativa). O sistema nunca refaz
+   um rateio sozinho.
+3. **Dê as baixas pelo extrato.** Em **Financeiro → A pagar e a receber**, filtre o mês e, para cada linha do extrato, **Dar
+   baixa** no título com a data do pagamento e o valor pago (com juros ou desconto, se houve). **Conferir o valor pago** mostra a
+   conta do servidor antes de gravar. Vários títulos pagos no mesmo dia: marque-os e dê baixa em lote. Pagou só uma parte: baixa
+   em parte (a parcela se divide). No recebimento de uma venda em que o comprador descontou taxas, a baixa já tira o que ele
+   descontou e mostra o **depósito esperado**. Errou uma baixa: **Desfazer a baixa** e dê de novo.
+4. **Confira o caixa.** **Financeiro → Fluxo de caixa**, por mês: o realizado do mês tem de ser o que entrou menos o que saiu no
+   extrato, e o saldo do fim do mês tem de ser o do extrato. Se não bater, procure o pagamento que falta ou a baixa com a data
+   errada.
+5. **Confira o resultado e a conciliação.** **Financeiro → Resultado**, o mês: as receitas e os custos por conta, o caixa ao lado e
+   o que explica a diferença entre os dois (compras de animais e de insumos, a receber, a pagar, a despesa paga antes). O cartão
+   **Conciliação** tem de dizer "Fecha ao centavo" ("caixa, resultado e estoques batem"). Se disser "Não fecha", não feche o mês:
+   mande a captura e o relatório da verificação de integridade.
+6. **Veja os alertas.** **Financeiro → Alertas**: títulos vencidos e a vencer, saldo projetado negativo, rateio desatualizado e
+   lançamento sem conta. Resolva o que for do mês antes de fechar.
+7. **Feche o mês.** **Financeiro → Fechamento** → o mês → **Fechar o mês**, com a justificativa (por exemplo, "conferido com o
+   extrato de outubro"). Fechar um mês fecha também os anteriores; o mês em andamento não fecha. Depois de fechado, **qualquer
+   lançamento que mude um número do mês** (uma baixa, um lançamento, um rateio, uma morte ou pesagem com data no mês, a mudança
+   do saldo inicial ou de um preço) pede uma confirmação com justificativa, que fica na auditoria. Se precisar mexer de verdade,
+   **Reabrir o mês** (também com justificativa), corrija e feche de novo.
+
+**O que contar depois** (é a evidência que fecha a Fase 4): o mês escolhido, o caixa do mês e o saldo do fim do mês comparados com
+o extrato, o resultado do mês comparado com o que você esperava, se a conciliação fechou, os preços de referência que você
+definiu e a cobertura que apareceu no Patrimônio ("N de M valoradas"), e o que atrapalhou.
+
+**Base de demonstração da Fase 3?** Ela não continua com o plano novo: apague a propriedade `DEMO_SPREADSHEET_ID` antes de gerar a
+nova (seção 6, "Base de demonstração"). São cerca de 580 lançamentos, em várias execuções de uns 4 minutos.
+
+**Como voltar atrás.** O código e os dados voltam juntos; nunca só um deles.
+
+- **Antes de gravar qualquer lançamento ou cadastro da Fase 4** (lançamento avulso, baixa, divisão, rateio, preço, valor de
+  abertura pela tabela, conta nova, fechamento): basta enviar de novo o código da Fase 3. `git log --oneline | grep "Fase 3" |
+  head -1` mostra o último commit da Fase 3; `git checkout <esse commit>` e `npm run gas:push`, depois `git checkout -` para voltar
+  ao ramo.
+- **Depois de gravar lançamentos ou cadastros da Fase 4**, a versão da Fase 3 não sabe ler esses tipos. Ainda com o código da Fase
+  4, restaure pelo sistema o backup do passo 1 (seção 9: **Configurações → Sistema → Backups → Restaurar**, com o motivo) e só
+  então envie o código da Fase 3. O que foi lançado depois do backup se perde e precisa ser lançado de novo quando você voltar à
+  Fase 4; anote antes.
+- **Se só as telas sob demanda não abrirem** (passo 5), não volte atrás: mande a captura.
 
 ## 12. Quando algo der errado
 

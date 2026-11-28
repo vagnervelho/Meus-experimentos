@@ -343,6 +343,8 @@ Se um incremento de `DATA_VERSION` se perder, o pior caso é uma tela desatualiz
 
 Camada é propriedade da função, não do arquivo: nos serviços de domínio convivem os tratadores de rota (aplicação) e as regras puras do assunto. Separá-los dobraria a lista sem ganho; o que impede a mistura com a plataforma é o teste estático.
 
+**Na implementação (Fases 3 e 4).** A lista cresceu para 32 arquivos `.js` (o `ReportService` ainda não existe: é da Fase 5). Entraram, todos de domínio e sem globais do Apps Script: na Fase 3, `Identificacao` (o resolvedor único do brinco numa data) e `Correcao` (o ponto único da correção e do fato congelado); na Fase 4, para o `FinancialService` não concentrar o financeiro inteiro, `Caixa` (títulos, baixas, desdobramento, encontro de contas, fluxo de caixa e alertas financeiros), `Rateio` (as bases e as regras do evento RATEIO), `Conciliacao` (as três visões, a identidade do `07-financeiro-e-indicadores.md`, seção 2.1, como função pura, e o resultado por competência), `Custos` (custo por animal e por pasto, resultado por animal), `Patrimonio` (valoração, cobertura e preços de referência) e `Fechamento` (o fechamento do mês). O `FinancialService` ficou com os lançamentos de evento, as parcelas do registro, a negociação de compra e venda, o rateio ao centavo (`ratear`), a lista e o detalhe dos lançamentos e as invariantes do `03b`, seção 14 (e as 21 a 25 da Fase 4). Os contratos de cada um estão em `docs/CONTRATOS.md`.
+
 ### 6.2 Frontend (15 arquivos)
 
 | Arquivo | Papel | Conteúdo | §3.1 |
@@ -356,7 +358,9 @@ Camada é propriedade da função, não do arquivo: nos serviços de domínio co
 
 `Index` é avaliado por `HtmlService.createTemplateFromFile`; os demais entram por `createHtmlOutputFromFile(nome).getContent()`. Orçamento da página inteira: até ~450 KB.
 
-**Telas sob demanda (desde a Fase 3; risco R-31).** A página inicial leva só `Styles`, `JavaScript`, `Components`, `Dashboard`, `Animals`, `Pastures`, `Events` e `Settings`, e o orçamento de ~450 KB vale para ela. `Import` e as telas das Fases 3 a 5 (`Weights`, `Health`, `Reproduction`, `Financial`, `Reports`) são pedidas pela rota `sistema.tela` quando o menu as abre (o catálogo marca o módulo `sob_demanda`), injetadas uma vez e guardadas na memória da página, com orçamento de 150 KB cada; o `ui:check` mede as duas coisas. O modo curral e o diagnóstico no tronco ficam nas telas `Weights` e `Reproduction`, não em `Components`, para não pesar na página inicial; o kit de gráficos fica em `Components`.
+**Telas sob demanda (desde a Fase 3; risco R-31).** A página inicial leva só `Styles`, `JavaScript`, `Components`, `Dashboard`, `Animals` e `Pastures`, e o orçamento de ~450 KB vale para ela. `Import`, `Events` e `Settings` e as telas das Fases 3 a 5 (`Weights`, `Health`, `Reproduction`, `Financial`, `Reports`) são pedidas pela rota `sistema.tela` quando o menu as abre (o catálogo marca o módulo `sob_demanda` e as raízes de rota dele), injetadas uma vez e guardadas na memória da página, com orçamento de 150 KB cada; o `ui:check` mede as duas coisas. O modo curral e o diagnóstico no tronco ficam nas telas `Weights` e `Reproduction`, não em `Components`, para não pesar na página inicial; o kit de gráficos fica em `Components`.
+
+**Na implementação (Fase 4).** `Events` (histórico, detalhe, prévia da correção e estorno; rotas `eventos` e `evento`) e `Settings` (rota `config`) saíram da página inicial, que estava com 428 KB de 450 KB no fim da Fase 3, para dar folga às telas de uso diário; o registro de evento (o botão global) continua na página inicial, porque é do `Components` e a rota `evento/novo` ganha da raiz `evento`. Com isso a página inicial caiu para cerca de 370 KB (a meta de 380 KB é asserção de teste). Que o quadro do HtmlService rode a tela injetada continua hipótese (NV) até a conta do dono; a contingência é voltar a tela ao `Index` e tirar `sob_demanda` do módulo.
 
 ### 6.3 Fora de `src/`
 

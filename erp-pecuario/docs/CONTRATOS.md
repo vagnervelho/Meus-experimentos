@@ -1,4 +1,4 @@
-# Contratos entre módulos (Fases 1 a 3)
+# Contratos entre módulos (Fases 1 a 4)
 
 Interfaces que cada etapa entrega para as seguintes. Uma seção curta por módulo: funções públicas, parâmetros,
 retorno e erros. Quem acrescenta um módulo acrescenta a seção dele aqui. O desenho está em `docs/fase-0/`; este
@@ -248,6 +248,19 @@ nenhum das visões, e as interações da Fase 4 num gerador à parte (o pasto ar
 re-rateio, a venda e a pesagem e a transferência retroativas sob o rateio, o estorno com parcela paga, o período fechado, a correção
 do registro rateado, o avulso com o registro a que se refere e em parcelas digitadas); o conserto do DIRETO parcial no projetor do
 lançamento (seção 61). Nenhuma rota nova (78).
+Fuzz das Fases 1 a 4, passadas 2 e 3: as interações novas no mesmo gerador `r4`, o custo, o caixa e o não alocado numa data passada
+pelo modelo, os números numa data depois de um comando de cadastro, a cadeia do rateio (todo rateio da cadeia segura o animal), o
+registro a que o lançamento se refere lido na versão que vale e a regra VALOR_IGUAL da identificação congelada na correção (seções 62
+e 63). Conserto das três rodadas da revisão da Fase 4 (seções 64 a 66): a divisão do título refeita no substituto, o período fechado
+estendido a todo comando que muda um número fechado (o rateio, o registro sem lançamento, os parâmetros, a correção de cadastro), um
+recebimento só no dia de uma dedução retida, o maior resto e as marcas conferidos pela integridade, o rateio por dias de quem saiu e
+voltou pelos trechos gravados, a perda de insumo como custeio não alocado e os totais sem zero inventado. Fase 4, DOCUMENTAÇÃO DE
+ENTREGA: as seções 55 a 66 conferidas com o código por amostra (as 100 funções `Modulo.funcao` citadas existem no arquivo do módulo; os
+111 códigos de recusa e de integridade citados existem em `src/`, salvo os nomes compostos na hora, `INTEGRIDADE_<checagem>`, e duas
+constantes do teste; os arquivos de teste citados existem; a tabela B tem 32 valores — 18 COPIA, 8 DERIVADO e 6 REGRA — como
+`Correcao.tabela()`); a nota da lacuna do período fechado na seção 64.6 passou a dizer que ela foi fechada na rodada 2 (seção 65.3).
+`Api.rotas()` tem 78 rotas: 51 canônicas (2 ainda de fase futura: `relatorio.obter` e `relatorio.exportar`) e 27 extras. Sem
+mudança de contrato. Relatório: `docs/RELATORIO_FASE4.md`.
 
 ## 1. Regras que valem para todo arquivo de `src/`
 
@@ -5751,7 +5764,8 @@ cruas (`rateioMexeNoFechadoModelo`).
   correção que muda o título não a leva.
 - O período fechado protege também o custo e o resultado de quem saiu nele, pedidos depois: o rateio de qualquer data que mude o
   valor de um animal que saiu até `fin_bloqueio_ate` pede o aviso (a lacuna da passada 1 do fuzz — a saída retroativa num mês fechado —
-  continua registrada: ela muda o custo de quem saiu pelo lado da saída, não do rateio).
+  continuou registrada nesta rodada: ela muda o custo de quem saiu pelo lado da saída, não do rateio; foi fechada na rodada 2, pelo
+  retrato do fechado antes e depois do comando, seção 65.3).
 - O encontro de contas é pelo vencimento: um recebimento só no dia de uma dedução retida (em vez de ligar a dedução a uma parcela, que
   pediria uma coluna nova no modelo de dados).
 - O saldo projetado conta os vencidos em aberto como devidos hoje (07, 2.1); a coluna "vencidos" continua à parte no fluxo.

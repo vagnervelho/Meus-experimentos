@@ -180,6 +180,17 @@ flowchart TD
 |RN-083|O resultado usa `natureza`: aquisição de animais, compra de insumos e não operacional ficam fora do custeio.|§11.3|INVARIANTE|FinancialService|—|CT-19|
 |RN-084|Caixa, resultado e custo por animal conciliam pela identidade de `07-financeiro-e-indicadores.md`.|§11.3|INVARIANTE|FinancialService|—|CT-19|
 
+**Na implementação (Fase 4).** A RN-082 foi estendida: todo comando que muda um número do período fechado pede PERIODO_BLOQUEADO
+com justificativa, e não só o que cria ou cancela lançamento ou mexe em baixa. Pedem também a divisão da parcela no dia fechado, o
+rateio que muda o valor de um animal numa data fechada (inclusive o de quem saiu no fechado, pedido depois), o preço de referência
+com vigência no fechado, o registro sem lançamento que muda o resultado, o custo do rebanho ou o patrimônio de um mês fechado (a
+morte sem custo, a baixa na contagem, a pesagem, o nascimento, a entrada sem valor; no registro, no retroativo, na correção, no
+estorno, no bloco importado e no desfazer), os parâmetros que mudam o saldo ou o patrimônio de um fim de mês fechado (o saldo
+inicial do caixa e a data dele, a arroba) e a correção de cadastro. O bloco importado só com o histórico anterior ao marco zero não
+pede. O fechamento em si é um comando por mês, cumulativo, com a justificativa na AUDITORIA (`docs/CONTRATOS.md`, seções 59, 64.2,
+65.3 e 66). As funções ficaram em `Caixa`, `Rateio`, `Conciliacao`, `Custos`, `Patrimonio` e `Fechamento`, além do
+`FinancialService` (coluna "Onde").
+
 ### 2.12 Patrimônio
 
 |RN|Regra|Origem|Tipo|Onde|Código|CT|

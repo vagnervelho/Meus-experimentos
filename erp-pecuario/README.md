@@ -8,15 +8,17 @@ evento registrado, auditado e reversível por estorno ou correção.
 O desenho técnico (Fase 0) está em [`docs/fase-0/`](docs/fase-0/README.md); o resumo canônico é
 [`docs/fase-0/00-desenho-base.md`](docs/fase-0/00-desenho-base.md).
 
-## Estado atual (17/11/2026)
+## Estado atual (28/11/2026)
 
-**Fases 1 (Fundação), 2 (Motor de eventos) e 3 (Manejo): código entregue neste repositório, testado em Node e no
-navegador do ambiente de desenvolvimento. Nada foi implantado nem executado na conta Google do dono.** As três fases só
-fecham depois que o dono rodar `runDiagnostics` e `runAcceptanceTests` na conta dele; na Fase 2, validar as contas de
-compra e venda com um caso real e confirmar a forma de venda (PR-09); na Fase 3, abrir as telas novas no app real,
-testar o modo curral no celular, no curral, cadastrar produtos e protocolos com o veterinário e confirmar PR-06, PR-07,
-PR-10 e PR-11. Detalhes em [`docs/RELATORIO_FASE1.md`](docs/RELATORIO_FASE1.md),
-[`docs/RELATORIO_FASE2.md`](docs/RELATORIO_FASE2.md) e [`docs/RELATORIO_FASE3.md`](docs/RELATORIO_FASE3.md).
+**Fases 1 (Fundação), 2 (Motor de eventos), 3 (Manejo) e 4 (Financeiro): código entregue neste repositório, testado em Node e
+no navegador do ambiente de desenvolvimento. Nada foi implantado nem executado na conta Google do dono.** As quatro fases só
+fecham depois que o dono rodar `runDiagnostics` e `runAcceptanceTests` na conta dele; na Fase 2, validar as contas de compra e
+venda com um caso real e confirmar a forma de venda (PR-09); na Fase 3, abrir as telas novas no app real, testar o modo curral no
+celular, no curral, cadastrar produtos e protocolos com o veterinário e confirmar PR-06, PR-07, PR-10 e PR-11; na Fase 4, conferir
+as três visões (caixa, resultado e patrimônio) com um mês real, definir os preços de referência, informar o saldo inicial do caixa
+e fechar o primeiro mês. Detalhes em [`docs/RELATORIO_FASE1.md`](docs/RELATORIO_FASE1.md),
+[`docs/RELATORIO_FASE2.md`](docs/RELATORIO_FASE2.md), [`docs/RELATORIO_FASE3.md`](docs/RELATORIO_FASE3.md) e
+[`docs/RELATORIO_FASE4.md`](docs/RELATORIO_FASE4.md).
 
 O que a Fase 1 faz:
 
@@ -63,18 +65,38 @@ veterinário e o dono decidem, sem prescrever tratamento):
   equivalente.
 - As telas novas e a importação são carregadas quando o menu as abre, para a página inicial continuar leve no celular.
 
-Ficam para as fases seguintes ([`docs/fase-0/10-plano-de-implementacao.md`](docs/fase-0/10-plano-de-implementacao.md)):
-baixa de parcelas, rateio de custos compartilhados, fluxo de caixa e resultado (Fase 4); dashboard completo,
-relatórios, XLSX e PDF (Fase 5). O menu mostra só o que já foi entregue.
+O que a Fase 4 acrescenta (o dinheiro da fazenda em três visões que fecham entre si ao centavo: o caixa, o resultado e o
+patrimônio):
+
+- Lançamentos avulsos (energia, diesel, salários, contabilidade, arrendamento de pasto, aportes e retiradas) com parcelas, e o
+  plano de contas editável.
+- Contas a pagar e a receber: baixa inteira, em parte ou em lote, com juros, multa e desconto; desfazer a baixa; dividir uma
+  parcela; o encontro de contas da venda (o que o comprador desconta sai do depósito); o fluxo de caixa realizado e previsto,
+  com o saldo a partir do saldo inicial informado.
+- Rateio dos custos compartilhados entre os animais por cabeça, peso vivo, dias de permanência ou valor digitado, com re-rateio
+  e o aviso de rateio desatualizado; o arrendamento de pasto rateado pelos dias que cada animal passou no pasto arrendado.
+- Custo por animal e por pasto, resultado de cada animal que saiu (por passagem pela fazenda) e o resultado gerencial do mês e do
+  ano por competência, com o caixa ao lado e a conciliação linha a linha.
+- Preços de referência com vigência e o patrimônio do rebanho em qualquer data, com a cobertura ("quantos valorados, quantos com
+  peso estimado, quantos sem referência"), o custo e o negociado ao lado, nunca somados; o valor de abertura do rebanho inicial
+  pelo preço do marco zero, reversível.
+- O fechamento do mês (com justificativa, reversível pela reabertura): depois de fechado, qualquer lançamento que mude um número
+  do mês pede confirmação com justificativa; alertas de títulos vencidos e a vencer, saldo projetado negativo, rateio desatualizado
+  e lançamento sem conta.
+- O histórico de eventos, as configurações e o Financeiro são carregados quando o menu os abre, para a página inicial continuar
+  leve no celular.
+
+Fica para a fase seguinte ([`docs/fase-0/10-plano-de-implementacao.md`](docs/fase-0/10-plano-de-implementacao.md)): dashboard
+completo, relatórios, XLSX e PDF (Fase 5). O menu mostra só o que já foi entregue.
 
 ## Estrutura
 
 | Pasta | Conteúdo |
 |---|---|
-| `src/` | O que vai para o Apps Script: 24 arquivos `.js` (viram `.gs`), 13 `.html` e o manifesto `appsscript.json` |
+| `src/` | O que vai para o Apps Script: 32 arquivos `.js` (viram `.gs`), 14 `.html` e o manifesto `appsscript.json` |
 | `tests/` | Testes em Node (`*.test.js`), harness `vm` com fakes fiéis das APIs do Google (`harness.js`, `fakes/`) e testes de interface com Playwright (`ui/`) |
 | `scripts/` | `push-gas.js` (envio com clasp), `gen-schema.js` (gera `src/Schema.js` dos dicionários de dados), `ui-check.js`, `medir-trava.js` (tempo dos comandos da base de demonstração no Node) |
-| `docs/` | Desenho (`fase-0/`), contratos entre módulos (`CONTRATOS.md`), guia de implantação, relatórios das Fases 1 a 3, registro de alterações |
+| `docs/` | Desenho (`fase-0/`), contratos entre módulos (`CONTRATOS.md`), guia de implantação, relatórios das Fases 1 a 4, registro de alterações |
 
 ## Como rodar os testes
 
@@ -104,7 +126,7 @@ O passo a passo completo, para quem não é especialista em Apps Script, está e
 
 1. Criar um projeto vazio em script.google.com e ativar a Google Apps Script API nas configurações do usuário.
 2. Enviar o código: `npm run gas:push -- <ID do script>` (clasp em versão fixa, pelo Cloud Shell ou por um terminal
-   com Node 22+), ou copiar os 38 arquivos à mão.
+   com Node 22+), ou copiar os 47 arquivos à mão.
 3. No editor: executar `setup`, autorizar, depois `runDiagnostics` e `runAcceptanceTests`, e guardar os relatórios.
 4. Abrir o app pela URL de desenvolvimento (`/dev`) ou pela publicada (`/exec`), cadastrar propriedade e pastos,
    informar a data do marco zero e importar o rebanho.
@@ -114,8 +136,8 @@ navegador (o envio substitui tudo); a planilha-banco não é editada à mão (o 
 
 ## Documentos
 
-- [`docs/GUIA_DE_IMPLANTACAO.md`](docs/GUIA_DE_IMPLANTACAO.md) — implantação, atualização para as Fases 2 e 3 (com o roteiro do modo curral), diagnóstico, aceitação, rotina de backup e restauração.
-- [`docs/RELATORIO_FASE1.md`](docs/RELATORIO_FASE1.md), [`docs/RELATORIO_FASE2.md`](docs/RELATORIO_FASE2.md) e [`docs/RELATORIO_FASE3.md`](docs/RELATORIO_FASE3.md) — o que foi entregue, resultados dos testes, pendências, decisões, limitações e (nas Fases 2 e 3) a revisão adversarial e o teste aleatório.
+- [`docs/GUIA_DE_IMPLANTACAO.md`](docs/GUIA_DE_IMPLANTACAO.md) — implantação, atualização para as Fases 2 a 4 (com o roteiro do modo curral e o do fechamento do mês), diagnóstico, aceitação, rotina de backup e restauração.
+- [`docs/RELATORIO_FASE1.md`](docs/RELATORIO_FASE1.md), [`docs/RELATORIO_FASE2.md`](docs/RELATORIO_FASE2.md), [`docs/RELATORIO_FASE3.md`](docs/RELATORIO_FASE3.md) e [`docs/RELATORIO_FASE4.md`](docs/RELATORIO_FASE4.md) — o que foi entregue, resultados dos testes, pendências, decisões, limitações e (nas Fases 2 a 4) a revisão adversarial e o teste aleatório.
 - [`docs/CONTRATOS.md`](docs/CONTRATOS.md) — interfaces de cada módulo de `src/`.
 - [`docs/CHANGELOG.md`](docs/CHANGELOG.md) — registro de alterações.
 - [`docs/ESPECIFICACAO_MESTRE.md`](docs/ESPECIFICACAO_MESTRE.md) — a especificação original.
