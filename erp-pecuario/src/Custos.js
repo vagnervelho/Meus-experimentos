@@ -388,6 +388,15 @@ var Custos = (function () {
       if (x.resultado.valor !== null) { totais.resultado += x.resultado.valor; totais.com_resultado++; }
       else if (x.situacao !== 'NO_REBANHO') totais.parciais++;
     });
+    // O resultado de quem saiu é um indicador (P9; revisão da Fase 4, rodada 2, achado 13): sem nenhuma linha com resultado, "—" com
+    // o motivo, nunca R$ 0,00.
+    totais.resultado_motivo = null;
+    totais.resultado_mensagem = null;
+    if (!totais.com_resultado) {
+      totais.resultado = null;
+      totais.resultado_motivo = 'DADOS_INSUFICIENTES';
+      totais.resultado_mensagem = totais.sairam ? (totais.sairam === 1 ? 'A cabeça que saiu não tem' : 'Nenhuma das ' + totais.sairam + ' cabeças que saíram tem') + ' custo de aquisição conhecido: o resultado não é calculado.' : 'Nenhum animal saiu no período.';
+    }
     totais.sem_custo_aquisicao = itens.filter(function (x) { return x.aquisicao === null; }).length;
     var ind = totaisAquisicao_(itens);
     totais.aquisicao = ind.aquisicao;

@@ -7525,7 +7525,15 @@ function oraculoRecusaAbertura(sis, cmd, r, A) {
     const ls = A.t.EVENTO_ANIMAIS.filter((l) => l.event_id === e.event_id && Number(l.efeito_inventario) === 1);
     const com = ls.some((l) => typeof l.valor_individual === 'number');
     if (acao === 'DESFAZER') { if (origem === 'TABELA_PRECOS') erro('desfazer recusado com o rebanho inicial ' + e.event_id + ' pela tabela'); return; }
-    if (origem !== 'TABELA_PRECOS') { if (!com) erro('aplicar recusado com o rebanho inicial ' + e.event_id + ' sem valor de abertura'); return; }
+    // Revisão da Fase 4, rodada 2 (achado 20): sem valor de abertura, a recusa é do desenho só sem nenhum preço da tabela que valha no
+    // marco zero para os animais dele (o patrimônio no marco zero não dá valor a nenhum).
+    if (origem !== 'TABELA_PRECOS') {
+      if (com) return;
+      const algum = pat && ls.some((l) => pat.has(l.animal_id) && pat.get(l.animal_id) !== null);
+      if (algum || !pat) erro('aplicar recusado com o rebanho inicial ' + e.event_id + ' sem valor de abertura e com preço no marco zero');
+      else contar('abertura pela tabela: nada a aplicar sem preço no marco zero');
+      return;
+    }
     if (!pat) { erro('o patrimônio no marco zero foi recusado'); return; }
     ls.forEach((l) => {
       if (!pat.has(l.animal_id)) return;

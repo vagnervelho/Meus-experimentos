@@ -295,10 +295,10 @@ var Correcao = (function () {
           && nulo_(g.periodo_fim) === nulo_(n.periodo_fim) && nulo_(g.data_base) === nulo_(n.data_base) && ids(g.animais) === ids(n.escopo_tipo === 'LISTA' || manual ? n.animais : []);
         if (!mesmo) return null;
         var allocs = c.cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', r.rateio_id);
-        var m0 = /^Base zero: (.*?)\.(?: |$)/.exec(r.justificativa || '');
+        var m0 = motivoBaseZero_(c.pj, r);
         var estimado = ((c.pj.avisos_aceitos || []).some(function (a) { return a.codigo === 'RATEIO_SEM_PESO'; }));
         // Com um animal só (DIRETO), a base gravada é o valor; o rateio de novo com um animal dá o mesmo DIRETO.
-        return { v: { itens: allocs.map(function (a) { return { animal_id: a.animal_id, base: a.base_valor }; }), motivo: r.total_alocado === 0 && m0 ? m0[1] : null, estimado: estimado } };
+        return { v: { itens: allocs.map(function (a) { return { animal_id: a.animal_id, base: a.base_valor }; }), motivo: r.total_alocado === 0 && m0 ? m0 : null, estimado: estimado } };
       },
     },
     // Fase 4, achado do teste aleatório da E4.4 (semente 9970030): a descrição do rateio cita o nome do lançamento (a descrição
@@ -418,6 +418,18 @@ var Correcao = (function () {
   function sanidadeDoProduto_(c, productId) {
     if (vazio_(productId)) return null;
     return linhas_(c, 'SANIDADE').filter(function (r) { return r.produto_id === productId; })[0] || null;
+  }
+  /**
+   * O motivo da base zero do rateio gravado (o texto que o servidor pôs antes da justificativa do dono): o do payload
+   * (`motivo_base_zero`); no rateio gravado antes dele, o da justificativa até a data com que o motivo sempre termina ("… em
+   * dd/mm/aaaa." ou "… a dd/mm/aaaa."), que um '. ' no nome do pasto ou da categoria não corta (revisão da Fase 4, rodada 2,
+   * achado 10). null sem base zero.
+   */
+  function motivoBaseZero_(pj, r) {
+    if (!r || r.total_alocado !== 0) return null;
+    if (pj && typeof pj.motivo_base_zero === 'string' && pj.motivo_base_zero) return pj.motivo_base_zero;
+    var m = /^Base zero: (.*? (?:em|a) \d{2}\/\d{2}\/\d{4})\.(?: |$)/.exec(r.justificativa || '');
+    return m ? m[1] : null;
   }
   function consumoDoProduto_(c, productId) {
     if (vazio_(productId)) return null;
@@ -809,7 +821,8 @@ var Correcao = (function () {
     if (r.escopo_tipo !== 'EVENTO' && crit !== 'DIAS_PERMANENCIA') origem.data_base = proposto_(r.data_base, fin.data_competencia);
     if (r.total_alocado > 0 && r.total_alocado !== fin.valor) origem.valor = r.total_alocado;
     var just = nulo_(r.justificativa);
-    if (just && r.total_alocado === 0) just = nulo_(just.replace(/^Base zero: .*?\.(?: |$)/, ''));
+    var mz = r.total_alocado === 0 ? motivoBaseZero_(pj, r) : null;
+    if (just && mz !== null) { var pref = 'Base zero: ' + mz + '.'; just = just.indexOf(pref) === 0 ? nulo_(Utils.aparar(just.slice(pref.length))) : just; }
     origem.justificativa_rateio = just;
     origem.notes = ev.notes;
     if (r.escopo_tipo === 'LISTA' || crit === 'MANUAL') {

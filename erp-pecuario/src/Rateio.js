@@ -114,6 +114,13 @@ var Rateio = (function () {
         Object.keys(manual).forEach(function (id) {
           if (!linhas.some(function (l) { return l.animal_id === id; })) prob('FORA_DO_ESCOPO', 'animais', nome_(animal_(L, id)) + ' não é um dos animais do registro a que o lançamento se refere.', id);
         });
+        // O lançamento do próprio registro (a compra, a venda: 100%) fica com todo animal dele (revisão da Fase 4, rodada 2, achado
+        // 9): o animal tirado da lista ficaria sem custo de aquisição, como se não fosse conhecido.
+        if (s.todosDoRegistro === true) {
+          linhas.forEach(function (l) {
+            if (!manual[l.animal_id]) prob('FALTA_NO_RATEIO', 'animais', nome_(animal_(L, l.animal_id)) + ' é um dos animais do registro: o lançamento dele se divide entre todos. Dê a cada um o valor dele (quem quase não custou fica com o menor valor, R$ 0,01).', l.animal_id);
+          });
+        }
       }
       linhas.forEach(function (l) {
         var a = animal_(L, l.animal_id) || { animal_id: l.animal_id, codigo_interno: l.animal_id };

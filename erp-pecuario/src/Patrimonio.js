@@ -457,8 +457,11 @@ var Patrimonio = (function () {
    * O estado do valor de abertura do rebanho inicial (hoje): os eventos ENTRADA_INICIAL que valem, quantos animais com valor
    * informado, pela tabela e sem valor, e o que o comando `preco.aplicarAbertura` pode fazer.
    */
-  function estadoAbertura_(repo) {
-    var o = { eventos: 0, animais: 0, informados: 0, pela_tabela: 0, sem_valor: 0, pode_aplicar: false, pode_desfazer: false };
+  function estadoAbertura_(tx) {
+    var repo = tx.repo;
+    var o = { eventos: 0, animais: 0, informados: 0, pela_tabela: 0, sem_valor: 0, pode_aplicar: false, pode_desfazer: false, sem_preco_no_marco: false, mensagem: null };
+    var L = null;
+    var T = null;
     repo.vigentes('EVENTOS').forEach(function (ev) {
       if (ev.event_type !== 'ENTRADA_INICIAL' || !repo.eventoVigente(ev.event_id)) return;
       o.eventos++;
@@ -468,10 +471,26 @@ var Patrimonio = (function () {
       o.animais += linhas.length;
       if (origem === 'TABELA_PRECOS') { o.pela_tabela += com; o.pode_desfazer = true; o.pode_aplicar = true; }
       else if (com) o.informados += com;
-      else o.pode_aplicar = true;
+      else {
+        // Sem nenhum preço da tabela que valha no marco zero para os animais dele, aplicar não muda nada (revisão da Fase 4, rodada 2,
+        // achado 20): o botão não aparece, e a frase diz o caminho.
+        if (!L) { L = AnimalService.leitor(tx); T = tabela(repo); }
+        if (ganhaValorPelaTabela_(tx, L, T, ev)) o.pode_aplicar = true;
+        else o.sem_preco_no_marco = true;
+      }
       o.sem_valor += linhas.length - com;
     });
+    if (o.sem_preco_no_marco && !o.pode_aplicar) o.mensagem = 'Nenhum preço da tabela vale no marco zero para os animais do rebanho inicial: grave os preços com a vigência desde o marco zero antes de aplicar.';
     return o;
+  }
+  /** Algum animal do rebanho inicial `ev` ganha valor pela tabela no dia dele (o marco zero). */
+  function ganhaValorPelaTabela_(tx, L, T, ev) {
+    return linhasDaEntrada_(tx.repo, ev).some(function (l) {
+      var a = tx.repo.porId('ANIMAIS', l.animal_id);
+      if (!a) return false;
+      var cat = AnimalService.categoriaEm(L, a, ev.event_date);
+      return valorDoAnimal(T, a.animal_id, cat ? cat.category_id : null, ev.event_date, AnimalService.pesoVigente(L, a, ev.event_date, cat), L.params).valor !== null;
+    });
   }
   function leituras() {
     return Utils.unicos(Custos.leituras().concat(['TABELA_PRECOS', 'CATEGORIAS', 'CONFIGURACOES', 'PASTOS', 'PROPRIEDADES']));
@@ -512,7 +531,7 @@ var Patrimonio = (function () {
           mensagem: val.motivo === 'ANTERIOR_AO_MARCO_ZERO' ? 'A data é anterior ao marco zero (' + br_(mz) + '): o rebanho só é controlado a partir dele.' : val.motivo ? 'Sem o marco zero, o sistema ainda não tem o rebanho.' : null,
           estimado: estimado_(val), cobertura: val.cobertura,
           por_categoria: porCategoria_(L, val.itens), por_pasto: porPasto_(L, val.itens),
-          precos: linhasDaTabela_(tx.repo, L, T, D), abertura: estadoAbertura_(tx.repo),
+          precos: linhasDaTabela_(tx.repo, L, T, D), abertura: estadoAbertura_(tx),
           parametros: {
             patrimonio_valor_manual_validade_dias: nulo_(L.params.patrimonio_valor_manual_validade_dias), peso_validade_dias: nulo_(L.params.peso_validade_dias),
             rendimento_carcaca_padrao_pct: nulo_(L.params.rendimento_carcaca_padrao_pct), arroba_kg: nulo_(L.params.arroba_kg),
@@ -707,7 +726,7 @@ var Patrimonio = (function () {
       return { event_id: x.event_id, substitui: x.substitui, animais: linhas.length, com_valor: com.length, total: com.reduce(function (s, l) { return s + l.valor_individual; }, 0) };
     });
     var tot = eventos.reduce(function (s, e) { return { animais: s.animais + e.animais, com_valor: s.com_valor + e.com_valor, total: s.total + e.total }; }, { animais: 0, com_valor: 0, total: 0 });
-    return { acao: r.acao, eventos: eventos, animais: tot.animais, com_valor: tot.com_valor, sem_valor: tot.animais - tot.com_valor, total: tot.total, abertura: estadoAbertura_(tx.repo) };
+    return { acao: r.acao, eventos: eventos, animais: tot.animais, com_valor: tot.com_valor, sem_valor: tot.animais - tot.com_valor, total: tot.total, abertura: estadoAbertura_(tx) };
   }
   /**
    * O tratador de `preco.aplicarAbertura`: a correção de cada rebanho inicial alvo com a mudança do modo do valor de abertura
@@ -736,7 +755,18 @@ var Patrimonio = (function () {
         return fica;
       });
     }
+    var semPreco = 0;
+    if (acao === 'APLICAR' && a.alvos.some(function (ev) { return (ev.payload_json || {}).valor_abertura_origem !== 'TABELA_PRECOS'; })) {
+      var L1 = AnimalService.leitor(tx, { parametros: params });
+      var T1 = tabela(tx.repo);
+      a.alvos = a.alvos.filter(function (ev) {
+        var fica = (ev.payload_json || {}).valor_abertura_origem === 'TABELA_PRECOS' || ganhaValorPelaTabela_(tx, L1, T1, ev);
+        if (!fica) semPreco++;
+        return fica;
+      });
+    }
     if (!a.alvos.length && iguais) return { erros: [det_('acao', 'NADA_A_APLICAR', 'O valor de abertura pela tabela de hoje é o mesmo já aplicado em todos os animais: não há o que mudar.')] };
+    if (!a.alvos.length && semPreco) return { erros: [det_('acao', 'NADA_A_APLICAR', 'Nenhum preço da tabela vale no marco zero (' + br_(params.data_marco_zero) + ') para os animais do rebanho inicial: nenhum animal mudaria de valor. Grave os preços com a vigência desde o marco zero antes.')] };
     if (!a.alvos.length) {
       var msg = !a.eventos ? 'Não há rebanho inicial lançado.' : acao === 'DESFAZER' ? 'Nenhum rebanho inicial está com o valor de abertura pela tabela de preços: não há o que desfazer.'
         : 'O rebanho inicial já tem o valor de abertura informado animal a animal' + (a.informados > 1 ? ' (em ' + a.informados + ' lançamentos)' : '') + ': um lançamento usa um modo só. Para usar a tabela, corrija o lançamento tirando os valores digitados.';

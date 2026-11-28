@@ -3069,3 +3069,37 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   servidor; sem regra de vencimento × data (o contrato foi corrigido). Códigos novos: `RETENCAO_EM_DOIS_RECEBIMENTOS`,
   `ENCONTRO_DE_CONTAS`, `PASTO_NAO_ARRENDADO`; a tabela B ganha `PARCELAS.desdobramento`. Nenhuma rota nova (78). `docs/fase-0/` não
   mudou. Esta etapa não fez commit nem push.
+
+## 28/11/2026 — Fase 4, conserto da revisão (rodada 2: 22 achados, 5 altos, 12 médios e 5 baixos)
+
+- **O rateio por dias de quem saiu e voltou** (achados 1 e 2; CONTRATOS, seção 65.1): a alocação por dias de permanência do animal
+  que saiu e voltou ia inteira para a passagem nova (o resultado da passagem vendida ou baixada perdia o custo dos dias dela, e mudava
+  com a volta). Agora `Conciliacao.partesPorDias` reparte a alocação entre as passagens pelos dias de cada uma no escopo (contados
+  como em D), pelo maior resto, sem criar nem perder centavo — no custo por animal, no custo diário, no resultado da saída e no bloco
+  H da ficha. Teste aleatório: o custo por passagem de quem saiu e voltou pelo modelo (`custoPorPassagemModelo`) e a interação nova
+  da volta sob o rateio por dias (`escolherVoltaPorDias`, gerador à parte).
+- **O gráfico de dinheiro em reais** (achado 3; 65.6): o eixo do fluxo de caixa e do patrimônio vinha em centavos (100 vezes o valor);
+  o eixo de baixo do gráfico de linha não cola as datas a 360 px.
+- **O dia da divisão congelado** (achados 4, 5 e 22; 65.2): a correção sem mudança congela só o dia do registro da divisão
+  (`Caixa.diaDoRegistroDaDivisao`), sem o pagamento de uma das parcelas (desfeita a baixa, os títulos e o fluxo de uma data passada
+  mudavam); a integridade confere o dia congelado contra o registro corrigido (COPIAS, fonte quebrada). O modelo do teste aleatório
+  deriva o dia da fonte, e o b1 da correção confere o comando seguinte de caixa com e sem a correção.
+- **O período fechado pelo rebanho** (achado 6; 65.3): a morte, a baixa na contagem, a pesagem e o nascimento com data num mês
+  fechado (e a correção e o estorno deles) pedem PERIODO_BLOQUEADO quando mudam o resultado, o custo do rebanho ou o patrimônio do
+  fechado (`AuditService.avisoDoRebanho_`, pelos retratos de antes e de depois).
+- **A perda do insumo** (achado 7; 65.4): a perda, o vencimento e a contagem a menor viram custeio não alocado pelo custo da unidade
+  (o estoque contábil de insumos acompanha o físico); a tabela B ganha `ESTOQUE.custo_perda`, `ESTOQUE.conta_perda` e
+  `ESTOQUE.nome_perda` (32 valores).
+- **O alocado numa data** (achados 8 e 17; 65.5): a lista dos lançamentos até D e o custo sanitário do período pela regra única
+  `Conciliacao.alocadasEm`.
+- **O rateio da compra pelo valor digitado** (achado 9): todo animal do registro fica na lista (`FALTA_NO_RATEIO`).
+- **O motivo da base zero** (achado 10) à parte no payload (`motivo_base_zero`); **o arrendamento na correção** (achado 11) só com o
+  original que já era o arrendamento do pasto.
+- **As telas** (achados 12 a 16, 18 a 21; 65.6): o lote com as ações do servidor; o resultado de quem saiu "—" com o motivo; a
+  resposta velha descartada (os filtros e as prévias); os filtros com a conta e o parceiro desativados; a frase do fechamento pelo
+  servidor e as frases da conciliação em reais; o aviso do período fechado confirmado uma vez na folha da baixa; o valor de abertura
+  sem preço no marco zero recusado e sem o botão; sem "Ordenar por" vazio.
+- Testes alterados pela decisão nova (não enfraquecidos): `tests/estoque.test.js` e o passo `saida-perda` da aceitação
+  (`TestRunner`) conferem a perda como custeio; `tests/jornada.fase3.test.js` conta a perda das 4 doses no custo sanitário (não
+  alocado); `tests/financeiro.rateio.test.js` confere a recusa de deixar um animal de fora e o estorno do re-rateio com R$ 0,02;
+  `tests/correcao.contrato.test.js` com a tabela B de 32 valores.

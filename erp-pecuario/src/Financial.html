@@ -20,10 +20,14 @@ var Baixa = (function () {
   var h = Util.h;
   /** A prévia do servidor (o mesmo tratador, sem gravar) num nó. */
   async function previa(saida, acao, dados) {
+    // Só a resposta do último pedido desenha a prévia (revisão da Fase 4, rodada 2, achado 15): a conferência velha que chega depois
+    // da nova não cobre o valor que o dono está vendo; mudar um campo apaga a prévia (`esquecer`).
+    var meu = saida._pedido = (saida._pedido || 0) + 1;
     Util.limpar(saida);
     saida.appendChild(UI.carregando('Conferindo no servidor…'));
     try {
       var r = (await Cliente.consulta('parcela.simular', { acao: acao, dados: dados })).data.impactos;
+      if (meu !== saida._pedido) return;
       Util.limpar(saida);
       if (acao === 'baixar') {
         saida.appendChild(UI.pares(r.itens.map(function (x) {
@@ -34,9 +38,15 @@ var Baixa = (function () {
         saida.appendChild(UI.pares(r.novas.map(function (x) { return [Fmt.data(x.data_vencimento), Fmt.dinheiro(x.valor)]; }), 'resumo-revisao'));
       }
     } catch (e) {
+      if (meu !== saida._pedido) return;
       Util.limpar(saida);
       saida.appendChild(UI.estadoErro(e, { detalhes: e.details || [] }));
     }
+  }
+  /** Apaga a prévia (um campo mudou: ela não vale mais) e descarta a resposta que ainda vier. */
+  function esquecer(saida) {
+    saida._pedido = (saida._pedido || 0) + 1;
+    Util.limpar(saida);
   }
   /** Baixa de uma ou várias parcelas (a mesma data e a mesma forma). itens: [{parcela_id, lancamento, valor, data_vencimento, tipo}]. */
   function baixar(itens, origem, aoFim) {
@@ -46,7 +56,7 @@ var Baixa = (function () {
       { id: 'forma_pagamento', rotulo: 'Forma (caixa, PIX, transferência…)', tipo: 'lista', lista: 'FORMA_PAGAMENTO' },
     ];
     // A baixa em parte só no título que o servidor diz que se divide (acoes.parcial, parcelas_livres); nos outros, a parcela inteira.
-    if (um && itens[0].parcial !== false) defs.push({ id: 'valor', rotulo: 'Valor baixado (vazio = a parcela inteira)', tipo: 'dinheiro', min: 0.01, ajuda: 'Menos que a parcela: a baixa é em parte, e o resto fica em aberto com o mesmo vencimento.' });
+    if (um && itens[0].parcial === true) defs.push({ id: 'valor', rotulo: 'Valor baixado (vazio = a parcela inteira)', tipo: 'dinheiro', min: 0.01, ajuda: 'Menos que a parcela: a baixa é em parte, e o resto fica em aberto com o mesmo vencimento.' });
     if (um) {
       defs.push({ id: 'juros_multa', rotulo: 'Juros e multa', tipo: 'dinheiro', min: 0 });
       defs.push({ id: 'desconto', rotulo: 'Desconto', tipo: 'dinheiro', min: 0 });
@@ -60,7 +70,7 @@ var Baixa = (function () {
       return d;
     };
     var extra = h('div', null, h('p', { class: 'dado', text: um ? itens[0].lancamento + ' · vence em ' + Fmt.data(itens[0].data_vencimento) + ' · ' + Fmt.dinheiro(itens[0].valor) : itens.length + ' parcelas marcadas' }), saida);
-    var f = Cadastro.folha({ titulo: um ? (itens[0].tipo === 'RECEITA' ? 'Receber a parcela' : 'Pagar a parcela') : 'Dar baixa em ' + itens.length + ' parcelas', rota: 'parcela.baixar', origem: origem, idBase: 'bx', defs: defs, extra: extra, verbo: 'Dar baixa',
+    var f = Cadastro.folha({ titulo: um ? (itens[0].tipo === 'RECEITA' ? 'Receber a parcela' : 'Pagar a parcela') : 'Dar baixa em ' + itens.length + ' parcelas', rota: 'parcela.baixar', origem: origem, idBase: 'bx', defs: defs, extra: extra, verbo: 'Dar baixa', aoMudar: function () { esquecer(saida); },
       montar: montar, sucesso: function (d) { return (d && d.parcelas ? d.parcelas.length : itens.length) > 1 ? 'Baixas gravadas.' : 'Baixa gravada.'; }, aoSalvar: function () { if (aoFim) aoFim(); } });
     extra.appendChild(h('div', { class: 'acoes' }, UI.botao('Conferir o valor pago', { atributos: { 'data-conferir-baixa': '1' }, aoClicar: function () {
       var c = f.bloco.converter();
@@ -88,7 +98,7 @@ var Baixa = (function () {
     ];
     var montar = function (v) { return { parcela_id: item.parcela_id, quantas: v.quantas, primeiro: v.primeiro, intervalo: v.intervalo, justificativa: v.justificativa }; };
     var extra = h('div', null, UI.nota(item.lancamento + ' · ' + Fmt.dinheiro(item.valor) + ' com vencimento em ' + Fmt.data(item.data_vencimento) + ': as parcelas novas somam o mesmo (o servidor divide em partes iguais).', 'info'), saida);
-    var f = Cadastro.folha({ titulo: 'Dividir a parcela', rota: 'parcela.desdobrar', origem: origem, idBase: 'dvp', defs: defs, extra: extra, verbo: 'Dividir',
+    var f = Cadastro.folha({ titulo: 'Dividir a parcela', rota: 'parcela.desdobrar', origem: origem, idBase: 'dvp', defs: defs, extra: extra, verbo: 'Dividir', aoMudar: function () { esquecer(saida); },
       montar: montar, sucesso: function () { return 'Parcela dividida.'; }, aoSalvar: function () { if (aoFim) aoFim(); } });
     extra.appendChild(h('div', { class: 'acoes' }, UI.botao('Ver as parcelas novas', { atributos: { 'data-conferir-divisao': '1' }, aoClicar: function () {
       var c = f.bloco.converter();
@@ -101,6 +111,12 @@ var Baixa = (function () {
 })();
 
 var TelaFinanceiro = (function () {
+  /**
+   * O pedido que vale em cada tela (revisão da Fase 4, rodada 2, achado 14): cada carregar() leva um número, e a resposta que não é
+   * a do último pedido (o duplo clique em "Filtrar", o filtro trocado com a rede lenta) é descartada — a tela mostra só a do filtro
+   * que está nela.
+   */
+  var pedidoAtual = 0;
   var h = Util.h;
   /** A parcela na linguagem do pecuarista (o servidor manda a situação de hoje; 03b, seção 10.4). */
   var SITUACAO_PARCELA = {
@@ -189,11 +205,12 @@ var TelaFinanceiro = (function () {
     var corpo = h('div', { dataset: { alertasFinanceiros: '1' } });
     el.appendChild(corpo);
     async function carregar() {
+      var meu = ++pedidoAtual;
       Util.limpar(corpo);
       corpo.appendChild(UI.carregando('Conferindo os alertas…'));
       try {
         var r = (await Cliente.consulta('alerta.listar', {})).data;
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         var lista = (r.alertas || []).filter(function (a) { return a.grupo === 'FINANCEIRO'; });
         var nao = (r.nao_avaliados || []).filter(function (a) { return a.grupo === 'FINANCEIRO'; });
@@ -204,7 +221,7 @@ var TelaFinanceiro = (function () {
         });
         nao.forEach(function (a) { corpo.appendChild(h('p', { class: 'suave', dataset: { naoAvaliado: a.codigo }, text: 'Não avaliado: ' + a.mensagem })); });
       } catch (e) {
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: carregar } }));
       }
@@ -237,15 +254,16 @@ var TelaFinanceiro = (function () {
     var corpo = h('div', { dataset: { fechamento: '1' } });
     el.appendChild(corpo);
     async function carregar() {
+      var meu = ++pedidoAtual;
       Util.limpar(corpo);
       corpo.appendChild(UI.carregando('Carregando os meses…'));
       try {
         var r = (await Cliente.consulta('financeiro.periodos', {})).data;
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         corpo.appendChild(h('div', { class: 'indicadores', role: 'list', dataset: { resumoFechamento: '1' } },
           UI.indicador('Financeiro fechado até', r.fechado_ate ? Fmt.data(r.fechado_ate) : 'Nenhum mês', r.fechado_ate ? 'o que tem data até aqui pede justificativa para mudar' : 'tudo aberto', 'fechado-ate'),
-          r.fecha === null ? null : UI.indicador('Três visões', r.fecha ? 'Conciliadas' : 'Não conciliam', 'caixa, resultado e estoques no custo batem até hoje', 'conciliacao')));
+          r.fecha === null ? null : UI.indicador('Três visões', r.fecha ? 'Conciliadas' : 'Não conciliam', r.conciliacao_mensagem, 'conciliacao')));
         corpo.appendChild(UI.nota('Fechar um mês fecha tudo até o fim dele. Depois, lançar, cancelar, dar ou desfazer baixa, dividir parcela, ratear ou mudar preço com data até lá pede a confirmação com uma justificativa (que fica na auditoria). Reabrir devolve o fechamento à véspera do mês.', 'info'));
         if (r.motivo) { corpo.appendChild(UI.nota(r.mensagem, 'aviso')); return; }
         corpo.appendChild(UI.tabela({
@@ -274,7 +292,7 @@ var TelaFinanceiro = (function () {
           ],
         }).el : h('p', { class: 'suave', text: 'O financeiro ainda não foi fechado.' }), { dado: 'historico-fechamento' }));
       } catch (e) {
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: carregar } }));
       }
@@ -293,8 +311,11 @@ var TelaFinanceiro = (function () {
     var ate = h('input', { type: 'date', id: 'fin-ate', value: filtros.ate });
     var tipo = selecao('fin-tipo', [['', 'Receitas e despesas'], ['RECEITA', 'Só receitas'], ['DESPESA', 'Só despesas']], filtros.tipo);
     var natureza = selecao('fin-natureza', [['', 'Todas']].concat(Object.keys(Fmt.ROTULOS.NATUREZA).map(function (k) { return [k, Fmt.ROTULOS.NATUREZA[k]]; })), filtros.natureza);
-    var conta = selecao('fin-conta', [['', 'Todas']].concat(Store.contas().map(function (c) { return [c.conta_id, c.nome]; })), filtros.conta_id);
-    var parceiro = selecao('fin-parceiro', [['', 'Todos']].concat(Store.parceiros().map(function (p) { return [p.partner_id, p.nome]; })), filtros.partner_id);
+    // Os filtros de fatos passados listam também a conta e o parceiro desativados (o lançamento antigo continua filtrável; revisão
+    // da Fase 4, rodada 2, achado 16).
+    var desativado = function (x) { return x.ativo === false ? ' (desativado)' : ''; };
+    var conta = selecao('fin-conta', [['', 'Todas']].concat(Store.contas(null, { todos: true }).map(function (c) { return [c.conta_id, c.nome + desativado(c)]; })), filtros.conta_id);
+    var parceiro = selecao('fin-parceiro', [['', 'Todos']].concat(Store.parceiros({ todos: true }).map(function (p) { return [p.partner_id, p.nome + desativado(p)]; })), filtros.partner_id);
     var pasto = selecao('fin-pasto', [['', 'Todos']].concat(Store.pastos({ todos: true }).map(function (p) { return [p.pasture_id, p.nome]; })), filtros.pasture_id);
     var sit = selecao('fin-situacao', SITUACOES, filtros.situacao);
     var pag = selecao('fin-pagamento', PAGAMENTOS, filtros.status_pagamento);
@@ -309,6 +330,7 @@ var TelaFinanceiro = (function () {
     el.appendChild(resumo);
     el.appendChild(corpo);
     async function carregar() {
+      var meu = ++pedidoAtual;
       filtros.de = de.value; filtros.ate = ate.value; filtros.tipo = tipo.value; filtros.natureza = natureza.value; filtros.conta_id = conta.value;
       filtros.partner_id = parceiro.value; filtros.pasture_id = pasto.value; filtros.situacao = sit.value; filtros.status_pagamento = pag.value; filtros.busca = busca.value.trim();
       Util.limpar(corpo);
@@ -318,7 +340,7 @@ var TelaFinanceiro = (function () {
         var q = { pagina: filtros.pagina, situacao: filtros.situacao };
         ['de', 'ate', 'tipo', 'natureza', 'conta_id', 'partner_id', 'pasture_id', 'status_pagamento', 'busca'].forEach(function (k) { if (filtros[k]) q[k] = filtros[k]; });
         var r = (await Cliente.consulta('financeiro.lancamentos', q)).data;
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         resumo.textContent = r.total + (r.total === 1 ? ' lançamento' : ' lançamentos') + ' · receitas ' + Fmt.dinheiro(r.totais.receitas) + ' · despesas ' + Fmt.dinheiro(r.totais.despesas);
         corpo.appendChild(UI.tabela({
@@ -342,7 +364,7 @@ var TelaFinanceiro = (function () {
             UI.botao('Próxima', { desabilitado: r.pagina >= r.paginas, aoClicar: function () { filtros.pagina = r.pagina + 1; carregar(); } }))));
         }
       } catch (e) {
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: carregar } }));
       }
@@ -490,7 +512,7 @@ var TelaFinanceiro = (function () {
     var busca = h('input', { type: 'search', id: 'tit-busca', value: filtrosTit.busca, autocomplete: 'off', placeholder: 'lançamento, conta ou documento' });
     el.appendChild(h('form', { class: 'filtros', role: 'search', 'aria-label': 'Filtrar títulos', on: { submit: function (ev) { ev.preventDefault(); carregar(); } } },
       campo('tit-situacao', 'Situação', sit), campo('tit-tipo', 'Tipo', tipo), campo('tit-de', 'Vencimento (ou pagamento) de', de), campo('tit-ate', 'até', ate), campo('tit-busca', 'Buscar', busca),
-      UI.botao('Filtrar', { tipo: 'primario', atributos: { type: 'submit' } })));
+      UI.botao('Filtrar', { tipo: 'primario', atributos: { type: 'submit', 'data-filtrar-titulos': '1' } })));
     var resumo = h('div', { class: 'indicadores', role: 'list', dataset: { totaisTitulos: '1' } });
     var acoes = h('div', { class: 'acoes' });
     var corpo = h('div');
@@ -498,6 +520,7 @@ var TelaFinanceiro = (function () {
     el.appendChild(acoes);
     el.appendChild(corpo);
     async function carregar() {
+      var meu = ++pedidoAtual;
       filtrosTit.situacao = sit.value; filtrosTit.tipo = tipo.value; filtrosTit.de = de.value; filtrosTit.ate = ate.value; filtrosTit.busca = busca.value.trim();
       Util.limpar(corpo); Util.limpar(resumo); Util.limpar(acoes);
       corpo.appendChild(UI.carregando('Buscando os títulos…'));
@@ -505,8 +528,8 @@ var TelaFinanceiro = (function () {
         var q = { situacao: filtrosTit.situacao };
         ['tipo', 'de', 'ate', 'busca'].forEach(function (k) { if (filtrosTit[k]) q[k] = filtrosTit[k]; });
         var r = (await Cliente.consulta('financeiro.titulos', q)).data;
-        if (!vivo) return;
-        Util.limpar(corpo);
+        if (!vivo || meu !== pedidoAtual) return;
+        Util.limpar(corpo); Util.limpar(resumo); Util.limpar(acoes);
         var t = r.totais;
         var pagos = r.situacao === 'PAGOS';
         // Os totais do filtro (o tipo, a busca e o período), pelo servidor; em "Pagos e recebidos", o que foi pago e recebido.
@@ -534,7 +557,7 @@ var TelaFinanceiro = (function () {
         });
         corpo.appendChild(tab.el);
       } catch (e) {
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: carregar } }));
       }
@@ -553,8 +576,10 @@ var TelaFinanceiro = (function () {
       Util.limpar(acoes);
       var marcados = itens.filter(function (x) { return ids.indexOf(x.parcela_id) >= 0 && x.acoes && x.acoes.baixar; });
       if (!marcados.length) return;
-      acoes.appendChild(UI.botao('Dar baixa nas ' + marcados.length + ' marcadas', { tipo: 'primario', atributos: { 'data-baixa-lote': String(marcados.length) }, aoClicar: function (ev) {
-        Baixa.baixar(marcados.map(function (x) { return { parcela_id: x.parcela_id, lancamento: x.lancamento, valor: x.valor, data_vencimento: x.data_vencimento, tipo: x.tipo }; }), ev.currentTarget, carregar);
+      acoes.appendChild(UI.botao(marcados.length === 1 ? 'Dar baixa na marcada' : 'Dar baixa nas ' + marcados.length + ' marcadas', { tipo: 'primario', atributos: { 'data-baixa-lote': String(marcados.length) }, aoClicar: function (ev) {
+        // As ações de cada parcela são as do servidor também no lote (revisão da Fase 4, rodada 2, achado 12): com uma marcada, a baixa
+        // em parte só no título que se divide.
+        Baixa.baixar(marcados.map(function (x) { return { parcela_id: x.parcela_id, lancamento: x.lancamento, valor: x.valor, data_vencimento: x.data_vencimento, tipo: x.tipo, deposito: x.deposito_esperado, parcial: !!(x.acoes && x.acoes.parcial === true) }; }), ev.currentTarget, carregar);
       } }));
     }
     carregar();
@@ -584,6 +609,7 @@ var TelaFinanceiro = (function () {
     var corpo = h('div');
     el.appendChild(corpo);
     async function carregar() {
+      var meu = ++pedidoAtual;
       filtrosFluxo.data = data.value; filtrosFluxo.agrupar = agrupar.value; filtrosFluxo.de = de.value; filtrosFluxo.ate = ate.value;
       Util.limpar(corpo);
       corpo.appendChild(UI.carregando('Montando o fluxo de caixa…'));
@@ -591,7 +617,7 @@ var TelaFinanceiro = (function () {
         var q = { agrupar: filtrosFluxo.agrupar };
         ['data', 'de', 'ate'].forEach(function (k) { if (filtrosFluxo[k]) q[k] = filtrosFluxo[k]; });
         var r = (await Cliente.consulta('financeiro.fluxoCaixa', q)).data;
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         var ind = h('div', { class: 'indicadores', role: 'list', dataset: { resumoFluxo: '1' } });
         var saldo = UI.valorInd(r.saldo, Fmt.dinheiro);
@@ -624,7 +650,7 @@ var TelaFinanceiro = (function () {
           ],
         }).el);
       } catch (e) {
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: carregar } }));
       }
@@ -689,13 +715,14 @@ var TelaFinanceiro = (function () {
     var corpo = h('div');
     el.appendChild(corpo);
     async function carregar() {
+      var meu = ++pedidoAtual;
       filtrosResultado.ano = ano.value; filtrosResultado.mes = mes.value;
       Util.limpar(corpo);
       corpo.appendChild(UI.carregando('Montando o resultado…'));
       try {
         var q = filtrosResultado.mes ? { mes: filtrosResultado.mes, detalhe: true } : filtrosResultado.ano ? { ano: filtrosResultado.ano } : {};
         var r = (await Cliente.consulta('financeiro.resultado', q)).data;
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         if (r.motivo) { corpo.appendChild(UI.nota(r.mensagem, 'info')); return; }
         var ind = h('div', { class: 'indicadores', role: 'list', dataset: { resumoResultado: '1' } });
@@ -751,7 +778,7 @@ var TelaFinanceiro = (function () {
             ], vazio: { texto: 'Nada no mês.' } }).el, { dado: 'detalhe' }));
         }
       } catch (e) {
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: carregar } }));
       }
@@ -794,6 +821,7 @@ var TelaFinanceiro = (function () {
     var corpo = h('div');
     el.appendChild(corpo);
     async function carregar() {
+      var meu = ++pedidoAtual;
       filtrosCustos.data = data.value; filtrosCustos.de = de.value; filtrosCustos.situacao = sit.value; filtrosCustos.pasture_id = pasto.value;
       filtrosCustos.category_id = cat.value; filtrosCustos.sexo = sexo.value; filtrosCustos.busca = busca.value;
       Util.limpar(corpo);
@@ -802,7 +830,7 @@ var TelaFinanceiro = (function () {
         var q = {};
         Object.keys(filtrosCustos).forEach(function (k) { if (filtrosCustos[k]) q[k] = filtrosCustos[k]; });
         var r = (await Cliente.consulta('financeiro.custosAnimal', q)).data;
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         if (r.motivo) { corpo.appendChild(UI.nota(r.mensagem, 'info')); return; }
         var t = r.totais;
@@ -810,7 +838,8 @@ var TelaFinanceiro = (function () {
         ind.appendChild(UI.indicador('Animais', String(t.animais), t.no_rebanho + ' no rebanho · ' + t.sairam + (t.sairam === 1 ? ' saiu' : ' saíram') + ' no período', 'animais'));
         var acum = UI.valorInd(t.custo_acumulado, Fmt.dinheiro);
         ind.appendChild(UI.indicador('Custo acumulado', acum.texto + (t.custo_acumulado.parcial ? ' (parcial)' : ''), t.custo_acumulado.mensagem, 'custo'));
-        ind.appendChild(UI.indicador('Resultado de quem saiu', Fmt.dinheiro(t.resultado), t.com_resultado + (t.com_resultado === 1 ? ' animal' : ' animais') + ' com resultado', 'resultado'));
+        var resInd = UI.valorInd({ valor: t.resultado, motivo: t.resultado_motivo }, Fmt.dinheiro);
+        ind.appendChild(UI.indicador('Resultado de quem saiu', resInd.texto, resInd.motivo ? t.resultado_mensagem : t.com_resultado + (t.com_resultado === 1 ? ' animal' : ' animais') + ' com resultado', 'resultado'));
         ind.appendChild(UI.indicador('Custeio não alocado', Fmt.dinheiro(r.custeio_nao_alocado.valor), 'de ' + Fmt.data(r.custeio_nao_alocado.de) + ' a ' + Fmt.data(r.custeio_nao_alocado.ate) + ', sem rateio', 'nao-alocado'));
         corpo.appendChild(ind);
         if (r.parcial) corpo.appendChild(UI.nota(r.parcial.mensagem, 'aviso'));
@@ -836,7 +865,7 @@ var TelaFinanceiro = (function () {
           ], vazio: { texto: 'Nenhum animal com esses filtros.' },
         }).el);
       } catch (e) {
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: carregar } }));
       }
@@ -860,6 +889,7 @@ var TelaFinanceiro = (function () {
     var corpo = h('div');
     el.appendChild(corpo);
     async function carregar() {
+      var meu = ++pedidoAtual;
       filtrosPastos.de = de.value; filtrosPastos.data = ate.value;
       Util.limpar(corpo);
       corpo.appendChild(UI.carregando('Somando os custos dos pastos…'));
@@ -868,7 +898,7 @@ var TelaFinanceiro = (function () {
         if (filtrosPastos.de) q.de = filtrosPastos.de;
         if (filtrosPastos.data) q.data = filtrosPastos.data;
         var r = (await Cliente.consulta('financeiro.custosAnimal', q)).data;
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         if (r.motivo) { corpo.appendChild(UI.nota(r.mensagem, 'info')); return; }
         var ind = h('div', { class: 'indicadores', role: 'list', dataset: { resumoPastos: '1' } });
@@ -911,7 +941,7 @@ var TelaFinanceiro = (function () {
           }).el, { dado: 'lancamentos-pastos' }));
         }
       } catch (e) {
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: carregar } }));
       }
@@ -967,10 +997,12 @@ var TelaFinanceiro = (function () {
   }
   /** A prévia do servidor da aplicação ou do desfazer (preco.simularAbertura): os rebanhos iniciais, os animais e o total. */
   async function previaAbertura(saida, dados) {
+    var meu = saida._pedido = (saida._pedido || 0) + 1;
     Util.limpar(saida);
     saida.appendChild(UI.carregando('Conferindo no servidor…'));
     try {
       var r = (await Cliente.consulta('preco.simularAbertura', dados)).data;
+      if (meu !== saida._pedido) return;
       Util.limpar(saida);
       var im = r.impactos;
       saida.appendChild(UI.pares([
@@ -981,6 +1013,7 @@ var TelaFinanceiro = (function () {
       ], 'resumo-revisao'));
       (r.avisos || []).forEach(function (a) { saida.appendChild(UI.nota(a.mensagem, 'aviso')); });
     } catch (e) {
+      if (meu !== saida._pedido) return;
       Util.limpar(saida);
       saida.appendChild(UI.estadoErro(e, { detalhes: e.details || [] }));
     }
@@ -1020,6 +1053,7 @@ var TelaFinanceiro = (function () {
     var corpo = h('div', { dataset: { patrimonio: '1' } });
     el.appendChild(corpo);
     async function carregar() {
+      var meu = ++pedidoAtual;
       filtrosPat.data = data.value; filtrosPat.pasture_id = pasto.value; filtrosPat.sexo = sexo.value; filtrosPat.category_id = categoria.value;
       Util.limpar(corpo);
       corpo.appendChild(UI.carregando('Valorando o rebanho…'));
@@ -1027,7 +1061,7 @@ var TelaFinanceiro = (function () {
         var q = { serie_meses: 12, animais: true };
         ['data', 'pasture_id', 'sexo', 'category_id'].forEach(function (k) { if (filtrosPat[k]) q[k] = filtrosPat[k]; });
         var r = (await Cliente.consulta('financeiro.patrimonio', q)).data;
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         if (r.motivo) corpo.appendChild(UI.nota(r.mensagem, 'info'));
         var ind = h('div', { class: 'indicadores', role: 'list', dataset: { resumoPatrimonio: '1' } });
@@ -1097,10 +1131,11 @@ var TelaFinanceiro = (function () {
         var botoes = h('div', { class: 'acoes' });
         if (App.podeRegistrar() && ab.pode_aplicar) botoes.appendChild(UI.botao(ab.pela_tabela ? 'Aplicar de novo com a tabela de hoje' : 'Aplicar o preço do marco zero', { atributos: { 'data-abertura': 'APLICAR' }, aoClicar: function (ev) { folhaAbertura('APLICAR', ev.currentTarget, carregar); } }));
         if (App.podeRegistrar() && ab.pode_desfazer) botoes.appendChild(UI.botao('Desfazer o valor pela tabela', { tipo: 'perigo', atributos: { 'data-abertura': 'DESFAZER' }, aoClicar: function (ev) { folhaAbertura('DESFAZER', ev.currentTarget, carregar); } }));
+        if (ab.mensagem) abNo.appendChild(UI.nota(ab.mensagem, 'info'));
         abNo.appendChild(botoes);
         corpo.appendChild(UI.secao('Valor de abertura do rebanho inicial', abNo, { dado: 'patrimonio-abertura' }));
       } catch (e) {
-        if (!vivo) return;
+        if (!vivo || meu !== pedidoAtual) return;
         Util.limpar(corpo);
         corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: carregar } }));
       }

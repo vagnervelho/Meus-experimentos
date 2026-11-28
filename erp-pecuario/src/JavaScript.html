@@ -675,11 +675,12 @@ var Store = (function () {
   function pasto(id) { return ((est.dados && est.dados.pastos) || []).filter(function (p) { return p.pasture_id === id; })[0] || null; }
   function propriedades(o) { var t = (est.dados && est.dados.propriedades) || []; return o && o.todas ? t : t.filter(function (p) { return p.status !== 'INATIVO'; }); }
   function propriedade(id) { return ((est.dados && est.dados.propriedades) || []).filter(function (p) { return p.property_id === id; })[0] || null; }
-  function parceiros() { return ((est.dados && est.dados.parceiros) || []).filter(function (p) { return p.ativo !== false; }); }
+  /** Parceiros ativos; com {todos: true}, também os desativados (os filtros de consulta de fatos passados). */
+  function parceiros(o) { var t = (est.dados && est.dados.parceiros) || []; return o && o.todos ? t : t.filter(function (p) { return p.ativo !== false; }); }
   /** Nome do parceiro (inclusive inativo, para mostrar lançamentos antigos). */
   function parceiro(id) { return ((est.dados && est.dados.parceiros) || []).filter(function (p) { return p.partner_id === id; })[0] || null; }
   /** Contas ativas do plano de contas (bootstrap); `naturezas` filtra as que servem a um campo (ex.: CUSTEIO). */
-  function contas(naturezas) { return ((est.dados && est.dados.contas) || []).filter(function (c) { return c.ativo !== false && (!naturezas || naturezas.indexOf(c.natureza) >= 0); }); }
+  function contas(naturezas, o) { return ((est.dados && est.dados.contas) || []).filter(function (c) { return (o && o.todos || c.ativo !== false) && (!naturezas || naturezas.indexOf(c.natureza) >= 0); }); }
   function conta(id) { return ((est.dados && est.dados.contas) || []).filter(function (c) { return c.conta_id === id; })[0] || null; }
   function categorias() { return (est.dados && est.dados.categorias) || []; }
   /** Produtos e protocolos sanitários (Fase 3): os ativos; com {todos: true}, também os desativados. */

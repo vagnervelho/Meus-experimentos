@@ -324,7 +324,7 @@ test('compra: o frete re-rateado por cabeça entre os animais da compra muda o c
   assert.equal(hojeC.periodo.termos.custo_rebanho_ativo, 300000 + 360000);
 });
 
-test('estorno do re-rateio que deixou um animal de fora: o rateio de antes volta a valer, e o custo de aquisição do animal que voltou é refeito (a projeção de quem volta, não só de quem estava no re-rateio)', () => {
+test('estorno do re-rateio que quase zerou um animal: o rateio de antes volta a valer, e o custo de aquisição do animal que voltou é refeito (a projeção de quem volta, não só de quem estava no re-rateio); deixá-lo de fora é recusado', () => {
   const s = montar('2026-05-10');
   const f = s.ok('parceiro.salvar', { campos: { nome: 'Fornecedor', tipos: ['FORNECEDOR'] } }).partner_id;
   const g = (b) => ({ brinco: b, sexo: 'M', data_nascimento: '2024-06-01', data_nascimento_confianca: 'ESTIMADA', castrado: true, reprodutor: false });
@@ -336,9 +336,13 @@ test('estorno do re-rateio que deixou um animal de fora: o rateio de antes volta
   const principal = s.finDo(c.event_id).find((x) => x.valor === 300000);
   const custo = () => ids.map((id) => s.tabela('ANIMAIS').find((a) => a.animal_id === id).custo_aquisicao);
   assert.deepEqual(custo(), [100000, 100000, 100000]);
-  // O re-rateio pelo valor digitado põe tudo nos dois primeiros: o terceiro fica sem custo de aquisição.
-  const r = s.ok('evento.registrar', rateio(principal.financial_id, { event_date: '2026-03-01', criterio: 'MANUAL', escopo_tipo: 'EVENTO', justificativa_rateio: 'Negociado em dois' }, [{ animal_id: ids[0], valor: 150000 }, { animal_id: ids[1], valor: 150000 }]));
-  assert.deepEqual(custo(), [150000, 150000, null]);
+  // Revisão da Fase 4, rodada 2 (achado 9): o re-rateio da compra pelo valor digitado que deixa o terceiro de fora é recusado (ele
+  // ficaria sem custo de aquisição, como se não fosse conhecido); com quase tudo nos dois primeiros, o terceiro fica com R$ 0,02.
+  const fora = s.api('evento.registrar', rateio(principal.financial_id, { event_date: '2026-03-01', criterio: 'MANUAL', escopo_tipo: 'EVENTO', justificativa_rateio: 'Negociado em dois' }, [{ animal_id: ids[0], valor: 150000 }, { animal_id: ids[1], valor: 150000 }]));
+  assert.equal(fora.ok, false);
+  assert.deepEqual((fora.error.details || []).map((d) => d.codigo), ['FALTA_NO_RATEIO']);
+  const r = s.ok('evento.registrar', rateio(principal.financial_id, { event_date: '2026-03-01', criterio: 'MANUAL', escopo_tipo: 'EVENTO', justificativa_rateio: 'Negociado em dois' }, [{ animal_id: ids[0], valor: 149999 }, { animal_id: ids[1], valor: 149999 }, { animal_id: ids[2], valor: 2 }]));
+  assert.deepEqual(custo(), [149999, 149999, 2]);
   // Estornado o re-rateio, vale o rateio da compra de novo: os três com 1.000,00 (a trava confere a projeção de todos).
   s.ok('evento.estornar', { event_id: r.event_id, justificativa: 'Voltar ao rateio da compra' });
   assert.deepEqual(custo(), [100000, 100000, 100000]);

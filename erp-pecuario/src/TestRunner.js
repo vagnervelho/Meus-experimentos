@@ -813,7 +813,8 @@ var TestRunner = (function () {
           var al = t.tabela('ALOCACOES_FINANCEIRAS').filter(function (a) { return a.financial_id === consumo[0].financial_id; });
           igual_([al.length, al.every(function (a) { return a.valor_alocado === 180; })], [30, true], 'R$ 1,80 por animal');
           var perda = t.cmd('evento.registrar', { tipo: 'ESTOQUE', subtipo: 'AJUSTE', campos: { event_date: t.dia(80), product_id: prod, motivo_ajuste: 'PERDA', quantidade: 5, notes: 'Frasco quebrado' } }, 'est-perda');
-          igual_([t.doEvento('MOVIMENTOS_ESTOQUE', perda.event_id).map(function (m) { return [m.tipo, m.quantidade]; }), t.doEvento('FINANCEIRO', perda.event_id).length], [[['AJUSTE', -5]], 0], 'o acerto é só movimento, sem lançamento');
+          // A perda do insumo vira custeio sem caixa e sem rateio, pelo custo da dose (07, seção 5; revisão da Fase 4, rodada 2).
+          igual_([t.doEvento('MOVIMENTOS_ESTOQUE', perda.event_id).map(function (m) { return [m.tipo, m.quantidade]; }), t.doEvento('FINANCEIRO', perda.event_id).map(function (f) { return [f.natureza, f.valor, f.quantidade, f.status_pagamento]; })], [[['AJUSTE', -5]], [['CUSTEIO', 900, 5, 'SEM_CAIXA']]], 'a perda: o movimento e o custeio de 5 × R$ 1,80');
           igual_(saldo(), 65, '100 − 30 − 5');
         });
         t.passo('contagem', 'Contagem em D0+90 achou 60 doses: o acerto lança a diferença (−5); saldo 60', function () {

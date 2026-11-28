@@ -3659,6 +3659,9 @@ tabela são as do código (`Correcao.tabela()`), e `tests/correcao.contrato.test
 | `ESTOQUE.fator_conversao` | COPIA | PRODUTOS.fator_conversao | o produto | payload `fator_conversao`; FINANCEIRO.quantidade |
 | `ESTOQUE.com_movimento` | COPIA | PRODUTOS.controla_estoque | o produto | payload `com_movimento`; o movimento de entrada |
 | `ESTOQUE.nome_produto` | COPIA | PRODUTOS.nome | o produto | FINANCEIRO.descricao (compra do insumo) |
+| `ESTOQUE.custo_perda` | COPIA | PRODUTOS.custo_unitario (revisão da Fase 4, rodada 2, seção 65) | o produto (o acerto que tira do estoque) | MOVIMENTOS_ESTOQUE.custo_unitario (acerto); FINANCEIRO.valor (perda) |
+| `ESTOQUE.conta_perda` | COPIA | PRODUTOS.categoria (a conta da perda) | o produto (o acerto que tira do estoque) | FINANCEIRO.conta_id (perda) |
+| `ESTOQUE.nome_perda` | COPIA | PRODUTOS.nome (na descrição da perda) | o produto (o acerto que tira do estoque) | FINANCEIRO.descricao (perda) |
 | `IDENTIFICACAO.brinco` | REGRA | CONFIGURACOES.brinco_somente_numerico e brinco_permite_reuso (as regras do número novo) | o animal e o número | IDENTIFICACOES (BRINCO), em todo tipo que dá brinco |
 | `IDENTIFICACAO.troca` | REGRA | o número em uso logo antes da troca, pelo estado de hoje (VALOR_IGUAL; fuzz das Fases 1 a 4, passada 3, seção 63.4) | o animal, o tipo, o número e a data | IDENTIFICACOES (a troca e a primeira identificação) |
 | `REPRODUCAO.idade_gestacional` | REGRA | CONFIGURACOES.dias_gestacao (a faixa) | o animal e a idade | REPRODUCAO.idade_gestacional_dias |
@@ -4883,6 +4886,7 @@ resultante, qualquer que seja o caminho; o tratador que já o pediu (o motor de 
 | **divide uma parcela** (o desdobramento, também o da baixa em parte) | o dia do comando até a data (a parcela dividida vale até o dia do desdobramento: `Caixa.parcelasEm`; com o parâmetro em hoje, a divisão de hoje muda os títulos do dia fechado) | E4.7 |
 | muda o rateio que vale num lançamento numa data fechada, ou o valor de quem saiu até ela | o rateio que vale em cada data até ela é outro (o novo, o estorno ou a correção, também de um rateio substituído antes do fechamento); depois dela, o valor de um animal que saiu até ela é outro (`Rateio.mudaNoFechamento`) | E4.3 (seção 57.3); seção 64.2 |
 | **grava ou muda um preço de referência** (TABELA_PRECOS, por `preco.salvar` ou por qualquer comando que grave a tabela) | a vigência começando até a data (o patrimônio numa data usa o preço que valia nela: 03a, seção 4.14) — lido no retrato de depois e, quando o comando não leu a aba, pela auditoria do plano, que a UnitOfWork passa à trava (`auditoria`) | E4.7 |
+| **cria, cancela ou corrige um registro sem lançamento com data até a data** (a morte e a baixa na contagem sem custo, a pesagem, o nascimento; o registro, o retroativo, a correção, o estorno, o bloco importado e o desfazer) | o retrato de antes e o de depois diferem, do mês do primeiro registro mexido até o fechamento, no resultado de um mês fechado (o custo de aquisição de quem saiu nele), no custo do rebanho ativo no fim de um mês fechado ou no patrimônio estimado no fim dele (`AuditService.avisoDoRebanho_`; o comando com todos os registros depois da data não faz a conta) | seção 65.3 |
 
 **Uma confirmação só** (achado do teste aleatório desta etapa, semente 10300005): com um aviso do tratador ainda não aceito, o
 comando para antes da trava; agora a `UnitOfWork` monta o plano e o retrato de depois também nesse ponto (`avisosDaTravaAntecipados_`,
@@ -5782,3 +5786,127 @@ comparou 2.561.602 unidades. Uma leva anterior com o gerador de antes do ajuste 
 Execuções com o código final: `npm test` 1.050 testes, 1.050 aprovados, 0 falhas (as 41 sementes fixas × 60 passos: 1.534 aceitos,
 721 recusados, 0 falhas); `npm run ui:check` 246 testes de navegador, 246 aprovados, 0 falhas, e a estática dentro do orçamento
 (página inicial montada com 369 KB de 450 KB; Financial 82 KB de 150 KB).
+
+## 65. Conserto da revisão da Fase 4, rodada 2 — `Conciliacao` (`partesPorDias`, `fatos`: as linhas, a categoria e a referência do escopo; as frases), `Custos` (a parte de cada passagem, `valor_alocado_animal`, o total do resultado como indicador), `Caixa` (`diaDoRegistroDaDivisao`), `EventService` (`transportarDesdobramentos_`, a perda do insumo no acerto, `motivo_base_zero`, `arrendamentoNoOriginal_`, `todosDoRegistro`), `AuditService` (`conferirDesdobramentos_`, `avisoDoRebanho_`, a perda do insumo na checagem COPIAS, `TABELA_PRECOS` nas leituras da trava), `Correcao` (`ESTOQUE.custo_perda`, `ESTOQUE.conta_perda`, `ESTOQUE.nome_perda`, `motivoBaseZero_`), `Rateio` (`FALTA_NO_RATEIO`), `FinancialService` (a lista dos lançamentos numa data), `HealthService` (`custoSanitario` pela regra única), `Fechamento` (`conciliacao_mensagem`), `Patrimonio` (`ganhaValorPelaTabela_`, `estadoAbertura_`), `TestRunner`, `Financial`, `Components` (`envio`, o eixo de baixo dos gráficos de linha, o "Ordenar por"), `JavaScript` (`Store.contas`, `Store.parceiros`); `tests/revisao2.fase4.rateio.test.js`, `tests/revisao2.fase4.caixa.test.js`, `tests/revisao2.fase4.telas.test.js`, `tests/ui/revisao2.fase4.test.js`, `tests/apoio-fuzz.js`, `tests/correcao.contrato.test.js`, `tests/estoque.test.js`, `tests/financeiro.rateio.test.js`, `tests/jornada.fase3.test.js`
+
+22 achados (5 altos, 12 médios e 5 baixos). Cada um tem o teste do caminho, escrito antes do conserto e conferido falhando no código
+de antes (uma cópia do `HEAD` com os testes novos: 8 + 8 + 3 testes de servidor e 8 de navegador). Nenhuma rota nova (78); nenhum
+tipo de evento novo; nenhuma coluna nova.
+
+### 65.1 O rateio por dias de quem saiu e voltou (achados 1 e 2) — `Conciliacao.partesPorDias`
+
+A alocação por DIAS_PERMANENCIA é uma linha por animal (a base soma os dias de todas as estadas dele no escopo dentro do período). A
+passagem dela era a última começada até o fim do período (`passagemNaLista`): o animal que saiu e voltou levava para a passagem nova
+o custo dos dias da passagem encerrada, e o resultado da saída mudava com a volta. Agora a regra única `partesPorDias(fx, l, r, a, ps,
+D)` reparte a alocação entre as passagens com dias: os dias de cada uma são os do animal no escopo do rateio dentro do período,
+contados como em D (`Timeline.diasPermanencia` sobre as linhas dele com data até D: a saída depois de D não existe em D; o escopo
+CATEGORIA pela categoria do animal em cada dia, lida sob demanda), cada estada na passagem em que começou; o valor se reparte pelo
+maior resto (07, 3.2; no empate, mais dias e depois a passagem mais antiga), sem criar nem perder centavo. Com dias numa passagem só,
+a alocação inteira é dela; sem dia achado (o rateio desatualizado, com o alerta BASE_RATEIO), e no lançamento do registro de negócio
+que abre ou fecha a passagem, vale `passagemNaLista`. Usam a regra o custo por animal (`Custos.alocacoesEm`: a lista, o custo diário,
+o resultado da saída, o bloco H da ficha). A lista das alocações traz a parte da passagem (`valor_alocado`, `base_valor` = os dias
+dela) e a alocação inteira do animal (`valor_alocado_animal`). O demonstrativo, a conciliação e o custo por pasto não mudam (a soma
+por animal é a mesma). `Rateio.saiuAte` (o aviso do período fechado) não mudou: a saída de uma passagem com dias no período é sempre
+depois do primeiro dia dele. Fuzz: `custoPorPassagemModelo` confere cada passagem listada de quem saiu e voltou (o rateio por dias
+repartido pelos dias das estadas do modelo, contadas como em D); a interação nova `escolherVoltaPorDias` (gerador à parte) compra de
+volta quem saiu e rateia por dias um custeio do período da saída e da volta.
+
+### 65.2 O dia da divisão congelado (achados 4, 5 e 22) — `Caixa.diaDoRegistroDaDivisao`, `AuditService.conferirDesdobramentos_`
+
+- **Só o dia do registro** (achado 4): a correção sem mudança de um título dividido congela no substituto o dia do registro da divisão
+  (o congelado do original, quando ele já é substituto, ou o primeiro dia do registro das que nasceram dela), sem o pagamento de uma
+  delas — esse é outro fato, vai com a baixa transportada e pode ser desfeito ou refeito com outra data. `Caixa.diaDoDesdobramento`
+  continua somando os pagamentos das filhas também com o congelado. Antes, o mínimo com o pagamento ficava preso no congelado: desfeita
+  a baixa, a correção sem mudança mudava os títulos e o fluxo numa data passada.
+- **A checagem** (achado 5; COPIAS, fonte quebrada, reparo impedido): cada chave de `EVENTOS.payload_json.desdobramentos` é uma parcela
+  CANCELADA, com as que nasceram dela, de um lançamento do próprio evento; o dia é uma data até o dia do registro do substituto e é o
+  dia do registro da divisão da parcela correspondente (o mesmo número, vencimento e valor) do registro corrigido
+  (`reversal_of_event_id`).
+- **O fuzz pela fonte** (achado 22): o modelo do dia da divisão (`diaDoRegistroModelo`) deriva o dia do substituto do registro
+  corrigido (a cadeia refeita pela correção — a parcela de origem e as filhas gravadas junto com o substituto — sobe até o original) e
+  nunca lê o congelado; o b1 da correção ganhou o comando seguinte (`b1DepoisDoSeguinte`): no estado com a correção sem mudança e no
+  sem ela, o mesmo comando de caixa (desfazer a baixa de uma parcela do registro, ou a baixa de uma aberta com outro dia) e os títulos e
+  o fluxo das datas do registro, de cada pagamento e de hoje iguais nos dois.
+
+### 65.3 O período fechado pelo rebanho (achado 6) — `AuditService.avisoDoRebanho_`
+
+O número do período fechado só muda com o aviso aceito (RN-082; seção 59.2). A trava pedia o aviso pelo lançamento, pela baixa, pela
+divisão, pelo rateio e pelo preço; a morte sem custo, a baixa na contagem, a pesagem e o nascimento (com data num mês fechado), e a
+correção da data e o estorno deles, mudavam o resultado do mês fechado (o custo de aquisição de quem saiu), o custo do rebanho ativo
+e o patrimônio de datas fechadas sem nada. Agora, sem lançamento mexido e sem baixa, divisão, rateio ou preço que peça, o comando que
+cria, cancela ou corrige um registro com data até `fin_bloqueio_ate` compara pelos retratos de antes e de depois, de cada mês do primeiro
+registro mexido ao fechamento: o resultado do mês e o custo de aquisição de quem saiu nele (pedidos hoje), o custo do rebanho ativo no
+fim do mês e o patrimônio estimado no fim dele (o valor, as cabeças e as valoradas). Diferindo, pede PERIODO_BLOQUEADO, um só, com a
+frase do que muda ("O registro de 20/06/2027 que este comando mexe muda números do período financeiro fechado (até 30/06/2027): o
+resultado de 06/2027 (o custo de quem saiu do rebanho). Confirme com uma justificativa."). A trava passa a ler TABELA_PRECOS. Os
+indicadores zootécnicos (animais-dia, lotação, GMD) do período fechado continuam fora do fechamento financeiro. Fuzz: `oraculoPeriodo`
+modela o resultado e o custo do rebanho pelos fatos das três visões de antes e de depois; com um registro até o fechamento mexido, o
+aviso pelo patrimônio (que o oráculo não refaz) não é "à toa".
+
+### 65.4 A perda do insumo (achado 7) — `EventService` (o acerto), `AuditService` (COPIAS), `Correcao`
+
+Lacuna do desenho (a perda e o vencimento não estavam regrados), decidida pela regra do 07, seção 5 (o insumo vira resultado quando
+sai do estoque): o acerto de estoque que tira do estoque (PERDA, VENCIMENTO e a CONTAGEM a menor) grava, no mesmo tratador, um
+lançamento CUSTEIO sem parcela e sem rateio (custeio não alocado), do produto, com a quantidade tirada e o valor = quantidade × custo da
+unidade do cadastro (congelado no movimento, `MOVIMENTOS_ESTOQUE.custo_unitario`), na conta da categoria do produto, com a descrição
+"Perda de <produto>: <quantidade> (perda | vencimento | contagem a menor)". Sem custo no cadastro, só o movimento (como a aplicação sem
+custo); a sobra na contagem fica só no movimento (não vira receita). O estoque contábil de insumos (Σ compras − Σ consumos, a
+identidade das três visões) acompanha o físico. A correção mantém o custo, a conta e o nome do acerto original (tabela B:
+`ESTOQUE.custo_perda`, `ESTOQUE.conta_perda`, `ESTOQUE.nome_perda`; 32 valores, 18 COPIA, 8 DERIVADO e 6 REGRA). A checagem COPIAS
+confere o lançamento contra o movimento (o valor, a quantidade e o produto; sem parcela e sem rateio; nenhum no acerto que não tira
+com custo). O período fechado pede o aviso pela competência do lançamento (seção 59.2). A perda entra no custo sanitário do período
+(como não alocado) quando a conta é sanitária.
+
+### 65.5 O alocado numa data, o rateio da compra e o arrendamento (achados 8, 9, 10, 11 e 17)
+
+- **A lista dos lançamentos até D** (achado 8) e **o custo sanitário do período** (achado 17): o alocado, o não alocado e os animais
+  pela regra única `Conciliacao.alocadasEm` (a alocação a quem ainda não estava no rebanho em D é não alocado de D). Antes, as duas
+  telas diziam alocado o que o resultado e o custo por animal da mesma data diziam não alocado.
+- **O rateio pelo valor digitado da compra e da venda** (achado 9): o lançamento do próprio registro (100%: `exigeCemPorCento`) se
+  divide entre todos os animais dele; a lista MANUAL que deixa um de fora é recusada (`FALTA_NO_RATEIO`, "… Dê a cada um o valor dele
+  (quem quase não custou fica com o menor valor, R$ 0,01)"). Antes, o animal tirado ficava com o custo de aquisição desconhecido e o
+  resultado "parcial", com a compra existindo. A correção sem mudança do rateio antigo continua pela base congelada.
+- **O motivo da base zero** (achado 10): gravado à parte no payload do RATEIO (`motivo_base_zero`); a entrada da correção tira
+  exatamente o prefixo "Base zero: <motivo>." da justificativa gravada (no rateio de antes do campo, o motivo até a data com que ele
+  sempre termina). O nome com '. ' ("Sta. Maria") não corta o motivo nem aparece como justificativa do dono.
+- **O arrendamento na correção** (achado 11): a exceção do pasto que virou próprio vale só quando o original já era o arrendamento
+  daquele pasto (`arrendamentoNoOriginal_`); a correção de outra conta para ARRENDAMENTO_PASTO num pasto próprio é recusada
+  (`PASTO_NAO_ARRENDADO`), como o registro.
+
+### 65.6 As telas (achados 3, 12 a 16, 18 a 21)
+
+- **Os gráficos de dinheiro** (achado 3): o fluxo de caixa (o líquido e o saldo) e o patrimônio com as marcas do eixo em reais
+  (`rotuloEixo`, como o custo sanitário); no gráfico de linha, uma marca do eixo de baixo a cada tantos itens quantos o rótulo pede, com
+  12 px de folga (as datas coladas a 360 px).
+- **O lote** (achado 12): cada parcela marcada leva as ações do servidor (`parcial`, `deposito`); a baixa em parte só com
+  `parcial === true`; "Dar baixa na marcada" no singular.
+- **O resultado de quem saiu** (achado 13): `totais.resultado` é null com `resultado_motivo` DADOS_INSUFICIENTES e `resultado_mensagem`
+  quando nenhuma linha tem resultado; a tela mostra "—" com a frase.
+- **A resposta velha** (achados 14 e 15): cada carregar() do Financeiro leva um número (`pedidoAtual`), e a resposta que não é a do
+  último pedido é descartada (os cartões e a lista do último filtro; o duplo clique não duplica); a prévia da baixa, da divisão e do
+  valor de abertura desenha só a do último pedido, e mudar um campo a apaga.
+- **Os filtros** (achado 16): Conta e Parceiro da lista dos lançamentos com os desativados ("(desativado)"): `Store.contas(null,
+  {todos: true})`, `Store.parceiros({todos: true})`.
+- **O fechamento** (achado 18): `financeiro.periodos` traz `conciliacao_mensagem` (a frase do servidor: "batem" só quando fecha); as
+  frases da conciliação e da ponte em reais e com a data dd/mm/aaaa.
+- **A folha da baixa no período fechado** (achado 19): o aviso confirmado vale no reenvio depois de uma recusa de campo (`envio`:
+  `jaAceitos`), e o erro da justificativa do aviso marca o campo "justificativa" da folha.
+- **O valor de abertura sem preço** (achado 20): `preco.aplicarAbertura` recusa com NADA_A_APLICAR quando nenhum animal dos alvos ganha
+  valor pela tabela no marco zero; `abertura.pode_aplicar` é false nesse caso, com `abertura.mensagem`, e a tela não mostra o botão.
+- **"Ordenar por"** (achado 21): a tabela no celular não desenha o controle sem coluna ordenável.
+
+### 65.7 Decisões
+
+- A alocação por dias de quem saiu e voltou se reparte entre as passagens pelos dias de cada uma, contados como em D (a regra de tempo),
+  sem gravar nada novo (a base gravada continua a do animal).
+- O período fechado protege, pela trava, também o resultado, o custo do rebanho e o patrimônio que vêm de registros sem lançamento
+  (morte, baixa, pesagem, nascimento); os indicadores zootécnicos ficam fora.
+- A perda e o vencimento do insumo (e a contagem a menor) são custeio não alocado pelo custo da unidade; a sobra na contagem não é
+  receita.
+- No rateio pelo valor digitado do próprio registro, todo animal fica na lista (sem valor zero: a base é positiva).
+- A posse do pasto continua sem vigência: a regra do arrendamento é do tratador; a integridade não a confere.
+- Códigos novos: `FALTA_NO_RATEIO`. A tabela B ganha 3 valores. Nenhuma rota, tipo de evento ou coluna nova.
+
+### 65.8 Teste aleatório e execuções
+
+(preenchido no fim da etapa)

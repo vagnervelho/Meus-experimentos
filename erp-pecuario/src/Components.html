@@ -274,7 +274,8 @@ var UI = (function () {
           return [h('option', { value: c.id + ':1', text: c.rotulo + ' (crescente)', selected: !!(ordem && ordem.coluna === c.id && ordem.direcao > 0) }), h('option', { value: c.id + ':-1', text: c.rotulo + ' (decrescente)', selected: !!(ordem && ordem.coluna === c.id && ordem.direcao < 0) })];
         }));
         sOrd.addEventListener('change', function () { var p = sOrd.value.split(':'); ordem = p[0] ? { coluna: p[0], direcao: Number(p[1]) } : null; pagina = 1; desenhar(); });
-        raiz.appendChild(h('div', { class: 'ordenacao-celular' }, h('div', { class: 'campo' }, h('label', { class: 'campo-rotulo', for: sOrd.id, text: 'Ordenar por' }), sOrd)));
+        // Sem coluna ordenável, nada de "Ordenar por" (um controle sem função; revisão da Fase 4, rodada 2, achado 21).
+        if (o.colunas.some(function (c) { return c.ordenavel !== false; })) raiz.appendChild(h('div', { class: 'ordenacao-celular' }, h('div', { class: 'campo' }, h('label', { class: 'campo-rotulo', for: sOrd.id, text: 'Ordenar por' }), sOrd)));
         var ul = h('ul', { class: 'lista-cartoes', 'aria-label': o.rotulo || null });
         vis.forEach(function (l) {
           var corpo = o.cartao ? o.cartao(l) : h('div', null, h('div', { class: 'cartao-linha-titulo' }, celula(o.colunas[0], l)), o.colunas.slice(1).map(function (c) { return h('div', null, h('span', { class: 'suave', text: c.rotulo + ': ' }), celula(c, l)); }));
@@ -1127,7 +1128,9 @@ var Cadastro = (function () {
    * atualizado (delta ou nova carga). o: {rota, botao, rotuloBotao, status (nó), bloco, aoSucesso(r)}.
    */
   function envio(o) {
-    var chave = Util.uuid(), avisos = [], aceites = {};
+    // `jaAceitos`: os avisos que o dono já confirmou nesta folha valem no reenvio depois de uma recusa de campo (a justificativa que
+    // faltava): ele não confirma o mesmo aviso duas vezes (revisão da Fase 4, rodada 2, achado 19).
+    var chave = Util.uuid(), avisos = [], aceites = {}, jaAceitos = [];
     function todosAceitos() { return avisos.every(function (a, i) { return aceites[i]; }); }
     function desenharAvisos() {
       var ul = h('ul', { class: 'lista-avisos', 'aria-label': 'Avisos a confirmar' });
@@ -1144,7 +1147,7 @@ var Cadastro = (function () {
     }
     async function enviar(dados) {
       if (avisos.length && !todosAceitos()) return null;
-      var aceitos = avisos.map(function (a) { return a.codigo; }).filter(function (c, i, l) { return l.indexOf(c) === i; });
+      var aceitos = jaAceitos.concat(avisos.map(function (a) { return a.codigo; })).filter(function (c, i, l) { return l.indexOf(c) === i; });
       var destravar = UI.travar(o.botao, 'Enviando…');
       Util.limpar(o.status);
       var r;
@@ -1153,10 +1156,14 @@ var Cadastro = (function () {
       } catch (e) {
         destravar(o.rotuloBotao);
         Util.limpar(o.status);
-        if (e.code === 'NEEDS_CONFIRMATION') { avisos = e.details || []; aceites = {}; desenharAvisos(); return null; }
+        if (e.code === 'NEEDS_CONFIRMATION') { jaAceitos = aceitos; avisos = e.details || []; aceites = {}; desenharAvisos(); return null; }
+        jaAceitos = e.code === 'VALIDATION' ? aceitos : [];
         avisos = []; aceites = {};
         if (e.code === 'IDEMPOTENCY_MISMATCH') chave = Util.uuid();
         var soltos = e.details || [];
+        // A justificativa do aviso, nas folhas em que a justificativa do pedido vale também como a dele (os comandos dos títulos;
+        // CONTRATOS, seção 59.2): o erro marca o campo da folha.
+        if (o.bloco && !o.bloco.campo('justificativa_aviso') && o.bloco.campo('justificativa')) soltos = soltos.map(function (d) { return d.campo === 'justificativa_aviso' ? Object.assign({}, d, { campo: 'justificativa' }) : d; });
         if (e.code === 'VALIDATION' && o.bloco) {
           o.bloco.mostrarErros(soltos);
           soltos = soltos.filter(function (d) { return !d.campo || !o.bloco.campo(d.campo); });
@@ -1165,7 +1172,7 @@ var Cadastro = (function () {
         o.status.appendChild(UI.estadoErro(e, { detalhes: soltos, acao: e.repetida || e.code === 'DENIED' ? App.acaoRecarregar('Entrar de novo') : null }));
         return null;
       }
-      chave = Util.uuid(); avisos = []; aceites = {};
+      chave = Util.uuid(); avisos = []; aceites = {}; jaAceitos = [];
       destravar(o.rotuloBotao);
       try {
         await Store.aplicarResultado(o.rota, r.data, r.meta);

@@ -27,6 +27,13 @@ var Conciliacao = (function () {
   function vazio_(v) {
     return v === null || v === undefined || v === '';
   }
+  /** A data e o dinheiro nas frases (dd/mm/aaaa; R$ com centavos): a linguagem do pecuarista (revisão da Fase 4, rodada 2, achado 18). */
+  function br_(d) {
+    return Utils.dataValida(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : String(d);
+  }
+  function reais_(c) {
+    return (c < 0 ? '−' : '') + Utils.formatarReais(Math.abs(c || 0));
+  }
   function inteiro_(v) {
     return typeof v === 'number' && isFinite(v) && Math.floor(v) === v;
   }
@@ -495,16 +502,16 @@ var Conciliacao = (function () {
       var fim = fimDoMes_(m) < ate ? fimDoMes_(m) : ate;
       var t = termosEm(fx, fim);
       var cm = caixa(fx, de, fim);
-      if (!t.fecha) problemas.push('Em ' + fim + ' a identidade não fecha: resultado acumulado de ' + t.resultado_acumulado + ' centavos e ' + t.direita + ' pelo caixa e pela posição (diferença de ' + t.diferenca + ').');
-      if (t.sem_permanencia) problemas.push('Em ' + fim + ', ' + t.sem_permanencia + ' centavos de custo de aquisição estão alocados a animal que não estava no rebanho.');
+      if (!t.fecha) problemas.push('Em ' + br_(fim) + ' as três visões não fecham: resultado acumulado de ' + reais_(t.resultado_acumulado) + ' e ' + reais_(t.direita) + ' pelo caixa e pela posição (diferença de ' + reais_(t.diferenca) + ').');
+      if (t.sem_permanencia) problemas.push('Em ' + br_(fim) + ', ' + reais_(t.sem_permanencia) + ' de custo de aquisição estão alocados a animal que não estava no rebanho.');
       somaR += resultado(fx, de, fim, ate).total;
       somaC += cm.liquido;
       lista.push({ mes: m, fim: fim, resultado: resultado(fx, de, fim), caixa: cm, termos: t });
     });
     var periodo = { resultado: resultado(fx, null, ate), caixa: caixa(fx, null, ate), termos: termosEm(fx, ate) };
-    if (!periodo.termos.fecha) problemas.push('No período inteiro (até ' + ate + ') a identidade não fecha: diferença de ' + periodo.termos.diferenca + ' centavos.');
-    if (lista.length && somaR !== periodo.resultado.total) problemas.push('O resultado dos meses soma ' + somaR + ' centavos e o do período, ' + periodo.resultado.total + '.');
-    if (lista.length && somaC !== periodo.caixa.liquido) problemas.push('O caixa dos meses soma ' + somaC + ' centavos e o do período, ' + periodo.caixa.liquido + '.');
+    if (!periodo.termos.fecha) problemas.push('No período inteiro (até ' + br_(ate) + ') as três visões não fecham: diferença de ' + reais_(periodo.termos.diferenca) + '.');
+    if (lista.length && somaR !== periodo.resultado.total) problemas.push('O resultado dos meses soma ' + reais_(somaR) + ' e o do período, ' + reais_(periodo.resultado.total) + '.');
+    if (lista.length && somaC !== periodo.caixa.liquido) problemas.push('O caixa dos meses soma ' + reais_(somaC) + ' e o do período, ' + reais_(periodo.caixa.liquido) + '.');
     return { ate: ate, inicio: inicio, meses: lista, periodo: periodo, fecha: problemas.length === 0, problemas: problemas };
   }
 
@@ -692,11 +699,11 @@ var Conciliacao = (function () {
     var caixaPeriodo = caixa(fx, de, ate);
     var problemas = [];
     pontes.forEach(function (p, k) {
-      if (!p.fecha) problemas.push('Em ' + cols[k].rotulo + ' a ponte não fecha: diferença de ' + p.diferenca + ' centavos.');
-      if (p.resultado !== res.valores[k]) problemas.push('Em ' + cols[k].rotulo + ' o resultado das linhas (' + res.valores[k] + ') difere do da identidade (' + p.resultado + ').');
+      if (!p.fecha) problemas.push('Em ' + cols[k].rotulo + ' a ponte não fecha: diferença de ' + reais_(p.diferenca) + '.');
+      if (p.resultado !== res.valores[k]) problemas.push('Em ' + cols[k].rotulo + ' o resultado das linhas (' + reais_(res.valores[k]) + ') difere do das três visões (' + reais_(p.resultado) + ').');
     });
-    if (!pontePeriodo.fecha) problemas.push('No período a ponte não fecha: diferença de ' + pontePeriodo.diferenca + ' centavos.');
-    if (!tFim.fecha) problemas.push('Em ' + ate + ' a identidade acumulada não fecha: diferença de ' + tFim.diferenca + ' centavos.');
+    if (!pontePeriodo.fecha) problemas.push('No período a ponte não fecha: diferença de ' + reais_(pontePeriodo.diferenca) + '.');
+    if (!tFim.fecha) problemas.push('Em ' + br_(ate) + ' as três visões acumuladas não fecham: diferença de ' + reais_(tFim.diferenca) + '.');
     var secoes = [
       Object.assign(secao.RV, { contas: contasDaSecao_(porConta.RV) }),
       Object.assign(secao.OR, { contas: contasDaSecao_(porConta.OR) }),

@@ -102,8 +102,10 @@ test('a tabela B do contrato (CONTRATOS, 50.4) é a do código: cada valor que a
   // data não vira VALOR_IGUAL pela troca retroativa de antes para o mesmo número).
   // Revisão da Fase 4, rodada 1 (seção 64.1): entrou PARCELAS.desdobramento (COPIA: a divisão do título do original — a parcela de
   // origem, o número e o dia da divisão — fica no substituto quando a correção não muda as parcelas).
-  assert.equal(doCodigo.length, 29);
+  // Revisão da Fase 4, rodada 2 (seção 65): entraram ESTOQUE.custo_perda, ESTOQUE.conta_perda e ESTOQUE.nome_perda (COPIA: a perda do
+  // insumo no acerto que tira do estoque fica com o custo da unidade, a conta e o nome do produto do acerto original).
+  assert.equal(doCodigo.length, 32);
   assert.deepEqual(doContrato, doCodigo);
   const natureza = (n) => doCodigo.filter((x) => x.endsWith(' ' + n)).length;
-  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [15, 8, 6], 'as contagens que o contrato e o registro de alterações citam');
+  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [18, 8, 6], 'as contagens que o contrato e o registro de alterações citam');
 });

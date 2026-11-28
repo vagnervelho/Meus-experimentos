@@ -171,14 +171,17 @@ var Fechamento = (function () {
     var atual = nulo_(params[CHAVE]);
     var marco = nulo_(params.data_marco_zero);
     var hoje = tx.hoje;
-    var out = { hoje: hoje, fechado_ate: atual, marco_zero: marco, motivo: null, mensagem: null, fecha: null, meses: [], historico: historico_(tx) };
+    var out = { hoje: hoje, fechado_ate: atual, marco_zero: marco, motivo: null, mensagem: null, fecha: null, conciliacao_mensagem: null, meses: [], historico: historico_(tx) };
     if (marco === null || vazio_(hoje) || marco > hoje) {
       out.motivo = 'DADOS_INSUFICIENTES';
       out.mensagem = 'Sem o marco zero (o dia do inventário inicial), não há meses para fechar.';
       return out;
     }
     var fx = Conciliacao.fatos(tx);
-    out.fecha = Conciliacao.conferir(fx, hoje).fecha;
+    var conf = Conciliacao.conferir(fx, hoje);
+    out.fecha = conf.fecha;
+    // A frase do servidor quando as três visões não fecham (revisão da Fase 4, rodada 2, achado 18): a tela não diz "batem" nesse caso.
+    out.conciliacao_mensagem = conf.fecha ? 'caixa, resultado e estoques no custo batem até hoje' : (conf.problemas[0] || 'Caixa, resultado e estoques no custo não batem.') + ' Rode a verificação de integridade (Configurações) para achar o registro mexido.';
     var lancs = {};
     var abertos = {};
     tx.repo.vigentes('FINANCEIRO').forEach(function (fin) {

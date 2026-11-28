@@ -327,6 +327,16 @@ var EventService = (function () {
     EventCatalog.validarCampos(definicoes, valores, { listas: m.listas, desativados: m.desativados }).forEach(function (d) { erroItem_(m, it, d.campo, d.codigo, d.mensagem); });
   }
   /** Na correção, o cadastro (pasto, propriedade, categoria) que o original já usava: desativado depois, ainda vale. */
+  /** O original corrigido tinha o arrendamento (a conta ARRENDAMENTO_PASTO) do pasto `pastureId`. */
+  function arrendamentoNoOriginal_(m, ctxEv, pastureId) {
+    var o = ctxEv && ctxEv.original;
+    if (!o || vazio_(pastureId)) return false;
+    var cru = m.tx.cru;
+    return (cru ? cru.cruPor('FINANCEIRO', 'event_id', o.event_id) : m.repo.por('FINANCEIRO', 'event_id', o.event_id)).some(function (f) {
+      var conta = f.conta_id ? m.repo.porId('PLANO_CONTAS', f.conta_id) : null;
+      return f.pasture_id === pastureId && !!conta && conta.codigo === CONTA_ARRENDAMENTO;
+    });
+  }
   function usadoNoOriginal_(m, id) {
     return !!m.usadosOriginal && !vazio_(id) && m.usadosOriginal[id] === true;
   }
@@ -1943,11 +1953,12 @@ var EventService = (function () {
       if (vazio_(c.pasture_id)) erroGeral_(m, 'pasture_id', 'CAMPO_OBRIGATORIO', 'O arrendamento é de um pasto: escolha o pasto arrendado.');
       if (vazio_(c.competencia_inicio)) erroGeral_(m, 'competencia_inicio', 'CAMPO_OBRIGATORIO', 'Informe o período do arrendamento (de quando até quando o pasto foi alugado).');
       // O aluguel de pasto arrendado tem o arrendador (03b, seção 10.3, DV-20) e é de um pasto arrendado (PASTOS.posse; revisão da
-      // Fase 4, rodada 1, achado 20) — salvo o pasto que o original corrigido já usava (a posse é cadastro sem vigência: revista
-      // depois, não recusa a correção do aluguel antigo).
+      // Fase 4, rodada 1, achado 20) — salvo quando o original corrigido já era o arrendamento desse pasto (a posse é cadastro sem
+      // vigência: revista depois, não recusa a correção do aluguel antigo). O original de outra conta no mesmo pasto não abre a
+      // exceção (revisão da Fase 4, rodada 2, achado 11).
       if (vazio_(c.partner_id)) erroGeral_(m, 'partner_id', 'CAMPO_OBRIGATORIO', 'Informe o arrendador (a quem o aluguel do pasto é pago).');
       var pa = vazio_(c.pasture_id) ? null : m.f.pasto(c.pasture_id);
-      if (pa && pa.posse !== 'ARRENDADO' && !usadoNoOriginal_(m, pa.pasture_id)) erroGeral_(m, 'pasture_id', 'PASTO_NAO_ARRENDADO', 'O pasto ' + pa.nome + ' é próprio: o arrendamento é de um pasto arrendado. Marque a posse do pasto como arrendado (na tela Pastos) ou lance o gasto em outra conta (a manutenção de pastos, por exemplo).');
+      if (pa && pa.posse !== 'ARRENDADO' && !arrendamentoNoOriginal_(m, ctxEv, pa.pasture_id)) erroGeral_(m, 'pasture_id', 'PASTO_NAO_ARRENDADO', 'O pasto ' + pa.nome + ' é próprio: o arrendamento é de um pasto arrendado. Marque a posse do pasto como arrendado (na tela Pastos) ou lance o gasto em outra conta (a manutenção de pastos, por exemplo).');
     }
     if (!vazio_(c.pasture_id)) {
       var pasto = m.f.pasto(c.pasture_id);
@@ -2141,7 +2152,7 @@ var EventService = (function () {
     if (cem && T !== fin.valor) erroGeral_(m, 'valor', 'RATEIO_INCOMPLETO', 'O lançamento ' + nomeFin + ' precisa ser 100% distribuído entre os animais do registro: deixe o valor a ratear vazio.');
     if (m.col.temErros()) return;
     var animaisPedidos = lista.map(function (x) { return { animal_id: x.animal_id, valor: typeof x.valor === 'number' ? x.valor : null }; });
-    var spec = { criterio: crit, escopo_tipo: escopo, escopo_ref: escopo === 'LISTA' || escopo === 'REBANHO' ? null : ref, animais: animaisPedidos, periodo_inicio: ini, periodo_fim: fim, data_base: dataBase };
+    var spec = { criterio: crit, escopo_tipo: escopo, escopo_ref: escopo === 'LISTA' || escopo === 'REBANHO' ? null : ref, animais: animaisPedidos, periodo_inicio: ini, periodo_fim: fim, data_base: dataBase, todosDoRegistro: cem };
     // A base: a gravada pelo original quando as entradas dela não mudam (correção sem mudança); senão, a conta de hoje.
     var cong = Correcao.congelado(ctxEv.correcao, 'RATEIO.bases', { financial_id: fin.financial_id, criterio: crit, escopo_tipo: escopo, escopo_ref: spec.escopo_ref, periodo_inicio: ini, periodo_fim: fim, data_base: dataBase, animais: animaisPedidos });
     if (refEstornado && !cong) { erroGeral_(m, 'escopo_tipo', 'JA_ANULADO', 'O registro a que o lançamento se refere foi estornado: escolha outro escopo.'); return; }
@@ -4686,6 +4697,9 @@ var EventService = (function () {
       // Rateio com um animal só é gravado como DIRETO (invariante 13): o critério pedido fica no evento, para a base ser refeita
       // (a verificação: BASE_RATEIO) e a correção sem mudança gravar o mesmo (CONTRATOS, seção 57).
       criterio_pedido: ctxEv.tipo === 'RATEIO' ? ctxEv.criterioPedido : null,
+      // O motivo da base zero à parte da justificativa do dono (revisão da Fase 4, rodada 2, achado 10): a entrada da correção tira
+      // exatamente o prefixo "Base zero: <motivo>." da justificativa gravada, sem reconhecer o motivo no texto livre.
+      motivo_base_zero: ctxEv.tipo === 'RATEIO' && ctxEv.rateio && ctxEv.rateio.base_zero ? ctxEv.rateio.motivo : null,
     };
     ev.payload_json = payload_(m, ctxEv, extra);
     var itensPorAnimal = {};

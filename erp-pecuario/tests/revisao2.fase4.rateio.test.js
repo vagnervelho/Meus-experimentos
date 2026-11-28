@@ -277,3 +277,64 @@ test('achado 17: o custo sanitário do período na Sanidade conta como não aloc
   const agH = s.consulta('sanidade.agenda', { periodo_inicio: '2026-03-01', periodo_fim: '2026-11-13' });
   assert.deepEqual([agH.custos.alocado, agH.custos.nao_alocado], [90000, 0]);
 });
+
+// ------------------------------------------------------------------ achado 9 ----
+test('achado 9: o re-rateio da compra pelo valor digitado que deixa um animal de fora é recusado (FALTA_NO_RATEIO, com o caminho); com todos na lista, o custo de cada um é o digitado e o resultado da venda é calculado', () => {
+  const s = C.montar('2027-03-01');
+  const forn = s.ok('parceiro.salvar', { campos: { nome: 'Recriador', tipos: 'FORNECEDOR' } }).partner_id;
+  const comp = s.ok('parceiro.salvar', { campos: { nome: 'Frigo', tipos: 'COMPRADOR' } }).partner_id;
+  const cp = s.ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2027-03-01', partner_id: forn, pasto_destino_id: S.PASTOS.A, modalidade: 'CABECA', preco_unitario: 100000, valor_animais: 200000 },
+    animais: [g('A1'), g('A2')], parcelas: [{ data_vencimento: '2027-03-01' }] });
+  const id = Object.fromEntries(cp.animais.map((a) => [a.brinco, a.animal_id]));
+  const f = s.finDo(cp.event_id)[0];
+  s.hoje('2027-03-05');
+  const fora = s.api('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2027-03-05', financial_id: f.financial_id, criterio: 'MANUAL', escopo_tipo: 'EVENTO', justificativa_rateio: 'O A2 veio de brinde' }, animais_rateio: [{ animal_id: id.A1, valor: 200000 }] }, C.TODOS);
+  assert.equal(fora.ok, false);
+  assert.deepEqual(codigos(fora.error), ['FALTA_NO_RATEIO']);
+  assert.match(fora.error.details[0].mensagem, /A2.*todos.*R\$ 0,01/);
+  s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2027-03-05', financial_id: f.financial_id, criterio: 'MANUAL', escopo_tipo: 'EVENTO', justificativa_rateio: 'O A2 veio quase de brinde' }, animais_rateio: [{ animal_id: id.A1, valor: 199999 }, { animal_id: id.A2, valor: 1 }] });
+  s.hoje('2027-04-10');
+  s.ok('evento.registrar', { tipo: 'VENDA', campos: { event_date: '2027-04-10', partner_id: comp, finalidade: 'ABATE', modalidade: 'CABECA', preco_unitario: 150000, valor_bruto: 150000 }, animais: [{ animal_id: id.A2 }], parcelas: [{ data_vencimento: '2027-04-10' }] });
+  const x = passagensDe(custos(s, '2027-04-10'), id.A2)[0];
+  assert.deepEqual([x.aquisicao, x.aquisicao_origem, x.resultado.valor], [1, 'NEGOCIADO', 149999]);
+  assert.equal(s.consulta('financeiro.resultado', { de: '2027-04-01', ate: '2027-04-10' }).parcial, null, 'o demonstrativo de abril não é parcial');
+});
+
+// ------------------------------------------------------------------ achado 10 ----
+test('achado 10: a base zero no pasto "Sta. Maria": a entrada da correção traz só a justificativa do dono, e a correção que muda a justificativa mantém o motivo inteiro; na correção sem mudança, tudo igual', () => {
+  const s = C.montar('2027-03-01');
+  s.ok('pasto.salvar', { pasture_id: S.PASTOS.B, campos: { nome: 'Sta. Maria' }, justificativa: 'Nome do pasto' });
+  const l = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2027-03-01', conta_id: s.conta('MANUTENCAO_PASTOS'), valor: 50000, pasture_id: S.PASTOS.B, descricao: 'Cerca' }, parcelas: [{ data_vencimento: '2027-03-10' }] });
+  const fid = s.finDo(l.event_id)[0].financial_id;
+  s.hoje('2027-03-05');
+  const r = s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2027-03-05', financial_id: fid, criterio: 'CABECAS', escopo_tipo: 'PASTO', justificativa_rateio: 'Cerca nova' } });
+  const just = (eid) => s.tabela('RATEIOS').find((x) => x.event_id === eid).justificativa;
+  const gravada = just(r.event_id);
+  assert.equal(gravada, 'Base zero: nenhum animal no pasto Sta. Maria em 01/03/2027. Cerca nova');
+  const ent = s.consulta('evento.obter', { event_id: r.event_id }).correcao;
+  assert.equal(ent.campos.justificativa_rateio, 'Cerca nova', 'a entrada mostra só o que o dono escreveu');
+  const c = s.ok('evento.corrigir', { event_id: r.event_id, justificativa: 'Texto melhor', mudanca: { campos: { justificativa_rateio: 'Cerca nova do lado do rio' } } });
+  assert.equal(just(c.event_id), 'Base zero: nenhum animal no pasto Sta. Maria em 01/03/2027. Cerca nova do lado do rio', 'o motivo inteiro fica');
+  const c2 = s.ok('evento.corrigir', { event_id: c.event_id, justificativa: 'Só a nota', mudanca: { campos: { notes: 'x' } } });
+  assert.equal(just(c2.event_id), just(c.event_id), 'a correção sem mudança grava o mesmo');
+  assert.equal(s.consulta('evento.obter', { event_id: c2.event_id }).correcao.campos.justificativa_rateio, 'Cerca nova do lado do rio');
+});
+
+// ------------------------------------------------------------------ achado 11 ----
+test('achado 11: a correção de uma manutenção no pasto próprio para arrendamento é recusada (PASTO_NAO_ARRENDADO), como o registro; a correção sem mudança do aluguel antigo de um pasto que virou próprio continua aceita', () => {
+  const s = C.montar('2027-03-01');
+  const viz = s.ok('parceiro.salvar', { campos: { nome: 'Vizinho', tipos: 'ARRENDADOR' } }).partner_id;
+  const arr = { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2027-03-01', conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000, pasture_id: S.PASTOS.A, partner_id: viz, competencia_inicio: '2027-03-01', competencia_fim: '2027-03-31' }, parcelas: [{ data_vencimento: '2027-03-10' }] };
+  const reg = s.api('evento.registrar', arr, C.TODOS);
+  assert.deepEqual(reg.ok ? [] : codigos(reg.error), ['PASTO_NAO_ARRENDADO'], 'o registro no pasto próprio é recusado');
+  const l = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2027-03-01', conta_id: s.conta('MANUTENCAO_PASTOS'), valor: 60000, pasture_id: S.PASTOS.A, partner_id: viz, competencia_inicio: '2027-03-01', competencia_fim: '2027-03-31', descricao: 'Cerca' }, parcelas: [{ data_vencimento: '2027-03-10' }] });
+  const c = s.api('evento.corrigir', { event_id: l.event_id, justificativa: 'Era o aluguel', mudanca: { campos: { conta_id: s.conta('ARRENDAMENTO_PASTO') } } }, C.TODOS);
+  assert.equal(c.ok, false, 'a correção para arrendamento no pasto próprio é recusada');
+  assert.ok(codigos(c.error).includes('PASTO_NAO_ARRENDADO'), JSON.stringify(c.error).slice(0, 400));
+  // O aluguel antigo do Pasto B, quando ele era arrendado; a posse revista depois para próprio: a correção sem mudança continua aceita.
+  s.ok('pasto.salvar', { pasture_id: S.PASTOS.B, campos: { posse: 'ARRENDADO', arrendador_id: viz }, justificativa: 'Arrendado' });
+  const a = s.ok('evento.registrar', Object.assign({}, arr, { campos: Object.assign({}, arr.campos, { pasture_id: S.PASTOS.B }) }));
+  s.ok('pasto.salvar', { pasture_id: S.PASTOS.B, campos: { posse: 'PROPRIO', arrendador_id: null }, justificativa: 'Comprado do vizinho' });
+  naoPede(s, 'evento.corrigir', { event_id: a.event_id, justificativa: 'Só a nota', mudanca: { campos: { notes: 'pago em dinheiro' } } }, 'a correção sem mudança do aluguel antigo');
+  C.semErro(s, 'fim');
+});
