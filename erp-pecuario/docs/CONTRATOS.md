@@ -5447,3 +5447,45 @@ continuam na mesma frequência). A interação sem como ser montada manda o prep
   gravada (`Correcao.congelado('RATEIO.bases')`): ratear de novo pelo registro, ou mudar uma entrada da base, é recusado; mudar só o
   valor a ratear, que não é entrada da base, divide o outro valor pela base gravada. Teste do caminho em
   `tests/fase4.fuzz.regressoes.test.js`, escrito antes do conserto e conferido falhando sem ele.
+
+### 62.5 Execuções e decisões
+
+Levas desta etapa (o teste aleatório lê o `src/` a cada semente; o código e o motor do teste de cada leva contada ficaram congelados
+durante ela, conferido pelo resumo dos arquivos): a de prova do gerador, sementes 4800000 a 4800499 em 4 processos, interrompida
+depois dos dois primeiros achados (4800251, o registro a que o avulso se refere; 4800147, a regra da lista de D no oráculo novo);
+a da etapa, com os consertos deles, **500 sementes novas × 100 passos** (4900000 a 4900499: 31.566 aceitos, 14.620 recusados, 0
+falhas; o achado 2 saiu da conferência das 33 recusas da trava); a de confirmação, 400 × 100 (6100000 a 6100399: 25.335 aceitos,
+11.574 recusados, 0 falhas; o achado 3 saiu das 22 recusas da trava); a primeira final, 400 × 100 (6200000 a 6200399),
+interrompida depois da falha da semente 6200319 (o achado 4); e a final depois do último conserto, com o código final congelado,
+**400 sementes novas × 100 passos** (6300000 a 6300399: 25.341 aceitos, 11.705 recusados, **0 falhas**) — o modelo das três visões
+conferido em 23.998 passos (240.521 fins de mês), 95.471 rateios ao centavo, 18.478 rateios desatualizados pelo modelo (3.886
+acusados), o custo numa data passada em 23.981 passos (56.295 animais e 770 pastos pelo modelo), 129.993 unidades de números em D
+depois do cadastro, a cadeia do rateio em 398 estornos e correções de rateio (125 do antigo), 45 correções sem mudança com os mesmos
+títulos (14 com parcela dividida), as recusas esperadas (13 `PARCELA_RETIDA`, 6 `BAIXA_PARCIAL_COM_RETENCAO`, 1 `DEPENDENTE`), e das
+interações novas 85 encontros de contas, 70 fatos retroativos sob o rateio, 56 títulos divididos, 53 registros referidos mexidos, 41
+valores de abertura no período fechado, 37 rateios antigos da cadeia, 27 aplicações do período fechado desfeitas e 1 desfazer com o
+rateio; a viagem no tempo comparou 3.291.256 unidades e 14.810 correções sem mudança foram aceitas e conferidas; as 32 recusas da
+trava, todas das Fases 1 a 3 e por desenho. As recusas da trava das levas foram conferidas uma a uma: fora os achados 2 e 3, todas
+das Fases 1 a 3 e de regras que ela guarda por desenho (a genealogia, o marco zero com registro antigo, a mãe da desmama, o brinco
+lançado errado, o pasto desativado, os zeros à esquerda).
+Na leva da etapa, o modelo das três visões foi conferido em 29.978 passos (297.123 fins de mês), 113.276 rateios ao centavo, 21.335
+rateios desatualizados pelo modelo (4.457 acusados), o custo numa data passada em 29.944 passos (64.859 animais e 674 pastos com
+custo e animais-dia pelo modelo), 162.995 unidades de números em D antes e depois de 6.104 comandos de cadastro, a cadeia do rateio
+em 553 estornos e correções aceitos de rateios (182 do antigo), 30 correções sem mudança de título com os mesmos títulos (23 com
+parcela dividida), as recusas esperadas (36 `PARCELA_RETIDA`, 10 `BAIXA_PARCIAL_COM_RETENCAO`), e das interações novas 109 fatos
+retroativos sob o rateio, 108 encontros de contas, 74 rateios antigos da cadeia, 66 títulos divididos corrigidos ou estornados, 64
+valores de abertura no período fechado e 51 aplicações do período fechado estornadas ou corrigidas; a viagem no tempo comparou
+4.028.966 unidades e 18.709 correções sem mudança foram aceitas e conferidas.
+
+Decisões: o registro a que o lançamento se refere é lido na versão que vale hoje (a correção é o mesmo registro, desenho-base 16.1),
+e o `ref_event_id` gravado fica como foi gravado (fato congelado: a correção do avulso continua aceitando a referência original); o
+estornado não tem versão que vale, e o rateio pelo registro fica desatualizado sem como ser refeito (o dono rateia de outro jeito).
+A correção do rateio com as mesmas entradas da base grava a base do original também com o registro estornado (o valor a ratear não
+é entrada da base: seção 50.4); o estorno do re-rateio não deixa voltar a valer um rateio com animal anulado (o dono estorna antes o
+antigo); o desfazer da importação confere o rateio de fora do lançamento importado como o estorno confere.
+O oráculo dos números depois do cadastro deixa de fora o que o desenho manda ler do cadastro de hoje (62.3) — não é a lacuna, é a
+exceção documentada nas seções 58.6 e 60. As sementes fixas ganham 5241 (a primeira identificação), 5103 (o encontro de contas, a
+retida baixada sozinha, o título dividido corrigido), 5102 (o estorno do rateio antigo da cadeia), 5114 (o fato retroativo sob o
+rateio), 5451 (o valor de abertura desfeito) e 5514 (o diagnóstico de doença): com as interações novas no sorteio, as anteriores
+deixaram de chegar à primeira identificação, ao valor de abertura desfeito e ao diagnóstico de doença. Continua registrada, sem
+mudança, a lacuna da passada 1 (a saída retroativa num mês fechado muda o custo de aquisição de quem saiu nele sem o aviso).

@@ -2876,3 +2876,74 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   (conferido pela api: com março fechado, a morte de 10/03 do garrote de R$ 3.000,00 é aceita sem a confirmação, e o resultado de
   março passa a −R$ 3.000,00): fica registrado como lacuna do desenho (pendência), sem mudança nesta etapa. Nenhuma rota nova (78).
   `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
+
+## 28/11/2026 — Fuzz das Fases 1 a 4, passada 2: oito interações novas, o custo e os números numa data passada, e dois consertos do servidor
+
+- **O que o gerador ainda não gerava** (lido em `tests/apoio-fuzz.js` antes de mexer): todos os comandos da Fase 4 já saíam do gerador
+  comum ou das interações da passada 1; faltavam as combinações — o encontro de contas da venda (raro: a retida só em parte das
+  vendas, nenhuma interação ia atrás dele), a correção e o estorno do registro com o título dividido, o estorno e a correção do rateio
+  que já não vale (o antigo da cadeia), a morte, o estorno e a correção da pesagem e o estorno da transferência que mudam a base de
+  um rateio depois dele, o valor de abertura pela tabela com o marco zero no período fechado e o estorno e a correção da aplicação do
+  período fechado. Nos oráculos: o custo por animal e por pasto só era conferido contra o modelo hoje, e o cadastro que não muda
+  número só olhava os fins de mês da conciliação e o custo de hoje.
+- **Gerador** (CONTRATOS, seção 62.2): oito interações no mesmo sorteio da passada 1 (`interacaoF4P2`, `preparoF4P2`; perto de 1 em 5
+  passos) — `encontroDeContas`, `tituloDivididoCorrigido`, `rateioAntigoNaCadeia`, `retroativoSobRateio`, `aberturaNoFechado`,
+  `insumoDoFechadoDesfeito` e, depois dos achados, `registroReferidoMexido` e `desfazerComRateio` —, cada uma com o preparo do que falta.
+- **Oráculos** (seção 62.3): a recusa que a interação manda (`PARCELA_RETIDA`, `BAIXA_PARCIAL_COM_RETENCAO`, `DEPENDENTE`); os títulos
+  iguais na correção sem mudança pela entrada do servidor; a cadeia do rateio (o estorno ou a correção do antigo não troca o que vale;
+  a correção do que vale põe o substituto no lugar); o custo numa data passada pelo modelo das linhas cruas (o custo de cada animal
+  com as alocações até D pelo rateio que valia em D, a lista de D completa, o custo por pasto nos 90 dias até D); e os números do
+  financeiro numa data (a conciliação, a lista dos lançamentos, o fluxo, os títulos, o resultado, o custo por animal e por pasto, o
+  patrimônio) antes e depois de todo comando que só mexe em cadastro, fora o que o desenho manda ler do cadastro de hoje. O modelo
+  das visões passa a seguir a cadeia das correções do registro a que o lançamento se refere.
+- **Achados do sistema** (seção 62.4), cada um com o teste do caminho escrito antes do conserto e conferido falhando sem ele:
+  1. o registro a que o avulso se refere, corrigido, deixava o lançamento apontando para a versão substituída: a correção sem mudança
+     do rateio pelo registro e todo rateio novo por ele eram recusados (`JA_ANULADO`), a base refeita lia os animais da versão velha
+     (sem o alerta do rateio desatualizado) e a âncora da passagem não casava — semente 4800251 (`CORRECAO:B1:RECUSA:RATEIO`); agora
+     `Repository.versaoQueVale` dá a versão que vale hoje, usada pelo escopo do rateio, pela base refeita, pelo detalhe do lançamento,
+     pelas três visões e pela projeção (`tests/fase4.fuzz.regressoes.test.js`, 2 testes);
+  2. o desfazer da importação com um lançamento importado re-rateado por um evento RATEIO de fora só era recusado pela trava
+     (`INTEGRIDADE_FINANCEIRO`, sem o dependente na lista e sem o link) — semente 4900391, das recusas da trava da leva da etapa; agora
+     a conferência do estorno é uma conta só (`EventService.rateiosDependentes`), também no desfazer (`DEPENDENTE` com o link do rateio;
+     `tests/import.manejo.test.js`);
+  3. o estorno do re-rateio que traria de volta um rateio com o custo num animal anulado só era recusado pela trava
+     (`INTEGRIDADE_FK`, "estorne antes o que depende dele") — semente 6100328, das recusas da trava da leva de confirmação; agora o
+     estorno confere o rateio que volta a valer (`CONFLICT RATEIO_ANTERIOR_INVALIDO`, com o link do rateio a estornar antes;
+     `tests/fase4.fuzz.regressoes.test.js`).
+  4. a correção sem mudança do rateio pelo registro estornado era recusada (`JA_ANULADO`) antes de olhar a base gravada — semente
+     6200319 (`CORRECAO:B1:RECUSA:RATEIO`), na leva final; agora só a base refeita hoje recusa o registro estornado (ratear de novo
+     por ele, mudar uma entrada da base), e a correção com as mesmas entradas grava a base do original
+     (`tests/fase4.fuzz.regressoes.test.js`).
+  Achado do oráculo, não do sistema: o custo numa data passada exigia na lista de D quem tinha saído antes do início do ano de D (a
+  lista traz a passagem aberta em D e a fechada desde o início do ano) — semente 4800147 (`CUSTOS_D:FALTA_NA_LISTA`), consertado no
+  oráculo.
+- Testes: `tests/fase4.fuzz.regressoes.test.js` (4 testes novos: o registro referido corrigido depois do rateio, com e sem ratear de
+  novo; o registro referido estornado depois do rateio; o estorno do re-rateio que traria de volta o rateio com animal anulado);
+  `tests/import.manejo.test.js` (o desfazer com o consumo importado re-rateado); `tests/fase2.fuzz.test.js` (as sementes fixas 5241,
+  5103, 5102, 5114, 5451 e 5514 — com as interações novas, as anteriores deixaram de chegar à primeira identificação, ao valor de
+  abertura desfeito e ao diagnóstico de doença — e 8 contadores novos exigidos nelas).
+- Teste aleatório: a leva de prova (4800000 a 4800499, interrompida depois dos achados 1 e do oráculo); a da etapa, **500 sementes
+  novas × 100 passos** (4900000 a 4900499: 31.566 aceitos, 14.620 recusados, 0 falhas; o achado 2 saiu da conferência das 33 recusas
+  da trava); a de confirmação, 400 × 100 (6100000 a 6100399: 25.335 aceitos, 11.574 recusados, 0 falhas; o achado 3 saiu das 22
+  recusas da trava); a primeira final, 400 × 100 (6200000 a 6200399), interrompida depois da falha 6200319 (o achado 4); e a final,
+  com o código final congelado, **400 sementes novas × 100 passos** (6300000 a 6300399: 25.341 aceitos, 11.705 recusados, **0
+  falhas**): o modelo das três visões em 23.998 passos (240.521 fins de mês), 95.471 rateios ao centavo, 18.478 rateios
+  desatualizados pelo modelo (3.886 acusados), o custo numa data passada em 23.981 passos (56.295 animais e 770 pastos pelo modelo),
+  129.993 unidades de números em D depois do cadastro, a cadeia do rateio em 398 estornos e correções de rateio, 45 correções sem
+  mudança com os mesmos títulos (14 com parcela dividida), 20 recusas esperadas, 370 interações novas montadas; a viagem no tempo
+  comparou 3.291.256 unidades e 14.810 correções sem mudança foram aceitas e conferidas; as 32 recusas da trava, todas das Fases 1 a
+  3 e por desenho. O `src/` e o motor do teste não mudaram durante a leva (conferido pelo resumo dos arquivos).
+- Executado com o código final: `npm test` antes de mexer, 1.021 testes, 1.021 aprovados, 0 falhas (1.134 s); no fim, **1.026 testes,
+  1.026 aprovados, 0 falhas** (1.392 s, com a leva final do teste aleatório rodando ao lado; as 40 sementes fixas × 60 passos: 1.564
+  aceitos, 682 recusados, 0 falhas). `npm run ui:check`: estática verde (página inicial montada com 369 KB de 450 KB; sob demanda,
+  Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 81 KB, Events 31 KB e Settings 41 KB, de 150 KB cada) e
+  **240 testes de navegador, 240 aprovados, 0 falhas** (614 s, sozinho). Nenhuma tela mudou nesta etapa.
+- Decisões (CONTRATOS, seção 62.5): o registro a que o lançamento se refere é lido na versão que vale hoje (a correção é o mesmo
+  registro; o `ref_event_id` gravado não muda); estornado, o rateio pelo registro fica desatualizado sem como ser refeito, e a
+  correção com as mesmas entradas da base grava a base do original (o valor a ratear não é entrada da base); o estorno do re-rateio
+  não deixa voltar a valer um rateio com animal anulado; o desfazer da importação confere o rateio de fora como o estorno confere; o
+  oráculo dos números depois do cadastro deixa de fora o que o desenho manda ler do cadastro de hoje (o patrimônio depois de
+  categoria, parâmetro ou preço; o fluxo depois do saldo inicial; a posse, a área e a contagem dos pastos; a margem por arroba). A
+  lacuna da passada 1 (a saída retroativa num mês fechado sem o aviso) continua registrada, sem mudança. Nenhuma rota nova (78);
+  códigos novos: `RATEIO_ANTERIOR_INVALIDO` (o estorno do re-rateio) e `JA_ANULADO` no problema da base refeita. `docs/fase-0/` não
+  mudou. Esta etapa não fez commit nem push.
