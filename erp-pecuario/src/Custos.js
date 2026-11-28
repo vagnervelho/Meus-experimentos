@@ -88,6 +88,10 @@ var Custos = (function () {
         // inicial ia para a passagem do marco zero, de custo desconhecido).
         var p = Conciliacao.passagemNaLista(ps, l, r);
         if (!p && l.natureza !== 'AQUISICAO_ANIMAIS' && l.pre_marco_zero !== true) p = ps[0] || null;
+        // Sem passagem do marco zero em diante até D (a entrada corrigida para depois do rateio), a alocação não está em animal
+        // nenhum em D: é custeio não alocado de D (Conciliacao.temPassagemEm, a mesma regra do não alocado; revisão da Fase 4,
+        // rodada 1, achado 8).
+        if (l.pre_marco_zero !== true && !Conciliacao.temPassagemEm(fx, a.animal_id, D)) p = null;
         (out[a.animal_id] = out[a.animal_id] || []).push({ l: l, r: r, a: a, passagem: p });
       });
     });
@@ -211,8 +215,19 @@ var Custos = (function () {
     var r = doAnimal(fx, a.animal_id, D, venda);
     var c = r.contas;
     var vazio = { RECEITA_VENDA_ANIMAIS: 0, OUTRA_RECEITA: 0, AQUISICAO_ANIMAIS: 0, CUSTEIO: 0, DESPESA_VENDA: 0 };
+    // O bloco é pelo rateio de hoje: o custo e o resultado de quem saiu incluem o que foi rateado a ele depois da saída (o
+    // arrendamento do mês da morte rateado no mês seguinte; 07, seção 2.2). Quando isso muda o número da data da saída — que é a
+    // do custo de cada aplicação no bloco Sanidade (CONTRATOS, seção 57.2) —, a ficha diz, pelo servidor (revisão da Fase 4,
+    // rodada 1, achado 24).
+    var nota = null;
+    if (c && p && p.saida && p.saida.data < D) {
+      var cs = doAnimal(fx, a.animal_id, p.saida.data, venda).contas;
+      if (cs && (cs.custeio !== c.custeio || cs.aquisicao !== c.aquisicao || cs.receitas !== c.receitas || cs.despesas_venda !== c.despesas_venda)) {
+        nota = 'Pelo rateio de hoje: depois da saída em ' + br_(p.saida.data) + ', o custo dele mudou por rateio (na data da saída, o custeio era de ' + Utils.formatarReais(cs.custeio) + (cs.aquisicao !== c.aquisicao ? ' e a aquisição, ' + (cs.aquisicao === null ? 'sem valor' : Utils.formatarReais(cs.aquisicao)) : '') + '). O custo de cada aplicação, no bloco Sanidade, é o da data da saída.';
+      }
+    }
     return {
-      entregue: true, animal_id: a.animal_id || null, data: D,
+      entregue: true, animal_id: a.animal_id || null, data: D, nota_rateio: nota,
       custo_aquisicao: c ? c.aquisicao : null, custo_aquisicao_origem: c ? c.aquisicao_origem : null,
       desde: p ? p.entrada.data : null, lancamentos_anteriores: r.anteriores,
       por_natureza: c ? c.por_natureza : vazio, custeio: c ? c.custeio : 0, custo_acumulado: c ? c.custo_acumulado : null,
@@ -306,6 +321,32 @@ var Custos = (function () {
   }
   var COLUNAS_TOTAIS = ['aquisicao', 'sanitario', 'alimentacao', 'reproducao', 'outros', 'adicionais', 'custeio', 'custo_acumulado', 'receitas', 'despesas_venda'];
   /**
+   * Os totais da aquisição e do custo acumulado (revisão da Fase 4, rodada 1, achado 7; P9 — sem dado, sem indicador; 07, seção 6:
+   * custo acumulado = aquisição + custeio): somam só as linhas com custo de aquisição conhecido (o rebanho inicial sem valor de
+   * abertura fica de fora, nunca como zero), cada um {valor (null sem nenhuma linha com aquisição: DADOS_INSUFICIENTES), motivo, n
+   * (as linhas somadas), sem (as linhas sem custo de aquisição conhecido, no rebanho ou que saíram), parcial, mensagem}; o custo
+   * acumulado traz a aquisição e o custeio que ele soma — o total é sempre a soma que a frase mostra.
+   */
+  function totaisAquisicao_(itens) {
+    var com = itens.filter(function (x) { return typeof x.aquisicao === 'number'; });
+    var sem = itens.length - com.length;
+    var aq = com.reduce(function (t, x) { return t + x.aquisicao; }, 0);
+    var ct = com.reduce(function (t, x) { return t + (x.custeio || 0); }, 0);
+    var ctSem = itens.filter(function (x) { return typeof x.aquisicao !== 'number'; }).reduce(function (t, x) { return t + (x.custeio || 0); }, 0);
+    var nada = itens.length > 0 && !com.length;
+    var cab = function (n) { return n + (n === 1 ? ' cabeça' : ' cabeças'); };
+    var semTxt = sem ? cab(sem) + ' sem custo de aquisição conhecido (o rebanho inicial sem valor de abertura) fica' + (sem === 1 ? '' : 'm') + ' fora da soma' + (ctSem ? ', com ' + Utils.formatarReais(ctSem) + ' de custeio' : '') + '.' : '';
+    var base = { motivo: nada ? 'DADOS_INSUFICIENTES' : null, n: com.length, sem: sem, parcial: com.length > 0 && sem > 0 };
+    return {
+      aquisicao: Object.assign({ valor: nada ? null : aq, mensagem: nada ? 'Nenhuma das ' + cab(itens.length) + ' tem custo de aquisição conhecido.' : sem ? 'Parcial: ' + semTxt : null }, base),
+      custo_acumulado: Object.assign({
+        valor: nada ? null : aq + ct, aquisicao: nada ? null : aq, custeio: nada ? null : ct,
+        mensagem: nada ? 'Sem o custo de aquisição, não há custo acumulado: ' + semTxt
+          : 'Aquisição ' + Utils.formatarReais(aq) + ' + custeio ' + Utils.formatarReais(ct) + (sem ? ' de ' + cab(com.length) + ' com custo de aquisição conhecido. ' + semTxt : '.'),
+      }, base),
+    };
+  }
+  /**
    * O custo por animal em D (07, seção 10, relatório 14): cada passagem aberta em D e cada uma que se fechou no período [de, D]
    * (o animal que saiu e voltou tem uma linha por passagem), com os filtros; os totais de cada coluna (o custo acumulado e o
    * resultado só das linhas que os têm), quantos saíram sem custo de aquisição (o resultado "parcial", 07, seção 6) e o custeio do
@@ -339,6 +380,9 @@ var Custos = (function () {
       else if (x.situacao !== 'NO_REBANHO') totais.parciais++;
     });
     totais.sem_custo_aquisicao = itens.filter(function (x) { return x.aquisicao === null; }).length;
+    var ind = totaisAquisicao_(itens);
+    totais.aquisicao = ind.aquisicao;
+    totais.custo_acumulado = ind.custo_acumulado;
     return {
       motivo: null, de: deEf, antes_do_marco_zero: de < mz, itens: itens, totais: totais,
       custeio_nao_alocado: { de: deEf, ate: D, valor: Conciliacao.custeioNaoAlocado(fx, deEf, D) },
@@ -370,7 +414,7 @@ var Custos = (function () {
       var parte = Conciliacao.competenciaEntre(l, deEf, ate);
       if (!parte) return;
       if (!l.pasture_id) { semPasto += parte; return; }
-      var alocado = Conciliacao.alocacoesEm(l, ate).reduce(function (s, a) { return s + a.valor; }, 0);
+      var alocado = Conciliacao.alocadasEm(fx, l, ate).reduce(function (s, a) { return s + a.valor; }, 0);
       var na = Conciliacao.competenciaEntre({ valor: l.valor - alocado, data: l.data, inicio: l.inicio, fim: l.fim }, deEf, ate);
       var g = porPasto[l.pasture_id] = porPasto[l.pasture_id] || { custo: 0, alocado: 0, nao_alocado: 0, contas: {}, lancamentos: [] };
       g.custo += parte;

@@ -2383,7 +2383,11 @@ function preencherAvulso(S, rnd, s, P) {
     s.ini = rnd() < 0.05 ? somaDias(s.data, -2) : somaDias(s.data, sorteio(rnd, [0, 0, 5]));
     s.fim = somaDias(s.ini, sorteio(rnd, [0, 29, 89, 364]));
   }
-  if ((arrend && rnd() < 0.9) || rnd() < 0.2) s.pasto = sorteio(rnd, P);
+  // Revisão da Fase 4, rodada 1 (achado 19): o arrendamento é de um pasto arrendado, pago ao arrendador — o gerador prefere o pasto
+  // arrendado (o mesmo sorteio) e, sem parceiro, o arrendador dele; às vezes sai do pasto próprio (PASTO_NAO_ARRENDADO).
+  const arrendados = P.filter((id) => (S.t.PASTOS.find((x) => x.pasture_id === id) || {}).posse === 'ARRENDADO');
+  if ((arrend && rnd() < 0.9) || rnd() < 0.2) s.pasto = sorteio(rnd, arrend && arrendados.length ? arrendados : P);
+  if (arrend && s.pasto && !s.parceiro) s.parceiro = (S.t.PASTOS.find((x) => x.pasture_id === s.pasto) || {}).arrendador_id || undefined;
 }
 registrarTipo('LANCAMENTO_FINANCEIRO', {
   peso: () => 4,
@@ -5264,12 +5268,12 @@ function bateriaTempo(sis, T, opcoes) {
   if (quer('tit')) {
     ['ABERTOS', 'PAGOS'].forEach((sit) => {
       const r = chamar('financeiro.titulos', dd('data', { situacao: sit }));
-      // No b4 da correção (revisão da Fase 4, rodada 1, achado 1), sem os identificadores, que a correção sem mudança regrava (as
+      // No b4 da correção (`semIds`; revisão da Fase 4, rodada 1, achado 1), sem os identificadores, que a correção sem mudança regrava (as
       // parcelas e os lançamentos novos), com os itens em ordem canônica; o número da parcela fica (a cadeia do título dividido é
       // refeita no substituto com o número de cada uma).
       const canon = (x) => JSON.stringify(x);
-      const itens = (r && r.itens || []).map((x) => sem(x, o.grupos ? ['acoes', 'parcela_id', 'financial_id', 'event_id'] : ['acoes']));
-      if (o.grupos) itens.sort((x, y) => (canon(x) < canon(y) ? -1 : canon(x) > canon(y) ? 1 : 0));
+      const itens = (r && r.itens || []).map((x) => sem(x, o.semIds ? ['acoes', 'parcela_id', 'financial_id', 'event_id'] : ['acoes']));
+      if (o.semIds) itens.sort((x, y) => (canon(x) < canon(y) ? -1 : canon(x) > canon(y) ? 1 : 0));
       add('tit', 'tit:' + sit, r && r.recusa ? r : Object.assign(sem(r, ['hoje', 'itens']), { itens }));
     });
   }
@@ -5743,8 +5747,9 @@ function fatosDoEvento(S, eid) {
   }).sort((a, b) => porJson(a.v, b.v));
   const mapa = new Map(fins.map((x, i) => [x.id, '@lancamento' + i]));
   const cab = semMeta('EVENTOS', ev);
-  // No payload, os avisos aceitos e a justificativa da correção são da auditoria do comando, não do fato.
-  const pj = sem(ev.payload_json || {}, ['avisos_aceitos', 'justificativa']);
+  // No payload, os avisos aceitos e a justificativa da correção são da auditoria do comando, não do fato; o dia de cada divisão do
+  // título (`desdobramentos`, pela parcela de origem refeita no substituto) é do título, conferido pela viagem no tempo e pelo b4.
+  const pj = sem(ev.payload_json || {}, ['avisos_aceitos', 'justificativa', 'desdobramentos']);
   cab.payload_json = Object.keys(pj).length ? trocarIds(pj, mapa) : null;
   const out = { EVENTOS: cab, FINANCEIRO: fins.map((x) => x.v) };
   // O evento RATEIO (Fase 4, E4.3): o rateio dele e as alocações (a base e os centavos de cada animal).
@@ -5845,10 +5850,10 @@ function bateriaCorrecao(sis, S, D) {
     categoria: (S.t.CATEGORIAS.filter((c) => c.ativo !== false).sort((a, b) => (a.prioridade || 0) - (b.prioridade || 0))[0] || {}).category_id || null, fichas: {},
   };
   vivos.filter((a) => SAIDAS_DO_REBANHO_T.indexOf(a.situacao_cadastral) >= 0 && a.data_saida).slice(0, 2).forEach((a) => { T.fichas[a.animal_id] = a.data_saida; });
-  const bat = bateriaTempo(sis, T, { grupos: GRUPOS_B4 });
+  const bat = bateriaTempo(sis, T, { grupos: GRUPOS_B4, semIds: true });
   const lista = sis.api('evento.listar', { por_pagina: 500, vigentes: true });
   const semVazio = (p) => (p && Object.keys(p).length ? p : null);
-  const itens = lista.ok ? lista.data.itens.map((x) => sem(Object.assign({}, x, { payload: x.payload ? semVazio(sem(x.payload, ['avisos_aceitos', 'deducoes', 'justificativa'])) : null }), ['event_id', 'event_seq', 'registration_date', 'status', 'vigente', 'created_by', 'source', 'reversal_of_event_id', 'anulado_por', 'created_at'])) : lista.error;
+  const itens = lista.ok ? lista.data.itens.map((x) => sem(Object.assign({}, x, { payload: x.payload ? semVazio(sem(x.payload, ['avisos_aceitos', 'deducoes', 'justificativa', 'desdobramentos'])) : null }), ['event_id', 'event_seq', 'registration_date', 'status', 'vigente', 'created_by', 'source', 'reversal_of_event_id', 'anulado_por', 'created_at'])) : lista.error;
   return bat.concat([{ grupo: 'eventos', chave: 'eventos', valor: itens }]);
 }
 /**
@@ -6234,8 +6239,15 @@ function oraculoAlertas(sis, S) {
       const f = lancs.get(p.financial_id);
       if (f && p.status === 'ABERTA' && p.data_vencimento >= HOJE) futuros.set(p.data_vencimento, (futuros.get(p.data_vencimento) || 0) + (f.tipo === 'RECEITA' ? 1 : -1) * p.valor);
     });
+    // Revisão da Fase 4, rodada 1 (achado 15): os vencidos em aberto entram como devidos hoje; o primeiro ponto é o fim de hoje.
+    S.t.PARCELAS.forEach((p) => {
+      const f = lancs.get(p.financial_id);
+      if (f && p.status === 'ABERTA' && p.data_vencimento < HOJE) saldo += (f.tipo === 'RECEITA' ? 1 : -1) * p.valor;
+    });
+    saldo += futuros.get(HOJE) || 0;
     let primeiro = saldo < 0 ? { data: HOJE, saldo } : null;
-    Array.from(futuros.keys()).sort().forEach((d) => { saldo += futuros.get(d); if (!primeiro && saldo < 0) primeiro = { data: d, saldo }; });
+    Array.from(futuros.keys()).filter((d) => d > HOJE).sort().forEach((d) => { saldo += futuros.get(d); if (!primeiro && saldo < 0) primeiro = { data: d, saldo }; });
+    if (S.t.PARCELAS.some((p) => { const f = lancs.get(p.financial_id); return f && p.status === 'ABERTA' && p.data_vencimento < HOJE; })) contar('alertas: saldo projetado com os vencidos');
     if (naoAval) out.push(falha('ALERTAS:SALDO_NAO_AVALIADO', 'com o saldo inicial informado, o saldo projetado não foi avaliado'));
     else if (!!primeiro !== !!neg || (primeiro && (neg.data !== primeiro.data || neg.saldo !== primeiro.saldo))) out.push(falha('ALERTAS:SALDO_PROJETADO', 'saldo projetado: alerta ' + JSON.stringify(neg ? { data: neg.data, saldo: neg.saldo } : null) + ' × modelo ' + JSON.stringify(primeiro)));
     contar('alertas: saldo projetado conferido');
@@ -7479,7 +7491,12 @@ function oraculoPatrimonio(sis, S, k) {
     if (soma(p.por_categoria) !== total || soma(p.por_pasto) !== total) erro('por categoria ' + soma(p.por_categoria) + ', por pasto ' + soma(p.por_pasto) + ', total ' + total);
     if (p.serie.length && (p.serie[p.serie.length - 1].data !== D || p.serie[p.serie.length - 1].valor !== est)) erro('o último ponto da série ' + curto(p.serie[p.serie.length - 1]) + ' e o total ' + est);
     const conc = sis.api('financeiro.conciliacao', { ate: D });
-    if (conc.ok && conc.data.periodo.termos.custo_rebanho_ativo !== p.custo.valor) erro('custo ao lado ' + p.custo.valor + ' e o custo do rebanho ativo da conciliação ' + conc.data.periodo.termos.custo_rebanho_ativo);
+    // Sem nenhuma cabeça com custo conhecido, o custo ao lado é "—" (null, DADOS_INSUFICIENTES; revisão da Fase 4, rodada 1, achado
+    // 16) e o termo da conciliação, 0.
+    if (p.custo.valor === null && !(p.custo.cabecas > 0 && p.custo.com_custo === 0)) erro('custo ao lado sem valor com ' + p.custo.com_custo + ' cabeça(s) com custo');
+    if (p.custo.valor !== null && p.custo.cabecas > 0 && p.custo.com_custo === 0) erro('custo ao lado ' + p.custo.valor + ' sem nenhuma cabeça com custo (o zero inventado)');
+    (p.por_categoria || []).concat(p.por_pasto || []).forEach((g) => { if ((g.valor === null) !== (g.valoradas === 0)) erro('o grupo ' + g.nome + ' com ' + g.valoradas + ' valorada(s) e valor ' + g.valor); });
+    if (conc.ok && conc.data.periodo.termos.custo_rebanho_ativo !== (p.custo.valor === null ? 0 : p.custo.valor)) erro('custo ao lado ' + p.custo.valor + ' e o custo do rebanho ativo da conciliação ' + conc.data.periodo.termos.custo_rebanho_ativo);
     else if (conc.ok) contar('patrimônio: custo conferido com a conciliação');
   });
   return out;
@@ -8370,6 +8387,25 @@ function interacaoF4P2(sis, S, r4, qual) {
     const rets = todas.filter((x) => x.f.event_id === eid && x.f.retida_pelo_comprador === true);
     const abertos = recs.filter((x) => x.p.status === 'ABERTA');
     const pagos = recs.filter((x) => x.p.status === 'LIQUIDADA');
+    // Revisão da Fase 4, rodada 1 (achados 4 e 9): o encontro de contas é pelo vencimento — um recebimento só no dia da retida. A
+    // venda nova com dois recebimentos no dia da retida e o recebimento sem retida remarcado para o dia de outro com ela são
+    // recusados (RETENCAO_EM_DOIS_RECEBIMENTOS).
+    const z0 = r4();
+    if (z0 < 0.08) {
+      const prep = preparoF4P2(sis, S, r4, 'encontroDeContas');
+      if (prep && prep.dados && Array.isArray(prep.dados.parcelas)) {
+        const v = (prep.dados.parcelas[0] && prep.dados.parcelas[0].data_vencimento) || somaDias(prep.dados.campos.event_date, 30);
+        prep.dados.parcelas = [{ data_vencimento: v }, { data_vencimento: v }];
+        (prep.dados.deducoes || []).forEach((d) => { if (d.retida_pelo_comprador) d.data_vencimento = v; });
+        return Object.assign(prep, { spec: null, rotulo: 'fase 4: a venda com dois recebimentos no dia da retida', recusaEsperada: ['RETENCAO_EM_DOIS_RECEBIMENTOS'] });
+      }
+    }
+    if (z0 < 0.16) {
+      const diaRet = new Set(rets.map((z) => z.p.data_vencimento));
+      const livre = sorteio(r4, abertos.filter((x) => !diaRet.has(x.p.data_vencimento)));
+      const alvo = sorteio(r4, Array.from(diaRet).sort());
+      if (livre && alvo) return { rota: 'parcela.desdobrar', dados: { parcela_id: livre.p.parcela_id, parcelas: [{ data_vencimento: alvo }], justificativa: 'O comprador antecipou' }, rotulo: 'fase 4: o recebimento remarcado para o dia da retida', recusaEsperada: ['RETENCAO_EM_DOIS_RECEBIMENTOS'] };
+    }
     const y = r4();
     if (abertos.length && y < 0.45) {
       const x = sorteio(r4, abertos);
@@ -9186,7 +9222,10 @@ function oraculoCaixaNaData(sis, S, k) {
   const saldoReal = (d) => (!si || d < vespera ? null : si.valor + somar(pagos, si.data, d).liquido);
   const saldoD = saldoReal(D);
   const previstos = abertos.filter((x) => x.data >= D);
-  const projetado = (d) => (saldoD === null ? null : saldoD + somar(previstos, D, d).liquido);
+  // Revisão da Fase 4, rodada 1 (achado 15): os vencidos em aberto são devidos em D na projeção (o previsto são as parcelas
+  // abertas, as vencidas também; 07, seção 2.1).
+  const vencLiq = somar(abertos.filter((x) => x.data < D), null, null).liquido;
+  const projetado = (d) => (saldoD === null ? null : saldoD + vencLiq + somar(previstos, D, d).liquido);
   const de = S.marco.slice(0, 7) + '-01';
   const ateF = fimDoMes(mesSeguinte(mesSeguinte(D.slice(0, 7))));
   const rf = sis.api('financeiro.fluxoCaixa', { data: D, agrupar: 'MES', de, ate: ateF });
@@ -9259,7 +9298,11 @@ function oraculoNaoAlocadoNaData(sis, S, k) {
   F.L.forEach((l) => {
     if (l.natureza !== 'CUSTEIO' || l.data > D) return;
     const r = rateioDoLancamentoEm(F, l.fid, D);
-    const v = l.valor - (r ? (F.alocsPor.get(r.rateio_id) || []).reduce((t, a) => t + (a.valor_alocado || 0), 0) : 0);
+    // Só está alocado em D o que foi a animal com uma passagem do marco zero em diante começada até D (revisão da Fase 4, rodada 1,
+    // achado 8: a entrada corrigida para depois do rateio — o valor dela é custeio não alocado de D, nenhum centavo some).
+    const emD = (id) => (F.passagens.get(id) || []).some((p) => p.entrada.data <= D);
+    const v = l.valor - (r ? (F.alocsPor.get(r.rateio_id) || []).filter((a) => emD(a.animal_id)).reduce((t, a) => t + (a.valor_alocado || 0), 0) : 0);
+    if (r && (F.alocsPor.get(r.rateio_id) || []).some((a) => !emD(a.animal_id))) contar('custos em D: alocação de quem ainda não estava no rebanho no não alocado');
     if (v <= 0) return;
     const x = { valor: v, data: l.data, ini: l.ini, fim: l.fim };
     na += competenciaAteModelo(x, D) - competenciaAteModelo(x, antes);

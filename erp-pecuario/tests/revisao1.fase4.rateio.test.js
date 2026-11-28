@@ -118,7 +118,7 @@ test('achados 12 e 17: o estorno de um rateio datado no período fechado e subst
 /** Os achados de ERRO da verificação, com a checagem, e se o reparo ficou impedido. */
 function achados(s) {
   const rel = s.integridade();
-  return { erros: rel.achados.filter((a) => a.severidade === 'ERRO').map((a) => a.checagem + ': ' + a.mensagem), impedido: rel.reparo_impedido, ok: rel.ok };
+  return { erros: rel.achados.filter((a) => a.severidade === 'ERRO').map((a) => a.checagem + ': ' + a.mensagem), impedido: rel.reparo_impedido, reparavel: rel.reparavel, ok: rel.ok };
 }
 test('achados 3 e 5: a alocação redistribuída à mão sem mudar a soma nem as bases é acusada (o maior resto refeito pelas bases gravadas; o valor individual da compra contra a alocação), como fonte: o reparo fica impedido e não grava o custo adulterado', () => {
   const k = C.caso22('2027-07-01');
@@ -150,7 +150,7 @@ test('achados 3 e 5: a alocação redistribuída à mão sem mudar a soma nem as
   s.editar('ALOCACOES_FINANCEIRAS', b3.alloc_id, 'valor_alocado', 38.46);
   x = achados(s);
   assert.ok(x.erros.some((e) => /^ALOCACOES: .*maior resto/.test(e)), JSON.stringify(x.erros).slice(0, 800));
-  assert.ok(x.impedido);
+  assert.equal(x.reparavel, false, 'nenhum reparo é oferecido sobre o dado mexido');
   assert.ok(alocDe(k.fin.F5, k.id.A3).length >= 1);
 });
 
@@ -179,11 +179,67 @@ test('achado 6: a competência do lançamento gerado por evento mexida à mão (
   s.editar('FINANCEIRO', k.fin.F7, 'data_competencia', '2027-12-20');
   const x = achados(s);
   assert.ok(x.erros.some((e) => /^COPIAS: FINANCEIRO: a data 20\/12\/2027 difere da data do evento \(20\/11\/2027\)/.test(e)), JSON.stringify(x.erros).slice(0, 800));
-  assert.ok(x.impedido || !x.ok);
+  assert.equal(x.reparavel, false, 'nenhum reparo é oferecido sobre a cópia mexida');
   s.editar('FINANCEIRO', k.fin.F7, 'data_competencia', '2027-11-20');
   assert.deepEqual(achados(s).erros, []);
   // O avulso também (a competência é a data do evento) e o saldo de abertura do rebanho inicial (no marco zero, que é a data dele).
   const av = s.tabela('FINANCEIRO').find((f) => f.financial_id === k.fin.F6);
   s.editar('FINANCEIRO', av.financial_id, 'data_competencia', '2027-07-30');
   assert.ok(achados(s).erros.some((e) => /^(COPIAS|FINANCEIRO): /.test(e)));
+});
+
+// ------------------------------------------------------------------ achado 8 ----
+test('achado 8: numa data passada, o custeio rateado ao animal cuja entrada foi corrigida para depois do rateio vai para o não alocado de D (a compra e o parto), e o custo por pasto conta o mesmo', () => {
+  const s = C.montar('2026-03-10');
+  s.hoje('2026-03-10');
+  const ini = s.ok('evento.registrar', S.entradaInicial([S.bicho({ brinco: '6', sexo: 'F', data_nascimento: '2022-01-01', data_nascimento_confianca: 'CONFIRMADA' }), S.bicho({ brinco: '7', sexo: 'F', data_nascimento: '2022-01-01', data_nascimento_confianca: 'CONFIRMADA' })], { event_date: S.D0 }));
+  const seis = s.tabela('ANIMAIS').find((a) => a.brinco === '6').animal_id;
+  const forn = s.ok('parceiro.salvar', { campos: { nome: 'Recriador', tipos: 'FORNECEDOR' } }).partner_id;
+  const cp = s.ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2026-03-10', partner_id: forn, pasto_destino_id: S.PASTOS.A, modalidade: 'CABECA', preco_unitario: 200000, valor_animais: 200000 },
+    animais: [{ brinco: '90', sexo: 'M', castrado: true, reprodutor: false, idade_meses: 12 }], parcelas: [{ data_vencimento: '2026-04-10' }] });
+  const noventa = cp.animais[0].animal_id;
+  s.hoje('2026-03-20');
+  const av = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-03-12', conta_id: s.conta('SERVICOS_VETERINARIOS'), valor: 90000, descricao: 'Visita' }, parcelas: [{ data_vencimento: '2026-04-12' }] });
+  const fid = s.finDo(av.event_id)[0].financial_id;
+  s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: fid, criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-03-15' }, animais_rateio: [{ animal_id: noventa }, { animal_id: seis }] });
+  s.hoje('2026-11-13');
+  const ent = s.consulta('evento.obter', { event_id: cp.event_id }).correcao;
+  ent.campos.event_date = '2026-06-01';
+  ent.parcelas = [{ data_vencimento: '2026-07-01' }];
+  s.ok('evento.corrigir', Object.assign({}, ent, { event_id: cp.event_id, justificativa: 'A compra foi em junho' }));
+  const naData = (D) => {
+    const ca = s.consulta('financeiro.custosAnimal', { data: D, de: '2026-01-01' });
+    const custeio = ca.itens.reduce((t, x) => t + (x.custeio || 0), 0);
+    const res = s.consulta('financeiro.resultado', { de: '2026-01-01', ate: D });
+    return { custeio, nao_alocado: res.custeio_nao_alocado.total, nao_alocado_lista: typeof ca.custeio_nao_alocado === 'number' ? ca.custeio_nao_alocado : ca.custeio_nao_alocado && ca.custeio_nao_alocado.valor };
+  };
+  // Em 30/04 o 90 ainda não estava no rebanho: os R$ 450,00 dele são custeio não alocado (nenhum centavo some da visão 3).
+  assert.deepEqual(naData('2026-04-30'), { custeio: 45000, nao_alocado: 45000, nao_alocado_lista: 45000 });
+  assert.deepEqual(naData('2026-11-13'), { custeio: 90000, nao_alocado: 0, nao_alocado_lista: 0 });
+  assert.ok(ini.event_id);
+});
+
+// ------------------------------------------------------------------ achado 17 ----
+test('achado 17: a recusa REFERENCIA_RATEIO do rateio de hoje diz o caminho que libera o animal (corrigir o rateio sem ele ou estorná-lo); ratear de novo não libera; seguindo a orientação, o estorno da compra passa', () => {
+  const s = C.montar('2026-03-10');
+  s.ok('evento.registrar', S.entradaInicial([S.bicho({ brinco: '6', sexo: 'F', data_nascimento: '2022-01-01', data_nascimento_confianca: 'CONFIRMADA' })], { event_date: S.D0 }));
+  const seis = s.tabela('ANIMAIS').find((a) => a.brinco === '6').animal_id;
+  const forn = s.ok('parceiro.salvar', { campos: { nome: 'Recriador', tipos: 'FORNECEDOR' } }).partner_id;
+  const cp = s.ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2026-03-10', partner_id: forn, pasto_destino_id: S.PASTOS.A, modalidade: 'CABECA', preco_unitario: 200000, valor_animais: 200000 },
+    animais: [{ brinco: '90', sexo: 'M', castrado: true, reprodutor: false, idade_meses: 12 }], parcelas: [{ data_vencimento: '2026-04-10' }] });
+  const noventa = cp.animais[0].animal_id;
+  s.hoje('2026-03-20');
+  const av = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-03-12', conta_id: s.conta('SERVICOS_VETERINARIOS'), valor: 90000, descricao: 'Visita' }, parcelas: [{ data_vencimento: '2026-04-12' }] });
+  const fid = s.finDo(av.event_id)[0].financial_id;
+  const r1 = s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: fid, criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-03-15' }, animais_rateio: [{ animal_id: noventa }, { animal_id: seis }] });
+  const e1 = s.falha('evento.estornar', { event_id: cp.event_id, justificativa: 'Compra lançada errado' });
+  assert.deepEqual(codigos(e1), ['REFERENCIA_RATEIO']);
+  assert.match(e1.details[0].mensagem, /corrija esse rateio sem este animal, ou estorne-o, antes \(ratear de novo não libera o animal/);
+  // Ratear de novo (só o 6) não libera: o rateio de 20/03 continua valendo nas datas de antes do novo.
+  s.hoje('2026-03-25');
+  s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-25', financial_id: fid, criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-03-15', justificativa_rateio: 'Só o 6' }, animais_rateio: [{ animal_id: seis }] });
+  assert.deepEqual(codigos(s.falha('evento.estornar', { event_id: cp.event_id, justificativa: 'Compra lançada errado' })), ['REFERENCIA_RATEIO']);
+  // O caminho dito: corrigir o rateio de 20/03 sem o 90 libera o estorno da compra.
+  s.ok('evento.corrigir', { tipo: 'RATEIO', event_id: r1.event_id, justificativa: 'O 90 não estava', campos: { event_date: '2026-03-20', financial_id: fid, criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-03-15' }, animais_rateio: [{ animal_id: seis }] });
+  s.ok('evento.estornar', { event_id: cp.event_id, justificativa: 'Compra lançada errado' });
 });

@@ -1910,6 +1910,12 @@ var EventService = (function () {
     if (conta && conta.codigo === CONTA_ARRENDAMENTO) {
       if (vazio_(c.pasture_id)) erroGeral_(m, 'pasture_id', 'CAMPO_OBRIGATORIO', 'O arrendamento é de um pasto: escolha o pasto arrendado.');
       if (vazio_(c.competencia_inicio)) erroGeral_(m, 'competencia_inicio', 'CAMPO_OBRIGATORIO', 'Informe o período do arrendamento (de quando até quando o pasto foi alugado).');
+      // O aluguel de pasto arrendado tem o arrendador (03b, seção 10.3, DV-20) e é de um pasto arrendado (PASTOS.posse; revisão da
+      // Fase 4, rodada 1, achado 19) — salvo o pasto que o original corrigido já usava (a posse é cadastro sem vigência: revista
+      // depois, não recusa a correção do aluguel antigo).
+      if (vazio_(c.partner_id)) erroGeral_(m, 'partner_id', 'CAMPO_OBRIGATORIO', 'Informe o arrendador (a quem o aluguel do pasto é pago).');
+      var pa = vazio_(c.pasture_id) ? null : m.f.pasto(c.pasture_id);
+      if (pa && pa.posse !== 'ARRENDADO' && !usadoNoOriginal_(m, pa.pasture_id)) erroGeral_(m, 'pasture_id', 'PASTO_NAO_ARRENDADO', 'O pasto ' + pa.nome + ' é próprio: o arrendamento é de um pasto arrendado. Marque a posse do pasto como arrendado (na tela Pastos) ou lance o gasto em outra conta (a manutenção de pastos, por exemplo).');
     }
     if (!vazio_(c.pasture_id)) {
       var pasto = m.f.pasto(c.pasture_id);
@@ -1948,7 +1954,7 @@ var EventService = (function () {
       partner_id: nulo_(c.partner_id), documento: nulo_(c.documento), quantidade: typeof c.quantidade === 'number' ? c.quantidade : null,
       pasture_id: nulo_(c.pasture_id), categoria_animal_id: nulo_(c.categoria_animal_id), ref_event_id: nulo_(c.ref_event_id),
       competencia_inicio: nulo_(c.competencia_inicio), competencia_fim: nulo_(c.competencia_fim),
-      parcelas: lista, aceitaPago: true, pagamento: conta.tipo === 'RECEITA' ? 'será recebida' : 'será paga', rateio: null,
+      parcelas: lista, aceitaPago: true, pagamento: conta.tipo === 'RECEITA' ? 'será recebida' : 'será paga', rateio: null, vencimentoMinimo: ev.event_date,
       campo: 'valor', campoParcelas: 'parcelas', rotulo: tipoTxt, inativaAceita: usadoNoOriginal_(m, conta.conta_id),
     }, m.col);
     if (!pl) return;
@@ -2224,8 +2230,50 @@ var EventService = (function () {
    * A baixa transportada não fica antes da data do lançamento novo (a identidade das três visões; seção 55). Vale para todo
    * tipo de evento, no mesmo ponto (fechar_).
    */
+  /**
+   * A correção da venda com o recebimento já recebido pelo encontro de contas (revisão da Fase 4, rodada 1, achado 10; 03b, seção
+   * 10.3): as deduções descontadas pelo comprador no dia de um recebimento pago foram quitadas junto com ele, pelo nominal. A
+   * correção que acrescenta, tira, muda o valor ou desmarca uma dedução retida nesse dia mudaria o encontro já feito: recusada no
+   * tratador, com o caminho (desfazer antes a baixa do recebimento), em vez da recusa genérica da trava ou da frase "a correção muda
+   * o valor ou o vencimento". Devolve true quando recusou.
+   */
+  function encontroMudado_(m, ctxEv) {
+    var original = ctxEv.original;
+    if (ctxEv.tipo !== 'VENDA') return false;
+    var fins = m.repo.por('FINANCEIRO', 'event_id', original.event_id);
+    var receita = fins.filter(function (f) { return f.natureza === 'RECEITA_VENDA_ANIMAIS'; })[0];
+    if (!receita) return false;
+    var pagos = m.repo.por('PARCELAS', 'financial_id', receita.financial_id).filter(function (p) { return p.status === 'LIQUIDADA'; });
+    if (!pagos.length) return false;
+    var chave = function (f, q) { return f.conta_id + ':' + q.valor; };
+    var antes = {};
+    var nomes = {};
+    fins.forEach(function (f) {
+      if (f.retida_pelo_comprador !== true) return;
+      m.repo.por('PARCELAS', 'financial_id', f.financial_id).forEach(function (q) { (antes[q.data_vencimento] = antes[q.data_vencimento] || []).push(chave(f, q)); nomes[q.data_vencimento] = (nomes[q.data_vencimento] || []).concat(['"' + (f.descricao || 'dedução') + '"']); });
+    });
+    var depois = {};
+    ctxEv.plano.FINANCEIRO.forEach(function (f) {
+      if (f.retida_pelo_comprador !== true) return;
+      ctxEv.plano.PARCELAS.filter(function (q) { return q.financial_id === f.financial_id; }).forEach(function (q) { (depois[q.data_vencimento] = depois[q.data_vencimento] || []).push(chave(f, q)); });
+    });
+    var recusou = false;
+    pagos.forEach(function (p) {
+      var a = (antes[p.data_vencimento] || []).slice().sort().join('|');
+      var d = (depois[p.data_vencimento] || []).slice().sort().join('|');
+      if (a === d) return;
+      recusou = true;
+      m.conflitos.push(Validation.detalhe({
+        codigo: 'ENCONTRO_DE_CONTAS', campo: 'deducoes',
+        mensagem: 'O recebimento de ' + Utils.formatarReais(p.valor) + ' de ' + br_(p.data_vencimento) + ' desta venda já foi recebido em ' + br_(p.data_pagamento) + ' pelo encontro de contas' + (nomes[p.data_vencimento] ? ', que quitou junto ' + nomes[p.data_vencimento].join(', ') + ', descontado pelo comprador' : '') + ', e a correção muda o que o comprador desconta nesse dia. Desfaça antes a baixa do recebimento de ' + br_(p.data_vencimento) + ' (em "A pagar e a receber") e corrija a venda; depois, dê a baixa de novo.',
+        conflito: conflitoCom_(original.event_id, original.event_type, original.event_subtype, original.event_date),
+      }));
+    });
+    return recusou;
+  }
   function transportarBaixas_(m, ctxEv) {
     var original = ctxEv.original;
+    if (encontroMudado_(m, ctxEv)) return;
     var corresp = lancamentosCorrespondentes_(m, ctxEv);
     var usadas = {};
     var mesmaBaixa = {};
@@ -3604,7 +3652,7 @@ var EventService = (function () {
       var texto = rateio && antigo[evId]
         ? 'recebeu ' + Utils.formatarReais(porRateio[evId]) + ' do rateio de custo de ' + br_(dono.event_date) + ', que o custo rateado de novo substituiu (ele continua valendo nas datas de antes e volta a valer se o rateio novo sair); estorne esse rateio antes.'
         : rateio
-        ? 'recebeu ' + Utils.formatarReais(porRateio[evId]) + ' do rateio de custo de ' + br_(dono.event_date) + '; refaça o rateio sem este animal antes.'
+        ? 'recebeu ' + Utils.formatarReais(porRateio[evId]) + ' do rateio de custo de ' + br_(dono.event_date) + '; corrija esse rateio sem este animal, ou estorne-o, antes (ratear de novo não libera o animal: o rateio de ' + br_(dono.event_date) + ' continua valendo nas datas de antes do novo).'
         : 'recebeu ' + Utils.formatarReais(porRateio[evId]) + ' do financeiro de ' + EventCatalog.nomeEvento(dono.event_type, dono.event_subtype) + ' de ' + br_(dono.event_date) + '; estorne ou corrija esse lançamento antes.';
       conflito_(m, it, { codigo: 'REFERENCIA_RATEIO', event_id: evId, event_type: dono.event_type || null, event_subtype: dono.event_subtype || null, event_date: dono.event_date || null }, texto);
     });
@@ -4232,6 +4280,12 @@ var EventService = (function () {
       feitas.push({ financial_id: pl.financial_id, tipo: x.tipo, valor: x.valor, retida: retida });
     });
     Object.keys(retidoPorVenc).sort().forEach(function (v) {
+      // O encontro de contas é pelo vencimento: no dia do desconto, um recebimento só (revisão da Fase 4, rodada 1, achados 4 e 9).
+      var noDia = principal ? principal.parcelas.filter(function (p) { return p.data_vencimento === v; }).length : 0;
+      if (noDia > 1) {
+        erroGeral_(m, 'parcelas', 'RETENCAO_EM_DOIS_RECEBIMENTOS', 'O comprador desconta ' + Utils.formatarReais(retidoPorVenc[v]) + ' em ' + br_(v) + ', e a venda tem ' + noDia + ' recebimentos nesse dia: o desconto sai de um recebimento só. Junte os recebimentos de ' + br_(v) + ' numa parcela, ou mude o vencimento de um deles.');
+        return;
+      }
       if (retidoPorVenc[v] > (porVenc[v] || 0)) {
         erroGeral_(m, 'deducoes', 'RETENCAO_MAIOR_QUE_RECEBIMENTO', 'O comprador descontaria ' + Utils.formatarReais(retidoPorVenc[v]) + ' em ' + br_(v) + ', mais do que ele paga nesse dia (' + Utils.formatarReais(porVenc[v] || 0) + ').');
       }

@@ -64,7 +64,9 @@ function arrendamento(s) {
   transferir(s, [ids[0], ids[2]], '2026-06-01', S.PASTOS.A, S.PASTOS.B);
   transferir(s, [ids[1]], '2026-06-11', S.PASTOS.A, S.PASTOS.B);
   s.ok('evento.registrar', { tipo: 'MORTE', campos: { event_date: '2026-06-16', causa: 'OUTRA' }, animais: [{ animal_id: ids[2] }] });
-  const lanc = s.ok('evento.registrar', avulso(s, { conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000, pasture_id: S.PASTOS.B, competencia_inicio: '2026-06-01', competencia_fim: '2026-06-30', descricao: 'Arrendamento do Pasto B' }));
+const viz = s.ok('parceiro.salvar', { campos: { nome: 'Vizinho do pasto', tipos: 'ARRENDADOR' } }).partner_id;
+  s.ok('pasto.salvar', { pasture_id: S.PASTOS.B, campos: { posse: 'ARRENDADO', arrendador_id: viz }, justificativa: 'Pasto arrendado do vizinho' });
+  const lanc = s.ok('evento.registrar', avulso(s, { conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000, pasture_id: S.PASTOS.B, partner_id: viz, competencia_inicio: '2026-06-01', competencia_fim: '2026-06-30', descricao: 'Arrendamento do Pasto B' }));
   return { ids, fin: s.finDo(lanc.event_id)[0] };
 }
 
@@ -161,7 +163,9 @@ test('CT-13 (c, d, e): 900,00 por dias de permanência (31, 16 e 10 dias; 05, se
   transferir(s, [ids[0], ids[2]], '2026-02-20', S.PASTOS.A, S.PASTOS.B);
   transferir(s, [ids[1]], '2026-03-16', S.PASTOS.A, S.PASTOS.B);
   transferir(s, [ids[2]], '2026-03-11', S.PASTOS.B, S.PASTOS.A);
-  const l = s.ok('evento.registrar', avulso(s, { event_date: '2026-03-01', valor: 90000, conta_id: s.conta('ARRENDAMENTO_PASTO'), pasture_id: S.PASTOS.B, competencia_inicio: '2026-03-01', competencia_fim: '2026-03-31', descricao: 'Retiro março' }, [{ data_vencimento: '2026-03-05' }]));
+const viz = s.ok('parceiro.salvar', { campos: { nome: 'Vizinho do pasto', tipos: 'ARRENDADOR' } }).partner_id;
+  s.ok('pasto.salvar', { pasture_id: S.PASTOS.B, campos: { posse: 'ARRENDADO', arrendador_id: viz }, justificativa: 'Pasto arrendado do vizinho' });
+  const l = s.ok('evento.registrar', avulso(s, { event_date: '2026-03-01', valor: 90000, conta_id: s.conta('ARRENDAMENTO_PASTO'), pasture_id: S.PASTOS.B, partner_id: viz, competencia_inicio: '2026-03-01', competencia_fim: '2026-03-31', descricao: 'Retiro março' }, [{ data_vencimento: '2026-03-05' }]));
   const fin = s.finDo(l.event_id)[0];
   const rc = s.ok('evento.registrar', rateio(fin.financial_id, { event_date: '2026-04-01' }));
   const rat = s.rateioDo(rc.event_id)[0];

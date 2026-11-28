@@ -134,6 +134,9 @@ var FinancialService = (function () {
       var quem = (lista.length > 1 ? 'Parcela ' + (i + 1) : 'A parcela') + (o.prefixo ? ' ' + o.prefixo : '');
       if (vazio_(x.data_vencimento)) { col.erro(det_('CAMPO_OBRIGATORIO', campo, quem + ': informe o vencimento.', { indice: i })); ok = false; }
       else if (typeof x.data_vencimento !== 'string' || !Utils.dataValida(x.data_vencimento)) { col.erro(det_('FORMATO_INVALIDO', campo, quem + ': o vencimento não é uma data válida.', { indice: i })); ok = false; }
+      // O vencimento não é antes da data do lançamento (o avulso e a divisão da parcela; revisão da Fase 4, rodada 1, achado 18):
+      // o título nasceria vencido antes de existir o gasto.
+      else if (!vazio_(o.vencimentoMinimo) && x.data_vencimento < o.vencimentoMinimo) { col.erro(det_('VENCIMENTO_ANTES_DA_DATA', campo, quem + ': o vencimento (' + br_(x.data_vencimento) + ') é antes da data do lançamento (' + br_(o.vencimentoMinimo) + '). Use um vencimento a partir dela; o que já foi pago vai em "Já pago em" ou na baixa.', { indice: i })); ok = false; }
       if (vazio_(x.valor)) semValor++;
       else if (!inteiroPositivo_(x.valor)) { col.erro(det_('VALOR_FORA_DA_FAIXA', campo, quem + ': o valor precisa ser maior que zero (em centavos inteiros).', { indice: i })); ok = false; }
       else informado += x.valor;
@@ -240,7 +243,7 @@ var FinancialService = (function () {
     var parcelas = [];
     if (s.semCaixa) {
       if (Array.isArray(s.parcelas) && s.parcelas.length) throw Validation.erro('INTERNAL', 'Lançamento sem efeito de caixa não tem parcela (invariante 4).');
-    } else parcelas = resolverParcelas(s.valor, s.parcelas, col, { campo: s.campoParcelas || campo, rotulo: rotulo, prefixo: s.prefixo, pagamento: s.pagamento, aceitaPago: s.aceitaPago === true });
+    } else parcelas = resolverParcelas(s.valor, s.parcelas, col, { campo: s.campoParcelas || campo, rotulo: rotulo, prefixo: s.prefixo, pagamento: s.pagamento, aceitaPago: s.aceitaPago === true, vencimentoMinimo: s.vencimentoMinimo });
     var rat = null;
     if (s.rateio) {
       if (SEM_RATEIO.indexOf(c.natureza) >= 0) throw Validation.erro('INTERNAL', 'Lançamento de natureza ' + c.natureza + ' não é rateado aos animais (invariante 14).');
@@ -690,7 +693,8 @@ var FinancialService = (function () {
     lancs.forEach(function (fin) {
       repo.rateiosDoLancamento(fin.financial_id).forEach(function (r) {
         var allocs = cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', r.rateio_id);
-        if (!allocs.length || !inteiroNaoNegativo_(r.total_alocado)) return;
+        // O critério que não serve ao número de animais (DIRETO com mais de um; outro com um só) já tem o achado dele (invariante 13).
+        if (!allocs.length || !inteiroNaoNegativo_(r.total_alocado) || (allocs.length === 1) !== (r.criterio === 'DIRETO')) return;
         var vistos = {};
         var itens = [];
         var invalida = allocs.some(function (a) {
@@ -949,7 +953,7 @@ var FinancialService = (function () {
           if (fin.natureza !== 'CUSTEIO' && fin.natureza !== 'OUTRA_RECEITA') achado(21, 'FINANCEIRO', fin.financial_id, 'O lançamento ' + nome + ' tem período, que só vale para custeio e outras receitas.');
         }
         var conta = temContas ? repo.porId('PLANO_CONTAS', fin.conta_id) : null;
-        if (conta && conta.codigo === 'ARRENDAMENTO_PASTO' && (vazio_(fin.pasture_id) || vazio_(fin.competencia_inicio))) achado(21, 'FINANCEIRO', fin.financial_id, 'O arrendamento ' + nome + ' precisa do pasto arrendado e do período.');
+        if (conta && conta.codigo === 'ARRENDAMENTO_PASTO' && (vazio_(fin.pasture_id) || vazio_(fin.competencia_inicio) || vazio_(fin.partner_id))) achado(21, 'FINANCEIRO', fin.financial_id, 'O arrendamento ' + nome + ' precisa do pasto arrendado, do período e do arrendador.');
         // O rateio do avulso entre os animais é sempre de um evento RATEIO (Fase 4, E4.3): o próprio avulso não grava rateio.
         rateiosDoProprio_(tx, fin.event_id).forEach(function (r) { achado(21, 'RATEIOS', r.rateio_id, 'O lançamento avulso ' + nome + ' tem rateio gravado por ele mesmo: o rateio entre os animais é feito depois, por "Ratear custo entre animais".'); });
         if (repo.por('EVENTO_ANIMAIS', 'event_id', fin.event_id).length) achado(21, 'EVENTOS', fin.event_id, 'O lançamento avulso de ' + br_(ev.event_date) + ' tem linhas de animais, que ele não grava.');
@@ -993,6 +997,10 @@ var FinancialService = (function () {
         repo.por('PARCELAS', 'financial_id', f.financial_id).forEach(function (q) {
           var rec = recebimentos.filter(function (r) { return r.data_vencimento === q.data_vencimento; });
           var recPago = rec.filter(function (r) { return r.status === 'LIQUIDADA'; })[0] || null;
+          // O encontro de contas é pelo vencimento (07, seção 4; 03b, seção 10.3): no dia da dedução retida a venda tem um recebimento
+          // só (revisão da Fase 4, rodada 1, achados 4 e 9 — com dois, a dedução contaria em cada um e o caixa do dia não seria o
+          // depósito).
+          if (rec.length > 1) achado(24, 'PARCELAS', q.parcela_id, 'A dedução "' + (f.descricao || f.financial_id) + '", descontada pelo comprador em ' + br_(q.data_vencimento) + ', vence num dia com ' + rec.length + ' recebimentos da venda: o desconto sai de um recebimento só.');
           if (q.status === 'LIQUIDADA' && (!recPago || recPago.data_pagamento !== q.data_pagamento || q.valor_pago !== q.valor)) {
             achado(24, 'PARCELAS', q.parcela_id, 'A dedução "' + (f.descricao || f.financial_id) + '", descontada pelo comprador, está quitada em ' + br_(q.data_pagamento) + (recPago ? ' com valor diferente do nominal ou noutra data que o recebimento (' + br_(recPago.data_pagamento) + ')' : ' sem o recebimento da venda em que ela vence') + ': ela só se quita junto com ele, pelo nominal.');
           }
@@ -1330,7 +1338,9 @@ var FinancialService = (function () {
           evento: resumo(ev),
           referencia: vazio_(fin.ref_event_id) ? null : resumo(tx.cru.cruPorId('EVENTOS', fin.ref_event_id)),
           anulado_por: item.cancelado_por_event_id ? resumo(tx.cru.cruPorId('EVENTOS', item.cancelado_por_event_id)) : null,
-          parcelas: item._todas.map(function (p) { return parcelaPublica_(p, fin, item.situacao, tx.hoje); }),
+          // As ações de hoje de cada parcela, pela mesma conta da lista de títulos (Caixa.acoesDaParcela; revisão da Fase 4,
+          // rodada 1, achado 13): a tela não decide o que se faz com a parcela.
+          parcelas: item._todas.map(function (p) { var x = parcelaPublica_(p, fin, item.situacao, tx.hoje); x.acoes = item.situacao === 'ATIVO' ? Caixa.acoesDaParcela(tx, fin, p) : null; return x; }),
           rateio: rat ? {
             rateio_id: rat.rateio_id, event_id: rat.event_id, criterio: rat.criterio, escopo_tipo: nulo_(rat.escopo_tipo), escopo_ref: nulo_(rat.escopo_ref),
             periodo_inicio: nulo_(rat.periodo_inicio), periodo_fim: nulo_(rat.periodo_fim), data_base: nulo_(rat.data_base), base_total: rat.base_total,

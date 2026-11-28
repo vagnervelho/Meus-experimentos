@@ -180,7 +180,7 @@ var Conciliacao = (function () {
       if (lista.length) permanencias[id] = lista;
       if (h) historicas[id] = [h];
     });
-    return { marco_zero: f.marcoZero || null, lancamentos: lancamentos, historico: historico, permanencias: permanencias, historicas: historicas, contas: contas };
+    return { marco_zero: f.marcoZero || null, lancamentos: lancamentos, historico: historico, permanencias: permanencias, historicas: historicas, contas: contas, so: so };
   }
   /** A ponta (entrada ou saída) de uma passagem, pela linha da linha do tempo. */
   function ponta_(x) {
@@ -262,6 +262,20 @@ var Conciliacao = (function () {
   function alocacoesEm(l, D) {
     var r = rateioEm(l, D);
     return r ? r.alocacoes : [];
+  }
+  /**
+   * O animal tem uma passagem pela fazenda do marco zero em diante que começou até D. Sem ela — a entrada corrigida para depois da
+   * data de referência do rateio —, a alocação dele de um lançamento das três visões (não o histórico, anterior ao marco zero) não
+   * está em animal nenhum em D (revisão da Fase 4, rodada 1, achado 8): o custo por animal de D não a mostra (Custos.alocacoesEm) e
+   * ela é custeio não alocado de D (`custeioNaoAlocado`, o custo por pasto) — uma regra só, sem criar nem perder centavo.
+   */
+  function temPassagemEm(fx, animalId, D) {
+    if (fx.so && !fx.so[animalId]) return true;
+    return (fx.permanencias[animalId] || []).some(function (p) { return p.entrada.data <= D; });
+  }
+  /** As alocações do lançamento pelo rateio que vale em D, só as de animal com passagem até D (`temPassagemEm`): o alocado em D. */
+  function alocadasEm(fx, l, D) {
+    return alocacoesEm(l, D).filter(function (a) { return l.pre_marco_zero === true || temPassagemEm(fx, a.animal_id, D); });
   }
   /**
    * As alocações de aquisição dos lançamentos que contam em D, cada uma com a sua permanência, pelo rateio que vale em `em`
@@ -475,7 +489,7 @@ var Conciliacao = (function () {
     var s = 0;
     fx.lancamentos.forEach(function (l) {
       if (l.natureza !== 'CUSTEIO' || l.data > ate) return;
-      var na = l.valor - alocacoesEm(l, ate).reduce(function (t, a) { return t + a.valor; }, 0);
+      var na = l.valor - alocadasEm(fx, l, ate).reduce(function (t, a) { return t + a.valor; }, 0);
       if (na > 0) s += competenciaEntre({ valor: na, data: l.data, inicio: l.inicio, fim: l.fim }, de, ate);
     });
     return s;
@@ -537,7 +551,7 @@ var Conciliacao = (function () {
       var sec = secaoDaNatureza[l.natureza];
       var naoAloc = null;
       if (l.natureza === 'CUSTEIO') {
-        var aloc = alocacoesEm(l, ate).reduce(function (s, a) { return s + a.valor; }, 0);
+        var aloc = alocadasEm(fx, l, ate).reduce(function (s, a) { return s + a.valor; }, 0);
         naoAloc = { valor: l.valor - aloc, data: l.data, inicio: l.inicio, fim: l.fim };
       }
       cols.forEach(function (c, k) {
@@ -744,6 +758,8 @@ var Conciliacao = (function () {
     passagemNaLista: passagemNaLista,
     rateioEm: rateioEm,
     alocacoesEm: alocacoesEm,
+    alocadasEm: alocadasEm,
+    temPassagemEm: temPassagemEm,
     caixa: caixa,
     resultado: resultado,
     posicao: posicao,

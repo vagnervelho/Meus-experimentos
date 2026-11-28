@@ -475,6 +475,7 @@ var TelaRebanho = (function () {
         { id: 'valor_alocado', rotulo: 'Deste animal', num: true, formatar: function (x) { return Fmt.dinheiro(x.valor_alocado); } },
       ] }).el : UI.nota('Nenhum lançamento atribuído a este animal.', 'info'));
     if (b.lancamentos_anteriores && b.desde) caixa.appendChild(UI.nota('Os totais e o resultado são desta passagem pela fazenda, desde ' + Fmt.data(b.desde) + '. Os lançamentos de passagens anteriores aparecem na lista, mas ficam fora das contas.', 'info'));
+    if (b.nota_rateio) caixa.appendChild(UI.nota(b.nota_rateio, 'info'));
     // Numa barra de ações (o respiro de 16 px da paginação da tabela acima: o alvo de toque do celular).
     if (Store.modulo('FINANCEIRO')) caixa.appendChild(h('div', { class: 'acoes' }, h('a', { class: 'botao botao-texto', href: Roteador.href('financeiro/custos'), dataset: { rota: 'financeiro/custos' } }, 'Ver o custo de todos os animais')));
     return caixa;

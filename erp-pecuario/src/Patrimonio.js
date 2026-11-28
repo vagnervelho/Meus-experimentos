@@ -288,7 +288,15 @@ var Patrimonio = (function () {
       x.cabecas++;
       if (it.v.valor !== null) { x.valoradas++; x.valor += it.v.valor; } else if (it.v.sem_peso) x.sem_peso++; else x.sem_referencia++;
     });
-    return ordem.map(function (k) { var x = g[k]; x.pct = pct_(x.valoradas, x.cabecas); return x; });
+    // Grupo sem nenhuma cabeça valorada: sem referência, "—" (RN-085; P9), nunca R$ 0,00; com parte valorada, "parcial", como na série
+    // (revisão da Fase 4, rodada 1, achado 16).
+    return ordem.map(function (k) {
+      var x = g[k];
+      x.pct = pct_(x.valoradas, x.cabecas);
+      if (!x.valoradas) { x.valor = null; x.motivo = x.sem_peso && !x.sem_referencia ? 'SEM_PESO' : 'SEM_VALOR_DE_REFERENCIA'; } else x.motivo = null;
+      x.parcial = x.valoradas > 0 && x.valoradas < x.cabecas;
+      return x;
+    });
   }
   function porCategoria_(L, itens) {
     var lista = agrupar_(itens, function (it) { return it.categoria ? it.categoria.category_id : null; }, function (it) { return it.categoria ? it.categoria.nome : 'Sem categoria'; });
@@ -318,6 +326,11 @@ var Patrimonio = (function () {
       if (c.aquisicao_origem === 'NAO_SE_APLICA') o.nascidos++;
       o.valor += c.aquisicao;
     });
+    // Sem nenhuma cabeça com custo conhecido, "—" (DADOS_INSUFICIENTES), nunca R$ 0,00 (revisão da Fase 4, rodada 1, achado 16); o
+    // rebanho vazio custa 0,00.
+    o.motivo = null;
+    if (o.cabecas && !o.com_custo) { o.valor = null; o.motivo = 'DADOS_INSUFICIENTES'; }
+    o.parcial = o.com_custo > 0 && o.sem_custo > 0;
     return o;
   }
   /**
@@ -327,7 +340,7 @@ var Patrimonio = (function () {
    * preco_medio_cabeca, vendas}.
    */
   function negociado_(L, fx, f, de, D) {
-    var o = { de: de, ate: D, valor: 0, cabecas: 0, vendas: 0, preco_medio_cabeca: null, rotulo: 'negociado' };
+    var o = { de: de, ate: D, valor: 0, motivo: null, cabecas: 0, vendas: 0, preco_medio_cabeca: null, rotulo: 'negociado' };
     var temFiltro = !!(f.sexo || f.pasture_id || f.property_id || f.category_id);
     var vistos = {};
     var vendas = {};
@@ -506,9 +519,11 @@ var Patrimonio = (function () {
           },
         };
         var fx = val.motivo ? null : Conciliacao.fatos(tx);
-        out.custo = fx ? custo_(fx, val.itens, D) : { valor: null, cabecas: 0, com_custo: 0, sem_custo: 0, nascidos: 0, rotulo: 'custo' };
+        out.custo = fx ? custo_(fx, val.itens, D) : { valor: null, motivo: val.motivo, cabecas: 0, com_custo: 0, sem_custo: 0, nascidos: 0, rotulo: 'custo', parcial: false };
         var deEf = mz && de < mz ? mz : de;
-        out.negociado = fx ? negociado_(L, fx, f, deEf, D) : { de: deEf, ate: D, valor: null, cabecas: 0, vendas: 0, preco_medio_cabeca: null, rotulo: 'negociado' };
+        // Antes do marco zero (ou sem ele), sem o período das vendas: o motivo, não um período que termina antes de começar
+        // (revisão da Fase 4, rodada 1, achado 23).
+        out.negociado = fx ? negociado_(L, fx, f, deEf, D) : { de: null, ate: D, valor: null, motivo: val.motivo, cabecas: 0, vendas: 0, preco_medio_cabeca: null, rotulo: 'negociado' };
         out.serie = n && !vazio_(mz) ? serie(L, T, D, f, n) : [];
         if (o.animais === true) out.animais = val.itens.map(animalPublico_);
         return out;

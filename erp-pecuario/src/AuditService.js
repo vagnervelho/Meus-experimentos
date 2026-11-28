@@ -374,7 +374,10 @@ var AuditService = (function () {
    */
   var FONTE_QUEBRADA = Object.freeze({ COPIAS: true, FILHAS_SEM_PAI: true });
   var PAIS_FILHA = Object.freeze({ AUDITORIA: ['op_id', 'OPERACOES'], IMPORTACAO_LINHAS: ['import_id', 'IMPORTACOES'], ALOCACOES_FINANCEIRAS: ['rateio_id', 'RATEIOS'], PARCELAS: ['financial_id', 'FINANCEIRO'] });
-  var COPIAS_DATA = Object.freeze({ PESAGENS: 'data_pesagem', REPRODUCAO: 'data', IDENTIFICACOES: 'data_inicio', SANIDADE: 'data_aplicacao', MOVIMENTOS_ESTOQUE: 'data' });
+  // FINANCEIRO.data_competencia (revisão da Fase 4, rodada 1, achado 6; 03b, seção 10): a competência do lançamento é a data do evento
+  // que o criou — o de negócio (a venda, a compra, a morte, o descarte, a sanidade, o estoque, o rebanho inicial, no marco zero) e o
+  // avulso (a competência é a data dele). Mexida à mão, as três visões mudariam de mês sem achado.
+  var COPIAS_DATA = Object.freeze({ PESAGENS: 'data_pesagem', REPRODUCAO: 'data', IDENTIFICACOES: 'data_inicio', SANIDADE: 'data_aplicacao', MOVIMENTOS_ESTOQUE: 'data', FINANCEIRO: 'data_competencia' });
   /**
    * Checagem de cada invariante de 03b, seção 14 (FinancialService.conferir). A 6 (situação de pagamento pelas parcelas)
    * é a própria projeção de FINANCEIRO, já conferida em PROJECAO; a 12 e a 18 também são projeções e ficam nas

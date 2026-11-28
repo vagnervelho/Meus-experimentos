@@ -105,7 +105,9 @@ test('cada caminho que grava lançamento entra no resultado: registro, mesmo dia
   // O arrendamento rateado: o estorno com o rateio que vale é recusado (RATEIO_DEPENDENTE); o rateio não muda o resultado, só o
   // custeio não alocado; estornado o rateio, o arrendamento pode ser estornado.
   const ent = s.ok('evento.registrar', S.entradaInicial([S.bicho({ brinco: '901', sexo: 'M', data_nascimento: '2024-06-01', data_nascimento_confianca: 'CONFIRMADA' })], { event_date: S.D0 }));
-  const arr = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-06-01', conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 30000, pasture_id: S.PASTOS.A, competencia_inicio: '2026-06-01', competencia_fim: '2026-06-30' }, parcelas: [{ data_vencimento: '2026-06-05' }] });
+const viz = s.ok('parceiro.salvar', { campos: { nome: 'Vizinho do pasto', tipos: 'ARRENDADOR' } }).partner_id;
+  s.ok('pasto.salvar', { pasture_id: S.PASTOS.A, campos: { posse: 'ARRENDADO', arrendador_id: viz }, justificativa: 'Pasto arrendado do vizinho' });
+  const arr = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-06-01', conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 30000, pasture_id: S.PASTOS.A, partner_id: viz, competencia_inicio: '2026-06-01', competencia_fim: '2026-06-30' }, parcelas: [{ data_vencimento: '2026-06-05' }] });
   const antes = fecha('arrendamento');
   assert.equal(antes.custeio_nao_alocado.valores[5], 32000);
   const rat = s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-07-01', financial_id: s.finDo(arr.event_id)[0].financial_id } });

@@ -177,7 +177,7 @@ var TelaFinanceiro = (function () {
         { id: 'lancamento', rotulo: 'Lançamento', valor: function (x) { return x.lancamento; }, formatar: function (x) { return link('financeiro/lancamento/' + x.financial_id, x.lancamento); } },
         { id: 'data_competencia', rotulo: 'Competência', formatar: function (x) { return x.data_competencia ? Fmt.data(x.data_competencia) : '—'; } },
         { id: 'valor', rotulo: 'Valor', num: true, formatar: function (x) { return x.valor === null ? '—' : Fmt.dinheiro(x.valor); } },
-        { id: 'mensagem', rotulo: 'O que houve', valor: function (x) { return x.mensagem || (x.conta_id ? 'A conta "' + x.conta_id + '" não está no plano de contas.' : 'Sem conta.'); } },
+        { id: 'mensagem', rotulo: 'O que houve', valor: function (x) { return x.mensagem || '—'; } },
       ],
     }).el;
   }
@@ -243,7 +243,7 @@ var TelaFinanceiro = (function () {
         Util.limpar(corpo);
         corpo.appendChild(h('div', { class: 'indicadores', role: 'list', dataset: { resumoFechamento: '1' } },
           UI.indicador('Financeiro fechado até', r.fechado_ate ? Fmt.data(r.fechado_ate) : 'Nenhum mês', r.fechado_ate ? 'o que tem data até aqui pede justificativa para mudar' : 'tudo aberto', 'fechado-ate'),
-          r.fecha === null ? null : UI.indicador('Três visões', r.fecha ? 'Conciliadas' : 'Não conciliam', 'caixa, resultado e patrimônio até hoje', 'conciliacao')));
+          r.fecha === null ? null : UI.indicador('Três visões', r.fecha ? 'Conciliadas' : 'Não conciliam', 'caixa, resultado e estoques no custo batem até hoje', 'conciliacao')));
         corpo.appendChild(UI.nota('Fechar um mês fecha tudo até o fim dele. Depois, lançar, cancelar, dar ou desfazer baixa, dividir parcela, ratear ou mudar preço com data até lá pede a confirmação com uma justificativa (que fica na auditoria). Reabrir devolve o fechamento à véspera do mês.', 'info'));
         if (r.motivo) { corpo.appendChild(UI.nota(r.mensagem, 'aviso')); return; }
         corpo.appendChild(UI.tabela({
@@ -352,17 +352,16 @@ var TelaFinanceiro = (function () {
   // ------------------------------------------------------------------ detalhe ----
   function nomeAnimal(a) { return a.brinco || a.codigo_interno || 'animal'; }
   function linkEvento(e) { return e ? link('evento/' + e.event_id, e.rotulo + ' de ' + Fmt.data(e.event_date) + (e.vigente ? '' : ' (não vale mais)')) : null; }
-  /** As ações de uma parcela no detalhe (só no lançamento que vale e fora da dedução retida, que vai com o recebimento). */
-  function acoesParcela(l, x, recarregar, livres) {
-    if (l.situacao !== 'ATIVO' || l.retida_pelo_comprador || !App.podeRegistrar()) return '—';
-    var paga = x.situacao === 'PAGA' || x.situacao === 'RECEBIDA';
-    var aberta = x.situacao === 'A_PAGAR' || x.situacao === 'A_RECEBER' || x.situacao === 'VENCIDA';
-    var item = { parcela_id: x.parcela_id, lancamento: nomeLancamento(l), valor: x.valor, data_vencimento: x.data_vencimento, tipo: l.tipo, parcial: livres === true };
-    if (paga) return UI.botao('Desfazer baixa', { atributos: { 'data-desfazer': x.parcela_id }, aoClicar: function (ev) { Baixa.desfazer(item, ev.currentTarget, recarregar); } });
-    if (!aberta) return '—';
+  /** As ações de uma parcela no detalhe: as que o servidor dá (x.acoes, a mesma conta da lista de títulos); a tela não decide. */
+  function acoesParcela(l, x, recarregar) {
+    var a = x.acoes;
+    if (!a || !App.podeRegistrar()) return '—';
+    var item = { parcela_id: x.parcela_id, lancamento: nomeLancamento(l), valor: x.valor, data_vencimento: x.data_vencimento, tipo: l.tipo, parcial: a.parcial === true };
+    if (a.desfazer) return UI.botao('Desfazer baixa', { atributos: { 'data-desfazer': x.parcela_id }, aoClicar: function (ev) { Baixa.desfazer(item, ev.currentTarget, recarregar); } });
+    if (!a.baixar) return a.motivo ? h('span', { class: 'suave', text: a.motivo }) : '—';
     return h('div', { class: 'acoes', style: 'margin-top:0' },
       UI.botao(l.tipo === 'RECEITA' ? 'Receber' : 'Pagar', { atributos: { 'data-baixar': x.parcela_id }, aoClicar: function (ev) { Baixa.baixar([item], ev.currentTarget, recarregar); } }),
-      livres ? UI.botao('Dividir', { atributos: { 'data-dividir': x.parcela_id }, aoClicar: function (ev) { Baixa.dividir(item, ev.currentTarget, recarregar); } }) : null);
+      a.dividir ? UI.botao('Dividir', { atributos: { 'data-dividir': x.parcela_id }, aoClicar: function (ev) { Baixa.dividir(item, ev.currentTarget, recarregar); } }) : null);
   }
   // ------------------------------------------------------------------ rateio (E4.3) ----
   /**
@@ -438,7 +437,7 @@ var TelaFinanceiro = (function () {
           { id: 'data_pagamento', rotulo: 'Pagamento', formatar: function (x) { return x.data_pagamento ? Fmt.data(x.data_pagamento) : '—'; } },
           { id: 'valor_pago', rotulo: 'Valor pago', num: true, formatar: function (x) { return x.valor_pago === null ? '—' : Fmt.dinheiro(x.valor_pago); } },
           { id: 'forma_pagamento', rotulo: 'Forma', valor: function (x) { return x.forma_pagamento ? Store.rotuloLista('FORMA_PAGAMENTO', x.forma_pagamento) : '—'; } },
-          { id: 'acao', rotulo: 'Ação', ordenavel: false, formatar: function (x) { return acoesParcela(l, x, recarregar, o.parcelas_livres === true); } },
+          { id: 'acao', rotulo: 'Ação', ordenavel: false, formatar: function (x) { return acoesParcela(l, x, recarregar); } },
         ],
       }).el : h('p', { class: 'suave', text: 'Sem parcela: este lançamento não passa pelo caixa (consumo de insumo, saldo de abertura ou registro anterior ao marco zero).' }), { dado: 'parcelas' }));
       if (o.rateio || l.nao_alocado !== null) {
@@ -507,9 +506,16 @@ var TelaFinanceiro = (function () {
         if (!vivo) return;
         Util.limpar(corpo);
         var t = r.totais;
-        resumo.appendChild(UI.indicador('A pagar', Fmt.dinheiro(t.a_pagar), t.vencido_pagar ? 'vencido: ' + Fmt.dinheiro(t.vencido_pagar) : 'nada vencido', 'a_pagar'));
-        resumo.appendChild(UI.indicador('A receber', Fmt.dinheiro(t.a_receber), t.vencido_receber ? 'vencido: ' + Fmt.dinheiro(t.vencido_receber) : 'nada vencido', 'a_receber'));
         var pagos = r.situacao === 'PAGOS';
+        // Os totais do filtro (o tipo, a busca e o período), pelo servidor; em "Pagos e recebidos", o que foi pago e recebido.
+        var noPeriodo = filtrosTit.de || filtrosTit.ate ? (filtrosTit.de ? 'de ' + Fmt.data(filtrosTit.de) : '') + (filtrosTit.ate ? (filtrosTit.de ? ' ' : '') + 'até ' + Fmt.data(filtrosTit.ate) : '') : null;
+        if (pagos) {
+          resumo.appendChild(UI.indicador('Pago', Fmt.dinheiro(t.pago), noPeriodo ? 'pagamentos ' + noPeriodo : 'todos os pagamentos até hoje', 'pago'));
+          resumo.appendChild(UI.indicador('Recebido', Fmt.dinheiro(t.recebido), noPeriodo ? 'recebimentos ' + noPeriodo : 'todos os recebimentos até hoje', 'recebido'));
+        } else {
+          resumo.appendChild(UI.indicador('A pagar', Fmt.dinheiro(t.a_pagar), (t.vencido_pagar ? 'vencido: ' + Fmt.dinheiro(t.vencido_pagar) : 'nada vencido') + (noPeriodo ? ' · vencimento ' + noPeriodo : ''), 'a_pagar'));
+          resumo.appendChild(UI.indicador('A receber', Fmt.dinheiro(t.a_receber), (t.vencido_receber ? 'vencido: ' + Fmt.dinheiro(t.vencido_receber) : 'nada vencido') + (noPeriodo ? ' · vencimento ' + noPeriodo : ''), 'a_receber'));
+        }
         var tab = UI.tabela({
           id: 'titulos', rotulo: pagos ? 'Pagos e recebidos' : 'Títulos em aberto', linhas: r.itens, chave: function (x) { return x.parcela_id; }, semPaginacao: true,
           selecao: pagos ? null : { aoMudar: function (ids) { desenharLote(ids, r.itens); } },
@@ -800,7 +806,8 @@ var TelaFinanceiro = (function () {
         var t = r.totais;
         var ind = h('div', { class: 'indicadores', role: 'list', dataset: { resumoCustos: '1' } });
         ind.appendChild(UI.indicador('Animais', String(t.animais), t.no_rebanho + ' no rebanho · ' + t.sairam + (t.sairam === 1 ? ' saiu' : ' saíram') + ' no período', 'animais'));
-        ind.appendChild(UI.indicador('Custo acumulado', Fmt.dinheiro(t.custo_acumulado), 'aquisição ' + Fmt.dinheiro(t.aquisicao) + ' · custeio ' + Fmt.dinheiro(t.custeio), 'custo'));
+        var acum = UI.valorInd(t.custo_acumulado, Fmt.dinheiro);
+        ind.appendChild(UI.indicador('Custo acumulado', acum.texto + (t.custo_acumulado.parcial ? ' (parcial)' : ''), t.custo_acumulado.mensagem, 'custo'));
         ind.appendChild(UI.indicador('Resultado de quem saiu', Fmt.dinheiro(t.resultado), t.com_resultado + (t.com_resultado === 1 ? ' animal' : ' animais') + ' com resultado', 'resultado'));
         ind.appendChild(UI.indicador('Custeio não alocado', Fmt.dinheiro(r.custeio_nao_alocado.valor), 'de ' + Fmt.data(r.custeio_nao_alocado.de) + ' a ' + Fmt.data(r.custeio_nao_alocado.ate) + ', sem rateio', 'nao-alocado'));
         corpo.appendChild(ind);
@@ -1023,8 +1030,8 @@ var TelaFinanceiro = (function () {
         if (r.motivo) corpo.appendChild(UI.nota(r.mensagem, 'info'));
         var ind = h('div', { class: 'indicadores', role: 'list', dataset: { resumoPatrimonio: '1' } });
         ind.appendChild(UI.indicador('Valor estimado em ' + Fmt.data(r.data), valorOuMotivo(r.estimado.valor, r.estimado.motivo), r.cobertura.rotulo, 'estimado'));
-        ind.appendChild(UI.indicador('Custo do rebanho', r.custo.valor === null ? '—' : Fmt.dinheiro(r.custo.valor), 'custo de aquisição de quem está no rebanho: ' + r.custo.com_custo + ' com custo' + (r.custo.sem_custo ? ', ' + r.custo.sem_custo + ' sem custo conhecido' : ''), 'custo'));
-        ind.appendChild(UI.indicador('Negociado nas vendas', r.negociado.valor === null ? '—' : Fmt.dinheiro(r.negociado.valor), 'de ' + Fmt.data(r.negociado.de) + ' a ' + Fmt.data(r.negociado.ate) + ': ' + r.negociado.cabecas + (r.negociado.cabecas === 1 ? ' cabeça' : ' cabeças') + (r.negociado.preco_medio_cabeca === null ? '' : ', média de ' + Fmt.dinheiro(r.negociado.preco_medio_cabeca) + ' por cabeça'), 'negociado'));
+        ind.appendChild(UI.indicador('Custo do rebanho', valorOuMotivo(r.custo.valor, r.custo.motivo) + (r.custo.parcial ? ' (parcial)' : ''), 'custo de aquisição de quem está no rebanho: ' + r.custo.com_custo + ' com custo' + (r.custo.sem_custo ? ', ' + r.custo.sem_custo + ' sem custo conhecido' : ''), 'custo'));
+        ind.appendChild(UI.indicador('Negociado nas vendas', valorOuMotivo(r.negociado.valor, r.negociado.motivo), r.negociado.de === null ? Fmt.rotulo('MOTIVO', r.negociado.motivo || 'DADOS_INSUFICIENTES') : 'de ' + Fmt.data(r.negociado.de) + ' a ' + Fmt.data(r.negociado.ate) + ': ' + r.negociado.cabecas + (r.negociado.cabecas === 1 ? ' cabeça' : ' cabeças') + (r.negociado.preco_medio_cabeca === null ? '' : ', média de ' + Fmt.dinheiro(r.negociado.preco_medio_cabeca) + ' por cabeça'), 'negociado'));
         corpo.appendChild(ind);
         corpo.appendChild(UI.nota('Três valores diferentes, que não se somam: o estimado (o rebanho pela tabela de preços), o custo (o que o rebanho custou) e o negociado (o que as vendas renderam).', 'info'));
         if (r.serie.length) {
@@ -1053,7 +1060,7 @@ var TelaFinanceiro = (function () {
               { id: 'nome', rotulo: rotulo.replace(/^Por /, '').replace(/^./, function (x) { return x.toUpperCase(); }) },
               { id: 'cabecas', rotulo: 'Cabeças', num: true },
               { id: 'valoradas', rotulo: 'Valoradas', num: true },
-              { id: 'valor', rotulo: 'Valor estimado', num: true, formatar: function (g) { return Fmt.dinheiro(g.valor); } },
+              { id: 'valor', rotulo: 'Valor estimado', num: true, formatar: function (g) { return valorOuMotivo(g.valor, g.motivo) + (g.parcial ? ' (parcial)' : ''); } },
               { id: 'pct', rotulo: 'Cobertura', num: true, formatar: function (g) { return g.pct === null ? '—' : Fmt.numero(g.pct, 1) + '%'; } },
             ], vazio: { texto: 'Nenhum animal no rebanho nessa data.' },
           }).el;

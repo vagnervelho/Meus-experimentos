@@ -122,7 +122,10 @@ for (const largura of [1280, 360]) {
 test('arrendamento pela tela: só o pasto arrendado e os dias de permanência; a transferência retroativa para o pasto deixa o rateio desatualizado; o detalhe do evento mostra o rateio e "Corrigir" abre o mesmo formulário', async () => {
   const s = A.sistema();
   const { ent } = base(s);
-  const ev = s.registrar({ tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-10-01', conta_id: conta(s, 'ARRENDAMENTO_PASTO'), valor: 31000, pasture_id: S.PASTOS.B, competencia_inicio: '2026-10-01', competencia_fim: '2026-10-31', descricao: 'Arrendamento do Pasto B' }, parcelas: [{ data_vencimento: '2026-10-31' }] }, 'arr-1');
+  // O aluguel é de um pasto arrendado, pago ao arrendador (03b, 10.3, DV-20; revisão da Fase 4, rodada 1, achado 19).
+  const viz = s.api({ rota: 'parceiro.salvar', idempotencyKey: 'p-viz', dados: { campos: { nome: 'Vizinho', tipos: ['ARRENDADOR'] } } }).data.partner_id;
+  s.api({ rota: 'pasto.salvar', idempotencyKey: 'p-b', dados: { pasture_id: S.PASTOS.B, campos: { posse: 'ARRENDADO', arrendador_id: viz }, justificativa: 'Arrendado' } });
+  const ev = s.registrar({ tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-10-01', conta_id: conta(s, 'ARRENDAMENTO_PASTO'), valor: 31000, pasture_id: S.PASTOS.B, partner_id: viz, competencia_inicio: '2026-10-01', competencia_fim: '2026-10-31', descricao: 'Arrendamento do Pasto B' }, parcelas: [{ data_vencimento: '2026-10-31' }] }, 'arr-1');
   const fid = s.tabela('FINANCEIRO').find((f) => f.event_id === ev.event_id).financial_id;
   // O 0391 está no Pasto B desde o marco zero; o 12 entrou nele em 11/10.
   const id = (b) => ent.animais.find((x) => x.brinco === b).animal_id;

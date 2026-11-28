@@ -230,7 +230,9 @@ test('três rótulos, nunca somados (RN-087): o custo é o custo de aquisição 
   assert.deepEqual([r.estimado.valor, r.estimado.n], [5 * 280000, 5], 'o estimado é só a tabela (cinco cabeças em D)');
   // Com filtro de pasto: o negociado pelo pasto de cada animal no dia da venda (os dois estavam no Pasto A).
   const b = s.consulta('financeiro.patrimonio', { data: '2026-04-30', pasture_id: S.PASTOS.B, serie_meses: 0 });
-  assert.deepEqual([b.negociado.valor, b.custo.valor, b.estimado.valor], [0, 0, 2 * 280000]);
+  // As duas do Pasto B são do rebanho inicial sem valor de abertura: o custo delas é "—" (DADOS_INSUFICIENTES), nunca R$ 0,00
+  // (revisão da Fase 4, rodada 1, achado 16).
+  assert.deepEqual([b.negociado.valor, b.custo.valor, b.custo.motivo, b.estimado.valor], [0, null, 'DADOS_INSUFICIENTES', 2 * 280000]);
   const a = s.consulta('financeiro.patrimonio', { data: '2026-04-30', pasture_id: S.PASTOS.A, serie_meses: 0 });
   assert.deepEqual([a.negociado.valor, a.custo.valor, a.estimado.valor], [600000, 250000, 3 * 280000]);
   // O período das vendas: a partir de 21/04, nada.

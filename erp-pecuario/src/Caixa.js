@@ -149,6 +149,15 @@ var Caixa = (function () {
     });
     return out;
   }
+  /** Os dias (vencimentos) com dedução descontada pelo comprador na venda do recebimento `fin`: {data: true}. */
+  function diasComRetida_(tx, fin) {
+    var out = {};
+    if (fin.natureza !== 'RECEITA_VENDA_ANIMAIS') return out;
+    tx.repo.por('FINANCEIRO', 'event_id', fin.event_id).forEach(function (f) {
+      if (f.retida_pelo_comprador === true) tx.repo.por('PARCELAS', 'financial_id', f.financial_id).forEach(function (q) { out[q.data_vencimento] = true; });
+    });
+    return out;
+  }
   /** A baixa em parte e a divisão só no título que a correção do evento refaz parcela a parcela (FinancialService.tituloLivre). */
   function tituloLivre_(tx, fin, ev) {
     var c = tx.repo.porId('PLANO_CONTAS', fin.conta_id) || {};
@@ -352,8 +361,14 @@ var Caixa = (function () {
     // soma dias), e o valor de cada uma, da divisão igual (FinancialService.resolverParcelas).
     if (!lista.length && !vazio_(d.quantas)) lista = FinancialService.vencimentos({ primeiro: d.primeiro, quantas: d.quantas, intervalo: vazio_(d.intervalo) ? 'MES' : d.intervalo }).datas.map(function (dt) { return { data_vencimento: dt, forma_pagamento: nulo_(d.forma_pagamento) }; });
     lista.forEach(function (x, i) { if (x && typeof x === 'object' && !vazio_(x.forma_pagamento)) conferirForma_(tx, col, x.forma_pagamento, 'Parcela ' + (i + 1) + ': '); });
-    var novas = FinancialService.resolverParcelas(p.valor, lista, col, { campo: 'parcelas', rotulo: 'a parcela', pagamento: 'será dividida' });
+    var novas = FinancialService.resolverParcelas(p.valor, lista, col, { campo: 'parcelas', rotulo: 'a parcela', pagamento: 'será dividida', vencimentoMinimo: alvo.fin.data_competencia });
     if (novas && novas.length === 1 && novas[0].data_vencimento === p.data_vencimento) col.erro(det_('VALOR_IGUAL', 'parcelas', quem + 'a parcela nova é igual à de hoje (o mesmo valor e o mesmo vencimento): mude o vencimento ou divida em mais de uma.'));
+    // O recebimento remarcado para o dia de uma dedução descontada pelo comprador (o encontro de contas é pelo vencimento: um
+    // recebimento só nesse dia; revisão da Fase 4, rodada 1, achado 4).
+    var diasRetidos = diasComRetida_(tx, alvo.fin);
+    (novas || []).forEach(function (n) {
+      if (diasRetidos[n.data_vencimento] && !col.erros.some(function (e) { return e.codigo === 'RETENCAO_EM_DOIS_RECEBIMENTOS'; })) col.erro(det_('RETENCAO_EM_DOIS_RECEBIMENTOS', 'parcelas', quem + 'o vencimento novo (' + br_(n.data_vencimento) + ') é o dia de outro recebimento da venda, em que o comprador desconta uma dedução (encontro de contas): o desconto sai de um recebimento só. Escolha outro dia.'));
+    });
     var outras = tx.repo.por('PARCELAS', 'financial_id', p.financial_id).length;
     if (novas && outras - 1 + novas.length > FinancialService.MAX_PARCELAS) col.erro(det_('PARCELAS_DEMAIS', 'parcelas', 'Um lançamento aceita até ' + FinancialService.MAX_PARCELAS + ' parcelas.'));
     if (col.temErros() || !novas) return { erros: col.erros };
@@ -487,9 +502,17 @@ var Caixa = (function () {
   function previstosDesde_(mv, D) {
     return mv.abertos.filter(function (x) { return x.data >= D; });
   }
-  /** O saldo projetado no fim do dia d ≥ D: o de D mais o previsto que vence até d (a mesma conta no fluxo e no alerta). */
-  function saldoProjetado_(saldoD, previstos, D, d) {
-    return saldoD === null ? null : saldoD + somar_(previstos, D, d).liquido;
+  /** O líquido dos títulos em aberto em D vencidos antes de D (a receber − a pagar): devidos em D na projeção. */
+  function vencidosLiquido_(mv, D) {
+    return somar_(mv.abertos.filter(function (x) { return x.data < D; }), null, null).liquido;
+  }
+  /**
+   * O saldo projetado no fim do dia d ≥ D: o de D mais os vencidos em aberto (devidos em D: o que está atrasado ainda tem de ser
+   * pago ou recebido; 07, seção 2.1 — o previsto são as parcelas abertas, as vencidas também; revisão da Fase 4, rodada 1, achado
+   * 15) mais o previsto que vence até d — a mesma conta no fluxo e no alerta.
+   */
+  function saldoProjetado_(saldoD, previstos, D, d, vencidos) {
+    return saldoD === null ? null : saldoD + (vencidos || 0) + somar_(previstos, D, d).liquido;
   }
   /**
    * O saldo de caixa projetado de D em diante (Fase 4, E4.7; o alerta SALDO_PROJETADO_NEGATIVO): o saldo em D e, a cada dia
@@ -503,12 +526,14 @@ var Caixa = (function () {
     var mv = movimentosEm_(tx, D);
     var saldoD = saldoRealizado_(si, mv, D);
     var previstos = previstosDesde_(mv, D);
-    var datas = Utils.unicos(previstos.map(function (x) { return x.data; })).sort();
-    var dias = datas.map(function (d) { return { data: d, saldo: saldoProjetado_(saldoD, previstos, D, d) }; });
-    var todos = [{ data: D, saldo: saldoD }].concat(dias);
+    var venc = vencidosLiquido_(mv, D);
+    var datas = Utils.unicos(previstos.map(function (x) { return x.data; }).filter(function (d) { return d > D; })).sort();
+    var dias = datas.map(function (d) { return { data: d, saldo: saldoProjetado_(saldoD, previstos, D, d, venc) }; });
+    // Em D, o saldo de hoje com os vencidos em aberto e o que vence hoje (o fim do dia D projetado).
+    var todos = [{ data: D, saldo: saldoProjetado_(saldoD, previstos, D, D, venc) }].concat(dias);
     var negativo = todos.filter(function (x) { return x.saldo < 0; })[0] || null;
     var menor = todos.reduce(function (m, x) { return x.saldo < m.saldo ? x : m; }, todos[0]);
-    return { data: D, saldo: saldoD, dias: dias, primeiro_negativo: negativo ? { data: negativo.data, saldo: negativo.saldo } : null, menor: { data: menor.data, saldo: menor.saldo } };
+    return { data: D, saldo: saldoD, vencidos: venc, dias: dias, primeiro_negativo: negativo ? { data: negativo.data, saldo: negativo.saldo } : null, menor: { data: menor.data, saldo: menor.saldo } };
   }
   /**
    * O fluxo de caixa em D (07, seção 2.1): de cada período, o realizado (os pagamentos até D) e o previsto (as parcelas em
@@ -542,7 +567,7 @@ var Caixa = (function () {
       var realizado = somar_(mv.pagos, pp.inicio, pp.fim < D ? pp.fim : D);
       if (pp.inicio > D) realizado = { entradas: 0, saidas: 0, liquido: 0 };
       var previsto = somar_(previstos, pp.inicio, pp.fim);
-      var saldoFim = pp.fim < D ? saldoRealizado(pp.fim) : saldoProjetado_(saldoD, previstos, D, pp.fim);
+      var saldoFim = pp.fim < D ? saldoRealizado(pp.fim) : saldoProjetado_(saldoD, previstos, D, pp.fim, vencidos.liquido);
       return {
         inicio: pp.inicio, fim: pp.fim, rotulo: pp.rotulo, situacao: pp.fim < D ? 'PASSADO' : pp.inicio > D ? 'FUTURO' : 'ATUAL',
         realizado: realizado, previsto: previsto, liquido: realizado.liquido + previsto.liquido, saldo_fim: saldoFim,
@@ -609,8 +634,12 @@ var Caixa = (function () {
         var p = x.p;
         var vencida = !x.paga && p.data_vencimento < D;
         var receita = fin.tipo === 'RECEITA';
-        if (x.paga) { if (receita) totais.recebido += p.valor_pago || 0; else totais.pago += p.valor_pago || 0; }
-        else { if (receita) totais.a_receber += p.valor; else totais.a_pagar += p.valor; if (vencida) { if (receita) totais.vencido_receber += p.valor; else totais.vencido_pagar += p.valor; } }
+        // Os totais são os do filtro que a tela mostra (revisão da Fase 4, rodada 1, achado 14): o tipo, o parceiro, a busca e o
+        // período — pelo vencimento a parcela em aberto, pelo pagamento a paga; a situação escolhe só a lista.
+        var refT = x.paga ? p.data_pagamento : p.data_vencimento;
+        var noPeriodo = (vazio_(o.de) || refT >= o.de) && (vazio_(o.ate) || refT <= o.ate);
+        if (noPeriodo && x.paga) { if (receita) totais.recebido += p.valor_pago || 0; else totais.pago += p.valor_pago || 0; }
+        else if (noPeriodo) { if (receita) totais.a_receber += p.valor; else totais.a_pagar += p.valor; if (vencida) { if (receita) totais.vencido_receber += p.valor; else totais.vencido_pagar += p.valor; } }
         var quer = situacao === 'PAGOS' ? x.paga : !x.paga && (situacao === 'ABERTOS' || (situacao === 'VENCIDOS' ? vencida : !vencida));
         if (!quer) return;
         var ref = situacao === 'PAGOS' ? p.data_pagamento : p.data_vencimento;
@@ -629,14 +658,7 @@ var Caixa = (function () {
           retida_pelo_comprador: fin.retida_pelo_comprador === true,
           deducoes_retidas: retido || null, deposito_esperado: retido ? p.valor - retido : null,
         };
-        if (hoje) {
-          var retida = fin.retida_pelo_comprador === true;
-          var livre = tituloLivre_(tx, fin, ev);
-          item.acoes = {
-            baixar: !x.paga && !retida, desfazer: x.paga && !retida, dividir: !x.paga && !retida && !retidas.length && livre, parcial: !x.paga && !retida && !retidas.length && livre,
-            motivo: retida ? 'Descontada pelo comprador: é quitada junto com o recebimento da venda.' : null,
-          };
-        }
+        if (hoje) item.acoes = acoes_(tx, fin, ev, x.paga, retidas.length > 0);
         itens.push(item);
       });
     });
@@ -647,6 +669,29 @@ var Caixa = (function () {
     });
     var soma = function (tipo) { return itens.filter(function (i) { return i.tipo === tipo; }).reduce(function (s, i) { return s + (situacao === 'PAGOS' ? i.valor_pago || 0 : i.valor); }, 0); };
     return { data: D, hoje: hoje, situacao: situacao, totais: totais, total: itens.length, soma_receitas: soma('RECEITA'), soma_despesas: soma('DESPESA'), itens: itens };
+  }
+  /**
+   * O que dá para fazer hoje com a parcela (a mesma conta na lista de títulos e no detalhe do lançamento; revisão da Fase 4, rodada
+   * 1, achado 13 — a tela não decide): {baixar, desfazer, dividir, parcial, motivo}. A dedução descontada pelo comprador vai com o
+   * recebimento; o recebimento com dedução retida no mesmo vencimento se baixa inteiro e não se divide (o encontro de contas); a
+   * baixa em parte e a divisão, só no título que se divide (FinancialService.tituloLivre).
+   */
+  function acoes_(tx, fin, ev, paga, comRetida) {
+    var retida = fin.retida_pelo_comprador === true;
+    var livre = tituloLivre_(tx, fin, ev);
+    var divide = !paga && !retida && !comRetida && livre;
+    return {
+      baixar: !paga && !retida, desfazer: paga && !retida, dividir: divide, parcial: divide,
+      motivo: retida ? 'Descontada pelo comprador: é quitada junto com o recebimento da venda.'
+        : !paga && comRetida ? 'Tem dedução descontada pelo comprador no mesmo vencimento (encontro de contas): o recebimento é baixado inteiro e não se divide.'
+          : !paga && !livre ? 'Lançamento em parcelas iguais: a baixa é da parcela inteira; para mudar as parcelas, corrija o lançamento de origem.' : null,
+    };
+  }
+  /** As ações de hoje de uma parcela que vale (`p`, a linha) do lançamento `fin` (o detalhe do lançamento: `financeiro.lancamento`). */
+  function acoesDaParcela(tx, fin, p) {
+    if (!p || p.status === 'CANCELADA') return null;
+    var ev = tx.repo.porId('EVENTOS', fin.event_id) || (tx.cru ? tx.cru.cruPorId('EVENTOS', fin.event_id) : null) || {};
+    return acoes_(tx, fin, ev, p.status === 'LIQUIDADA', p.status !== 'LIQUIDADA' && retidasDoRecebimento_(tx, fin, p).length > 0);
   }
   /** Consulta `financeiro.titulos` (rota extra; CONTRATOS, seção 56). */
   function consultaTitulos(dados) {
@@ -739,7 +784,7 @@ var Caixa = (function () {
       var neg = pj.primeiro_negativo;
       out.alertas.push({
         codigo: 'SALDO_PROJETADO_NEGATIVO', nivel: 'AVISO', n: 1, ids: [], entidade: 'CAIXA', grupo: 'FINANCEIRO', rota: 'financeiro/fluxo',
-        mensagem: (neg.data === D ? 'O saldo de caixa hoje está negativo (' + reais_(neg.saldo) + ')' : 'O saldo de caixa fica negativo em ' + br_(neg.data) + ' (' + reais_(neg.saldo) + '), pelas parcelas em aberto')
+        mensagem: (neg.data === D ? (pj.saldo < 0 ? 'O saldo de caixa hoje está negativo (' + reais_(pj.saldo) + ')' : 'O saldo de caixa fica negativo hoje (' + reais_(neg.saldo) + '), com as parcelas em aberto que vencem até hoje') : 'O saldo de caixa fica negativo em ' + br_(neg.data) + ' (' + reais_(neg.saldo) + '), pelas parcelas em aberto' + (pj.vencidos ? ', com as vencidas' : ''))
           + (pj.menor.data !== neg.data ? '; o menor saldo previsto é de ' + reais_(pj.menor.saldo) + ' em ' + br_(pj.menor.data) : '') + '. Veja o fluxo de caixa.',
         data: neg.data, saldo: neg.saldo, saldo_hoje: pj.saldo, menor: pj.menor,
       });
@@ -769,7 +814,13 @@ var Caixa = (function () {
       out.alertas.push({
         codigo: 'LANCAMENTO_SEM_CONTA', nivel: 'ERRO', n: semConta.length, ids: semConta.map(function (f) { return f.financial_id; }), entidade: 'FINANCEIRO', grupo: 'FINANCEIRO', rota: 'financeiro/alertas',
         mensagem: semConta.length + (semConta.length === 1 ? ' lançamento sem conta' : ' lançamentos sem conta') + ' no plano de contas (a conta foi apagada ou mexida na planilha): no resultado, ' + (semConta.length === 1 ? 'ele aparece' : 'eles aparecem') + ' em "Conta sem cadastro". Restaure o plano de contas pelo backup ou investigue a edição manual.',
-        itens: semConta.slice(0, MAX_ITENS_ALERTA).map(function (f) { return { financial_id: f.financial_id, event_id: f.event_id, lancamento: nomeLanc_(tx, f), data_competencia: f.data_competencia, valor: f.valor, conta_id: nulo_(f.conta_id) }; }),
+        // A frase de cada item vem do servidor, sem o identificador da conta (revisão da Fase 4, rodada 1, achado 21).
+        itens: semConta.slice(0, MAX_ITENS_ALERTA).map(function (f) {
+          return {
+            financial_id: f.financial_id, event_id: f.event_id, lancamento: nomeLanc_(tx, f), data_competencia: f.data_competencia, valor: f.valor, conta_id: nulo_(f.conta_id),
+            mensagem: 'O lançamento "' + nomeLanc_(tx, f) + '", de ' + br_(f.data_competencia) + ', ' + (vazio_(f.conta_id) ? 'está sem conta' : 'aponta para uma conta que não está mais no plano de contas') + ' (a linha foi apagada ou mexida na planilha). Restaure o plano de contas pelo backup; o lançamento continua com a natureza e o valor gravados.',
+          };
+        }),
       });
     }
     return out;
@@ -780,6 +831,7 @@ var Caixa = (function () {
     leituras: leituras,
     parcelasEm: parcelasEm,
     diaDoDesdobramento: diaDoDesdobramento,
+    acoesDaParcela: acoesDaParcela,
     periodos: periodos,
     comandoBaixar: comandoBaixar,
     comandoDesfazerBaixa: comandoDesfazerBaixa,

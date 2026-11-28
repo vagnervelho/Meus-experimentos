@@ -355,7 +355,9 @@ test('alertas: o rateio desatualizado (a mesma regra do alerta BASE_RATEIO da ve
   const s = montar('2026-07-10');
   const { ids } = rebanho(s, 3);
   s.ok('evento.registrar', { tipo: 'TRANSFERENCIA', campos: { event_date: '2026-06-01', pasto_origem_id: S.PASTOS.A, pasto_destino_id: S.PASTOS.B }, animais: [{ animal_id: ids[0] }, { animal_id: ids[1] }] });
-  const l = s.ok('evento.registrar', avulso(s, { event_date: '2026-06-01', conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000, pasture_id: S.PASTOS.B, competencia_inicio: '2026-06-01', competencia_fim: '2026-06-30', descricao: 'Arrendamento do Pasto B' }));
+const viz = s.ok('parceiro.salvar', { campos: { nome: 'Vizinho do pasto', tipos: 'ARRENDADOR' } }).partner_id;
+  s.ok('pasto.salvar', { pasture_id: S.PASTOS.B, campos: { posse: 'ARRENDADO', arrendador_id: viz }, justificativa: 'Pasto arrendado do vizinho' });
+  const l = s.ok('evento.registrar', avulso(s, { event_date: '2026-06-01', conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000, pasture_id: S.PASTOS.B, partner_id: viz, competencia_inicio: '2026-06-01', competencia_fim: '2026-06-30', descricao: 'Arrendamento do Pasto B' }));
   const fin = s.finDo(l.event_id)[0];
   s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-07-01', financial_id: fin.financial_id } });
   assert.equal(s.alerta('RATEIO_DESATUALIZADO'), null);

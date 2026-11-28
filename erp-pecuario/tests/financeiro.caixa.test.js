@@ -48,10 +48,15 @@ test('avulso: despesa com parcelas, a receita já recebida no ato, o arrendament
   const r2 = s.ok('evento.registrar', avulso(s, { event_date: '2026-03-01', conta_id: s.conta('RECEITAS_EXTRAORDINARIAS'), valor: 150000, descricao: 'Venda da carroça' }, [{ data_vencimento: '2026-03-01', pago_em: '2026-03-02', forma_pagamento: 'PIX' }]));
   const p2 = s.parcelas(s.finDo(r2.event_id)[0].financial_id)[0];
   assert.deepEqual([p2.status, p2.data_pagamento, p2.valor_pago, p2.juros_multa, p2.desconto, s.finDo(r2.event_id)[0].status_pagamento], ['LIQUIDADA', '2026-03-02', 150000, null, null, 'LIQUIDADO']);
-  // O arrendamento: pasto e período obrigatórios; o resultado de cada mês recebe a parte dos dias (07, seção 1.1).
+  // O arrendamento: pasto, período e arrendador obrigatórios (03b, 10.3, DV-20); o pasto é arrendado (revisão da Fase 4, rodada
+  // 1, achado 19); o resultado de cada mês recebe a parte dos dias (07, seção 1.1).
   const sem = s.falha('evento.registrar', avulso(s, { conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000 }));
-  assert.deepEqual(codigos(sem).sort(), ['CAMPO_OBRIGATORIO', 'CAMPO_OBRIGATORIO']);
-  const r3 = s.ok('evento.registrar', avulso(s, { event_date: '2026-02-01', conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000, pasture_id: S.PASTOS.B, competencia_inicio: '2026-02-01', competencia_fim: '2026-04-30', categoria_animal_id: s.tabela('CATEGORIAS')[0].category_id, ref_event_id: r1.event_id }, [{ data_vencimento: '2026-02-05' }]));
+  assert.deepEqual(codigos(sem).sort(), ['CAMPO_OBRIGATORIO', 'CAMPO_OBRIGATORIO', 'CAMPO_OBRIGATORIO']);
+  const viz = s.ok('parceiro.salvar', { campos: { nome: 'Vizinho do pasto', tipos: 'ARRENDADOR' } }).partner_id;
+  const proprio = s.falha('evento.registrar', avulso(s, { event_date: '2026-02-01', conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000, pasture_id: S.PASTOS.B, partner_id: viz, competencia_inicio: '2026-02-01', competencia_fim: '2026-04-30' }, [{ data_vencimento: '2026-02-05' }]));
+  assert.deepEqual(codigos(proprio), ['PASTO_NAO_ARRENDADO']);
+  s.ok('pasto.salvar', { pasture_id: S.PASTOS.B, campos: { posse: 'ARRENDADO', arrendador_id: viz }, justificativa: 'Pasto arrendado do vizinho' });
+  const r3 = s.ok('evento.registrar', avulso(s, { event_date: '2026-02-01', conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000, pasture_id: S.PASTOS.B, partner_id: viz, competencia_inicio: '2026-02-01', competencia_fim: '2026-04-30', categoria_animal_id: s.tabela('CATEGORIAS')[0].category_id, ref_event_id: r1.event_id }, [{ data_vencimento: '2026-02-05' }]));
   const f3 = s.finDo(r3.event_id)[0];
   assert.deepEqual([f3.pasture_id, f3.competencia_inicio, f3.competencia_fim, f3.ref_event_id], [S.PASTOS.B, '2026-02-01', '2026-04-30', r1.event_id]);
   const conc = s.ok('financeiro.conciliacao', { ate: '2026-03-20' });
