@@ -540,9 +540,9 @@ var TelaFinanceiro = (function () {
     function acaoTitulo(x) {
       var a = x.acoes || {};
       var item = { parcela_id: x.parcela_id, lancamento: x.lancamento, valor: x.valor, data_vencimento: x.data_vencimento, tipo: x.tipo, deposito: x.deposito_esperado, parcial: a.parcial === true };
-      if (a.motivo) return h('span', { class: 'suave', text: a.motivo });
       if (a.desfazer) return UI.botao('Desfazer baixa', { atributos: { 'data-desfazer': x.parcela_id }, aoClicar: function (ev) { Baixa.desfazer(item, ev.currentTarget, carregar); } });
-      if (!a.baixar) return '—';
+      // O porquê do servidor só no título sem ação (a dedução retida); com a baixa, os botões que valem (sem "Dividir" onde não vale).
+      if (!a.baixar) return a.motivo ? h('span', { class: 'suave', text: a.motivo }) : '—';
       return h('div', { class: 'acoes', style: 'margin-top:0' },
         UI.botao(x.tipo === 'RECEITA' ? 'Receber' : 'Pagar', { atributos: { 'data-baixar': x.parcela_id }, aoClicar: function (ev) { Baixa.baixar([item], ev.currentTarget, carregar); } }),
         a.dividir ? UI.botao('Dividir', { atributos: { 'data-dividir': x.parcela_id }, aoClicar: function (ev) { Baixa.dividir(item, ev.currentTarget, carregar); } }) : null);

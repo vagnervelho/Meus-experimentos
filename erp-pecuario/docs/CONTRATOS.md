@@ -5693,7 +5693,9 @@ cruas (`rateioMexeNoFechadoModelo`).
   frase "a correção muda o valor ou o vencimento".
 - **As ações de cada parcela no detalhe do lançamento** (achado 13): `financeiro.lancamento` traz em cada parcela `acoes {baixar,
   desfazer, dividir, parcial, motivo}` pela mesma conta da lista de títulos (`Caixa.acoesDaParcela`); a tela usa só elas (o
-  recebimento com dedução retida: só "Receber", sem "Dividir" nem o valor em parte; a dedução: o motivo).
+  recebimento com dedução retida: só "Receber", sem "Dividir" nem o valor em parte; a dedução: o motivo). O `motivo` agora também
+  explica, no título que se baixa, por que ele não se divide (o encontro de contas, as parcelas iguais); as telas mostram o motivo só
+  no título sem ação (a lista dos títulos e o detalhe, a mesma regra).
 - **Os totais do filtro** (achado 14): os `totais` de `financeiro.titulos` respeitam o tipo, o parceiro, a busca e o período (pelo
   vencimento a parcela em aberto, pelo pagamento a paga); a situação escolhe só a lista. Em "Pagos e recebidos", os cartões são o
   pago e o recebido.
