@@ -136,7 +136,7 @@ Saída do spike: um relatório curto em `docs/` com o resultado de cada item, a 
 | E4.6 | TABELA_PRECOS e patrimônio: valoração, cobertura, série histórica; aplicação em massa do valor de abertura pelo preço do marco zero | M |
 | E4.7 | Bloqueio de período; alertas financeiros | P |
 
-- **Arquivos:** `FinancialService`, `InventoryService`; `Financial.html`.
+- **Arquivos:** `FinancialService`, `InventoryService`; `Financial.html`. Na implementação, o domínio financeiro ganhou arquivos puros próprios, para o `FinancialService` não concentrar tudo: `Caixa` (títulos, baixas, fluxo de caixa, alertas financeiros), `Rateio` (as bases e as regras do rateio), `Conciliacao` (as três visões e a identidade do 07, seção 2.1, como função pura), `Custos` (custo por animal e por pasto), `Patrimonio` (valoração, cobertura, preços) e `Fechamento` (o fechamento do mês); entraram também `EventCatalog`, `EventService`, `Correcao` e `AuditService` (o tratador único, a correção e a conferência de cada fato novo), `Repository` (o rateio que vale numa data), `Config` (`conta.salvar`), `Api`, `TestRunner` (aceitação e demonstração) e as telas `Components`, `Animals`, `Events`, `Dashboard` e `Settings`. `Events` e `Settings` passaram a vir sob demanda, como `Financial` (`01-arquitetura.md`, seção 6.2).
 - **Testes para fechar:** CT-13 (completo), CT-15, CT-19.
 - **O dono faz:** conferir as três visões com um mês real; definir os preços de referência.
 - **Riscos da fase:** R-13, R-14.
