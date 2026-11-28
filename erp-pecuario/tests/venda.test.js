@@ -598,7 +598,12 @@ test('período financeiro fechado (RN-082): venda, correção e estorno com comp
   const amb = ambiente({ config: { fin_bloqueio_ate: '2026-03-31' } });
   const { m } = amb;
   const comp = amb.parceiro('Comprador', 'COMPRADOR');
-  const ids = rebanho(m, [boi('P1'), boi('P2')]);
+  // O rebanho do marco zero (01/01/2026, dentro do fechado) muda o patrimônio estimado do período fechado: também pede o aviso
+  // (revisão da Fase 4, rodada 2; CONTRATOS, seção 65.3), como o valor de abertura.
+  assert.deepEqual(codigos(falha(m, 'registrar', entradaInicial([boi('P1'), boi('P2')]))), ['PERIODO_BLOQUEADO']);
+  const ini = m.run('registrar', Object.assign(entradaInicial([boi('P1'), boi('P2')]), { justificativa_aviso: 'Rebanho do marco zero' }), { avisos: ['PERIODO_BLOQUEADO'] });
+  const ids = {};
+  ini.dados.animais.forEach((a) => { ids[a.brinco] = a.animal_id; });
   const dados = venda('2026-03-10', comp, [{ animal_id: ids.P1 }, { animal_id: ids.P2 }], { modalidade: 'CABECA', preco_unitario: 300000, valor_bruto: 600000 },
     { parcelas: [{ data_vencimento: '2026-04-10' }], deducoes: [{ tipo: 'COMISSAO', valor: 6000 }] });
   const av = falha(m, 'registrar', dados);

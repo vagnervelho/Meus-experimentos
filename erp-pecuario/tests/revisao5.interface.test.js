@@ -35,7 +35,11 @@ const correcao = (data, itens) => ({ tipo: 'AJUSTE_INVENTARIO', subtipo: 'CORREC
 test('R5 achado 8: com a política "Bloqueia", o aviso vira erro sem "Gravar mesmo assim?" nem "Confirme com uma justificativa" (motor e trava)', () => {
   const s = base({ config: { fin_bloqueio_ate: '2026-03-31' } });
   const forn = s.parceiro('Forn', ['FORNECEDOR']);
-  const V = s.reg('registrar', S.entradaInicial([vaca('100')])).animais[0].animal_id;
+  // O rebanho do marco zero (01/01/2026, dentro do fechado) muda o patrimônio estimado do período fechado: pede o aviso (revisão
+  // da Fase 4, rodada 2; CONTRATOS, seção 65.3); com a política ainda "Confirma", aceito com a justificativa.
+  const ini = s.tent('registrar', S.entradaInicial([vaca('100')]));
+  assert.deepEqual([ini.ok, ini.erro && ini.erro.code, ini.erro && S.codigos(ini.erro)], [false, 'NEEDS_CONFIRMATION', ['PERIODO_BLOQUEADO']]);
+  const V = s.reg('registrar', Object.assign(S.entradaInicial([vaca('100')]), { justificativa_aviso: 'Rebanho do marco zero' }), AV.concat(['PERIODO_BLOQUEADO'])).animais[0].animal_id;
   assert.ok(api(s, { rota: 'config.salvar', idempotencyKey: 'pol', dados: { valores: { avisos_politica: { POSSIVEL_DUPLICIDADE: 'BLOQUEIA', PERIODO_BLOQUEADO: 'BLOQUEIA' } } } }).ok);
   const tr = { tipo: 'TRANSFERENCIA', campos: { event_date: '2026-05-01', pasto_origem_id: PASTOS.A, pasto_destino_id: PASTOS.B }, animais: [{ animal_id: V }] };
   s.reg('registrar', tr);
