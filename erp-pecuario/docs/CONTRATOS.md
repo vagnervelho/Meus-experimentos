@@ -5494,7 +5494,7 @@ mudança, a lacuna da passada 1 (a saída retroativa num mês fechado muda o cus
 ## 63. Fuzz das Fases 1 a 4, passada 3 — `tests/apoio-fuzz.js` (as interações novas, o caixa numa data passada pelo modelo, o não alocado e o demonstrativo numa data passada, o animal de toda alocação da cadeia), `tests/fase4.fuzz.regressoes.test.js`, `tests/fase2.fuzz.test.js`, `tests/correcao.contrato.test.js`; `Repository` (`alocacoesDaCadeia`), `EventService` (`conferirAnulacao_`, `itemIdentificacao_`), `ImportService` (`dependentesCriados_`), `AuditService` (`conferirFK_`, `quemAponta_`), `Correcao` (`IDENTIFICACAO.troca`)
 
 O teste aleatório (seções 36, 61 e 62) ganha as interações que as passadas 1 e 2 não montavam e três oráculos novos. Nenhuma rota
-nem tela muda; o conserto do servidor está na seção 63.4.
+nem tela muda; os dois consertos do servidor estão na seção 63.4.
 
 ### 63.1 O que o gerador ainda não gerava (lido em `tests/apoio-fuzz.js` antes de mexer)
 
@@ -5508,9 +5508,10 @@ divisão da parcela no dia fechado (o fechamento até hoje) quase nunca; o regis
 lançamento — o estorno, a correção que tira o animal e o desfazer da importação, e o caminho do dono (o re-rateio sem ele, o
 estorno do rateio antigo) — nenhuma interação ia atrás; a entrada lançada depois (o nascimento, a compra) dentro da base de um
 rateio do rebanho ou do pasto (a passada 2 só fazia a saída e a mudança do peso); a saída do animal com o valor de abertura e o
-valor de abertura aplicado ou desfeito depois dela; e o arrendamento rateado mexido (rateado de outro jeito, o estorno do rateio
-dele e o rateio pelos padrões de novo, a posse revista com ele rateado). Dos oráculos: o fluxo de caixa e os títulos numa data
-passada só eram conferidos pela impressão digital da viagem no tempo (muda com qualquer fato até D, sem dizer quanto deveria ser),
+valor de abertura aplicado ou desfeito depois dela; o arrendamento rateado mexido (rateado de outro jeito, o estorno do rateio
+dele e o rateio pelos padrões de novo, a posse revista com ele rateado); e o pagamento lançado depois com data anterior ao saldo de
+caixa informado (o saldo só era informado no marco zero ou nos últimos dias, quase sem pagamento antes dele). Dos oráculos: o
+fluxo de caixa e os títulos numa data passada só eram conferidos pela impressão digital da viagem no tempo (muda com qualquer fato até D, sem dizer quanto deveria ser),
 e o saldo observado (o saldo inicial informado, regra de tempo 3) não tinha conferência própria; o custeio não alocado e o
 demonstrativo, só hoje; e as alocações, só a soma e os centavos de cada rateio — não o animal de cada uma.
 
@@ -5555,8 +5556,9 @@ anteriores continuam na mesma frequência). A interação sem como ser montada m
 
 ### 63.4 Achados do sistema — `Repository` (`alocacoesDaCadeia`), `EventService` (`conferirAnulacao_`, `itemIdentificacao_`), `ImportService` (`dependentesCriados_`), `AuditService` (`conferirFK_`, `quemAponta_`), `Correcao` (`IDENTIFICACAO.troca`)
 
-- **O animal anulado com o custo de um rateio substituído da cadeia: o valor sumia das datas passadas** (achado na prova do gerador,
-  pelo oráculo novo das alocações — `ALOCACOES:ANIMAL_ANULADO` — e pela interação `criadorDoRateado`, no sistema): o custo da visita
+- **O animal anulado com o custo de um rateio substituído da cadeia: o valor sumia das datas passadas** (achado na leitura do
+  gerador — a interação `criadorDoRateado`, que faltava — e confirmado pelo oráculo novo das alocações, `ALOCACOES:ANIMAL_ANULADO`,
+  que falha no passo 4 da sequência da semente 6100328 da passada 2, no sistema): o custo da visita
   rateado em 20/05 entre o bezerro e o 6 e, em 25/05, rateado de novo só para o 6; o estorno do parto anulava o bezerro, porque o
   estorno (e a correção que tira o animal, e o desfazer da importação) só conferia o rateio que vale hoje. O rateio de 20/05 é o
   que vale de 20/05 a 24/05 (03b, 12.1; seção 57.2): em 22/05 o custo por animal dava R$ 450,00 ao 6 e nada a ninguém mais, e o
@@ -5597,9 +5599,11 @@ anteriores continuam na mesma frequência). A interação sem como ser montada m
 ### 63.5 Execuções e decisões
 
 Levas desta etapa (o teste aleatório lê o `src/` a cada semente; o código e o motor do teste de cada leva contada ficaram congelados
-durante ela, conferido pelo resumo dos arquivos): as de prova do gerador, sementes 7100000 a 7100002, 7200000 a 7200039, 7300000 a
-7300059 (interrompidas no meio do conserto do achado 1, que elas não contam) e 7400000 a 7400059 (60 × 100: 3.769 aceitos, 1.775
-recusados, 0 falhas); o achado 1 saiu da primeira, pelo oráculo novo das alocações, antes da leva da etapa. A da etapa, com o
+durante ela, conferido pelo resumo dos arquivos): as de prova do gerador, sementes 7100000 a 7100002, 7200000 a 7200039 (que achou
+um erro do próprio gerador novo — a conta do preparo sorteada dentro da busca —, consertado), 7300000 a 7300059 (interrompida no
+meio do conserto do achado 1, que ela não conta) e 7400000 a 7400059 (60 × 100: 3.769 aceitos, 1.775
+recusados, 0 falhas); o achado 1 veio antes delas (a leitura do gerador e a sequência da semente 6100328 com o oráculo novo, 63.4),
+e as provas só conferiram o gerador e os oráculos novos. A da etapa, com o
 conserto do achado 1, **500 sementes novas × 100 passos** (7500000 a 7500499: 32.078 aceitos, 14.183 recusados, 1 falha, o achado
 2) — o modelo das três visões em 30.414 passos, 127.366 rateios ao centavo, o caixa numa data passada pelo modelo em 30.378 passos
 (7.100 com a parcela dividida depois de D, 2.023 com o saldo observado conferido, 764 com movimento antes do saldo), o não alocado
