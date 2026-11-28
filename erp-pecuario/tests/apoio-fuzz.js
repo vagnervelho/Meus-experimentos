@@ -9459,7 +9459,12 @@ function alocacoesQueValem(S) {
 /** O registro que criou o animal quando ele tem uma entrada só (o estorno dele anula o animal), ou null. */
 function criadorUnico(S, id) {
   const ent = S.linhasDe(id).filter((l) => l.efeito === 1);
-  return ent.length === 1 && S.vig.get(ent[0].ev) ? S.ev.get(ent[0].ev) : null;
+  if (ent.length !== 1 || !S.vig.get(ent[0].ev)) return null;
+  // O registro anterior ao marco zero que criou o animal (o nascimento histórico, de efeito 0) o mantém: a entrada depois dele é a
+  // chegada de um animal que já existia, e o estorno dela não o anula (revisão da Fase 4, rodada 3: falso positivo da semente
+  // 13100039 da leva, RECUSA_ESPERADA:ACEITO — o oráculo só olhava as linhas desde o marco zero).
+  if ((S.porAnimal.get(id) || []).some((l) => l.pre && l.ev !== ent[0].ev && CRIADORES.indexOf(l.tipo) >= 0)) return null;
+  return S.ev.get(ent[0].ev);
 }
 const CRIADORES = ['COMPRA', 'NASCIMENTO', 'ENTRADA_INICIAL', 'OUTRA_ENTRADA'];
 /** O recebimento da venda `x` tem uma dedução retida em aberto que vence nele (o encontro de contas). */
@@ -9992,4 +9997,7 @@ module.exports = {
   TIPOS, IMPORTADORES, registrarTipo, registrarImportador, chaveDosDados, COBERTURA,
   // Fuzz das Fases 1 a 4, passada 1: o modelo das três visões (funções puras, testadas à parte).
   identidadeDasVisoes, competenciaPorMes, competenciaAteModelo, TERMOS_IDENTIDADE,
+  // Revisão da Fase 4, rodada 3: o registro que criou o animal, pelo qual o gerador espera a recusa do estorno, e a chave das parcelas
+  // do b1 depois do comando seguinte (achado 16), testados à parte.
+  criadorUnico, parcelasDoEventoModelo,
 };

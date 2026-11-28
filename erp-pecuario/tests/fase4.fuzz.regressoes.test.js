@@ -377,6 +377,68 @@ const CASOS = [
       assert.equal(r2.ok, true, JSON.stringify(r2.error));
     },
   },
+  {
+    // Revisão da Fase 4, rodada 3, semente 13100039 da leva (RECUSA_ESPERADA:ACEITO, falso positivo do oráculo): a bezerra nascida
+    // antes do marco zero (o parto histórico, de efeito 0) chega ao rebanho por outra entrada e recebe custo de um rateio; o estorno
+    // dessa entrada não anula a bezerra (o registro que a criou é o parto, que continua), e o sistema o aceita com o custo dela
+    // intacto. O gerador esperava a recusa porque tomava a entrada por quem criou o animal (só olhava as linhas desde o marco zero).
+    nome: 'estorno da chegada da bezerra nascida antes do marco zero, com custo de rateio: aceito (o parto histórico a mantém)',
+    opcoes: { ordem: 'reverse', reuso: true, vazio: false },
+    comandos: [
+      passo(0, 'evento.registrar', { tipo: 'NASCIMENTO', campos: { event_date: '2025-12-29', pasto_destino_id: '@p:D', tipo_parto: 'ASSISTIDO' }, animais: [{ animal_id: '@b:3' }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'F' }] }),
+      avulso(1, 45000, '2026-06-20'),
+      passo(2, 'evento.registrar', { tipo: 'OUTRA_ENTRADA', campos: { event_date: '2026-03-30', description: 'Apareceu na divisa' }, animais: [{ animal_id: '@0.a0', pasto_destino_id: '@p:A' }] }),
+      rateio(3, { event_date: '2026-08-29', financial_id: '@1.m0', data_base: '2026-07-09' }, ['@b:8', '@0.a0']),
+    ],
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK' },
+    depois: (sis, t) => {
+      const id = sis.uuid.get('@0.a0');
+      const S = F.estado(t);
+      assert.equal(S.ev.get(t.ANIMAIS.find((a) => a.animal_id === id).evento_origem_id).event_type, 'NASCIMENTO', 'quem criou a bezerra é o parto histórico');
+      assert.equal(F.criadorUnico(S, id), null, 'a chegada não é o registro que criou a bezerra: o gerador não espera a recusa do estorno dela');
+      const e = sis.api('evento.estornar', { event_id: sis.uuid.get('@2.e0'), justificativa: 'Lançado errado' }, { idempotencyKey: 'estorno-chegada-13100039', avisosAceitos: AVISOS });
+      assert.equal(e.ok, true, JSON.stringify(e.error));
+      const t2 = F.tabelas(sis);
+      assert.ok(t2.ANIMAIS.some((a) => a.animal_id === id), 'a bezerra continua cadastrada');
+      assert.deepEqual(t2.ALOCACOES_FINANCEIRAS.filter((a) => a.animal_id === id).map((a) => a.valor_alocado), [22500], 'o custo do rateio continua com ela');
+      assert.deepEqual(F.oraculoGlobal(sis, F.estado(t2), []).map((f) => f.assinatura + ': ' + f.mensagem), [], 'integridade, projeção e as três visões depois do estorno');
+    },
+  },
+  {
+    // Revisão da Fase 4, rodada 3, achado 16 (o falso positivo da semente 77700107, CORRECAO:B1:SEGUINTE:tit): a baixa em parte com
+    // boleto, desfeita, deixa duas parcelas gêmeas em aberto (o mesmo valor e o mesmo vencimento) que diferem só pela forma de
+    // pagamento. O b1 depois do comando seguinte acha no substituto a parcela do original pela chave; sem a forma na chave, as
+    // gêmeas tinham a mesma chave, e a do original sem forma casava com a do substituto com boleto (a baixa sem forma gravava forma
+    // vazia num caminho e o boleto no outro, e o oráculo acusava um sistema certo). Com o gerador de hoje, a sequência da semente não
+    // passa mais por aqui; o caso fica fixado por esta sequência.
+    nome: 'parcelas gêmeas de uma baixa em parte desfeita: a chave do b1 as separa pela forma de pagamento, e cada uma casa com a do substituto',
+    comandos: [
+      passo(0, 'evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-03-10', conta_id: '@conta', valor: 90000, descricao: 'Visita da veterinária' }, parcelas: [{ data_vencimento: '2026-04-10' }] }),
+    ],
+    esperado: { 0: 'OK' },
+    depois: (sis, t) => {
+      const ext = (c) => ({ idempotencyKey: 'gemeas-' + c, avisosAceitos: AVISOS });
+      const eid = sis.uuid.get('@0.e0');
+      const p0 = t.PARCELAS.find((p) => p.financial_id === sis.uuid.get('@0.m0'));
+      const b = sis.api('parcela.baixar', { parcela_id: p0.parcela_id, data_pagamento: '2026-04-10', valor: 45000, forma_pagamento: 'BOLETO' }, ext('baixa'));
+      assert.equal(b.ok, true, JSON.stringify(b.error));
+      const paga = F.tabelas(sis).PARCELAS.find((p) => p.financial_id === p0.financial_id && p.status === 'LIQUIDADA');
+      const d = sis.api('parcela.desfazerBaixa', { parcela_id: paga.parcela_id, justificativa: 'Pagamento lançado errado' }, ext('desfazer'));
+      assert.equal(d.ok, true, JSON.stringify(d.error));
+      const S1 = F.estado(F.tabelas(sis));
+      const ps1 = F.parcelasDoEventoModelo(S1, eid);
+      assert.deepEqual(ps1.map((x) => [x.p.valor, x.p.status, x.p.forma_pagamento || null]).sort(), [[45000, 'ABERTA', null], [45000, 'ABERTA', 'BOLETO']], 'as gêmeas: o mesmo valor e vencimento, em aberto, uma com boleto');
+      assert.equal(new Set(ps1.map((x) => x.chave)).size, ps1.length, 'cada gêmea tem a sua chave');
+      const c = sis.api('evento.corrigir', { event_id: eid, justificativa: 'Conferido de novo', mudanca: {} }, ext('corrigir'));
+      assert.equal(c.ok, true, JSON.stringify(c.error));
+      const ps2 = F.parcelasDoEventoModelo(F.estado(F.tabelas(sis)), c.data.event_id);
+      ps1.forEach((x) => {
+        const y = ps2.find((z) => z.chave === x.chave);
+        assert.ok(y, 'a parcela ' + x.chave + ' tem a correspondente no substituto');
+        assert.equal(y.p.forma_pagamento || null, x.p.forma_pagamento || null, 'a correspondente tem a mesma forma de pagamento');
+      });
+    },
+  },
 ];
 
 CASOS.forEach((caso) => {

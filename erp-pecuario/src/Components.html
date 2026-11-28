@@ -453,7 +453,7 @@ var UI = (function () {
     var H = 4 + xs.length * grupoH + 44, pw = W - L - R, base = H - 44;
     var px = function (v) { return L + (v - esc.min) / (esc.max - esc.min) * pw; };
     var svg = svg_(W, H, o);
-    // As marcas do eixo sem se encostar (achado 16): a que não cabe com 12 px de folga depois da anterior fica só com a linha da grade
+    // As marcas do eixo sem se encostar (achado 17): a que não cabe com 12 px de folga depois da anterior fica só com a linha da grade
     // (o zero sempre tem o rótulo; a que encosta nele cede).
     var ultimo = -Infinity, rotulos = [];
     var caixa = function (v) { var w = larguraTexto_(rot(v)), x = px(v), inicio = x - w / 2 < 2; return { v: v, x: x, ancora: inicio ? 'start' : 'middle', a: inicio ? x : x - w / 2, b: inicio ? x + w : x + w / 2 }; };
