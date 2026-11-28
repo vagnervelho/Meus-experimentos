@@ -138,7 +138,8 @@ test('CT-04: venda por kg vivo de 0401–0405 — inventário, VENDIDO com o his
   assert.deepEqual([com.natureza, com.valor, com.retida_pelo_comprador, com.data_competencia], ['DESPESA_VENDA', 45520, false, '2026-08-20']);
   assert.deepEqual(alocDe(m, com).map((x) => x.valor_alocado), [9000, 9240, 8760, 9420, 9100]);
   assert.deepEqual(parcelasDe(m, com).map((p) => [p.data_vencimento, p.valor]), [['2026-08-20', 45520]], 'comissão sem vencimento = à vista');
-  assert.deepEqual(m.evento(ev).payload_json, { deducoes: [{ financial_id: com.financial_id, tipo: 'COMISSAO' }] });
+  // A marca de descontada pelo comprador no payload (revisão da Fase 4, rodada 3, achado 1: a integridade confere a do lançamento).
+  assert.deepEqual(m.evento(ev).payload_json, { deducoes: [{ financial_id: com.financial_id, tipo: 'COMISSAO', retida: false }] });
   assert.deepEqual(doEvento(m, 'RATEIOS', ev).map((x) => [x.criterio, x.escopo_tipo, x.base_total, x.total_alocado]), [['PESO_VIVO', 'EVENTO', 2276, 2276000], ['PESO_VIVO', 'EVENTO', 2276, 45520]]);
   // Resultado da negociação: 22.304,80; a receber 22.760,00 e a pagar 455,20.
   assert.equal(rec.valor - com.valor, 2230480);
@@ -537,7 +538,7 @@ test('correção de venda: preço, deduções e parcelas trocados com os mesmos 
   const novos = doEvento(m, 'FINANCEIRO', k.dados.event_id);
   assert.deepEqual(novos.map((f) => [f.natureza, f.valor, f.retida_pelo_comprador, f.status]), [['RECEITA_VENDA_ANIMAIS', 1417500, false, 'ATIVO'], ['DESPESA_VENDA', 30000, true, 'ATIVO']]);
   assert.deepEqual(parcelasDe(m, novos[1]).map((p) => p.data_vencimento), ['2026-09-19'], 'a retida vence no primeiro recebimento');
-  assert.deepEqual(m.evento(k.dados.event_id).payload_json, { deducoes: [{ financial_id: novos[1].financial_id, tipo: 'FRETE' }], justificativa: 'Preço e frete do romaneio' });
+  assert.deepEqual(m.evento(k.dados.event_id).payload_json, { deducoes: [{ financial_id: novos[1].financial_id, tipo: 'FRETE', retida: true }], justificativa: 'Preço e frete do romaneio' });
   assert.deepEqual(doEvento(m, 'EVENTO_ANIMAIS', k.dados.event_id).map((l) => l.valor_individual), [472500, 485100, 459900]);
   assert.ok(brincos.every((b) => m.animal(ids[b]).situacao_cadastral === 'VENDIDO'));
   assert.deepEqual([titulos(c).a_receber, titulos(c).a_pagar], [1417500, 30000]);
@@ -583,7 +584,8 @@ test('invariantes de 03b, seção 14, na venda: a conferência pega cada adulter
     ['VENDAS', vd.sale_id, 'qtd_animais', 3, 2, [16]],
     ['EVENTOS', ev, 'total_value', 890000, 900000, [16]],
     ['EVENTO_ANIMAIS', ea[0].event_animal_id, 'valor_individual', 395000, ea[0].valor_individual, [15]],
-    ['FINANCEIRO', rec.financial_id, 'retida_pelo_comprador', 'S', 'N', []],
+    // A receita marcada como descontada pelo comprador (revisão da Fase 4, rodada 3, achado 1; 03b, 10.2: S só na dedução da venda).
+    ['FINANCEIRO', rec.financial_id, 'retida_pelo_comprador', 'S', 'N', [24]],
   ];
   for (const [aba, idReg, col, ruim, bom, esperado] of casos) {
     editar(m, aba, idReg, col, ruim);

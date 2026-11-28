@@ -116,9 +116,13 @@ var Rateio = (function () {
         });
         // O lançamento do próprio registro (a compra, a venda: 100%) fica com todo animal dele (revisão da Fase 4, rodada 2, achado
         // 9): o animal tirado da lista ficaria sem custo de aquisição, como se não fosse conhecido.
-        if (s.todosDoRegistro === true) {
+        // `todosDoRegistro`: true (todos os animais do registro) ou a lista dos que receberam o lançamento no registro (o rateio do
+        // próprio evento: o saldo de abertura só vai a quem tinha valor de abertura; revisão da Fase 4, rodada 3, achado 9).
+        if (s.todosDoRegistro) {
+          var exigidos = Array.isArray(s.todosDoRegistro) ? s.todosDoRegistro : null;
           linhas.forEach(function (l) {
-            if (!manual[l.animal_id]) prob('FALTA_NO_RATEIO', 'animais', nome_(animal_(L, l.animal_id)) + ' é um dos animais do registro: o lançamento dele se divide entre todos. Dê a cada um o valor dele (quem quase não custou fica com o menor valor, R$ 0,01).', l.animal_id);
+            if (manual[l.animal_id] || (exigidos && exigidos.indexOf(l.animal_id) < 0)) return;
+            prob('FALTA_NO_RATEIO', 'animais', nome_(animal_(L, l.animal_id)) + ' recebeu parte deste lançamento no registro: ele se divide entre ' + (exigidos ? 'todos os animais que o receberam' : 'todos os animais do registro') + '. Dê a cada um o valor dele (quem quase não custou fica com o menor valor, R$ 0,01).', l.animal_id);
           });
         }
       }

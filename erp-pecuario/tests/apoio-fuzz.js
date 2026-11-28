@@ -6297,7 +6297,9 @@ const tipoEChave = (e) => e.event_type + (e.event_subtype ? '/' + e.event_subtyp
 function parcelasDoEventoModelo(S, eid) {
   const fins = S.t.FINANCEIRO.filter((f) => f.event_id === eid).sort((a, b) => cmp([a.natureza, a.conta_id || '', String(a.valor).padStart(14, '0')].join('|'), [b.natureza, b.conta_id || '', String(b.valor).padStart(14, '0')].join('|')));
   const out = [];
-  fins.forEach((f, i) => S.t.PARCELAS.filter((p) => p.financial_id === f.financial_id && p.status !== 'CANCELADA').forEach((p) => out.push({ p, f, chave: [i, f.conta_id || '', p.parcela_num, p.data_vencimento, p.valor, p.status, p.data_pagamento || ''].join('|') })));
+  // A forma de pagamento entra na chave (revisão da Fase 4, rodada 3, achado 15; semente 77700107): as gêmeas de uma baixa em parte
+  // desfeita (o mesmo valor e vencimento, em aberto) diferem só pela forma, e a baixa sem forma fica com a forma da parcela.
+  fins.forEach((f, i) => S.t.PARCELAS.filter((p) => p.financial_id === f.financial_id && p.status !== 'CANCELADA').forEach((p) => out.push({ p, f, chave: [i, f.conta_id || '', p.parcela_num, p.data_vencimento, p.valor, p.status, p.data_pagamento || '', p.forma_pagamento || ''].join('|') })));
   return out.sort((a, b) => cmp(a.chave, b.chave));
 }
 /**
@@ -6450,6 +6452,9 @@ function oraculoCorrecao(sis, S0, k, plano) {
         // que, no mesmo evento, trocou o sexo do pai de antes devolveria ao animal um pai fêmea — a recusa da genealogia
         // (CONFLICT REFERENCIA_GENEALOGICA, com o caminho) é do desenho (RN-008).
         else if (mu.tirar && r.error.code === 'CONFLICT' && (r.error.details || []).length && r.error.details.every((x) => x.codigo === 'REFERENCIA_GENEALOGICA')) contar('correção: tirar o dado recusado pela genealogia');
+        // Revisão da Fase 4, rodada 3 (semente 13000204 da leva): tirar o nascimento corrigido devolve o nascimento de antes, depois de
+        // uma chegada lançada com o corrigido; a trava recusa a linha do tempo impossível (a chegada antes do nascimento).
+        else if (mu.tirar && mu.tirar.campo === 'data_nascimento' && r.error.code === 'CONFLICT' && (r.error.details || []).length && r.error.details.every((x) => x.codigo === 'INTEGRIDADE_LINHA_DO_TEMPO' && /antes do nascimento/.test(x.mensagem))) contar('correção: tirar o nascimento recusado pela linha do tempo');
         else if (!mu.data && !(mu.tirar && r.error.code === 'VALIDATION') && !(mu.doseKg && (r.error.code === 'VALIDATION' || soContagemPosterior(r))) && !recusaDocumentada(S, e, r)) out.push(falha('CORRECAO:B2:RECUSA:' + tipoEChave(e), contexto + 'recusada: ' + r.error.code + ' ' + JSON.stringify((r.error.details || []).map((d) => d.codigo + ': ' + d.mensagem)).slice(0, 700)));
         else if (mu.doseKg && soContagemPosterior(r)) contar('correção: dose por kg recusada pela contagem do estoque posterior');
         sis.gas.estado.restaurar(foto1);
@@ -6550,6 +6555,9 @@ function executar(sis, k, cmd, antesT, opcoes) {
   // Fuzz das Fases 1 a 4, passada 2 (CONTRATOS, seção 62): os números do financeiro numa data, antes do comando que só mexe em
   // cadastro (comparados com os de depois dele).
   const numAntes = !o.semGlobal && soCadastro(cmd) && !cmd.reenvio && !cmd.outraChave && !cmd.dvVelha ? bateriaNumerica(sis, A, k) : null;
+  // Revisão da Fase 4, rodada 3 (achados 7 e 11): o retrato do período fechado antes do comando de cadastro (a configuração, a
+  // categoria, a correção do cadastro do animal), para a propriedade "sem o aviso aceito, número do fechado não muda".
+  const fechadoAntes = !o.semGlobal && candidatoAoFechado(cmd) && !cmd.reenvio && !cmd.outraChave && !cmd.dvVelha ? retratoDoFechado(sis, A) : null;
   try {
     r = naHora(() => sis.api(cmd.rota, cmd.dados, extra));
   } catch (e) {
@@ -6660,12 +6668,18 @@ function executar(sis, k, cmd, antesT, opcoes) {
   falhas.push(...oraculoTituloIgual(cmd, r, A, S));
   falhas.push(...oraculoCadeiaRateio(cmd, r, A, S));
   falhas.push(...oraculoComposicao(cmd, r, A, S));
+  falhas.push(...oraculoCaixaDoEvento(cmd, r, A, S));
   if (!o.semGlobal) falhas.push(...oraculoPassagemEncerrada(sis, cmd, r, A, S, gravou, dv0));
   if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoCustosNaData(sis, S, k));
   // Fuzz das Fases 1 a 4, passada 3 (CONTRATOS, seção 63): o fluxo de caixa, os títulos e o saldo observado numa data passada, e o
   // custeio não alocado e o demonstrativo nela, pelo modelo das linhas cruas.
   if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoCaixaNaData(sis, S, k), ...oraculoNaoAlocadoNaData(sis, S, k));
   if (numAntes && gravou && r.ok) falhas.push(...compararNumerica(sis, cmd, numAntes));
+  if (fechadoAntes && gravou && r.ok && pedidos.indexOf('PERIODO_BLOQUEADO') < 0 && (S.config.get('fin_bloqueio_ate') || null) === fechadoAntes.ate) {
+    const depois = retratoDoFechado(sis, S);
+    if (depois && depois.s !== fechadoAntes.s) falhas.push(falha('PERIODO:CADASTRO_SEM_AVISO', cmd.rota + ' (' + (cmd.rotulo || '') + ') mudou números do período fechado (até ' + fechadoAntes.ate + ') sem pedir PERIODO_BLOQUEADO: ' + fechadoAntes.s.slice(0, 300) + ' → ' + depois.s.slice(0, 300)));
+    else if (depois) contar('período fechado: cadastro sem aviso, números do fechado iguais (' + cmd.rota + ')');
+  }
   if (!o.semGlobal && gravou && r.ok && soCadastro(cmd)) {
     if (sis.retratoVisoes && sis.retratoVisoes.dv === dv1) falhas.push(...compararRetrato(sis, cmd, k, antesVisoes, sis.retratoVisoes.s, 'visões'));
     if (sis.retratoCustos && sis.retratoCustos.dv === dv1) falhas.push(...compararRetrato(sis, cmd, k, antesCustos, sis.retratoCustos.s, 'custos'));
@@ -6978,11 +6992,14 @@ function oraculoPeriodo(cmd, A, S, pedidos) {
   if (ate && !mexidos.length && cmd.rota !== 'importacao.concluir') {
     let desde = null;
     const ver = (d) => { if (d && (desde === null || d < desde)) desde = d; };
+    // A correção de cadastro e a de identificação (neutras) valem para todo o histórico: mexem desde o marco zero (revisão da Fase 4,
+    // rodada 3, achado 11).
+    const dia = (e) => (e && e.event_type === 'AJUSTE_INVENTARIO' && ['CORRECAO_CADASTRO', 'IDENTIFICACAO_INCORRETA'].indexOf(e.event_subtype) >= 0 && S.marco ? S.marco : e && e.event_date);
     S.t.EVENTOS.forEach((e) => {
       const a = A.ev.get(e.event_id);
       if (a && A.vig.get(e.event_id) === S.vig.get(e.event_id)) return;
-      if (e.event_type !== 'ESTORNO') ver(e.event_date);
-      if (e.reversal_of_event_id) ver((A.ev.get(e.reversal_of_event_id) || {}).event_date);
+      if (e.event_type !== 'ESTORNO') ver(dia(e));
+      if (e.reversal_of_event_id) ver(dia(A.ev.get(e.reversal_of_event_id) || {}));
     });
     if (desde && desde <= ate && S.marco && ate >= S.marco) {
       rebanhoNoFechado = true;
@@ -7003,12 +7020,39 @@ function oraculoPeriodo(cmd, A, S, pedidos) {
       else if (pedidos.indexOf('PERIODO_BLOQUEADO') >= 0) contar('período fechado: registro do rebanho com o aviso (o patrimônio)');
     }
   }
+  // Revisão da Fase 4, rodada 3 (achado 7): o saldo inicial do caixa (o valor ou a data) mudado com o mês fechado muda o saldo de um fim
+  // de mês fechado (o modelo: o saldo inicial que existe no fim do mês mais os pagamentos desde ele); o parâmetro do patrimônio e a
+  // categoria revista (que o modelo não refaz aqui) também justificam o aviso.
+  let cadastroNoFechado = false;
+  if (ate && !mexidos.length && S.marco && ate >= S.marco) {
+    const CH = ['caixa_saldo_inicial', 'caixa_saldo_inicial_data', 'arroba_kg', 'peso_validade_dias', 'patrimonio_valor_manual_validade_dias', 'rendimento_carcaca_padrao_pct'];
+    const mud = CH.filter((c) => norm(A.config.get(c)) !== norm(S.config.get(c)));
+    const cats = (X) => JSON.stringify(X.t.CATEGORIAS.map((c) => Object.assign({}, c, { updated_at: null })).sort((x, y) => cmp(x.category_id, y.category_id)));
+    if (mud.some((c) => !/^caixa_/.test(c)) || cats(A) !== cats(S)) cadastroNoFechado = true;
+    if (mud.some((c) => /^caixa_/.test(c))) {
+      const FS = fatosDasVisoes(S);
+      const si = (X, fim) => {
+        const v = X.config.get('caixa_saldo_inicial');
+        const d = X.config.get('caixa_saldo_inicial_data');
+        if (v === undefined || v === null || v === '' || !d || somaDias(d, -1) > fim) return null;
+        return Math.round(Number(String(v).replace(',', '.')) * 100) + caixaModelo(FS, d, fim);
+      };
+      mesesEntre(S.marco, ate).forEach((m) => {
+        if (mexidos.length) return;
+        const fimM = somaDias(mesSeguinte(m) + '-01', -1);
+        const fim = fimM > ate ? ate : fimM;
+        if (si(A, fim) !== si(S, fim)) mexidos.push('o saldo inicial do caixa muda o saldo de ' + fim + ' (' + si(A, fim) + ' → ' + si(S, fim) + ')');
+      });
+      if (mexidos.length) contar('período fechado: saldo inicial do caixa que muda o saldo de um mês fechado');
+    }
+    if (cadastroNoFechado && pedidos.indexOf('PERIODO_BLOQUEADO') >= 0) contar('período fechado: cadastro com o aviso (o patrimônio)');
+  }
   const pediu = pedidos.indexOf('PERIODO_BLOQUEADO') >= 0;
   const out = [];
   if (mexidos.length && pol === 'BLOQUEIA') out.push(falha('PERIODO:BLOQUEIA', cmd.rota + ' aceito com a política BLOQUEIA no período fechado até ' + ate + ': ' + mexidos.slice(0, 3).join('; ')));
   if (mexidos.length && pol === 'AVISA' && !pediu) out.push(falha('PERIODO:SEM_AVISO', cmd.rota + ' mexeu no período fechado até ' + ate + ' sem pedir a confirmação PERIODO_BLOQUEADO: ' + mexidos.slice(0, 3).join('; ')));
   if (mexidos.length && pol === 'AVISA' && pediu && semJustificativa(cmd)) out.push(falha('PERIODO:SEM_JUSTIFICATIVA', cmd.rota + ' aceito no período fechado sem a justificativa do aviso'));
-  if (!mexidos.length && pediu && !rebanhoNoFechado) out.push(falha('PERIODO:AVISO_A_TOA', cmd.rota + ' pediu a confirmação PERIODO_BLOQUEADO (até ' + ate + ') sem criar nem cancelar lançamento do período'));
+  if (!mexidos.length && pediu && !rebanhoNoFechado && !cadastroNoFechado) out.push(falha('PERIODO:AVISO_A_TOA', cmd.rota + ' pediu a confirmação PERIODO_BLOQUEADO (até ' + ate + ') sem criar nem cancelar lançamento do período'));
   return out;
 }
 
@@ -8090,6 +8134,21 @@ function oraculoDependencias(cmd, r, A, S) {
  * posterior): o retrato numérico de antes (o do fim do passo anterior) = o de depois.
  */
 const ROTAS_SO_CADASTRO = new Set(['pasto.salvar', 'parceiro.salvar', 'categoria.salvar', 'conta.salvar', 'produto.salvar', 'protocolo.salvar', 'estacao.salvar', 'lista.salvar', 'propriedade.salvar', 'animal.cadastrarExterno', 'financeiro.fechamento', 'anexo.adicionar', 'anexo.remover', 'preco.salvar']);
+/** O comando de cadastro que pode mexer num número do período fechado sem lançamento (achados 7 e 11 da revisão 3 da Fase 4). */
+function candidatoAoFechado(cmd) {
+  if (cmd.rota === 'financeiro.fechamento' || cmd.rota === 'preco.salvar') return false;
+  if (cmd.rota === 'config.salvar' && Object.prototype.hasOwnProperty.call(((cmd.dados || {}).valores) || {}, 'fin_bloqueio_ate')) return false;
+  return soCadastro(cmd) || cmd.rota === 'animal.editar';
+}
+/** O saldo de caixa no fim de cada mês e o patrimônio estimado (valor, cabeças, valoradas) do marco zero ao fechamento, pela api(). */
+function retratoDoFechado(sis, X) {
+  const ate = X.config.get('fin_bloqueio_ate') || null;
+  if (!ate || !X.marco || ate < X.marco || ate > HOJE) return null;
+  const n = Math.min(36, mesesEntre(X.marco, ate).length);
+  const p = sis.api('financeiro.patrimonio', { data: ate, serie_meses: n });
+  const f = sis.api('financeiro.fluxoCaixa', { data: ate, de: X.marco, ate, agrupar: 'MES' });
+  return { ate, s: JSON.stringify({ p: p.ok ? (p.data.serie || []).map((x) => [x.data, x.valor, x.cabecas, x.valoradas]) : null, f: f.ok ? f.data.periodos.map((x) => [x.fim, x.saldo_fim]) : null }) };
+}
 function soCadastro(cmd) {
   if (ROTAS_SO_CADASTRO.has(cmd.rota)) return true;
   return cmd.rota === 'config.salvar' && !Object.prototype.hasOwnProperty.call(((cmd.dados || {}).valores) || {}, 'data_marco_zero');
@@ -8617,6 +8676,15 @@ function interacaoF4P2(sis, S, r4, qual) {
         dados.valor = Math.max(1, Math.floor(x.p.valor / 2));
         return { rota: 'parcela.baixar', dados, rotulo: 'fase 4: baixa em parte do recebimento com retenção', recusaEsperada: comRetida ? ['BAIXA_PARCIAL_COM_RETENCAO'] : null };
       }
+      // Revisão da Fase 4, rodada 3 (achados 3 e 6): o desconto grande na baixa do recebimento com a retida — o depósito ficaria
+      // negativo (RETENCAO_MAIOR_QUE_RECEBIMENTO) — ou do tamanho exato que deixa o depósito em zero (aceito).
+      const retidoNoDia = rets.filter((z) => z.p.status === 'ABERTA' && z.p.data_vencimento === x.p.data_vencimento).reduce((t, z) => t + z.p.valor, 0);
+      if (comRetida && x.p.valor > retidoNoDia && r4() < 0.3) {
+        const exato = r4() < 0.4;
+        dados.desconto = x.p.valor + (dados.juros_multa || 0) - retidoNoDia + (exato ? 0 : 1 + Math.floor(r4() * Math.min(retidoNoDia, 5000)));
+        if (dados.desconto >= x.p.valor) return null;
+        return Object.assign({ rota: 'parcela.baixar', dados, rotulo: 'fase 4: desconto na baixa do recebimento com retenção' + (exato ? ' (depósito zero)' : '') }, exato ? {} : { recusaEsperada: ['RETENCAO_MAIOR_QUE_RECEBIMENTO'] });
+      }
       return { rota: 'parcela.baixar', dados, rotulo: 'fase 4: encontro de contas (o recebimento com a retida)' };
     }
     if (pagos.length && y < 0.62) return { rota: 'parcela.desfazerBaixa', dados: { parcela_id: sorteio(r4, pagos).p.parcela_id, justificativa: 'Depósito lançado errado' }, rotulo: 'fase 4: desfazer o encontro de contas' };
@@ -8868,19 +8936,28 @@ function oraculoComposicao(cmd, r, A, S) {
   if (!linha || linha.criterio !== 'DIAS_PERMANENCIA' || linha.escopo_tipo === 'CATEGORIA') return [];
   const alocs = S.t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === linha.rateio_id);
   if (!alocs.length) return [];
-  const congelado = !!(r.data.rateio && r.data.rateio.congelado);
-  const orig = congelado ? A.t.RATEIOS.find((x) => x.event_id === (cmd.dados || {}).event_id) : null;
+  // A correção com as mesmas entradas da base (o critério, o escopo, o período, a data-base e os animais escolhidos) mantém a base do
+  // original e a composição dele (Correcao 'RATEIO.bases').
+  const orig = cmd.rota === 'evento.corrigir' ? A.t.RATEIOS.find((x) => x.event_id === (cmd.dados || {}).event_id) : null;
+  const pjDe = (X, eid) => { const e = X.ev.get(eid) || {}; return (typeof e.payload_json === 'string' ? JSON.parse(e.payload_json || 'null') : e.payload_json) || {}; };
+  const critDe = (X, row) => pjDe(X, row.event_id).criterio_pedido || row.criterio;
+  const nn = (v) => (v === undefined || v === null || v === '' ? null : v);
+  const pedidos = ((cmd.dados || {}).animais_rateio || []).map((x) => x.animal_id).sort().join('|');
+  const doOrig = orig ? A.t.ALOCACOES_FINANCEIRAS.filter((x) => x.rateio_id === orig.rateio_id).map((x) => x.animal_id).sort().join('|') : '';
+  const congelado = !!orig && orig.financial_id === linha.financial_id && critDe(A, orig) === critDe(S, linha) && orig.escopo_tipo === linha.escopo_tipo && nn(orig.escopo_ref) === nn(linha.escopo_ref)
+    && nn(orig.periodo_inicio) === nn(linha.periodo_inicio) && nn(orig.periodo_fim) === nn(linha.periodo_fim) && nn(orig.data_base) === nn(linha.data_base) && (linha.escopo_tipo !== 'LISTA' || pedidos === doOrig);
   const out = [];
   alocs.forEach((a) => {
     if (out.length) return;
     const srv = trechosGravados(S, linha, a.animal_id, a.base_valor);
-    if (!srv) { out.push(falha('RATEIO:COMPOSICAO', 'o rateio por dias de ' + linha.periodo_inicio + ' a ' + linha.periodo_fim + ' foi gravado sem a composição da base')); return; }
     let mod;
     if (congelado) {
+      // O original sem a composição (gravado antes dela) dá o substituto sem ela.
       const a0 = orig && A.t.ALOCACOES_FINANCEIRAS.find((x) => x.rateio_id === orig.rateio_id && x.animal_id === a.animal_id);
       mod = orig && a0 ? trechosGravados(A, orig, a.animal_id, a0.base_valor) : null;
-      if (!mod) return;
+      if (!mod && !srv) return;
     } else mod = trechosModelo(S, a.animal_id, linha).trechos;
+    if (!srv) { out.push(falha('RATEIO:COMPOSICAO', 'o rateio por dias de ' + linha.periodo_inicio + ' a ' + linha.periodo_fim + ' foi gravado sem a composição da base')); return; }
     if (JSON.stringify(srv) !== JSON.stringify(mod)) out.push(falha('RATEIO:COMPOSICAO', (S.animais.get(a.animal_id) || {}).codigo_interno + ': os trechos gravados no rateio por dias de ' + linha.periodo_inicio + ' a ' + linha.periodo_fim + ' são ' + JSON.stringify(srv) + ', e o modelo ' + (congelado ? '(os do original) ' : '') + 'dá ' + JSON.stringify(mod)));
   });
   if (!out.length) contar('rateio por dias: composição gravada conferida com o modelo' + (congelado ? ' (a do original)' : ''));
@@ -9327,7 +9404,10 @@ function compararNumerica(sis, cmd, antes) {
  */
 const INTERACOES_F4_P3 = [['loteMisto', 1.4], ['rateioNoFechado', 1.3], ['divisaoNoDiaFechado', 0.5], ['criadorDoRateado', 1.8], ['entradaSobRateio', 1.4], ['aberturaComSaida', 0.9], ['arrendamentoMexido', 1],
   // A observação do dono (regra de tempo 3): o pagamento lançado depois com data anterior ao saldo de caixa informado.
-  ['pagamentoAntesDoSaldo', 1]];
+  ['pagamentoAntesDoSaldo', 1],
+  // Revisão da Fase 4, rodada 3 (achados 4, 12 e 14): a conta do avulso pago trocada de lado, o rateio substituído corrigido para
+  // depois do re-rateio e o arrendamento rateado pelos dias de fora do aluguel.
+  ['rodada3', 1.2]];
 const QUAIS_P3 = new Set(INTERACOES_F4_P3.map((x) => x[0]));
 const maiorData = (a, b) => (a > b ? a : b);
 const menorData = (a, b) => (a < b ? a : b);
@@ -9353,7 +9433,77 @@ function temRetidaNo(todas, x) {
   return x.f.natureza === 'RECEITA_VENDA_ANIMAIS' && todas.some((w) => w.f.event_id === x.f.event_id && w.f.retida_pelo_comprador === true && w.p.status === 'ABERTA' && w.p.data_vencimento === x.p.data_vencimento);
 }
 const temPrecoNoMarco = (S) => (S.t.TABELA_PRECOS || []).some((p) => p.escopo !== 'ANIMAL' && p.vigencia_inicio <= S.marco && (!p.vigencia_fim || p.vigencia_fim >= S.marco));
+/**
+ * Revisão da Fase 4, rodada 3: (a) a correção do avulso com parcela paga que troca a conta por uma do outro lado (despesa × receita):
+ * recusada (TIPO_DA_PARCELA_PAGA) — o oráculo do caixa do evento confere que nenhuma correção aceita muda o caixa realizado dele;
+ * (b) o rateio da cadeia que já foi substituído, corrigido para o dia do re-rateio de depois ou para depois (RATEIO_SUBSTITUIDO); (c) o
+ * arrendamento rateado pelos dias de um período que passa do aluguel (ARRENDAMENTO_FORA_DO_PERIODO).
+ */
+function interacaoRodada3(sis, S, r4) {
+  const corrigir = (e, spec, rotulo, extra) => Object.assign({ rota: 'evento.corrigir', dados: Object.assign(montarDados(sis, spec), { event_id: e.event_id, justificativa: 'Conferido de novo' }), spec, rotulo: 'revisão 3: ' + rotulo }, extra || {});
+  const y = r4();
+  if (y < 0.4) {
+    const pagos = parcelasQueValem(S).filter((x) => x.p.status === 'LIQUIDADA' && (S.ev.get(x.f.event_id) || {}).event_type === 'LANCAMENTO_FINANCEIRO' && !ARREND(S, x.f) && !x.f.pasture_id);
+    const x = sorteio(r4, pagos);
+    if (!x) return null;
+    const e = S.ev.get(x.f.event_id);
+    const spec = specDoEvento(sis, S, r4, e);
+    if (!spec) return null;
+    const outras = S.t.PLANO_CONTAS.filter((c) => c.ativo !== false && c.tipo !== x.f.tipo && c.codigo !== 'ARRENDAMENTO_PASTO' && (spec.ini ? c.natureza === 'CUSTEIO' || c.natureza === 'OUTRA_RECEITA' : NATUREZAS_AVULSO.indexOf(c.natureza) >= 0));
+    const c = sorteio(r4, outras);
+    if (!c) return null;
+    spec.conta = c.conta_id;
+    // A correção leva a baixa do original (o transporte), sem o "Já pago em" (PAGAMENTO_NA_CORRECAO).
+    (spec.parcelas || []).forEach((q) => { delete q.pago; });
+    return corrigir(e, spec, 'a conta do avulso pago trocada de lado', { recusaEsperada: ['TIPO_DA_PARCELA_PAGA'] });
+  }
+  if (y < 0.7) {
+    // Os rateios (eventos RATEIO) de cada lançamento, na ordem da cadeia; o que já foi substituído por um de depois.
+    const porFin = new Map();
+    S.t.RATEIOS.forEach((r) => { const e = S.ev.get(r.event_id); if (e && e.event_type === 'RATEIO' && S.vig.get(e.event_id)) (porFin.get(r.financial_id) || porFin.set(r.financial_id, []).get(r.financial_id)).push({ r, e, o: [S.raiz(e), e.event_seq] }); });
+    const alvos = [];
+    porFin.forEach((l) => {
+      l.sort((a, b) => a.o[0] - b.o[0] || a.o[1] - b.o[1]);
+      l.forEach((x, i) => { const depois = l.slice(i + 1).map((z) => z.e.event_date).sort()[0]; if (depois && depois <= HOJE) alvos.push({ e: x.e, depois }); });
+    });
+    const a = sorteio(r4, alvos);
+    if (!a) return null;
+    const spec = specDoEvento(sis, S, r4, a.e);
+    if (!spec) return null;
+    spec.data = entreDatas(r4, a.depois, HOJE);
+    if (spec.data === a.e.event_date) return null;
+    return corrigir(a.e, spec, 'o rateio substituído corrigido para depois do re-rateio', { recusaEsperada: ['RATEIO_SUBSTITUIDO'] });
+  }
+  const f = sorteio(r4, rateaveis(S).filter((x) => ARREND(S, x) && x.pasture_id && x.competencia_inicio && x.competencia_fim));
+  if (!f) return null;
+  const antes = r4() < 0.5;
+  const ini = antes ? somaDias(f.competencia_inicio, -1 - Math.floor(r4() * 20)) : f.competencia_inicio;
+  const fim = antes ? f.competencia_fim : somaDias(f.competencia_fim, 1 + Math.floor(r4() * 20));
+  const spec = { tipo: 'RATEIO', data: HOJE, fin: f.financial_id, ini, fim, just: 'Os dias de outro período' };
+  return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'revisão 3: o arrendamento rateado fora do período do aluguel', recusaEsperada: ['ARRENDAMENTO_FORA_DO_PERIODO'] };
+}
+/**
+ * Revisão da Fase 4, rodada 3 (achado 4; regra de tempo (b)(2)): a correção aceita não muda o caixa realizado do registro — cada
+ * pagamento do original (o dia e o valor pago, com o lado: entrada ou saída) é o mesmo no substituto.
+ */
+function oraculoCaixaDoEvento(cmd, r, A, S) {
+  if (!r || !r.ok || cmd.rota !== 'evento.corrigir' || (r.meta && (r.meta.duplicado || r.meta.semAlteracao)) || !r.data || !r.data.event_id) return [];
+  const caixa = (X, eid) => {
+    const m = new Map();
+    X.t.FINANCEIRO.filter((f) => f.event_id === eid).forEach((f) => X.t.PARCELAS.forEach((p) => {
+      if (p.financial_id !== f.financial_id || p.status !== 'LIQUIDADA') return;
+      m.set(p.data_pagamento, (m.get(p.data_pagamento) || 0) + (f.tipo === 'RECEITA' ? 1 : -1) * (p.valor_pago || 0));
+    }));
+    return JSON.stringify(Array.from(m.entries()).filter((x) => x[1] !== 0).sort());
+  };
+  const a = caixa(A, cmd.dados.event_id);
+  const b = caixa(S, r.data.event_id);
+  if (a !== b) return [falha('CORRECAO:CAIXA_DO_EVENTO', 'a correção aceita mudou o caixa realizado do registro: ' + a + ' → ' + b)];
+  if (a !== '[]') contar('correção: caixa realizado do registro igual depois da correção');
+  return [];
+}
 function interacaoF4P3(sis, S, r4, qual) {
+  if (qual === 'rodada3') return interacaoRodada3(sis, S, r4);
   const marco = S.marco;
   const ate = S.config.get('fin_bloqueio_ate') || null;
   const registrar = (spec, rotulo, extra) => (spec ? Object.assign({ rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'fase 4: ' + rotulo }, extra || {}) : null);
@@ -9554,6 +9704,11 @@ function interacaoF4P3(sis, S, r4, qual) {
 }
 function preparoF4P3(sis, S, r4, qual) {
   const marco = S.marco;
+  if (qual === 'rodada3') {
+    // O avulso já pago (para a troca da conta) ou o arrendamento do pasto arrendado (para o rateio fora do aluguel).
+    if (r4() < 0.5) return interacaoF4(sis, S, r4, 'avulsoParcelado');
+    return preparoF4(sis, S, r4, 'arrendamento');
+  }
   const ate = S.config.get('fin_bloqueio_ate') || null;
   if (qual === 'loteMisto') return r4() < 0.5 ? preparoF4P2(sis, S, r4, 'encontroDeContas') : interacaoF4(sis, S, r4, 'avulsoParcelado');
   if (qual === 'rateioNoFechado') {

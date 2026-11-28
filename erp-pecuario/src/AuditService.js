@@ -2244,6 +2244,7 @@ var AuditService = (function () {
         if (t === 'PARCELAS' || t === 'RATEIOS') { marcar('lancamentos', r.financial_id); return; }
         if (t === 'ALOCACOES_FINANCEIRAS') { marcar('lancamentos', r.financial_id); marcar('animais', r.animal_id); return; }
         if (t === 'CONFIGURACOES' && PARAMETROS_DO_DOMINIO.indexOf(r.chave) >= 0) { s.tudo = true; s.dominio = true; }
+        if (t === 'CONFIGURACOES' && PARAMETROS_DO_FECHADO.indexOf(r.chave) >= 0) s.dominio = true;
       });
     });
     (mudancas || []).forEach(function (m) {
@@ -2256,7 +2257,7 @@ var AuditService = (function () {
       }
       if (e === 'IMPORTACOES') { if (m.campo === 'status') marcar('importacoes', m.entity_id); return; }
       if (e === 'CATEGORIAS') { if (m.acao !== 'CRIAR') marcar('categorias', m.entity_id); return; }
-      if (e === 'CONFIGURACOES') { if (PARAMETROS_DO_DOMINIO.indexOf(m.entity_id) >= 0) { s.tudo = true; s.dominio = true; } return; }
+      if (e === 'CONFIGURACOES') { if (PARAMETROS_DO_DOMINIO.indexOf(m.entity_id) >= 0) { s.tudo = true; s.dominio = true; } if (PARAMETROS_DO_FECHADO.indexOf(m.entity_id) >= 0) s.dominio = true; return; }
       if (e === 'PLANO_CONTAS') { if (m.acao !== 'CRIAR') marcar('contas', m.entity_id); return; }
       if (e === 'PARCELAS') { marcar('parcelas', m.entity_id); return; }
       if (e === 'FINANCEIRO') { marcar('lancamentos', m.entity_id); return; }
@@ -2691,9 +2692,15 @@ var AuditService = (function () {
     return a0 ? [Validation.detalhe({ codigo: a0.codigo, campo: 'justificativa_aviso', mensagem: Rateio.avisoNoFechamento(mexido.descricao || mexido.natureza || mexido.financial_id, ate) })] : [];
   }
   /** O primeiro dia dos registros que o comando cria, cancela ou corrige (o novo, o corrigido, o estornado, o do bloco importado), ou null. */
-  function primeiroDiaDoComando_(t, ate) {
+  function primeiroDiaDoComando_(t, ate, mz) {
     var o = { desde: null, pendente: null };
-    var ver = function (e) { var x = e && e.event_type !== 'ESTORNO' ? e.event_date : null; if (!vazio_(x) && Utils.dataValida(x) && (o.desde === null || x < o.desde)) o.desde = x; };
+    // A correção de cadastro e a de identificação (AJUSTE_INVENTARIO neutro, sem presença) valem para todo o histórico do animal,
+    // qualquer que seja a data delas: mexem desde o marco zero (revisão da Fase 4, rodada 3, achado 11).
+    var dia = function (e) { return mz && e.event_type === 'AJUSTE_INVENTARIO' && Timeline.semPresenca(e.event_type, e.event_subtype) ? mz : e.event_date; };
+    var ver = function (e) {
+      var x = e && e.event_type !== 'ESTORNO' ? dia(e) : null;
+      if (!vazio_(x) && Utils.dataValida(x) && (o.desde === null || x < o.desde)) { o.desde = x; o.neutro = x !== e.event_date; }
+    };
     var antes = function (id) { return vazio_(id) ? null : t.antes.cru.cruPorId('EVENTOS', id); };
     var vale = typeof t.depois.repo.eventoVigente === 'function' ? function (id) { return t.depois.repo.eventoVigente(id); } : function () { return true; };
     var doLote = {};
@@ -2701,7 +2708,9 @@ var AuditService = (function () {
       doLote[e.event_id] = true;
       // O registro do bloco importado ainda não vale (vale na conclusão da importação): o aviso é pedido no bloco, como o do
       // lançamento do bloco (seção 59.2), sem a conta dos números (que ainda não mudaram).
-      if (e.event_type !== 'ESTORNO' && !vale(e.event_id)) { if (!vazio_(e.event_date) && e.event_date <= ate && (o.pendente === null || e.event_date < o.pendente)) o.pendente = e.event_date; }
+      // O registro do histórico (anterior ao marco zero, efeito 0) não entra em número nenhum do período fechado, que começa no marco
+      // zero (revisão da Fase 4, rodada 3, achado 10).
+      if (e.event_type !== 'ESTORNO' && !vale(e.event_id)) { if (!vazio_(e.event_date) && e.event_date <= ate && e.pre_marco_zero !== true && !(mz && e.event_date < mz) && (o.pendente === null || e.event_date < o.pendente)) o.pendente = e.event_date; }
       else ver(e);
       ver(antes(e.reversal_of_event_id));
     });
@@ -2749,8 +2758,8 @@ var AuditService = (function () {
     var ate = params.fin_bloqueio_ate;
     var mz = params.data_marco_zero;
     if (vazio_(mz) || ate < mz || !t.antes.repo.carregada('FINANCEIRO') || !t.depois.repo.carregada('FINANCEIRO')) return [];
-    var pc = primeiroDiaDoComando_(t, ate);
-    if (pc.pendente !== null) return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: 'O bloco importado traz registros com data até o fechamento (o primeiro de ' + br_(pc.pendente) + '; período financeiro fechado até ' + br_(ate) + '): concluída a importação, eles mudam números do período fechado. Confirme com uma justificativa.' })];
+    var pc = primeiroDiaDoComando_(t, ate, mz);
+    if (pc.pendente !== null) return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: 'O bloco importado traz registros com data até o fechamento (o primeiro de ' + br_(pc.pendente) + '; período financeiro fechado até ' + br_(ate) + '): concluída a importação, eles podem mudar números do período fechado. Confirme com uma justificativa.' })];
     var desde = pc.desde;
     if (desde === null || desde > ate) return [];
     if (desde < mz) desde = mz;
@@ -2766,7 +2775,54 @@ var AuditService = (function () {
       else if (x.patrimonio !== y.patrimonio) achado = 'o patrimônio estimado em ' + br_(x.fim);
     });
     if (!achado) return [];
-    return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: 'O registro de ' + br_(desde) + ' que este comando mexe muda números do período financeiro fechado (até ' + br_(ate) + '): ' + achado + '. Confirme com uma justificativa.' })];
+    var quem = pc.neutro ? 'A correção do cadastro que este comando grava vale para todo o histórico do animal e' : 'O registro de ' + br_(desde) + ' que este comando mexe';
+    return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: quem + ' muda números do período financeiro fechado (até ' + br_(ate) + '): ' + achado + '. Confirme com uma justificativa.' })];
+  }
+  /**
+   * Os parâmetros que os números do período fechado leem (revisão da Fase 4, rodada 3, achado 7): o saldo inicial do caixa e a data
+   * dele (o saldo de caixa no fim de cada mês), e os do patrimônio estimado (a arroba, a validade do peso e a do valor manual, o
+   * rendimento padrão).
+   */
+  var PARAMETROS_DO_FECHADO = Object.freeze(['caixa_saldo_inicial', 'caixa_saldo_inicial_data', 'arroba_kg', 'peso_validade_dias', 'patrimonio_valor_manual_validade_dias', 'rendimento_carcaca_padrao_pct']);
+  /**
+   * O parâmetro mudado com o período fechado (revisão da Fase 4, rodada 3, achado 7; RN-082 e CONTRATOS, 59.2 e 65.3: o número do
+   * período fechado só muda com o aviso aceito, por qualquer caminho): o comando que muda um dos `PARAMETROS_DO_FECHADO` compara,
+   * pelo retrato de antes e o de depois, o saldo de caixa (Caixa.saldoEm) e o patrimônio estimado (o valor, as cabeças e as
+   * valoradas) no fim de cada mês do marco zero ao fechamento; diferindo, pede PERIODO_BLOQUEADO, um só, com o que muda.
+   */
+  function avisoDosParametros_(t, params) {
+    if (!t.depois.repo.carregada('CONFIGURACOES') || !t.antes.repo.carregada('FINANCEIRO') || !t.depois.repo.carregada('FINANCEIRO')) return [];
+    var novos = Timeline.parametros(t.depois.repo);
+    var mudou = PARAMETROS_DO_FECHADO.filter(function (k) { return JSON.stringify(nulo_(params[k])) !== JSON.stringify(nulo_(novos[k])); });
+    // A categoria revista (o peso de referência, as faixas): o cadastro sem vigência muda o patrimônio estimado de toda data.
+    var categorias = function (repo) { return repo.carregada('CATEGORIAS') ? JSON.stringify(repo.vigentes('CATEGORIAS').map(function (c) { var o = Utils.clonar(c); delete o.updated_at; return o; }).sort(function (a, b) { return a.category_id < b.category_id ? -1 : 1; })) : null; };
+    var cat = categorias(t.antes.repo) !== categorias(t.depois.repo);
+    var ate = params.fin_bloqueio_ate;
+    var mz = params.data_marco_zero;
+    if ((!mudou.length && !cat) || vazio_(mz) || ate < mz) return [];
+    var comPatrimonio = t.antes.repo.carregada('TABELA_PRECOS') && t.depois.repo.carregada('TABELA_PRECOS') && t.antes.repo.carregada('CATEGORIAS');
+    var retrato = function (tx) {
+      var L = comPatrimonio ? AnimalService.leitor(tx) : null;
+      var T = comPatrimonio ? Patrimonio.tabela(tx.repo) : null;
+      return Conciliacao.meses(mz, ate).map(function (m) {
+        var fimM = Utils.somaDias(Utils.somaMeses(m + '-01', 1), -1);
+        var fim = fimM > ate ? ate : fimM;
+        var v = comPatrimonio ? Patrimonio.valoracao(L, T, fim, {}) : null;
+        return { fim: fim, saldo: Caixa.saldoEm(tx, fim), patrimonio: v && !v.motivo ? [v.total, v.cobertura.cabecas, v.cobertura.valoradas].join('|') : null };
+      });
+    };
+    var a = retrato(t.antes);
+    var b = retrato(t.depois);
+    var achado = null;
+    a.forEach(function (x, i) {
+      var y = b[i];
+      if (achado || !y) return;
+      if (x.saldo !== y.saldo) achado = 'o saldo de caixa em ' + br_(x.fim);
+      else if (x.patrimonio !== y.patrimonio) achado = 'o patrimônio estimado em ' + br_(x.fim);
+    });
+    if (!achado) return [];
+    var quem = mudou.length ? 'O parâmetro que este comando muda (' + mudou.join(', ') + ')' : 'A categoria que este comando muda';
+    return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: quem + ' muda números do período financeiro fechado (até ' + br_(ate) + '): ' + achado + '. Confirme com uma justificativa.' })];
   }
   /**
    * Avisos da trava (CONTRATOS, seção 10.5, item 6, e seção 59.2): o que o ESTADO RESULTANTE pede confirmar, por qualquer
@@ -2801,7 +2857,9 @@ var AuditService = (function () {
       var rateios = avisoDosRateios_(t, params);
       if (rateios.length) return rateios;
       var precos = avisoDosPrecos_(t, params);
-      return precos.length ? precos : avisoDoRebanho_(t, params);
+      if (precos.length) return precos;
+      var parametros = avisoDosParametros_(t, params);
+      return parametros.length ? parametros : avisoDoRebanho_(t, params);
     }
     mexidos.sort(function (a, b) { return a.f.data_competencia < b.f.data_competencia ? -1 : a.f.data_competencia > b.f.data_competencia ? 1 : 0; });
     var m = mexidos[0];

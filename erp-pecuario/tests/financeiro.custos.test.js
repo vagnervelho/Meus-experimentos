@@ -27,7 +27,9 @@ test('CT-19 por animal (07, 2.2 e 6): aquisição, sanitário, alimentação (o 
   assert.deepEqual(col(por.A2), [313333, 300, 18462, 0, 18762, 332095, 576000, 8640, 235265]);
   assert.deepEqual(col(por.A3), [293333, 300, 13846, 0, 14146, 307479, 0, 0, -307479], 'A3 morto: −(aquisição + custeio)');
   assert.deepEqual([por.A1.dias, por.A1.custo_diario.valor, por.A1.margem_arroba.valor, por.A1.margem_arroba.arrobas, por.A1.margem_arroba.base, por.A1.margem_arroba.estimado], [255, 110, 14082, 19, 'CARCACA', false], 'A1: 255 dias, R$ 1,10 por dia, R$ 140,82 por @ (19 @)');
-  assert.deepEqual([por.A3.margem_arroba.valor, por.A3.margem_arroba.motivo, por.A3.situacao, por.A3.saida.tipo], [null, 'SEM_VALOR_DE_REFERENCIA', 'MORTO', 'MORTE']);
+  // Revisão da Fase 4, rodada 3 (achado 5): sem a venda, a margem por arroba não existe, com a frase (antes SEM_VALOR_DE_REFERENCIA, que
+  // apontava para a tabela de preços).
+  assert.deepEqual([por.A3.margem_arroba.valor, por.A3.margem_arroba.motivo, por.A3.margem_arroba.mensagem, por.A3.situacao, por.A3.saida.tipo], [null, 'DADOS_INSUFICIENTES', 'A margem por arroba só existe na venda.', 'MORTO', 'MORTE']);
   assert.deepEqual([por.A1.aquisicao_origem, por.A1.situacao, por.A1.entrada.data, por.A1.saida.data, por.A1.pasture_id, por.A1.pasto_nome], ['NEGOCIADO', 'VENDIDO', '2027-03-10', '2027-11-20', S.PASTOS.B, 'Pasto B'], 'quem saiu: o pasto do dia da saída');
   assert.deepEqual([r.totais.resultado, r.totais.com_resultado, r.totais.parciais, r.totais.custo_acumulado.valor, r.custeio_nao_alocado.valor, r.parcial], [195340, 3, 0, 970900, 20000, null]);
   // A ficha (bloco H) é a mesma conta, hoje.

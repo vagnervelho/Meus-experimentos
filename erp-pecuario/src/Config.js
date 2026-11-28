@@ -278,10 +278,18 @@ var Config = (function () {
    * zero não futuro e imutável enquanto houver evento vigente com efeito de inventário (RN-101, CONFLICT);
    * limite mínimo do GMD plausível menor que o máximo. Resposta: os itens alterados, na forma de `listar`.
    */
+  function comJustificativaDoAviso_(dados) {
+    if (!ehObjeto_(dados) || !vazio_(dados.justificativa_aviso) || vazio_(dados.justificativa)) return dados;
+    var d = Utils.clonar(dados);
+    d.justificativa_aviso = d.justificativa;
+    return d;
+  }
   function comandoSalvar(pedido) {
     var p = pedido || {};
     return {
-      rota: 'config.salvar', idempotencyKey: p.idempotencyKey, dados: p.dados, avisosAceitos: p.avisosAceitos || [],
+      // O motivo da mudança vale também como a justificativa do aviso do período fechado (um campo só na tela; revisão da Fase 4,
+      // rodada 3, achado 7).
+      rota: 'config.salvar', idempotencyKey: p.idempotencyKey, dados: comJustificativaDoAviso_(p.dados), avisosAceitos: p.avisosAceitos || [],
       dataVersionEsperada: p.dataVersionEsperada, reads: ['CONFIGURACOES', 'PROPRIEDADES', 'EVENTO_ANIMAIS', 'EVENTOS'],
       tratador: function (tx) {
         var d = tx.dados || {};
@@ -427,7 +435,7 @@ var Config = (function () {
   function comandoSalvarCategoria(pedido) {
     var p = pedido || {};
     return {
-      rota: 'categoria.salvar', idempotencyKey: p.idempotencyKey, dados: p.dados, avisosAceitos: p.avisosAceitos || [],
+      rota: 'categoria.salvar', idempotencyKey: p.idempotencyKey, dados: comJustificativaDoAviso_(p.dados), avisosAceitos: p.avisosAceitos || [],
       dataVersionEsperada: p.dataVersionEsperada, reads: ['CATEGORIAS', 'ANIMAIS', 'CONFIGURACOES'],
       tratador: function (tx) {
         var d = tx.dados || {};

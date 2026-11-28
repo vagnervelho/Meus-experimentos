@@ -805,6 +805,8 @@ var FinancialService = (function () {
       if (exigeCemPorCento(criador, fin) && (r.escopo_tipo !== 'EVENTO' || r.total_alocado !== fin.valor)) achado(25, 'RATEIOS', r.rateio_id, 'O lançamento ' + nome + ' (' + rotuloEvento_(criador) + ') só se rateia entre os animais do próprio registro e por inteiro.');
       var conta = temContas ? repo.porId('PLANO_CONTAS', fin.conta_id) : null;
       if (conta && conta.codigo === 'ARRENDAMENTO_PASTO' && (crit !== 'DIAS_PERMANENCIA' || r.escopo_tipo !== 'PASTO' || r.escopo_ref !== fin.pasture_id)) achado(25, 'RATEIOS', r.rateio_id, 'O arrendamento ' + nome + ' se rateia pelos dias de permanência no pasto arrendado.');
+      // Os dias do período do aluguel (revisão da Fase 4, rodada 3, achado 14).
+      else if (conta && conta.codigo === 'ARRENDAMENTO_PASTO' && !vazio_(fin.competencia_inicio) && !vazio_(fin.competencia_fim) && !vazio_(r.periodo_inicio) && !vazio_(r.periodo_fim) && (r.periodo_inicio < fin.competencia_inicio || r.periodo_fim > fin.competencia_fim)) achado(25, 'RATEIOS', r.rateio_id, 'O arrendamento ' + nome + ' é de ' + br_(fin.competencia_inicio) + ' a ' + br_(fin.competencia_fim) + ', e o rateio de ' + quando + ' o divide pelos dias de ' + br_(r.periodo_inicio) + ' a ' + br_(r.periodo_fim) + ', fora dele: estorne o rateio e rateie de novo pelos dias do aluguel.');
       var porPeriodo = crit === 'DIAS_PERMANENCIA';
       if (porPeriodo && (vazio_(r.periodo_inicio) || vazio_(r.periodo_fim) || r.periodo_fim < r.periodo_inicio)) achado(25, 'RATEIOS', r.rateio_id, 'O rateio de ' + quando + ' pelos dias de permanência precisa do período (início até o fim).');
       else if (!vazio_(pj.composicao_dias)) {
@@ -1058,6 +1060,17 @@ var FinancialService = (function () {
           }
           if (q.status === 'ABERTA' && recPago) achado(24, 'PARCELAS', recPago.parcela_id, 'O recebimento da venda de ' + br_(recPago.data_vencimento) + ' está quitado, e a dedução "' + (f.descricao || f.financial_id) + '", descontada pelo comprador nele, continua em aberto.');
         });
+      });
+      // O depósito do dia não é negativo: o recebimento quitado paga ao menos o que as deduções retidas nele descontam (revisão da
+      // Fase 4, rodada 3, achados 3 e 6; a regra do registro, RETENCAO_MAIOR_QUE_RECEBIMENTO, e da baixa).
+      recebimentos.forEach(function (rec) {
+        if (rec.status !== 'LIQUIDADA') return;
+        var retido = 0;
+        porEvento[eid].forEach(function (f) {
+          if (f.retida_pelo_comprador !== true) return;
+          repo.por('PARCELAS', 'financial_id', f.financial_id).forEach(function (q) { if (q.status === 'LIQUIDADA' && q.data_vencimento === rec.data_vencimento && q.data_pagamento === rec.data_pagamento) retido += q.valor || 0; });
+        });
+        if (retido && (rec.valor_pago || 0) < retido) achado(24, 'PARCELAS', rec.parcela_id, 'O recebimento da venda de ' + br_(rec.data_vencimento) + ' foi quitado com ' + reais_(rec.valor_pago || 0) + ', menos do que o comprador descontou nele (' + reais_(retido) + '): o depósito do dia ficaria negativo. Desfaça a baixa e dê de novo com o desconto certo.');
       });
     });
   }

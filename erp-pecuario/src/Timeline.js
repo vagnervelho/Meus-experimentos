@@ -676,6 +676,10 @@ var Timeline = (function () {
   function semPresenca_(l) {
     return (SEM_PRESENCA[l.event_type] || []).indexOf(l.event_subtype) >= 0;
   }
+  /** O registro neutro que vale para todo o histórico do animal (a correção de cadastro e a de identificação), pelo tipo e subtipo. */
+  function semPresenca(tipo, subtipo) {
+    return semPresenca_({ event_type: tipo, event_subtype: subtipo });
+  }
   /**
    * A fonte restrita aos fatos até o fim do dia D (desenho-base 4.3: "na data D" = estado ao fim do dia D): as linhas, as
    * pesagens, os registros reprodutivos, as identificações, as reclassificações e as alocações de aquisição com data até D.
@@ -1154,6 +1158,7 @@ var Timeline = (function () {
   }
 
   return {
+    semPresenca: semPresenca,
     LEITURAS: LEITURAS,
     NOME_IDENTIFICACAO: NOME_IDENTIFICACAO,
     dataBr: dataBr,

@@ -645,10 +645,18 @@ var AnimalService = (function () {
    * - brinco, pasto, situação e colunas calculadas: CAMPO_NAO_EDITAVEL, com o caminho certo na mensagem.
    * Resposta: {animal_id, event_id, correcoes: [campos], cadastro: [campos], animal: linha leve}.
    */
+  function comJustificativaDoAviso_(dados) {
+    if (!dados || typeof dados !== 'object' || Array.isArray(dados) || !vazio_(dados.justificativa_aviso) || vazio_(dados.justificativa)) return dados;
+    var d = Utils.clonar(dados);
+    d.justificativa_aviso = d.justificativa;
+    return d;
+  }
   function comandoEditar(pedido) {
     var p = pedido || {};
     return {
-      rota: 'animal.editar', idempotencyKey: p.idempotencyKey, dados: p.dados, avisosAceitos: p.avisosAceitos || [],
+      // A justificativa da correção vale também como a do aviso do período fechado (um campo só na folha; revisão da Fase 4, rodada 3,
+      // achado 11).
+      rota: 'animal.editar', idempotencyKey: p.idempotencyKey, dados: comJustificativaDoAviso_(p.dados), avisosAceitos: p.avisosAceitos || [],
       dataVersionEsperada: p.dataVersionEsperada, modo: p.modo, acessoCru: true,
       // As abas do leitor (leituras()) também: a resposta traz a linha leve inteira, com a carência de hoje (SANIDADE).
       reads: Utils.unicos(EventCatalog.leituras('AJUSTE_INVENTARIO').concat(Timeline.LEITURAS, leituras(), ['ANEXOS'])),

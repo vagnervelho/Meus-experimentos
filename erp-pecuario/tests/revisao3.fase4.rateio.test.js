@@ -111,3 +111,83 @@ test('achado 2: a composição gravada no rateio por dias, mexida à mão na pla
   assert.ok(e.some((a) => /dias/.test(a.mensagem)), 'a integridade acusa: ' + JSON.stringify(rel.achados.map((a) => a.mensagem)).slice(0, 500));
   assert.equal(rel.reparavel, false);
 });
+
+// ------------------------------------------------------------------ achado 12 ----
+test('achado 12: o rateio corrigido para o dia de um re-rateio que veio depois dele, ou para depois, é recusado (não valeria em data nenhuma); antes dele, aceito', () => {
+  const s = C.montar('2027-06-01');
+  const forn = s.ok('parceiro.salvar', { campos: { nome: 'Forn', tipos: 'FORNECEDOR' } }).partner_id;
+  const cp = s.ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2027-06-01', partner_id: forn, pasto_destino_id: S.PASTOS.A, modalidade: 'CABECA', valor_animais: 200000 }, animais: [g('X1', 100000), g('X2', 100000)], parcelas: [{ data_vencimento: '2027-06-01' }] });
+  const id = Object.fromEntries(cp.animais.map((a) => [a.brinco, a.animal_id]));
+  const l = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2027-06-01', conta_id: s.conta('ALIMENTACAO'), valor: 10000, descricao: 'Sal' }, parcelas: [{ data_vencimento: '2027-06-01' }] });
+  const fid = s.finDo(l.event_id)[0].financial_id;
+  s.hoje('2027-07-20');
+  const r1 = s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2027-06-20', financial_id: fid, criterio: 'MANUAL', escopo_tipo: 'LISTA', justificativa_rateio: 'R1' }, animais_rateio: [{ animal_id: id.X1, valor: 10000 }] });
+  s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2027-07-01', financial_id: fid, criterio: 'MANUAL', escopo_tipo: 'LISTA', justificativa_rateio: 'R2' }, animais_rateio: [{ animal_id: id.X2, valor: 10000 }] });
+  const ali = (D) => Object.fromEntries(s.consulta('financeiro.custosAnimal', { data: D }).itens.map((x) => [x.brinco, x.alimentacao]));
+  const antes = JSON.stringify([ali('2027-06-25'), ali('2027-07-05'), ali('2027-07-15')]);
+  ['2027-07-10', '2027-07-01'].forEach((nova) => {
+    const dados = { event_id: r1.event_id, justificativa: 'A data do rateio', mudanca: { campos: { event_date: nova } } };
+    const c = s.api('evento.corrigir', dados, C.TODOS);
+    assert.equal(c.ok, false, nova + ': recusada');
+    const d = c.error.details.find((x) => x.codigo === 'RATEIO_SUBSTITUIDO');
+    assert.ok(d, nova + ': ' + JSON.stringify(c.error).slice(0, 400));
+    assert.equal(d.campo, 'event_date');
+    assert.match(d.mensagem, /substituído pelo de 01\/07\/2027/);
+    const sim = s.api('evento.simular', { acao: 'corrigir', dados }, C.TODOS);
+    assert.equal(sim.ok, false, nova + ': a prévia também recusa');
+  });
+  assert.equal(JSON.stringify([ali('2027-06-25'), ali('2027-07-05'), ali('2027-07-15')]), antes, 'nada mudou');
+  // Para um dia antes do re-rateio, aceita: vale de 25/06 até 30/06.
+  s.ok('evento.corrigir', { event_id: r1.event_id, justificativa: 'A data do rateio', mudanca: { campos: { event_date: '2027-06-25' } } }, C.TODOS);
+  assert.deepEqual(ali('2027-06-26'), { X1: 10000, X2: 0 });
+  assert.deepEqual(ali('2027-06-22'), { X1: 0, X2: 0 });
+});
+
+// ------------------------------------------------------------------ achado 14 ----
+test('achado 14: o arrendamento só se rateia pelos dias do período do aluguel (a competência do lançamento); a integridade acusa o rateio gravado fora dele', () => {
+  const o = C.caso22('2027-06-30');
+  const s = o.s;
+  s.hoje('2027-09-01');
+  const r = s.api('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2027-09-01', financial_id: o.fin.F5, periodo_inicio: '2027-08-01', periodo_fim: '2027-08-31', justificativa_rateio: 'Agosto' } }, C.TODOS);
+  assert.equal(r.ok, false, 'os dias de agosto para o aluguel de junho: recusado');
+  const d = r.error.details.find((x) => x.codigo === 'ARRENDAMENTO_FORA_DO_PERIODO');
+  assert.ok(d, JSON.stringify(r.error).slice(0, 400));
+  assert.match(d.mensagem, /01\/06\/2027 a 30\/06\/2027/);
+  const r2 = s.api('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2027-09-01', financial_id: o.fin.F5, periodo_inicio: '2027-05-20', periodo_fim: '2027-06-30', justificativa_rateio: 'De maio' } }, C.TODOS);
+  assert.equal(r2.ok, false, 'o período que começa antes do aluguel: recusado');
+  // Dentro do período (a segunda quinzena), aceito.
+  s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2027-09-01', financial_id: o.fin.F5, periodo_inicio: '2027-06-16', periodo_fim: '2027-06-30', justificativa_rateio: 'Só a segunda quinzena' } }, C.TODOS);
+  // O rateio fora do período mexido à mão: a integridade acusa.
+  const rat = s.tabela('RATEIOS').filter((x) => x.financial_id === o.fin.F5).sort((a, b) => (a.created_at < b.created_at ? -1 : 1)).pop();
+  s.editar('RATEIOS', rat.rateio_id, 'periodo_fim', '2027-07-15');
+  const rel = s.integridade();
+  assert.ok(rel.achados.some((a) => a.severidade === 'ERRO' && /fora dele/.test(a.mensagem)), JSON.stringify(rel.achados.map((a) => a.mensagem)).slice(0, 600));
+});
+
+// ------------------------------------------------------------------ achado 9 ----
+test('achado 9: o re-rateio pelo valor digitado do saldo de abertura entre os animais que tinham valor de abertura é aceito (quem ficou sem valor continua com o custo desconhecido); deixar de fora um deles é recusado (FALTA_NO_RATEIO); na compra, todos', () => {
+  const s = C.montar('2026-01-10');
+  const ini = s.ok('evento.registrar', S.entradaInicial([
+    S.bicho({ brinco: '1', sexo: 'F', data_nascimento: '2020-01-01', data_nascimento_confianca: 'ESTIMADA', valor_abertura: 300000 }),
+    S.bicho({ brinco: '2', sexo: 'F', data_nascimento: '2020-01-01', data_nascimento_confianca: 'ESTIMADA', valor_abertura: 200000 }),
+    S.bicho({ brinco: '3', sexo: 'F', data_nascimento: '2020-01-01', data_nascimento_confianca: 'ESTIMADA' }),
+  ], { event_date: S.D0 }));
+  const id = Object.fromEntries(ini.animais.map((a) => [a.brinco, a.animal_id]));
+  const fin = s.finDo(ini.event_id)[0];
+  s.hoje('2026-03-01');
+  const ratear = (lista) => s.api('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-01', financial_id: fin.financial_id, criterio: 'MANUAL', escopo_tipo: 'EVENTO', justificativa_rateio: 'Avaliação corrigida' }, animais_rateio: lista }, C.TODOS);
+  const so1 = ratear([{ animal_id: id['1'], valor: 500000 }]);
+  assert.equal(so1.ok, false, 'sem a vaca 2, que tinha valor de abertura: recusado');
+  const d = so1.error.details.find((x) => x.codigo === 'FALTA_NO_RATEIO');
+  assert.ok(d, JSON.stringify(so1.error).slice(0, 400));
+  assert.equal(d.animal_id, id['2']);
+  assert.match(d.mensagem, /recebeu parte deste lançamento no registro/);
+  assert.ok(!so1.error.details.some((x) => x.codigo === 'FALTA_NO_RATEIO' && x.animal_id === id['3']), 'a vaca 3, sem valor de abertura, não é cobrada');
+  const r = ratear([{ animal_id: id['1'], valor: 250000 }, { animal_id: id['2'], valor: 250000 }]);
+  assert.equal(r.ok, true, 'entre as duas com valor: aceito: ' + String(JSON.stringify(r.error)).slice(0, 400));
+  C.semErro(s, 're-rateio da abertura');
+  const a3 = s.tabela('ANIMAIS').find((a) => a.animal_id === id['3']);
+  assert.equal(a3.custo_aquisicao, null, 'a vaca 3 continua com o custo de aquisição desconhecido');
+  assert.equal(a3.custo_aquisicao_origem, 'DESCONHECIDO');
+  assert.deepEqual(['1', '2'].map((b) => s.tabela('ANIMAIS').find((a) => a.animal_id === id[b]).custo_aquisicao), [250000, 250000]);
+});

@@ -219,8 +219,10 @@ var UI = (function () {
    * vazio: {texto, acao}, aoAbrir(l)}. Devolve {el, atualizar(linhas), selecionados(), pagina()}.
    */
   function tabela(o) {
-    var raiz = h('div', { class: 'tabela-componente' });
-    var porPagina = o.porPagina || Store.param('itens_por_pagina') || 50;
+    var raiz = h('div', { class: 'tabela-componente', dataset: o.id ? { tabela: o.id } : null });
+    // Sem paginação e sem a página do servidor, a tabela mostra todas as linhas: cortar em "Linhas por página" sem os botões
+    // esconderia o resto (revisão da Fase 4, rodada 3, achado 8).
+    var porPagina = o.porPagina || (o.semPaginacao ? 1e9 : Store.param('itens_por_pagina') || 50);
     var linhas = o.linhas || [];
     var ordem = o.ordem || null;
     var pagina = 1;
@@ -437,16 +439,33 @@ var UI = (function () {
       if (total(x) !== null) textos.push(larguraTexto_(o.formatar(total(x))));
     });
     var esc = escalaGrafico(menor_(vals), maior_(vals), W < 480 ? 3 : 5, true, vals.every(function (v) { return v % 1 === 0; }));
+    // A faixa negativa só do tamanho que o menor valor pede (revisão da Fase 4, rodada 3, achado 16: uma barra de −1.150,00 ao lado
+    // de 200.000,00 ficava com um terço da largura): o começo do eixo no décimo do passo logo abaixo do menor valor.
+    var menorV = menor_(vals);
+    if (esc.min < 0 && menorV > esc.min && esc.marcas.length > 1) {
+      var fino = (esc.marcas[1] - esc.marcas[0]) / 10;
+      var ini = Math.floor(menorV / fino - 1e-9) * fino;
+      if (ini > esc.min) esc = { min: ini, max: esc.max, casas: esc.casas, marcas: esc.marcas.filter(function (v) { return v >= ini; }) };
+    }
     var rot = o.rotuloEixo || function (v) { return Fmt.numero(v, esc.casas); };
     var nomeW = maior_(xs.map(larguraTexto_)) * 1.15, rotH = nomeW <= W * 0.3 ? 0 : 19;
     var L = rotH ? 8 : Math.ceil(nomeW) + 8, R = Math.min(W * 0.4, maior_(textos) + 10), barra = 18, grupoH = rotH + (empilhar ? 1 : k) * (barra + 3) + 11;
     var H = 4 + xs.length * grupoH + 44, pw = W - L - R, base = H - 44;
     var px = function (v) { return L + (v - esc.min) / (esc.max - esc.min) * pw; };
     var svg = svg_(W, H, o);
+    // As marcas do eixo sem se encostar (achado 16): a que não cabe com 12 px de folga depois da anterior fica só com a linha da grade
+    // (o zero sempre tem o rótulo; a que encosta nele cede).
+    var ultimo = -Infinity, rotulos = [];
+    var caixa = function (v) { var w = larguraTexto_(rot(v)), x = px(v), inicio = x - w / 2 < 2; return { v: v, x: x, ancora: inicio ? 'start' : 'middle', a: inicio ? x : x - w / 2, b: inicio ? x + w : x + w / 2 }; };
+    var zeroC = esc.marcas.indexOf(0) >= 0 ? caixa(0) : null;
     esc.marcas.forEach(function (v) {
       svg.appendChild(s('line', { x1: px(v), x2: px(v), y1: 4, y2: base, class: 'grafico-grade' }));
-      svg.appendChild(texto_(px(v), base + 16, rot(v), null, px(v) - larguraTexto_(rot(v)) / 2 < 2 ? 'start' : 'middle'));
+      var c = caixa(v);
+      if (v !== 0 && (c.a < ultimo + 12 || (zeroC && v < 0 && c.b + 12 > zeroC.a))) return;
+      ultimo = c.b;
+      rotulos.push(c);
     });
+    rotulos.forEach(function (c) { svg.appendChild(texto_(c.x, base + 16, rot(c.v), null, c.ancora)); });
     svg.appendChild(s('line', { x1: px(0), x2: px(0), y1: 4, y2: base, class: 'grafico-eixo' }));
     if (o.rotuloValor) svg.appendChild(texto_(L + pw / 2, H - 6, o.rotuloValor, 'grafico-titulo-eixo', 'middle'));
     var maxCar = Math.max(8, Math.floor((W - 16) / 7.2));

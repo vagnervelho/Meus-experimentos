@@ -2137,6 +2137,11 @@ var EventService = (function () {
       if (Utils.dataValida(ini) && Utils.dataValida(fim)) {
         if (fim < ini) erroGeral_(m, 'periodo_fim', 'PERIODO_INVERTIDO', 'O fim do período (' + br_(fim) + ') é antes do início (' + br_(ini) + ').');
         else if (Utils.diasNoIntervalo(ini, fim) > PERIODO_MAX_DIAS) erroGeral_(m, 'periodo_fim', 'VALOR_FORA_DA_FAIXA', 'O período vai até dez anos.');
+        // O aluguel do pasto é dos dias do período dele (03b, 10.3; revisão da Fase 4, rodada 3, achado 14): os dias de outro período
+        // dariam o aluguel a quem não estava no pasto enquanto ele valia.
+        else if (arrend && Utils.dataValida(fin.competencia_inicio) && Utils.dataValida(fin.competencia_fim) && (ini < fin.competencia_inicio || fim > fin.competencia_fim)) {
+          erroGeral_(m, ini < fin.competencia_inicio ? 'periodo_inicio' : 'periodo_fim', 'ARRENDAMENTO_FORA_DO_PERIODO', 'O arrendamento ' + nomeFin + ' é de ' + br_(fin.competencia_inicio) + ' a ' + br_(fin.competencia_fim) + ': os dias de permanência são os desse período (de ' + br_(ini) + ' a ' + br_(fim) + ' passa dele). Deixe o período em branco, ou escolha dias dentro dele.');
+        }
       }
     }
     var dataBase = null;
@@ -2152,7 +2157,17 @@ var EventService = (function () {
     if (cem && T !== fin.valor) erroGeral_(m, 'valor', 'RATEIO_INCOMPLETO', 'O lançamento ' + nomeFin + ' precisa ser 100% distribuído entre os animais do registro: deixe o valor a ratear vazio.');
     if (m.col.temErros()) return;
     var animaisPedidos = lista.map(function (x) { return { animal_id: x.animal_id, valor: typeof x.valor === 'number' ? x.valor : null }; });
-    var spec = { criterio: crit, escopo_tipo: escopo, escopo_ref: escopo === 'LISTA' || escopo === 'REBANHO' ? null : ref, animais: animaisPedidos, periodo_inicio: ini, periodo_fim: fim, data_base: dataBase, todosDoRegistro: cem };
+    // O lançamento do próprio registro (100%) se divide entre os animais que o receberam no registro: os do rateio dele (revisão da
+    // Fase 4, rodada 3, achado 9 — o saldo de abertura não vai a quem ficou sem valor de abertura; na compra e na venda, todos).
+    var doRegistro = null;
+    if (cem) {
+      doRegistro = [];
+      cru.cruPor('RATEIOS', 'event_id', fin.event_id).filter(function (r) { return r.financial_id === fin.financial_id; }).forEach(function (r) {
+        cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', r.rateio_id).forEach(function (a) { if (doRegistro.indexOf(a.animal_id) < 0) doRegistro.push(a.animal_id); });
+      });
+      if (!doRegistro.length) doRegistro = true;
+    }
+    var spec = { criterio: crit, escopo_tipo: escopo, escopo_ref: escopo === 'LISTA' || escopo === 'REBANHO' ? null : ref, animais: animaisPedidos, periodo_inicio: ini, periodo_fim: fim, data_base: dataBase, todosDoRegistro: doRegistro };
     // A base: a gravada pelo original quando as entradas dela não mudam (correção sem mudança); senão, a conta de hoje.
     var cong = Correcao.congelado(ctxEv.correcao, 'RATEIO.bases', { financial_id: fin.financial_id, criterio: crit, escopo_tipo: escopo, escopo_ref: spec.escopo_ref, periodo_inicio: ini, periodo_fim: fim, data_base: dataBase, animais: animaisPedidos });
     if (refEstornado && !cong) { erroGeral_(m, 'escopo_tipo', 'JA_ANULADO', 'O registro a que o lançamento se refere foi estornado: escolha outro escopo.'); return; }
@@ -2177,6 +2192,12 @@ var EventService = (function () {
     var posOriginal = -1;
     if (original) historico.forEach(function (r, i) { if (r.event_id === original.event_id) posOriginal = i; });
     var anterior = original ? (posOriginal > 0 ? historico[posOriginal - 1] : null) : historico.length ? historico[historico.length - 1] : null;
+    // A correção fica no lugar do original na cadeia (desenho-base 16.1): com a data levada para o dia de um re-rateio que veio
+    // depois dele, ou para depois, o rateio corrigido não valeria em data nenhuma (revisão da Fase 4, rodada 3, achado 12).
+    if (original && posOriginal >= 0 && Utils.dataValida(ev.event_date) && ev.event_date !== original.event_date) {
+      var substituto = historico.slice(posOriginal + 1).map(function (r) { return cru.cruPorId('EVENTOS', r.event_id) || {}; }).filter(function (e) { return Utils.dataValida(e.event_date) && e.event_date <= ev.event_date; })[0];
+      if (substituto) erroGeral_(m, 'event_date', 'RATEIO_SUBSTITUIDO', 'Este rateio já foi substituído pelo de ' + br_(substituto.event_date) + ': com a data de ' + br_(ev.event_date) + ', ele não valeria em data nenhuma. Corrija o rateio de ' + br_(substituto.event_date) + ' ou lance um rateio novo.');
+    }
     var just = typeof c.justificativa_rateio === 'string' ? nulo_(Utils.aparar(c.justificativa_rateio)) : null;
     if (!just && (crit === 'MANUAL' || anterior)) erroGeral_(m, 'justificativa_rateio', 'CAMPO_OBRIGATORIO', crit === 'MANUAL' ? 'Explique o rateio pelo valor digitado (por que esses valores).' : 'O lançamento já estava rateado: diga por que ratear de novo.');
     var baseZero = !b.itens.length;
@@ -2313,7 +2334,10 @@ var EventService = (function () {
       recusou = true;
       m.conflitos.push(Validation.detalhe({
         codigo: 'ENCONTRO_DE_CONTAS', campo: 'deducoes',
-        mensagem: 'O recebimento de ' + Utils.formatarReais(p.valor) + ' de ' + br_(p.data_vencimento) + ' desta venda já foi recebido em ' + br_(p.data_pagamento) + ' pelo encontro de contas' + (nomes[p.data_vencimento] ? ', que quitou junto ' + nomes[p.data_vencimento].join(', ') + ', descontado pelo comprador' : '') + ', e a correção muda o que o comprador desconta nesse dia. Desfaça antes a baixa do recebimento de ' + br_(p.data_vencimento) + ' (em "A pagar e a receber") e corrija a venda; depois, dê a baixa de novo.',
+        // Sem dedução descontada antes, a baixa foi comum (revisão da Fase 4, rodada 3, achado 13): a frase não fala em encontro de contas.
+        mensagem: nomes[p.data_vencimento]
+          ? 'O recebimento de ' + Utils.formatarReais(p.valor) + ' de ' + br_(p.data_vencimento) + ' desta venda já foi recebido em ' + br_(p.data_pagamento) + ' pelo encontro de contas, que quitou junto ' + nomes[p.data_vencimento].join(', ') + ', descontado pelo comprador, e a correção muda o que o comprador desconta nesse dia. Desfaça antes a baixa do recebimento de ' + br_(p.data_vencimento) + ' (em "A pagar e a receber") e corrija a venda; depois, dê a baixa de novo.'
+          : 'O recebimento de ' + Utils.formatarReais(p.valor) + ' de ' + br_(p.data_vencimento) + ' desta venda já foi recebido em ' + br_(p.data_pagamento) + ' sem nada descontado pelo comprador, e a correção faz o comprador descontar uma dedução nesse dia. Para ele descontar nesse recebimento, desfaça antes a baixa dele (em "A pagar e a receber") e corrija a venda; depois, dê a baixa de novo.',
         conflito: conflitoCom_(original.event_id, original.event_type, original.event_subtype, original.event_date),
       }));
     });
@@ -2334,6 +2358,17 @@ var EventService = (function () {
       var novoId = corresp[fin.financial_id] || null;
       var novoFin = novoId ? ctxEv.plano.FINANCEIRO.filter(function (f) { return f.financial_id === novoId; })[0] : null;
       var novas = novoId ? ctxEv.plano.PARCELAS.filter(function (q) { return q.financial_id === novoId; }) : [];
+      // O lado do caixa do pagamento é um fato congelado (revisão da Fase 4, rodada 3, achado 4; regra de tempo (b)(2)): a correção
+      // que troca despesa por receita (ou o contrário) num lançamento com parcela paga viraria o pagamento de antes em recebimento.
+      if (novoFin && novoFin.tipo !== fin.tipo) {
+        var p0 = pagas[0];
+        m.conflitos.push(Validation.detalhe({
+          codigo: 'TIPO_DA_PARCELA_PAGA', campo: 'conta_id',
+          mensagem: 'O lançamento "' + (fin.descricao || EventCatalog.nomeEvento(original.event_type, original.event_subtype)) + '" tem ' + (pagas.length === 1 ? 'a parcela de ' + Utils.formatarReais(p0.valor) + (fin.tipo === 'RECEITA' ? ' recebida' : ' paga') + ' em ' + br_(p0.data_pagamento) : pagas.length + ' parcelas ' + (fin.tipo === 'RECEITA' ? 'recebidas' : 'pagas')) + ', e a correção troca ' + (fin.tipo === 'RECEITA' ? 'receita por despesa: o que entrou no caixa' : 'despesa por receita: o que saiu do caixa') + ' passaria a ' + (fin.tipo === 'RECEITA' ? 'sair' : 'entrar') + '. Desfaça a baixa antes de trocar a conta.',
+          conflito: conflitoCom_(original.event_id, original.event_type, original.event_subtype, original.event_date),
+        }));
+        return;
+      }
       pagas.forEach(function (p) {
         var b = Correcao.congelado(ctxEv.correcao, 'PARCELAS.baixa', { financial_id: fin.financial_id, valor: p.valor, data_vencimento: p.data_vencimento, parcela_id: p.parcela_id });
         var iguais = function (x) { return ['data_pagamento', 'valor_pago', 'juros_multa', 'desconto'].every(function (k) { return nulo_(x[k]) === nulo_(b.v[k]); }); };

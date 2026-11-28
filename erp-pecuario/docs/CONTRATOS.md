@@ -1404,7 +1404,7 @@ PERIODO_BLOQUEADO)}`. Item por tipo:
   documento = nota, as parcelas) e uma dedução por item na conta do tipo (`FinancialService.contaDeducao`: FRETE_VENDA,
   COMISSAO_VENDA, TAXAS_RETENCOES_VENDA), com `retida_pelo_comprador` e um título; todas 100% rateadas pelo mesmo critério;
   `EVENTO_ANIMAIS.valor_individual` = a alocação da receita; PESAGENS (VENDA) só com peso vivo individual; carcaça nunca vira
-  pesagem; `payload_json.deducoes: [{financial_id, tipo}]`. Erros próprios: `VALOR_FORA_DA_FAIXA` (desconto ≥ bruto),
+  pesagem; `payload_json.deducoes: [{financial_id, tipo, retida}]` (a marca `retida` desde a revisão da Fase 4, rodada 3: seção 66.1). Erros próprios: `VALOR_FORA_DA_FAIXA` (desconto ≥ bruto),
   `RETIDA_FORA_DO_RECEBIMENTO` (retida com vencimento que não é de uma parcela da receita), `RETENCAO_MAIOR_QUE_RECEBIMENTO`
   (retidas num dia acima do que o comprador paga nele), os da negociação, das parcelas (`SEM_PARCELAS`: "como a receita da
   venda será recebida") e dos parceiros. Aviso `CARENCIA_ATIVA` (um por animal; `HealthService.carenciaEm` sobre SANIDADE
@@ -4730,7 +4730,7 @@ bloco H usava "competência ≥ a entrada atual": o arrendamento de junho (compe
 |---|---|
 | `passagens(fx, id)`, `passagemEm(fx, id, D)` | As passagens do animal (as do marco zero em diante; sem nenhuma, a histórica); a de D = a última que começou até D |
 | `alocacoesEm(fx, D, so?)` | `{animal_id: [{l, r, a, passagem}]}`: as alocações dos lançamentos com competência até D (os do histórico também) pelo rateio que vale em D, cada uma com a passagem (`passagemNaLista`) |
-| `contas(p, itens, D, venda)` | As contas de uma passagem em D: `aquisicao` (Σ AQUISICAO_ANIMAIS; sem alocação, 0 no nascido e `null` — desconhecido, nunca zero — nos demais), `aquisicao_origem` (a regra da projeção: NEGOCIADO, NAO_SE_APLICA, ABERTURA_INFORMADA/ESTIMADA pelo lançamento do próprio rebanho inicial, DESCONHECIDO), `sanitario`, `alimentacao` (inclui a manutenção e o arrendamento de pasto), `reproducao`, `outros`, `adicionais` (reprodução + outros), `custeio`, `custo_acumulado` (aquisição + custeio; null sem aquisição), `receitas` (RECEITA_VENDA_ANIMAIS + OUTRA_RECEITA), `despesas_venda`, `por_natureza`, `dias` ([entrada, saída) com a saída até D; aberta, o dia D conta), `fechada`, `custo_diario` ({valor = custeio ÷ dias, em centavos, metade para longe do zero; motivo}), `resultado` ({valor, motivo, mensagem?}: só com a passagem fechada em D e o custo de aquisição conhecido — receita − despesas de venda − aquisição − custeio; o morto, −custo acumulado), `margem_arroba` ({valor = resultado ÷ arrobas, arrobas (2 casas), estimado, base, motivo}: só com a passagem fechada em D e o peso do animal na venda) |
+| `contas(p, itens, D, venda)` | As contas de uma passagem em D: `aquisicao` (Σ AQUISICAO_ANIMAIS; sem alocação, 0 no nascido e `null` — desconhecido, nunca zero — nos demais), `aquisicao_origem` (a regra da projeção: NEGOCIADO, NAO_SE_APLICA, ABERTURA_INFORMADA/ESTIMADA pelo lançamento do próprio rebanho inicial, DESCONHECIDO), `sanitario`, `alimentacao` (inclui a manutenção e o arrendamento de pasto), `reproducao`, `outros`, `adicionais` (reprodução + outros), `custeio`, `custo_acumulado` (aquisição + custeio; null sem aquisição), `receitas` (RECEITA_VENDA_ANIMAIS + OUTRA_RECEITA), `despesas_venda`, `por_natureza`, `dias` ([entrada, saída) com a saída até D; aberta, o dia D conta), `fechada`, `custo_diario` ({valor = custeio ÷ dias, em centavos, metade para longe do zero; motivo}), `resultado` ({valor, motivo, mensagem?}: só com a passagem fechada em D e o custo de aquisição conhecido — receita − despesas de venda − aquisição − custeio; o morto, −custo acumulado), `margem_arroba` ({valor = resultado ÷ arrobas, arrobas (2 casas), estimado, base, motivo, mensagem?}: só com a passagem fechada em D e o peso do animal na venda; sem carcaça e sem rendimento na venda, as arrobas pelo peso vivo da linha × `rendimento_carcaca_padrao_pct`, estimadas, base `VIVO_PADRAO` — seção 66.4; sem peso, DADOS_INSUFICIENTES com a frase) |
 | `arrobasNaVenda(repo, p, arrobaKg)` | As arrobas do animal na venda que fechou a passagem: o peso de carcaça da linha ÷ `arroba_kg` (CARCACA, apurado) ou o peso vivo da linha × o rendimento da venda ÷ `arroba_kg` (VIVO, estimado salvo o rendimento APURADO); sem peso na linha, null |
 | `doAnimal(fx, id, D, venda)` | `{passagem, contas, lancamentos (todas as alocações do animal até D, com `passagem_atual`, a conta, a classe, o critério, a base, o rateio que vale e a data dele), anteriores}` |
 | `blocoFicha(tx, L, animal)` | O bloco H (hoje): a mesma conta, com os campos de antes (seção 26) e `classes`, `dias`, `custo_diario`, `margem_arroba`, `saida`, `historica` |
@@ -5955,3 +5955,120 @@ que o aviso é pedido e a aceitá-lo com a justificativa, e as asserções de an
 
 Execuções com o código final: `npm test` 1.069 testes, 1.069 aprovados, 0 falhas (22 min 22 s; as 43 sementes fixas × 60 passos: 1.574 aceitos, 784 recusados, 0 falhas); `npm run ui:check` 254 testes de navegador, 254 aprovados, 0 falhas (11 min 17 s), e a
 estática dentro do orçamento (página inicial montada com 369 KB de 450 KB; Financial 83 KB de 150 KB).
+
+## 66. Conserto da revisão da Fase 4, rodada 3 — `FinancialService` (as marcas de um lançamento só, a composição da base por dias, o depósito do dia, o arrendamento no período do aluguel), `Conciliacao` (`partesPorDias` pela composição gravada), `Rateio` (`composicao_`, `trechosDe`, `FALTA_NO_RATEIO` dos que receberam), `EventService` (`rateio_`: a composição, `RATEIO_SUBSTITUIDO`, `ARRENDAMENTO_FORA_DO_PERIODO`; `transportarBaixas_`: `TIPO_DA_PARCELA_PAGA`; `encontroMudado_`: a frase; o payload `deducoes` com a marca), `Correcao` (`RATEIO.bases` com a composição), `Caixa` (`RETENCAO_MAIOR_QUE_RECEBIMENTO` na baixa, `saldoEm`, `itens_mensagem`), `Custos` (a margem por arroba pelo rendimento padrão), `AuditService` (`avisoDosParametros_`, `PARAMETROS_DO_FECHADO`, a correção de cadastro desde o marco zero, o bloco do histórico), `Timeline` (`semPresenca`), `Config` e `AnimalService` (a justificativa do pedido como a do aviso), `Components` (`UI.tabela` sem cortar, `data-tabela`, o eixo das barras), `Financial` (a paginação das listas, os cartões dos vencidos, a frase dos itens do alerta); `tests/revisao3.fase4.caixa.test.js`, `tests/revisao3.fase4.rateio.test.js`, `tests/revisao3.fase4.telas.test.js`, `tests/ui/revisao3.fase4.test.js`, `tests/apoio-fuzz.js`, `tests/fase2.fuzz.test.js`
+
+16 achados (2 altos, 9 médios e 5 baixos), todos CORRIGIDOS. Cada um tem o teste do caminho, escrito antes do conserto e conferido
+falhando no código de antes (uma cópia do `HEAD` com os testes novos: 7 + 6 + 6 testes de servidor e 4 de navegador). Nenhuma rota
+nova (78), nenhum tipo de evento nem coluna nova; três códigos novos (`TIPO_DA_PARCELA_PAGA`, `RATEIO_SUBSTITUIDO`,
+`ARRENDAMENTO_FORA_DO_PERIODO`); dois campos novos de payload (`VENDA.deducoes[].retida`, `RATEIO.composicao_dias`).
+
+### 66.1 As marcas que só um lançamento grava (achado 1) — `FinancialService.conferirAvulsosETitulos_`
+
+03b, 10.2: `retida_pelo_comprador` = S só na dedução (despesa de venda) de uma VENDA; `ref_event_id` só no LANCAMENTO_FINANCEIRO. A
+integridade (e a trava única, pela mesma `FinancialService.conferir`) acusa como fonte quebrada (reparo impedido): a marca de retida
+fora da dedução da venda (invariante 24: a receita da venda ou o título da compra marcados ficariam sem baixa — PARCELA_RETIDA — e
+fora dos alertas); a referência fora do avulso (invariante 21: mudaria a âncora da passagem em `Conciliacao.fatos`); e a marca da
+dedução diferente da gravada no payload da venda (`payload_json.deducoes[].retida`, gravada desde esta rodada no registro, na
+correção e na importação, pelo mesmo `financeiroVenda_`; a venda gravada antes não a tem e fica sem essa conferência).
+
+### 66.2 A parte de cada passagem pela composição gravada (achado 2) — `Rateio.composicao_`, `Conciliacao.partesPorDias`
+
+O rateio por dias (o critério gravado DIAS_PERMANENCIA) grava no payload a composição da base (`composicao_dias: {inicio (o início
+efetivo do período: o marco zero quando ele começa antes), animais: {animal_id: [[início, dias]]}}`): os trechos de cada animal como
+estavam no dia do rateio, os seguidos juntos (salvo quando o seguinte começa numa entrada do animal no rebanho: outra passagem); o
+animal com um trecho só desde o início efetivo fica de fora (o padrão: `[[inicio, base]]`, `Rateio.trechosDe`). A parte de cada
+passagem em D é a dos trechos que começaram nela (o que não cai em passagem nenhuma vai para a da regra de `passagemNaLista`), pelo
+maior resto; nunca pelos dias recontados em D (regra de tempo (b)(2): o fato congelado — a alocação e a composição da base dela — não
+muda com fato posterior). A volta lançada depois do rateio, a transferência retroativa na passagem nova e a volta com o mês da saída
+fechado não mudam mais a parte (nem o resultado) da passagem encerrada; o rateio fica desatualizado (o alerta BASE_RATEIO) e só um
+rateio novo reparte de outro jeito (CONTRATOS 57 e 65.1). A correção sem mudança do rateio grava a composição do original junto com a
+base (`Correcao 'RATEIO.bases'`). A integridade confere a composição contra as alocações (invariante 25, fonte quebrada): só no rateio
+por dias; o início no período; os trechos de cada animal listado em ordem, sem se sobrepor, dentro do período, somando a base dele; o
+animal fora da lista com a base que cabe no período. O rateio gravado antes da composição continua com os dias contados como em D (a
+regra da rodada 2). O DIRETO (um animal só) não a grava.
+
+### 66.3 O caixa (achados 3, 4, 6 e 13) — `Caixa.tratadorBaixar_`, `EventService.transportarBaixas_`, `encontroMudado_`
+
+- **O depósito do dia não é negativo** (achados 3 e 6): a baixa do recebimento com dedução retida recusa o desconto que deixa o valor
+  pago abaixo do que o comprador desconta nele (`RETENCAO_MAIOR_QUE_RECEBIMENTO`, campo `desconto`, a mesma regra do registro e da
+  correção da venda), na baixa, no lote e na prévia (`parcela.simular`); o depósito zero é aceito. A invariante 24 acusa o
+  recebimento quitado com valor pago abaixo das retidas quitadas com ele.
+- **O lado do pagamento** (achado 4; regra (b)(2)): a correção que troca despesa por receita (ou o contrário) num lançamento com
+  parcela paga é recusada (CONFLICT `TIPO_DA_PARCELA_PAGA`, "… o que saiu do caixa passaria a entrar. Desfaça a baixa antes de trocar a
+  conta."); entre contas do mesmo lado, a baixa vai junto. Desfeita a baixa, a troca é aceita.
+- **A frase do encontro de contas** (achado 13): o recebimento baixado sem dedução retida que a correção passaria a descontar recebe
+  a frase sem "encontro de contas" ("… já foi recebido em … sem nada descontado pelo comprador, e a correção faz o comprador descontar
+  uma dedução nesse dia …").
+
+### 66.4 A margem por arroba (achado 5) — `Custos.arrobasNaVenda`
+
+Sem carcaça e sem rendimento na venda (por kg vivo, por cabeça com o peso), as arrobas do animal na venda saem pelo peso vivo da linha
+× `rendimento_carcaca_padrao_pct` ÷ `arroba_kg`, estimadas (`estimado: true`, base `VIVO_PADRAO`), como o equivalente da revisão da
+venda. Sem peso na venda: `{valor: null, motivo: 'DADOS_INSUFICIENTES', mensagem: 'Sem o peso do animal na venda, a margem por arroba
+não é calculada.'}` (antes, SEM_VALOR_DE_REFERENCIA, que apontava para a tabela de preços). A ficha (bloco H) e a lista usam a mesma
+conta.
+
+### 66.5 O período fechado pelo cadastro (achados 7, 10 e 11) — `AuditService`
+
+- **O parâmetro e a categoria** (achado 7; RN-082, 59.2 e 65.3): o comando que muda um dos `PARAMETROS_DO_FECHADO`
+  (`caixa_saldo_inicial`, `caixa_saldo_inicial_data`, `arroba_kg`, `peso_validade_dias`, `patrimonio_valor_manual_validade_dias`,
+  `rendimento_carcaca_padrao_pct`) ou revê uma categoria (o peso de referência, as faixas; o cadastro sem vigência muda o patrimônio
+  estimado de toda data) compara, pelos retratos de antes e de depois, o saldo de caixa (`Caixa.saldoEm`: a mesma conta do fluxo) e o
+  patrimônio estimado (o valor, as cabeças e as valoradas) no fim de cada mês do marco zero ao fechamento; diferindo, pede
+  PERIODO_BLOQUEADO, um só, com o que muda ("O parâmetro que este comando muda (caixa_saldo_inicial) muda números do período financeiro
+  fechado (até 30/06/2027): o saldo de caixa em 28/02/2027. …"). A trava passa a ler as abas do domínio quando o comando muda um
+  desses parâmetros (sem a checagem inteira de `PARAMETROS_DO_DOMINIO`). O parâmetro que não muda número do fechado (a validade do peso
+  só marca o peso como estimado) não pede.
+- **A correção de cadastro** (achado 11): a correção de cadastro e a de identificação (AJUSTE_INVENTARIO neutro, que vale para todo o
+  histórico: `Timeline.semPresenca`) mexem desde o marco zero, qualquer que seja a data delas (o registro, o estorno e a correção): o
+  `animal.editar` que muda o patrimônio de um mês fechado pede o aviso ("A correção do cadastro que este comando grava vale para todo o
+  histórico do animal e muda números do período financeiro fechado …").
+- **O bloco do histórico** (achado 10): o registro anterior ao marco zero (efeito 0) do bloco importado não entra no aviso do bloco;
+  para os demais, a frase não afirma a mudança ("… concluída a importação, eles podem mudar números do período fechado.").
+- **A justificativa** (achados 7 e 11): no `config.salvar`, no `categoria.salvar` e no `animal.editar`, a justificativa do pedido (o
+  "Motivo da mudança" da tela, a justificativa da correção) vale também como a do aviso do período fechado (`justificativa_aviso`).
+
+### 66.6 O rateio (achados 9, 12 e 14) — `Rateio.bases`, `EventService.rateio_`, `FinancialService` (invariante 25)
+
+- **O valor digitado da abertura** (achado 9): o lançamento do próprio registro (100%) se divide entre os animais que o receberam no
+  registro — os do rateio do próprio evento (`todosDoRegistro`: a lista deles); o saldo de abertura não cobra quem ficou sem valor de
+  abertura (ele continua com o custo desconhecido); na compra e na venda, todos. A frase: "X recebeu parte deste lançamento no
+  registro: ele se divide entre todos os animais que o receberam. …".
+- **O rateio substituído** (achado 12): a correção que leva a data de um rateio para o dia de um re-rateio que veio depois dele na
+  cadeia, ou para depois, é recusada (`RATEIO_SUBSTITUIDO`, campo `event_date`: "Este rateio já foi substituído pelo de 01/07/2027: com
+  a data de 10/07/2027, ele não valeria em data nenhuma. …"), também na prévia. A correção sem mudança de data não é conferida (o
+  estado já existia).
+- **O arrendamento no período do aluguel** (achado 14; 03b, 10.3): o período do rateio do arrendamento fica dentro da competência do
+  lançamento (`ARRENDAMENTO_FORA_DO_PERIODO`); a invariante 25 acusa o rateio gravado fora dele.
+
+### 66.7 As telas (achados 8, 9 da interface e 16) — `Components`, `Financial`, `Caixa`
+
+- **Sem cortar linhas** (achado 8): `UI.tabela` com `semPaginacao` e sem `porPagina` mostra todas as linhas (antes cortava em
+  `itens_por_pagina`, escondendo os botões); no Financeiro, as listas que crescem paginam no aparelho (os títulos, os pagos, o fluxo,
+  os preços, os meses e o histórico do fechamento, as parcelas do lançamento e os itens dos alertas), e o demonstrativo, a série do
+  patrimônio e os grupos aparecem inteiros. Os alertas com mais de 50 itens trazem a frase do servidor (`itens_mensagem`: "Mostrando
+  os 50 primeiros de 65 (e mais 15): os outros estão em "A pagar e a receber".") A raiz da tabela leva `data-tabela` (o id).
+- **Os vencidos do fluxo** (achado 9 da interface): dois cartões, "A pagar vencido" e "A receber vencido", cada um com o número do
+  título dele (`data-indicador` `vencidos-pagar` e `vencidos-receber`).
+- **O eixo das barras** (achado 16): a marca que não cabe com 12 px de folga depois da anterior fica só com a linha da grade (o zero
+  sempre com o rótulo), e a faixa negativa começa no décimo do passo logo abaixo do menor valor (não mais o passo inteiro).
+
+### 66.8 O teste aleatório (achados 2 e 15) — `tests/apoio-fuzz.js`, `tests/fase2.fuzz.test.js`
+
+- **Propriedades, não só o modelo** (achado 2): `oraculoPassagemEncerrada` — depois de um registro novo (fora o RATEIO), de um estorno
+  ou de uma correção que só mexe em datas depois da saída de uma passagem, sem tirar passagem do animal, as contas da passagem
+  encerrada hoje são as de antes; `oraculoComposicao` — a composição gravada por um rateio por dias aceito são os trechos do modelo
+  (as estadas das linhas cruas; na correção que mantém a base, os do original); `custoPorPassagemModelo` reparte pelos trechos gravados
+  (o rateio antigo, pelos dias como em D). A interação da volta (gerador `r5`) às vezes rateia por dias um período que passa da saída
+  antes da volta (a volta, num passo seguinte, cai dentro do período: o caso do achado).
+- **O período fechado pelo cadastro** (achados 7 e 11): o retrato do fechado pela api() (o saldo de cada fim de mês e a série do
+  patrimônio) antes e depois de todo comando de cadastro aceito sem PERIODO_BLOQUEADO é o mesmo (`retratoDoFechado`,
+  `PERIODO:CADASTRO_SEM_AVISO`); o `oraculoPeriodo` modela o saldo inicial do caixa e trata a correção de cadastro desde o marco zero.
+- **O caixa do registro na correção** (achado 4): `oraculoCaixaDoEvento` — a correção aceita não muda o caixa realizado do registro
+  (cada pagamento, com o lado).
+- **As interações da rodada** (`rodada3`): a conta do avulso pago trocada de lado (`TIPO_DA_PARCELA_PAGA`), o rateio substituído
+  corrigido para depois do re-rateio (`RATEIO_SUBSTITUIDO`), o arrendamento rateado fora do aluguel (`ARRENDAMENTO_FORA_DO_PERIODO`); e
+  o desconto grande na baixa do recebimento com retida (`RETENCAO_MAIOR_QUE_RECEBIMENTO`; o depósito zero, aceito).
+- **O falso positivo** (achado 15): a chave das parcelas do evento no b1 depois do comando seguinte (`parcelasDoEventoModelo`) inclui a
+  forma de pagamento (as gêmeas de uma baixa em parte desfeita diferem só por ela); a semente 77700107 entra nas fixas.

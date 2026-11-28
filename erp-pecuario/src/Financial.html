@@ -174,7 +174,7 @@ var TelaFinanceiro = (function () {
   function itensDoAlerta(a) {
     if (a.codigo === 'PARCELA_VENCIDA' || a.codigo === 'PARCELA_A_VENCER') {
       return h('div', null, UI.tabela({
-        id: 'alerta-' + a.codigo.toLowerCase(), rotulo: TITULO_ALERTA[a.codigo], linhas: a.itens, chave: function (x) { return x.parcela_id; }, semPaginacao: true,
+        id: 'alerta-' + a.codigo.toLowerCase(), rotulo: TITULO_ALERTA[a.codigo], linhas: a.itens, chave: function (x) { return x.parcela_id; },
         colunas: [
           { id: 'data_vencimento', rotulo: 'Vencimento', formatar: function (x) { return Fmt.data(x.data_vencimento); } },
           { id: 'lancamento', rotulo: 'Lançamento', valor: function (x) { return x.lancamento; }, formatar: function (x) { return link('financeiro/lancamento/' + x.financial_id, x.lancamento + (x.parcelas_do_lancamento > 1 ? ' (parcela ' + x.parcela_num + ')' : '')); } },
@@ -183,14 +183,15 @@ var TelaFinanceiro = (function () {
           { id: 'valor', rotulo: 'Valor', num: true, formatar: function (x) { return Fmt.dinheiro(x.valor); } },
           { id: 'dias_atraso', rotulo: 'Atraso', valor: function (x) { return x.dias_atraso ? x.dias_atraso + (x.dias_atraso === 1 ? ' dia' : ' dias') : '—'; } },
         ],
-      }).el, h('div', { class: 'acoes' }, link('financeiro/titulos', 'Dar baixa em A pagar e a receber')));
+      }).el, a.itens_mensagem ? UI.nota(a.itens_mensagem, 'info') : null, h('div', { class: 'acoes' }, link('financeiro/titulos', 'Dar baixa em A pagar e a receber')));
     }
     if (a.codigo === 'SALDO_PROJETADO_NEGATIVO') {
       return h('div', null, UI.pares([['Saldo de caixa hoje', Fmt.dinheiro(a.saldo_hoje)], ['Fica negativo em', Fmt.data(a.data) + ' (' + Fmt.dinheiro(a.saldo) + ')'], ['Menor saldo previsto', Fmt.data(a.menor.data) + ' (' + Fmt.dinheiro(a.menor.saldo) + ')']], 'resumo-revisao'),
         h('div', { class: 'acoes' }, link('financeiro/fluxo', 'Ver o fluxo de caixa')));
     }
-    return UI.tabela({
-      id: 'alerta-' + a.codigo.toLowerCase(), rotulo: TITULO_ALERTA[a.codigo] || a.codigo, linhas: a.itens || [], chave: function (x) { return x.financial_id; }, semPaginacao: true,
+    var mais = a.itens_mensagem ? UI.nota(a.itens_mensagem, 'info') : null;
+    var tab = UI.tabela({
+      id: 'alerta-' + a.codigo.toLowerCase(), rotulo: TITULO_ALERTA[a.codigo] || a.codigo, linhas: a.itens || [], chave: function (x) { return x.financial_id; },
       colunas: [
         { id: 'lancamento', rotulo: 'Lançamento', valor: function (x) { return x.lancamento; }, formatar: function (x) { return link('financeiro/lancamento/' + x.financial_id, x.lancamento); } },
         { id: 'data_competencia', rotulo: 'Competência', formatar: function (x) { return x.data_competencia ? Fmt.data(x.data_competencia) : '—'; } },
@@ -198,6 +199,7 @@ var TelaFinanceiro = (function () {
         { id: 'mensagem', rotulo: 'O que houve', valor: function (x) { return x.mensagem || '—'; } },
       ],
     }).el;
+    return mais ? h('div', null, tab, mais) : tab;
   }
   function montarAlertas(el) {
     var vivo = true;
@@ -267,7 +269,7 @@ var TelaFinanceiro = (function () {
         corpo.appendChild(UI.nota('Fechar um mês fecha tudo até o fim dele. Depois, lançar, cancelar, dar ou desfazer baixa, dividir parcela, ratear ou mudar preço com data até lá pede a confirmação com uma justificativa (que fica na auditoria). Reabrir devolve o fechamento à véspera do mês.', 'info'));
         if (r.motivo) { corpo.appendChild(UI.nota(r.mensagem, 'aviso')); return; }
         corpo.appendChild(UI.tabela({
-          id: 'fechamento-meses', rotulo: 'Meses', linhas: r.meses, chave: function (m) { return m.mes; }, semPaginacao: true,
+          id: 'fechamento-meses', rotulo: 'Meses', linhas: r.meses, chave: function (m) { return m.mes; },
           colunas: [
             { id: 'rotulo', rotulo: 'Mês', valor: function (m) { return m.mes; }, formatar: function (m) { return m.rotulo; } },
             { id: 'situacao', rotulo: 'Situação', valor: function (m) { return SITUACAO_MES[m.situacao] || m.situacao; } },
@@ -283,7 +285,7 @@ var TelaFinanceiro = (function () {
           ],
         }).el);
         corpo.appendChild(UI.secao('Histórico do fechamento', r.historico.length ? UI.tabela({
-          id: 'fechamento-historico', rotulo: 'Histórico do fechamento', linhas: r.historico, chave: function (x) { return x.instante + ':' + (x.op_id || ''); }, semPaginacao: true,
+          id: 'fechamento-historico', rotulo: 'Histórico do fechamento', linhas: r.historico, chave: function (x) { return x.instante + ':' + (x.op_id || ''); },
           colunas: [
             { id: 'instante', rotulo: 'Quando', valor: function (x) { return x.instante; }, formatar: function (x) { return Fmt.instante(x.instante); } },
             { id: 'usuario', rotulo: 'Quem', valor: function (x) { return x.usuario || '—'; } },
@@ -452,7 +454,7 @@ var TelaFinanceiro = (function () {
         l.pre_marco_zero ? ['Histórico', 'anterior ao marco zero: sem efeito no caixa'] : null,
       ].filter(Boolean)), { dado: 'lancamento' }));
       corpo.appendChild(UI.secao('Parcelas', o.parcelas.length ? UI.tabela({
-        id: 'parcelas', rotulo: 'Parcelas do lançamento', linhas: o.parcelas, chave: function (x) { return x.parcela_id; }, semPaginacao: true,
+        id: 'parcelas', rotulo: 'Parcelas do lançamento', linhas: o.parcelas, chave: function (x) { return x.parcela_id; },
         colunas: [
           { id: 'parcela_num', rotulo: 'Nº', num: true },
           { id: 'data_vencimento', rotulo: 'Vencimento', formatar: function (x) { return Fmt.data(x.data_vencimento); } },
@@ -542,7 +544,7 @@ var TelaFinanceiro = (function () {
           resumo.appendChild(UI.indicador('A receber', Fmt.dinheiro(t.a_receber), (t.vencido_receber ? 'vencido: ' + Fmt.dinheiro(t.vencido_receber) : 'nada vencido') + (noPeriodo ? ' · vencimento ' + noPeriodo : ''), 'a_receber'));
         }
         var tab = UI.tabela({
-          id: 'titulos', rotulo: pagos ? 'Pagos e recebidos' : 'Títulos em aberto', linhas: r.itens, chave: function (x) { return x.parcela_id; }, semPaginacao: true,
+          id: 'titulos', rotulo: pagos ? 'Pagos e recebidos' : 'Títulos em aberto', linhas: r.itens, chave: function (x) { return x.parcela_id; },
           selecao: pagos ? null : { aoMudar: function (ids) { desenharLote(ids, r.itens); } },
           vazio: { texto: pagos ? 'Nada pago ou recebido com esses filtros.' : 'Nada a pagar nem a receber com esses filtros.' },
           colunas: [
@@ -624,7 +626,9 @@ var TelaFinanceiro = (function () {
         ind.appendChild(UI.indicador('Saldo em ' + Fmt.data(r.data), saldo.texto, saldo.motivo ? r.saldo.mensagem : r.saldo_inicial ? 'a partir do saldo de ' + Fmt.data(r.saldo_inicial.data) : null, 'saldo'));
         ind.appendChild(UI.indicador('Realizado no período', Fmt.dinheiro(r.realizado.liquido), 'entradas ' + Fmt.dinheiro(r.realizado.entradas) + ' · saídas ' + Fmt.dinheiro(r.realizado.saidas), 'realizado'));
         ind.appendChild(UI.indicador('Previsto no período', Fmt.dinheiro(r.previsto.liquido), 'a receber ' + Fmt.dinheiro(r.previsto.entradas) + ' · a pagar ' + Fmt.dinheiro(r.previsto.saidas), 'previsto'));
-        ind.appendChild(UI.indicador('Vencidos em aberto', Fmt.dinheiro(r.vencidos.a_pagar), 'a pagar · a receber ' + Fmt.dinheiro(r.vencidos.a_receber), 'vencidos'));
+        // Um cartão para cada lado (revisão da Fase 4, rodada 3, achado 9): o número grande é o do título dele.
+        ind.appendChild(UI.indicador('A pagar vencido', Fmt.dinheiro(r.vencidos.a_pagar), 'em aberto, vencido antes de ' + Fmt.data(r.data), 'vencidos-pagar'));
+        ind.appendChild(UI.indicador('A receber vencido', Fmt.dinheiro(r.vencidos.a_receber), 'em aberto, vencido antes de ' + Fmt.data(r.data), 'vencidos-receber'));
         corpo.appendChild(ind);
         corpo.appendChild(UI.nota('De ' + Fmt.data(r.de) + ' a ' + Fmt.data(r.ate) + '. Realizado: o que foi pago ou recebido até ' + Fmt.data(r.data) + '. Previsto: as parcelas em aberto, pelo vencimento, de ' + Fmt.data(r.data) + ' em diante; as vencidas antes ficam em "Vencidos" e, no saldo projetado, entram como devidas em ' + Fmt.data(r.data) + '.', 'info'));
         corpo.appendChild(UI.grafico({
@@ -638,7 +642,7 @@ var TelaFinanceiro = (function () {
           }));
         }
         corpo.appendChild(UI.tabela({
-          id: 'fluxo', rotulo: 'Fluxo de caixa por período', linhas: r.periodos, chave: function (p) { return p.inicio; }, semPaginacao: true,
+          id: 'fluxo', rotulo: 'Fluxo de caixa por período', linhas: r.periodos, chave: function (p) { return p.inicio; },
           colunas: [
             { id: 'rotulo', rotulo: 'Período', valor: function (p) { return p.inicio; }, formatar: function (p) { return p.rotulo + ' (' + SITUACAO_PERIODO[p.situacao] + ')'; } },
             { id: 'entradas_r', rotulo: 'Recebido', num: true, valor: function (p) { return p.realizado.entradas; }, formatar: function (p) { return Fmt.dinheiro(p.realizado.entradas); } },
@@ -1114,7 +1118,7 @@ var TelaFinanceiro = (function () {
         }).el, { dado: 'patrimonio-animais' }));
         var precos = h('div', null);
         precos.appendChild(UI.tabela({
-          id: 'patrimonio-precos', rotulo: 'Tabela de preços', linhas: r.precos.todas, chave: function (p) { return p.preco_id; }, semPaginacao: true,
+          id: 'patrimonio-precos', rotulo: 'Tabela de preços', linhas: r.precos.todas, chave: function (p) { return p.preco_id; },
           colunas: [
             { id: 'alvo', rotulo: 'Vale para' },
             { id: 'escopo', rotulo: 'Tipo', valor: function (p) { return p.escopo_rotulo; } },

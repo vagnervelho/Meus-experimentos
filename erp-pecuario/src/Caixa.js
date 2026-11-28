@@ -262,6 +262,10 @@ var Caixa = (function () {
         if (r.p.status !== 'ABERTA') col.erro(det_('ENCONTRO_DESFEITO', 'parcela_id', quem + 'a dedução "' + nomeDoLancamento_(tx, r.fin) + '" deste recebimento já está quitada sem ele. Restaure o backup ou investigue a edição manual.', { indice: i }));
         else if (Utils.dataValida(data) && data < r.fin.data_competencia) col.erro(det_('PAGAMENTO_ANTES_DA_COMPETENCIA', 'data_pagamento', quem + 'a dedução "' + nomeDoLancamento_(tx, r.fin) + '" é de ' + br_(r.fin.data_competencia) + ', depois do recebimento em ' + br_(data) + '.', { indice: i }));
       });
+      // O comprador não desconta mais do que paga no dia (a mesma regra do registro da venda: EventService, RETENCAO_MAIOR_QUE_
+      // RECEBIMENTO; revisão da Fase 4, rodada 3, achados 3 e 6): o desconto da baixa não deixa o depósito negativo.
+      var retido = retidas.reduce(function (s, r) { return s + (r.p.valor || 0); }, 0);
+      if (retidas.length && pago < retido) { col.erro(det_('RETENCAO_MAIOR_QUE_RECEBIMENTO', desconto ? 'desconto' : 'valor', quem + 'o comprador desconta ' + reais_(retido) + ' neste recebimento, mais do que ele paga nele com o desconto de ' + reais_(desconto) + ' (' + reais_(pago) + '): o depósito ficaria negativo. Diminua o desconto, ou corrija a venda.', { indice: i })); return; }
       planos.push({ alvo: alvo, valor: valor, juros: juros, desconto: desconto, pago: pago, forma: forma, parcial: parcial, retidas: retidas });
     });
     if (col.temErros()) return { erros: col.erros };
@@ -515,6 +519,14 @@ var Caixa = (function () {
     if (!si || d < Utils.somaDias(si.data, -1)) return null;
     return si.valor + somar_(mv.pagos, si.data, d).liquido;
   }
+  /**
+   * O saldo de caixa realizado no fim do dia D, como em D (o saldo inicial informado que existe em D mais os pagamentos até D): a
+   * mesma conta do fluxo; null sem o saldo inicial em D. A trava compara o de antes e o de depois do comando nos meses fechados.
+   */
+  function saldoEm(tx, D) {
+    var si = saldoInicialEm_(Config.parametros(tx.repo), D);
+    return si ? saldoRealizado_(si, movimentosEm_(tx, D), D) : null;
+  }
   /** As parcelas em aberto em D que vencem de D em diante (o previsto; as vencidas antes de D ficam à parte). */
   function previstosDesde_(mv, D) {
     return mv.abertos.filter(function (x) { return x.data >= D; });
@@ -724,6 +736,13 @@ var Caixa = (function () {
   var ALERTAS = ['PARCELA_VENCIDA', 'PARCELA_A_VENCER', 'SALDO_PROJETADO_NEGATIVO', 'RATEIO_DESATUALIZADO', 'LANCAMENTO_SEM_CONTA'];
   /** Quantos itens cada alerta lista (o painel mostra só a frase; o Financeiro, os itens). */
   var MAX_ITENS_ALERTA = 50;
+  /**
+   * A frase dos itens que o alerta não traz (revisão da Fase 4, rodada 3, achado 8): com mais de MAX_ITENS_ALERTA, a tela mostra os
+   * primeiros e diz quantos são e onde estão os outros; null quando vêm todos.
+   */
+  function notaDosItens_(n, onde) {
+    return n > MAX_ITENS_ALERTA ? 'Mostrando os ' + MAX_ITENS_ALERTA + ' primeiros de ' + n + ' (e mais ' + (n - MAX_ITENS_ALERTA) + '): ' + onde + '.' : null;
+  }
   /** As abas dos alertas financeiros: os títulos, o caixa, os rateios (a base refeita lê a linha do tempo) e o plano de contas. */
   function leiturasAlertas() {
     return Utils.unicos(leituras().concat(['RATEIOS', 'ALOCACOES_FINANCEIRAS', 'EVENTO_ANIMAIS'], AnimalService.leituras(), Rateio.leituras()));
@@ -761,6 +780,7 @@ var Caixa = (function () {
       codigo: situacao === 'VENCIDOS' ? 'PARCELA_VENCIDA' : 'PARCELA_A_VENCER', nivel: 'AVISO', mensagem: mensagem, n: n,
       ids: itens.map(function (x) { return x.parcela_id; }), entidade: 'PARCELAS', grupo: 'FINANCEIRO', rota: 'financeiro/alertas',
       a_pagar: pagar, a_receber: receber, ate: ate || null, itens: itens.slice(0, MAX_ITENS_ALERTA).map(itemTitulo_),
+      itens_mensagem: notaDosItens_(n, 'os outros estão em "A pagar e a receber"'),
     };
   }
   function nomeLanc_(tx, fin) {
@@ -823,6 +843,7 @@ var Caixa = (function () {
           codigo: 'RATEIO_DESATUALIZADO', nivel: 'AVISO', n: ordem.length, ids: ordem, entidade: 'FINANCEIRO', grupo: 'FINANCEIRO', rota: 'financeiro/alertas',
           mensagem: ordem.length + (ordem.length === 1 ? ' lançamento com o rateio desatualizado' : ' lançamentos com o rateio desatualizado') + ': a base refeita hoje mudou (pesagem, entrada ou saída lançada depois). Rateie de novo por decisão do dono.',
           itens: itens.slice(0, MAX_ITENS_ALERTA),
+          itens_mensagem: notaDosItens_(ordem.length, 'os outros estão na lista dos lançamentos'),
         });
       }
     }
@@ -831,6 +852,7 @@ var Caixa = (function () {
       out.alertas.push({
         codigo: 'LANCAMENTO_SEM_CONTA', nivel: 'ERRO', n: semConta.length, ids: semConta.map(function (f) { return f.financial_id; }), entidade: 'FINANCEIRO', grupo: 'FINANCEIRO', rota: 'financeiro/alertas',
         mensagem: semConta.length + (semConta.length === 1 ? ' lançamento sem conta' : ' lançamentos sem conta') + ' no plano de contas (a conta foi apagada ou mexida na planilha): no resultado, ' + (semConta.length === 1 ? 'ele aparece' : 'eles aparecem') + ' em "Conta sem cadastro". Restaure o plano de contas pelo backup ou investigue a edição manual.',
+        itens_mensagem: notaDosItens_(semConta.length, 'os outros estão na lista dos lançamentos'),
         // A frase de cada item vem do servidor, sem o identificador da conta (revisão da Fase 4, rodada 1, achado 22).
         itens: semConta.slice(0, MAX_ITENS_ALERTA).map(function (f) {
           return {
@@ -865,6 +887,7 @@ var Caixa = (function () {
     consultaTitulos: consultaTitulos,
     listarTitulos: listarTitulos,
     projecao: projecao,
+    saldoEm: saldoEm,
     ALERTAS: ALERTAS,
     leiturasAlertas: leiturasAlertas,
     alertas: alertas,
