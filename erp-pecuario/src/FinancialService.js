@@ -61,6 +61,9 @@ var FinancialService = (function () {
   function inteiroPositivo_(v) {
     return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v > 0;
   }
+  function inteiroNaoNegativo_(v) {
+    return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= 0;
+  }
   /** "de" contraído com o artigo do rótulo: "a compra" → "da compra", "o frete" → "do frete". */
   function de_(rotulo) {
     var m = /^(as|os|a|o) (.*)$/.exec(rotulo || '');
@@ -643,6 +646,8 @@ var FinancialService = (function () {
       if (allocs.length !== 1 && rat.criterio === 'DIRETO') achado(13, 'RATEIOS', rat.rateio_id, 'Rateio DIRETO precisa ter exatamente um animal (tem ' + allocs.length + ').');
     });
     conferirNegocios_(repo, lancs, rateioDe, achado, esc, achadoFonte);
+    conferirMaiorResto_(tx, lancs, achadoFonte);
+    conferirValorIndividual_(tx, achadoFonte, esc);
     conferirAvulsosETitulos_(tx, lancs, rateioDe, achado, esc);
     conferirRateios_(tx, achado, achadoFonte, esc);
     if (repo.carregada('SANIDADE')) {
@@ -670,6 +675,69 @@ var FinancialService = (function () {
       });
     }
     return out;
+  }
+  /**
+   * Invariante 8, o valor de cada alocação (revisão da Fase 4, rodada 1, achados 3 e 5; 07, seção 3.2; RN-078): a alocação é função
+   * determinística das bases gravadas — o maior resto refeito pelo total alocado, pelo critério e pela base de cada animal (com o
+   * desempate pelo código do animal) dá o mesmo valor a cada um, em todo rateio da cadeia de um lançamento que vale (o de hoje e os
+   * substituídos, que valem nas datas de antes do re-rateio). A alocação redistribuída à mão sem mudar a soma nem as bases é a
+   * fonte quebrada: o reparo refaria o custo de aquisição a partir dela (fica impedido).
+   */
+  function conferirMaiorResto_(tx, lancs, achadoFonte) {
+    var repo = tx.repo;
+    var cru = tx.cru;
+    if (!cru || !repo.carregada('ANIMAIS') || typeof repo.rateiosDoLancamento !== 'function') return;
+    lancs.forEach(function (fin) {
+      repo.rateiosDoLancamento(fin.financial_id).forEach(function (r) {
+        var allocs = cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', r.rateio_id);
+        if (!allocs.length || !inteiroNaoNegativo_(r.total_alocado)) return;
+        var vistos = {};
+        var itens = [];
+        var invalida = allocs.some(function (a) {
+          var an = repo.porId('ANIMAIS', a.animal_id) || cru.cruPorId('ANIMAIS', a.animal_id) || {};
+          var chave = an.codigo_interno || a.animal_id;
+          if (vistos[chave] || typeof a.base_valor !== 'number' || !isFinite(a.base_valor) || a.base_valor < 0) return true;
+          vistos[chave] = true;
+          itens.push({ animal_id: a.animal_id, chave: String(chave), base: a.base_valor, nome: an.codigo_interno ? an.codigo_interno + (vazio_(an.brinco) ? '' : ' (brinco ' + an.brinco + ')') : a.animal_id });
+          return false;
+        });
+        // A base repetida, inválida ou a soma que não fecha já têm o achado delas (invariantes 8 e 11).
+        if (invalida || soma_(allocs, 'valor_alocado') !== r.total_alocado) return;
+        var refeito;
+        try { refeito = ratear(r.total_alocado, r.criterio, itens); } catch (e) { if (!Validation.ehAppError(e)) throw e; return; }
+        var porAnimal = Utils.indexarPor(refeito.itens, 'animal_id');
+        var nomes = Utils.indexarPor(itens, 'animal_id');
+        var dif = allocs.filter(function (a) { return porAnimal[a.animal_id] && porAnimal[a.animal_id].valor !== a.valor_alocado; });
+        if (!dif.length) return;
+        var ev = repo.porId('EVENTOS', r.event_id) || cru.cruPorId('EVENTOS', r.event_id) || {};
+        achadoFonte(8, 'RATEIOS', r.rateio_id, 'O rateio de ' + br_(ev.event_date) + ' do lançamento "' + (fin.descricao || fin.financial_id) + '" não fecha pelo maior resto das bases gravadas: ' + dif.slice(0, 4).map(function (a) { return nomes[a.animal_id].nome + ' tem ' + reais_(a.valor_alocado) + ', e as bases dão ' + reais_(porAnimal[a.animal_id].valor); }).join('; ') + (dif.length > 4 ? ' e mais ' + (dif.length - 4) : '') + '. A alocação foi mexida à mão na planilha: restaure o backup ou investigue a edição manual (a divisão só muda por um rateio novo).');
+      });
+    });
+  }
+  /**
+   * Invariante 15, o valor individual da compra e da venda (revisão da Fase 4, rodada 1, achado 3; 03b, seção 13.3): o valor de cada
+   * animal na linha do evento é o que o rateio do próprio evento dá a ele no lançamento principal (o valor dos animais da compra, a
+   * receita da venda). Diferente, a linha ou a alocação foi mexida à mão: fonte quebrada.
+   */
+  function conferirValorIndividual_(tx, achadoFonte, esc) {
+    var repo = tx.repo;
+    if (!repo.carregada('PLANO_CONTAS')) return;
+    [['COMPRA', CONTAS.COMPRA, 'A compra'], ['VENDA', CONTAS.VENDA, 'A venda']].forEach(function (cfg) {
+      repo.vigentes('EVENTOS').forEach(function (ev) {
+        if (ev.event_type !== cfg[0] || (esc && !(esc.eventos && esc.eventos[ev.event_id]))) return;
+        var fin = repo.por('FINANCEIRO', 'event_id', ev.event_id).filter(function (f) { var c = repo.porId('PLANO_CONTAS', f.conta_id); return c && c.codigo === cfg[1]; })[0];
+        if (!fin) return;
+        var rat = rateiosDoProprio_(tx, ev.event_id).filter(function (r) { return r.financial_id === fin.financial_id; })[0];
+        if (!rat) return;
+        var aloc = {};
+        alocacoesDoRateio_(tx, rat.rateio_id).forEach(function (a) { aloc[a.animal_id] = (aloc[a.animal_id] || 0) + (a.valor_alocado || 0); });
+        repo.por('EVENTO_ANIMAIS', 'event_id', ev.event_id).forEach(function (l) {
+          if (typeof l.valor_individual !== 'number' || !(l.animal_id in aloc) || aloc[l.animal_id] === l.valor_individual) return;
+          var an = repo.carregada('ANIMAIS') ? repo.porId('ANIMAIS', l.animal_id) || {} : {};
+          achadoFonte(15, 'EVENTO_ANIMAIS', l.event_animal_id, cfg[2] + ' de ' + br_(ev.event_date) + ': o valor individual de ' + (an.codigo_interno ? an.codigo_interno + (vazio_(an.brinco) ? '' : ' (brinco ' + an.brinco + ')') : l.animal_id) + ' (' + reais_(l.valor_individual) + ') difere do que o rateio do lançamento principal dá a ele (' + reais_(aloc[l.animal_id]) + '). A linha ou a alocação foi mexida à mão na planilha: restaure o backup ou investigue a edição manual.');
+        });
+      });
+    });
   }
   /** Os rateios que o evento gravou (inclusive os que um re-rateio deixou de valer): pelas linhas cruas, quando há acesso cru. */
   function rateiosDoProprio_(tx, eventId) {
