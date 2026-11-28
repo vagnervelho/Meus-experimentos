@@ -71,12 +71,24 @@ var Caixa = (function () {
    * O dia do desdobramento da parcela `p` (as que nasceram dela): o primeiro pagamento entre elas ou, sem pagamento antes, o
    * dia em que foram registradas. null quando nada nasceu dela.
    */
-  function diaDoDesdobramento_(tx, filhas) {
-    var d = null;
+  function diaDoDesdobramento_(tx, filhas, congelado) {
+    var d = vazio_(congelado) ? null : congelado;
     (filhas || []).forEach(function (q) {
-      [diaDo_(tx, q.created_at), q.status === 'LIQUIDADA' ? nulo_(q.data_pagamento) : null].forEach(function (x) { if (x && (d === null || x < d)) d = x; });
+      [vazio_(congelado) ? diaDo_(tx, q.created_at) : null, q.status === 'LIQUIDADA' ? nulo_(q.data_pagamento) : null].forEach(function (x) { if (x && (d === null || x < d)) d = x; });
     });
     return d;
+  }
+  /**
+   * O dia da divisão da parcela `p` (CANCELADA) do lançamento `fin`, com as que nasceram dela (`filhas`). A correção que refez a
+   * cadeia do título (EventService.transportarDesdobramentos_) congela no payload do substituto o dia da divisão do original
+   * (`desdobramentos`: {parcela de origem: dia}): ele fica no lugar do dia do registro das que nasceram dela, que é o da correção
+   * (revisão da Fase 4, rodada 1, achado 1); o primeiro pagamento entre elas continua valendo.
+   */
+  function diaDoDesdobramento(tx, fin, p, filhas) {
+    var ev = fin ? (tx.cru ? tx.cru.cruPorId('EVENTOS', fin.event_id) : tx.repo.porId('EVENTOS', fin.event_id)) : null;
+    var mapa = ev && ev.payload_json && typeof ev.payload_json === 'object' ? ev.payload_json.desdobramentos : null;
+    var cong = mapa && typeof mapa === 'object' && typeof mapa[p.parcela_id] === 'string' && Utils.dataValida(mapa[p.parcela_id]) ? mapa[p.parcela_id] : null;
+    return diaDoDesdobramento_(tx, filhas, cong);
   }
   /**
    * As parcelas do lançamento como estavam no fim do dia D (D vazio = hoje, as que valem): [{p (a linha), paga (até D)}]. A
@@ -92,7 +104,7 @@ var Caixa = (function () {
       if (p.status === 'CANCELADA') {
         // Cancelada sem as do desdobramento: a fonte quebrada (a verificação acusa); não vale.
         if (!f.length) return;
-        var dia = diaDoDesdobramento_(tx, f);
+        var dia = diaDoDesdobramento(tx, fin, p, f);
         if (D === null || (dia !== null && dia <= D)) { f.forEach(expandir); return; }
         out.push({ p: p, paga: false });
         return;
@@ -767,6 +779,7 @@ var Caixa = (function () {
     AGRUPAMENTOS: AGRUPAMENTOS,
     leituras: leituras,
     parcelasEm: parcelasEm,
+    diaDoDesdobramento: diaDoDesdobramento,
     periodos: periodos,
     comandoBaixar: comandoBaixar,
     comandoDesfazerBaixa: comandoDesfazerBaixa,

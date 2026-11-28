@@ -246,7 +246,64 @@ var Rateio = (function () {
     return comparar(gravadas, hoje);
   }
 
+  /**
+   * O comando que troca a cadeia de rateios de um lançamento (o rateio novo, o estorno ou a correção de um rateio) muda algum número
+   * do período financeiro fechado (até `ate` = `fin_bloqueio_ate`)? (RN-082; CONTRATOS, seções 57.3, 59.2 e 64.2.) A regra única do
+   * tratador (EventService) e da trava (AuditService.avisoDosRateios_). `antes` e `depois`: a cadeia na ordem dela (o rateio que vale
+   * numa data é o último com data até ela), cada um {id, data, alocacoes: {animal_id: centavos}}. `saiu(animal_id)`: o animal teve uma
+   * saída do rebanho com data até `ate`. Muda quando, numa data da cadeia (de antes ou de depois) ou na do fechamento:
+   * - até `ate`, o rateio que vale nela é outro (o custo por animal numa data fechada: o rateio que vale em cada data, não só no
+   *   fechamento — o estorno de um rateio datado no período fechado e substituído antes do fechamento também muda);
+   * - depois de `ate`, o valor de um animal que saiu até `ate` é outro no rateio que vale nela (o custo de aquisição e o resultado de
+   *   quem saiu no período fechado são pedidos pelo rateio que vale no dia em que se pede: Conciliacao.aquisicoes_, Custos — o
+   *   re-rateio datado depois do fechamento muda o resultado de um mês fechado).
+   */
+  function mudaNoFechamento(antes, depois, ate, saiu) {
+    if (vazio_(ate)) return false;
+    var valeEm = function (lista, d) { var x = null; (lista || []).forEach(function (c) { if (!vazio_(c.data) && c.data <= d) x = c; }); return x; };
+    var datas = {};
+    datas[ate] = true;
+    (antes || []).concat(depois || []).forEach(function (c) { if (!vazio_(c.data)) datas[c.data] = true; });
+    return Object.keys(datas).sort().some(function (d) {
+      var a = valeEm(antes, d);
+      var b = valeEm(depois, d);
+      if (d <= ate) return (a ? a.id : null) !== (b ? b.id : null);
+      if ((a ? a.id : null) === (b ? b.id : null)) return false;
+      var va = (a && a.alocacoes) || {};
+      var vb = (b && b.alocacoes) || {};
+      var ids = {};
+      Object.keys(va).concat(Object.keys(vb)).forEach(function (id) { ids[id] = true; });
+      return Object.keys(ids).some(function (id) { return (va[id] || 0) !== (vb[id] || 0) && saiu(id); });
+    });
+  }
+  /**
+   * O animal saiu do rebanho entre `desde` e `ate`: uma linha de saída (efeito −1) de evento que vale, do marco zero em diante, com
+   * data no intervalo. `desde` (o primeiro dia a que o rateio do lançamento se refere: a competência, a data-base, o início do
+   * período — `desdeDoLancamento`) deixa de fora a saída de uma passagem anterior (o animal que saiu e voltou: a alocação é da
+   * passagem nova).
+   */
+  function saiuAte(linhas, ate, desde) {
+    return (linhas || []).some(function (l) { return Number(l.efeito) === -1 && l.pre_marco_zero !== true && !vazio_(l.event_date) && l.event_date <= ate && (vazio_(desde) || l.event_date >= desde); });
+  }
+  /** O primeiro dia a que o lançamento e os rateios dele se referem: a competência, a data-base e o início do período de cada rateio. */
+  function desdeDoLancamento(fin, rateios) {
+    var d = fin && !vazio_(fin.data_competencia) ? fin.data_competencia : null;
+    (rateios || []).forEach(function (r) {
+      [r.data_base, r.periodo_inicio].forEach(function (x) { if (!vazio_(x) && (d === null || x < d)) d = x; });
+    });
+    return d;
+  }
+
+  /** A frase do aviso PERIODO_BLOQUEADO do rateio (a mesma no tratador e na trava). */
+  function avisoNoFechamento(lancamento, ate) {
+    return 'O rateio do lançamento "' + lancamento + '", que este comando muda, mexe em números do período financeiro fechado (até ' + br_(ate) + '): o custo por animal de uma data fechada ou o custo e o resultado de quem saiu nele. Confirme com uma justificativa.';
+  }
+
   return {
+    mudaNoFechamento: mudaNoFechamento,
+    avisoNoFechamento: avisoNoFechamento,
+    saiuAte: saiuAte,
+    desdeDoLancamento: desdeDoLancamento,
     specGravado: specGravado,
     desatualizado: desatualizado,
     CRITERIOS: CRITERIOS,

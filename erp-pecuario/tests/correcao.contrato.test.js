@@ -100,8 +100,10 @@ test('a tabela B do contrato (CONTRATOS, 50.4) é a do código: cada valor que a
   // a mesma categoria e o mesmo peso no marco zero).
   // Fuzz das Fases 1 a 4, passada 3 (seção 63.4): entrou IDENTIFICACAO.troca (REGRA: a troca do original com o mesmo animal, número e
   // data não vira VALOR_IGUAL pela troca retroativa de antes para o mesmo número).
-  assert.equal(doCodigo.length, 28);
+  // Revisão da Fase 4, rodada 1 (seção 64.1): entrou PARCELAS.desdobramento (COPIA: a divisão do título do original — a parcela de
+  // origem, o número e o dia da divisão — fica no substituto quando a correção não muda as parcelas).
+  assert.equal(doCodigo.length, 29);
   assert.deepEqual(doContrato, doCodigo);
   const natureza = (n) => doCodigo.filter((x) => x.endsWith(' ' + n)).length;
-  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [14, 8, 6], 'as contagens que o contrato e o registro de alterações citam');
+  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [15, 8, 6], 'as contagens que o contrato e o registro de alterações citam');
 });

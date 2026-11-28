@@ -308,6 +308,48 @@ var Correcao = (function () {
         return { v: { status: 'LIQUIDADA', data_pagamento: p.data_pagamento, valor_pago: p.valor_pago, juros_multa: nulo_(p.juros_multa), desconto: nulo_(p.desconto), forma_pagamento: nulo_(p.forma_pagamento) } };
       },
     },
+    // A divisão do título (revisão da Fase 4, rodada 1, achado 1): a parcela dividida (`parcela.desdobrar` ou a baixa em parte) é
+    // um fato do título, gravado fora do evento, como a baixa. Quando as parcelas do lançamento correspondente do substituto são,
+    // uma a uma, as que valem no original (o mesmo valor, o mesmo vencimento e a mesma situação de pagamento depois do transporte
+    // da baixa), o substituto refaz a cadeia do original: as parcelas de origem (CANCELADA), o número e a origem de cada uma das
+    // que valem e o dia de cada divisão (o do original: Caixa.diaDoDesdobramento). Com o título mudado, nada: as parcelas são as
+    // da correção. n: {financial_id (o do original), parcelas (as do lançamento correspondente no plano do substituto)}.
+    'PARCELAS.desdobramento': {
+      tipo: 'todos', natureza: 'COPIA', de: 'a divisão das parcelas do original (as parcelas de origem, o número e o dia de cada divisão)', depende: 'o lançamento e as parcelas que valem (o valor, o vencimento e a baixa de cada uma)', grava: 'PARCELAS (a de origem CANCELADA; parcela_num e parcela_origem_id das que nasceram dela); EVENTOS.payload_json.desdobramentos (o dia da divisão)',
+      valor: function (c, n) {
+        if (!c.cru || vazio_(n.financial_id) || !Array.isArray(n.parcelas)) return null;
+        if (!linhas_(c, 'FINANCEIRO').some(function (f) { return f.financial_id === n.financial_id; })) return null;
+        var todas = c.cru.cruPor('PARCELAS', 'financial_id', n.financial_id);
+        var filhas = {};
+        todas.forEach(function (q) { if (!vazio_(q.parcela_origem_id)) (filhas[q.parcela_origem_id] = filhas[q.parcela_origem_id] || []).push(q); });
+        var origens = todas.filter(function (q) { return q.status === 'CANCELADA'; });
+        // Sem divisão, nada a refazer; a cancelada sem as que nasceram dela é a fonte quebrada (a verificação acusa): não se copia.
+        if (!origens.length || origens.some(function (q) { return !filhas[q.parcela_id]; })) return null;
+        var folhas = parcelasOrdem_(todas.filter(function (q) { return q.status !== 'CANCELADA'; }));
+        if (folhas.length !== n.parcelas.length) return null;
+        var usadas = {};
+        var mesma = function (a, b) {
+          return a.valor === b.valor && a.data_vencimento === b.data_vencimento && (a.status === 'LIQUIDADA') === (b.status === 'LIQUIDADA')
+            && ['data_pagamento', 'valor_pago', 'juros_multa', 'desconto'].every(function (k) { return nulo_(a[k]) === nulo_(b[k]); });
+        };
+        var pares = [];
+        var todasCasam = folhas.every(function (f) {
+          var q = n.parcelas.filter(function (x) { return !usadas[x.parcela_id] && mesma(f, x) && nulo_(x.forma_pagamento) === nulo_(f.forma_pagamento); })[0]
+            || n.parcelas.filter(function (x) { return !usadas[x.parcela_id] && mesma(f, x); })[0];
+          if (!q) return false;
+          usadas[q.parcela_id] = true;
+          pares.push({ nova: q, parcela_num: f.parcela_num, parcela_origem_id: nulo_(f.parcela_origem_id) });
+          return true;
+        });
+        if (!todasCasam) return null;
+        // As de origem na ordem da cadeia (a raiz antes das que nasceram dela), cada uma com as filhas (o dia da divisão).
+        var porId = {};
+        todas.forEach(function (q) { porId[q.parcela_id] = q; });
+        var nivel = function (q) { var k = 0; for (var x = q; x && !vazio_(x.parcela_origem_id) && k < 100; x = porId[x.parcela_origem_id]) k++; return k; };
+        origens = origens.slice().sort(function (a, b) { return nivel(a) - nivel(b) || (a.parcela_num || 0) - (b.parcela_num || 0) || (a.data_vencimento < b.data_vencimento ? -1 : a.data_vencimento > b.data_vencimento ? 1 : 0); });
+        return { v: { origens: origens.map(function (o) { return { linha: o, filhas: filhas[o.parcela_id], parcela_id: o.parcela_id, parcela_num: o.parcela_num, data_vencimento: o.data_vencimento, valor: o.valor, forma_pagamento: nulo_(o.forma_pagamento), documento: nulo_(o.documento), parcela_origem_id: nulo_(o.parcela_origem_id) }; }), folhas: pares } };
+      },
+    },
     // ENTRADA_INICIAL pela tabela de preços (Fase 4, E4.6; 07, seção 6): o valor de abertura de cada animal que o servidor tirou
     // da tabela no marco zero. Fica o do original enquanto a categoria e o peso do animal no marco zero são os mesmos com o
     // original e com o substituto (o preço gravado depois na tabela não muda o lançamento); o animal sem referência no original

@@ -2142,7 +2142,9 @@ var EventService = (function () {
     }
     if (baseZero) avisoItem_(m, null, 'RATEIO_BASE_ZERO', 'Base zero: ' + b.motivo + '. Nada será alocado, e o lançamento ' + nomeFin + ' fica inteiro como "sem alocar aos animais".');
     // O período fechado: o rateio que valia no fechamento muda (o registro datado até ele; a correção que tira ou põe um).
-    if (rateioMudaNoFechamento_(m, fin.financial_id, original ? original.event_id : null, ev.event_date)) avisoRateioNoFechamento_(m, fin);
+    var alocNova = {};
+    r.itens.forEach(function (x) { alocNova[x.animal_id] = (alocNova[x.animal_id] || 0) + x.valor; });
+    if (rateioMudaNoFechamento_(m, fin.financial_id, original ? original.event_id : null, { data: ev.event_date, alocacoes: alocNova, data_base: dataBase, periodo_inicio: ini })) avisoRateioNoFechamento_(m, fin);
     var estimados = b.estimados || [];
     if (estimados.length) avisoItem_(m, null, 'RATEIO_SEM_PESO', plural_(estimados.length, 'animal entra', 'animais entram') + ' com o peso estimado em ' + br_(dataBase) + ' (pesagem vencida ou o peso de referência da categoria): ' + estimados.slice(0, 8).map(function (x) { return x.quem; }).join(', ') + (estimados.length > 8 ? ' e mais ' + (estimados.length - 8) : '') + '.');
     else if (b.estimadoNoOriginal) avisoItem_(m, null, 'RATEIO_SEM_PESO', 'O rateio continua com as bases estimadas do original (pesagem vencida ou o peso de referência da categoria).');
@@ -2282,6 +2284,46 @@ var EventService = (function () {
       if (!pagasNoPedido[q.parcela_id] || mesmaBaixa[q.parcela_id]) return;
       erroGeral_(m, 'parcelas', 'PAGAMENTO_NA_CORRECAO', 'A parcela de ' + Utils.formatarReais(q.valor) + ' com vencimento em ' + br_(q.data_vencimento) + ' não estava paga no lançamento corrigido: deixe "Já pago em" vazio e dê a baixa em "A pagar e a receber".');
     });
+  }
+
+  /**
+   * A divisão dos títulos na correção (revisão da Fase 4, rodada 1, achado 1; CONTRATOS, seção 64.1): a parcela dividida
+   * (`parcela.desdobrar` ou a baixa em parte) é um fato do título, gravado fora do evento, como a baixa — numa data de antes da
+   * divisão, o título é o de antes (Caixa.parcelasEm). Quando as parcelas do lançamento correspondente do substituto são as que
+   * valem no original (o mesmo valor, o mesmo vencimento e a mesma baixa, uma a uma: a correção não mudou o título), o substituto
+   * refaz a cadeia do original: a parcela de origem CANCELADA (o mesmo número, vencimento e valor), as que nasceram dela apontando
+   * para ela, com o número dela, e o dia de cada divisão congelado no payload (`desdobramentos`: {parcela de origem: dia}) —
+   * `Correcao.congelado('PARCELAS.desdobramento')`, tabela B. Mudado o título (outro valor, vencimento ou número de parcelas), as
+   * parcelas são as da correção, sem a divisão de antes.
+   */
+  function transportarDesdobramentos_(m, ctxEv, linhaEv) {
+    var cru = m.tx.cru;
+    var todasDe = function (fid) { return cru ? cru.cruPor('PARCELAS', 'financial_id', fid) : m.repo.por('PARCELAS', 'financial_id', fid); };
+    var corresp = lancamentosCorrespondentes_(m, ctxEv);
+    var dias = {};
+    m.repo.por('FINANCEIRO', 'event_id', ctxEv.original.event_id).forEach(function (fin) {
+      var novoId = corresp[fin.financial_id] || null;
+      if (!novoId) return;
+      var cad = Correcao.congelado(ctxEv.correcao, 'PARCELAS.desdobramento', { financial_id: fin.financial_id, parcelas: ctxEv.plano.PARCELAS.filter(function (q) { return q.financial_id === novoId; }) });
+      if (!cad) return;
+      var copia = {};
+      cad.v.origens.forEach(function (o) { copia[o.parcela_id] = m.tx.novoId(); });
+      cad.v.origens.forEach(function (o) {
+        ctxEv.plano.PARCELAS.push({
+          parcela_id: copia[o.parcela_id], financial_id: novoId, parcela_num: o.parcela_num, data_vencimento: o.data_vencimento, valor: o.valor, status: 'CANCELADA',
+          forma_pagamento: nulo_(o.forma_pagamento), documento: nulo_(o.documento), parcela_origem_id: vazio_(o.parcela_origem_id) ? null : copia[o.parcela_origem_id],
+        });
+        dias[copia[o.parcela_id]] = Caixa.diaDoDesdobramento(m.tx, fin, o.linha, o.filhas);
+      });
+      cad.v.folhas.forEach(function (f) {
+        f.nova.parcela_num = f.parcela_num;
+        f.nova.parcela_origem_id = vazio_(f.parcela_origem_id) ? null : copia[f.parcela_origem_id];
+      });
+    });
+    if (!Object.keys(dias).length) return;
+    var pj = Object.assign({}, linhaEv.payload_json || {});
+    pj.desdobramentos = dias;
+    linhaEv.payload_json = pj;
   }
 
   // ------------------------------------------------------------------ nascimento ----
@@ -4570,8 +4612,10 @@ var EventService = (function () {
       // O documento do lançamento que a correção tira (sem correspondente no substituto) fica só no evento: a revisão diz.
       ctxEv.anexosSoltos = m.repo.por('ANEXOS', 'event_id', ctxEv.original.event_id).filter(function (a) { return a.status === 'ATIVO' && a.entidade === 'FINANCEIRO' && !correspondentes[a.entity_id]; }).map(function (a) { return a.nome_arquivo; });
     }
-    // A baixa das parcelas pagas do original passa às do substituto (RN-046), antes de validar as linhas.
+    // A baixa das parcelas pagas do original passa às do substituto (RN-046), antes de validar as linhas; depois, a divisão dos
+    // títulos (a cadeia do desdobramento, com o dia dele).
     if (ctxEv.original && !m.col.temErros()) transportarBaixas_(m, ctxEv);
+    if (ctxEv.original && !m.col.temErros()) transportarDesdobramentos_(m, ctxEv, linhaEv);
     if (!m.col.temErros()) validarLinhas_(m, ctxEv.plano, itensPorAnimal);
     if (m.col.temErros()) return { erros: m.col.erros };
     if (m.conflitos.length) throw Validation.erro('CONFLICT', m.conflitos.length === 1 ? m.conflitos[0].mensagem : m.conflitos.length + ' registros já gravados impedem este lançamento.', m.conflitos);
@@ -4660,29 +4704,36 @@ var EventService = (function () {
    * event_date, criterio, total_alocado} | null}, animais (os dos dois rateios), eventos (o criador do lançamento)}.
    */
   /**
-   * O rateio que vale no lançamento na data do fechamento (`fin_bloqueio_ate`) muda com este comando? (Fase 4, E4.3; o mesmo
-   * critério da trava, AuditService.avisoDosRateios_, pedido aqui pelo tratador junto com os outros avisos, numa confirmação
-   * só.) `sai`: o evento RATEIO que deixa de valer (o original da correção, o estornado); `entra`: a data do rateio novo, que
-   * fica no lugar do que sai na ordem da cadeia (ou no fim dela, no registro).
+   * O comando muda algum número do período financeiro fechado pelo rateio do lançamento? (Fase 4, E4.3; revisão da Fase 4, rodada
+   * 1, achados 2, 11, 12, 16 e 17; a regra única de Rateio.mudaNoFechamento, a mesma da trava, AuditService.avisoDosRateios_, pedida
+   * aqui pelo tratador junto com os outros avisos, numa confirmação só.) `sai`: o evento RATEIO que deixa de valer (o original da
+   * correção, o estornado); `entra`: {data, alocacoes: {animal_id: centavos}} do rateio novo, que fica no lugar do que sai na ordem
+   * da cadeia (ou no fim dela, no registro).
    */
   function rateioMudaNoFechamento_(m, financialId, sai, entra) {
     var ate = m.params.fin_bloqueio_ate;
     if (vazio_(ate)) return false;
     var cru = m.tx.cru;
-    var lista = m.repo.rateiosDoLancamento(financialId).map(function (r) { return { id: r.rateio_id, ev: r.event_id, data: (cru.cruPorId('EVENTOS', r.event_id) || {}).event_date }; });
-    var naData = function (l) { var x = null; l.forEach(function (c) { if (!vazio_(c.data) && c.data <= ate) x = c.id; }); return x; };
+    var lista = m.repo.rateiosDoLancamento(financialId).map(function (r) {
+      var al = {};
+      cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', r.rateio_id).forEach(function (a) { al[a.animal_id] = (al[a.animal_id] || 0) + (a.valor_alocado || 0); });
+      return { id: r.rateio_id, ev: r.event_id, data: (cru.cruPorId('EVENTOS', r.event_id) || {}).event_date, alocacoes: al };
+    });
     var depois = [];
     var posto = false;
+    var novo = entra ? { id: '(novo)', data: entra.data, alocacoes: entra.alocacoes || {} } : null;
     lista.forEach(function (c) {
       if (c.ev !== sai) { depois.push(c); return; }
-      if (entra) depois.push({ id: '(novo)', data: entra });
+      if (novo) depois.push(novo);
       posto = true;
     });
-    if (entra && !posto) depois.push({ id: '(novo)', data: entra });
-    return naData(lista) !== naData(depois);
+    if (novo && !posto) depois.push(novo);
+    var fin = cru.cruPorId('FINANCEIRO', financialId);
+    var desde = Rateio.desdeDoLancamento(fin, m.repo.rateiosDoLancamento(financialId).concat(entra ? [{ data_base: entra.data_base, periodo_inicio: entra.periodo_inicio }] : []));
+    return Rateio.mudaNoFechamento(lista, depois, ate, function (id) { return Rateio.saiuAte(m.f.linhas(id), ate, desde); });
   }
   function avisoRateioNoFechamento_(m, fin) {
-    avisoItem_(m, null, 'PERIODO_BLOQUEADO', 'O rateio do lançamento "' + nomeLancamento_(m, fin) + '", que este comando muda, vale dentro do período financeiro fechado (até ' + br_(m.params.fin_bloqueio_ate) + '). Confirme com uma justificativa.');
+    avisoItem_(m, null, 'PERIODO_BLOQUEADO', Rateio.avisoNoFechamento(nomeLancamento_(m, fin), m.params.fin_bloqueio_ate));
   }
   function rateioDoEstorno_(m, alvo) {
     var cru = m.tx.cru;

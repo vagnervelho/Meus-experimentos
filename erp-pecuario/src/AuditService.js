@@ -2567,31 +2567,48 @@ var AuditService = (function () {
     return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: 'O preço de referência que este comando grava vale a partir de ' + br_(achado.data) + ', dentro do período financeiro fechado (até ' + br_(params.fin_bloqueio_ate) + '): ele muda o patrimônio de datas já fechadas. Confirme com uma justificativa.' })];
   }
   /**
-   * O rateio do período fechado (RN-082; Fase 4, E4.3; CONTRATOS, seção 57): o comando que muda o rateio que vale num lançamento
-   * na data do fechamento (`fin_bloqueio_ate`) — o rateio novo datado até ela, o estorno ou a correção de um rateio datado até
-   * ela — muda o custo por animal do período fechado e pede PERIODO_BLOQUEADO, um só. O rateio datado depois do fechamento
-   * não muda nada que se pede numa data até ele (o rateio vigente numa data: Repository.rateioEm).
+   * O rateio do período fechado (RN-082; Fase 4, E4.3; CONTRATOS, seções 57.3 e 64.2): o comando que troca a cadeia de rateios de um
+   * lançamento de modo que mude um número do período fechado — o rateio que vale numa data até `fin_bloqueio_ate`, ou o valor de um
+   * animal que saiu até ela no rateio que vale depois (o custo e o resultado de quem saiu no período fechado) — pede
+   * PERIODO_BLOQUEADO, um só, pela regra única de Rateio.mudaNoFechamento (a mesma do tratador).
    */
   function avisoDosRateios_(t, params) {
     var ate = params.fin_bloqueio_ate;
     var antes = t.antes.repo;
     var depois = t.depois.repo;
-    if (!antes.carregada('RATEIOS') || typeof antes.rateioEm !== 'function') return [];
+    if (!antes.carregada('RATEIOS') || typeof antes.rateiosDoLancamento !== 'function') return [];
     var fins = {};
     var lote = t.lote || {};
     (lote.RATEIOS || []).forEach(function (r) { fins[r.financial_id] = true; });
     (lote.EVENTOS || []).forEach(function (e) { if (!vazio_(e.reversal_of_event_id)) t.antes.cru.cruPor('RATEIOS', 'event_id', e.reversal_of_event_id).forEach(function (r) { fins[r.financial_id] = true; }); });
+    var cadeia = function (lado, fid) {
+      return lado.repo.rateiosDoLancamento(fid).map(function (r) {
+        var al = {};
+        lado.cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', r.rateio_id).forEach(function (a) { al[a.animal_id] = (al[a.animal_id] || 0) + (a.valor_alocado || 0); });
+        return { id: r.rateio_id, data: (lado.cru.cruPorId('EVENTOS', r.event_id) || {}).event_date, alocacoes: al };
+      });
+    };
+    var saidas = {};
+    var desde = null;
+    var saiu = function (id) {
+      if (!((id + '|' + desde) in saidas)) {
+        var linhas = depois.carregada('EVENTO_ANIMAIS') ? depois.por('EVENTO_ANIMAIS', 'animal_id', id).map(function (l) {
+          var ev = depois.porId('EVENTOS', l.event_id);
+          return ev ? { efeito: l.efeito_inventario, event_date: ev.event_date, pre_marco_zero: ev.pre_marco_zero === true } : null;
+        }).filter(Boolean) : [];
+        saidas[id + '|' + desde] = Rateio.saiuAte(linhas, ate, desde);
+      }
+      return saidas[id + '|' + desde];
+    };
     var mexido = null;
     Object.keys(fins).sort().forEach(function (fid) {
       if (mexido) return;
-      var a = antes.rateioEm(fid, ate);
-      var d = depois.rateioEm(fid, ate);
-      if ((a ? a.rateio_id : null) !== (d ? d.rateio_id : null)) mexido = t.depois.cru.cruPorId('FINANCEIRO', fid) || { financial_id: fid };
+      desde = Rateio.desdeDoLancamento(t.depois.cru.cruPorId('FINANCEIRO', fid) || t.antes.cru.cruPorId('FINANCEIRO', fid), antes.rateiosDoLancamento(fid).concat(depois.rateiosDoLancamento(fid)));
+      if (Rateio.mudaNoFechamento(cadeia(t.antes, fid), cadeia(t.depois, fid), ate, saiu)) mexido = t.depois.cru.cruPorId('FINANCEIRO', fid) || { financial_id: fid };
     });
     if (!mexido) return [];
-    var oque = 'O rateio do lançamento "' + (mexido.descricao || mexido.natureza || mexido.financial_id) + '", que este comando muda,';
-    var a0 = FinancialService.avisoPeriodo(params, ate, oque);
-    return a0 ? [Validation.detalhe({ codigo: a0.codigo, campo: 'justificativa_aviso', mensagem: oque + ' vale dentro do período financeiro fechado (até ' + br_(ate) + '). Confirme com uma justificativa.' })] : [];
+    var a0 = FinancialService.avisoPeriodo(params, ate, '-');
+    return a0 ? [Validation.detalhe({ codigo: a0.codigo, campo: 'justificativa_aviso', mensagem: Rateio.avisoNoFechamento(mexido.descricao || mexido.natureza || mexido.financial_id, ate) })] : [];
   }
   /**
    * Avisos da trava (CONTRATOS, seção 10.5, item 6, e seção 59.2): o que o ESTADO RESULTANTE pede confirmar, por qualquer

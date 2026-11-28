@@ -2471,6 +2471,43 @@ const rateaveis = (S) => S.t.FINANCEIRO.filter((f) => S.vig.get(f.event_id) && N
 /** Os custos compartilhados (o avulso, o frete, o custo do manejo): os que não são 100% dos animais do próprio registro. */
 const livresParaRatear = (S) => rateaveis(S).filter((x) => CEM_TIPOS.indexOf((S.ev.get(x.event_id) || {}).event_type) < 0 && x.natureza !== 'AQUISICAO_ANIMAIS');
 /** O rateio que vale no lançamento numa data D (sem D, hoje), pelas linhas cruas: o do evento vigente mais adiante na ordem da cadeia. */
+/**
+ * O rateio do lançamento `fid` mudou um número do período fechado (até `ate`) entre o estado A e o S? (revisão da Fase 4, rodada 1,
+ * achados 2, 11, 12, 16 e 17; CONTRATOS, seção 64.2), pelas linhas cruas: em cada data da cadeia (de antes ou de depois) e na do
+ * fechamento, até `ate` o rateio que vale nela é outro (o custo por animal de uma data fechada); depois de `ate`, o valor de um
+ * animal que saiu do rebanho entre o primeiro dia a que o lançamento se refere (a competência, a data-base e o início do período
+ * dos rateios) e `ate` é outro no rateio que vale nela (o custo e o resultado de quem saiu no período fechado, pedidos depois).
+ * Devolve o porquê, ou null.
+ */
+function rateioMexeNoFechadoModelo(A, S, fid, ate) {
+  const cadeia = (X) => X.t.RATEIOS.filter((r) => r.financial_id === fid && X.vig.get(r.event_id)).map((r) => {
+    const e = X.ev.get(r.event_id);
+    const al = {};
+    X.t.ALOCACOES_FINANCEIRAS.forEach((a) => { if (a.rateio_id === r.rateio_id) al[a.animal_id] = (al[a.animal_id] || 0) + a.valor_alocado; });
+    return { r, data: e.event_date, o: [X.raiz(e), e.event_seq], al };
+  }).sort((x, y) => x.o[0] - y.o[0] || x.o[1] - y.o[1]);
+  const ca = cadeia(A);
+  const cs = cadeia(S);
+  const valeEm = (c, d) => { let x = null; c.forEach((y) => { if (y.data <= d) x = y; }); return x; };
+  const f = S.t.FINANCEIRO.find((x) => x.financial_id === fid) || A.t.FINANCEIRO.find((x) => x.financial_id === fid);
+  let desde = f ? f.data_competencia : null;
+  ca.concat(cs).forEach((c) => [c.r.data_base, c.r.periodo_inicio].forEach((x) => { if (x && (!desde || x < desde)) desde = x; }));
+  const saiu = (id) => (S.porAnimal.get(id) || []).some((l) => l.efeito === -1 && !l.pre && l.data <= ate && (!desde || l.data >= desde));
+  const datas = Array.from(new Set([ate].concat(ca.map((c) => c.data), cs.map((c) => c.data)))).sort();
+  for (const d of datas) {
+    const a = valeEm(ca, d);
+    const b = valeEm(cs, d);
+    const ia = a ? a.r.rateio_id : null;
+    const ib = b ? b.r.rateio_id : null;
+    if (ia === ib) continue;
+    if (d <= ate) return 'o rateio que vale em ' + d + ' (fechado)';
+    const va = a ? a.al : {};
+    const vb = b ? b.al : {};
+    const quem = Array.from(new Set(Object.keys(va).concat(Object.keys(vb)))).filter((id) => (va[id] || 0) !== (vb[id] || 0) && saiu(id));
+    if (quem.length) return 'o custo de quem saiu no fechado (' + quem.join(', ') + ') no rateio que vale em ' + d;
+  }
+  return null;
+}
 function rateioModelo(S, fid, D) {
   const f = S.t.FINANCEIRO.find((x) => x.financial_id === fid);
   if (!f || !S.vig.get(f.event_id)) return null;
@@ -5092,12 +5129,11 @@ function digitalPagamentos(S, D) {
   return lembrarTempo(S, 'P|' + D, () => {
     const filhas = new Map();
     S.t.PARCELAS.forEach((p) => { if (p.parcela_origem_id) (filhas.get(p.parcela_origem_id) || filhas.set(p.parcela_origem_id, []).get(p.parcela_origem_id)).push(p); });
-    const dia = (ps) => ps.map((q) => [q.created_at ? diaNoFuso(q.created_at) : null, q.status === 'LIQUIDADA' ? q.data_pagamento : null]).reduce((a, b) => a.concat(b), []).filter(Boolean).sort()[0] || null;
     const out = [];
     S.t.PARCELAS.forEach((p) => {
       if (p.status === 'LIQUIDADA' && p.data_pagamento && p.data_pagamento <= D) out.push(p.parcela_id + ':P:' + [p.data_pagamento, p.valor_pago, p.juros_multa || 0, p.desconto || 0, p.forma_pagamento || ''].join('/'));
       const f = filhas.get(p.parcela_id);
-      const d = f && dia(f);
+      const d = f && diaDaDivisaoModelo(S, p, f);
       if (d && d <= D) out.push(p.parcela_id + ':D:' + f.map((q) => q.parcela_id + '/' + q.valor + '/' + q.data_vencimento).sort().join(','));
     });
     return out.sort().join('|');
@@ -5228,7 +5264,13 @@ function bateriaTempo(sis, T, opcoes) {
   if (quer('tit')) {
     ['ABERTOS', 'PAGOS'].forEach((sit) => {
       const r = chamar('financeiro.titulos', dd('data', { situacao: sit }));
-      add('tit', 'tit:' + sit, r && r.recusa ? r : Object.assign(sem(r, ['hoje', 'itens']), { itens: (r.itens || []).map((x) => sem(x, ['acoes'])) }));
+      // No b4 da correção (revisão da Fase 4, rodada 1, achado 1), sem os identificadores, que a correção sem mudança regrava (as
+      // parcelas e os lançamentos novos), com os itens em ordem canônica; o número da parcela fica (a cadeia do título dividido é
+      // refeita no substituto com o número de cada uma).
+      const canon = (x) => JSON.stringify(x);
+      const itens = (r && r.itens || []).map((x) => sem(x, o.grupos ? ['acoes', 'parcela_id', 'financial_id', 'event_id'] : ['acoes']));
+      if (o.grupos) itens.sort((x, y) => (canon(x) < canon(y) ? -1 : canon(x) > canon(y) ? 1 : 0));
+      add('tit', 'tit:' + sit, r && r.recusa ? r : Object.assign(sem(r, ['hoje', 'itens']), { itens }));
     });
   }
   // 12. O resultado e os custos em D (Fase 4, E4.4 e E4.5; CONTRATOS, seção 58): o demonstrativo do ano de D até D (com o detalhe
@@ -5794,7 +5836,7 @@ function soContagemPosterior(r) {
   return !!r.error && r.error.code === 'CONFLICT' && det.length > 0 && det.every((d) => d.codigo === 'CONTAGEM_POSTERIOR');
 }
 /** As consultas da bateria da viagem no tempo em D (sem a lista dos lançamentos, conferida à parte pela lista dos que valem). */
-const GRUPOS_B4 = new Set(['pos', 'posA', 'eleg', 'pasto', 'pastos', 'painel', 'perm', 'agenda', 'ind', 'mat', 'matE', 'desemp', 'dash', 'ficha', 'conc', 'res', 'custo', 'custoP', 'alert', 'per', 'pat']);
+const GRUPOS_B4 = new Set(['pos', 'posA', 'eleg', 'pasto', 'pastos', 'painel', 'perm', 'agenda', 'ind', 'mat', 'matE', 'desemp', 'dash', 'ficha', 'conc', 'res', 'custo', 'custoP', 'alert', 'per', 'pat', 'fluxo', 'tit']);
 function bateriaCorrecao(sis, S, D) {
   const vivos = Array.from(S.animais.values()).filter((a) => a.situacao_cadastral !== 'EXTERNO').sort((a, b) => cmp(a.codigo_interno || '', b.codigo_interno || ''));
   const T = {
@@ -6771,11 +6813,11 @@ function oraculoPeriodo(cmd, A, S, pedidos) {
     S.t.RATEIOS.forEach((r) => { const e = S.ev.get(r.event_id); if (e && e.event_type === 'RATEIO') fins.add(r.financial_id); });
     Array.from(fins).sort().forEach((fid) => {
       if (mexidos.length) return;
-      const a = rateioModelo(A, fid, ate);
-      const b = rateioModelo(S, fid, ate);
-      if ((a ? a.rateio_id : null) !== (b ? b.rateio_id : null)) mexidos.push('rateio do lançamento ' + fid + ' em ' + ate);
+      const m = rateioMexeNoFechadoModelo(A, S, fid, ate);
+      if (m) mexidos.push('rateio do lançamento ' + fid + ': ' + m);
     });
     if (mexidos.length) contar('período fechado: rateio que vale numa data fechada mudou');
+    if (mexidos.length && /quem saiu/.test(mexidos[0])) contar('período fechado: rateio de depois que muda o custo de quem saiu no fechado');
   }
   // Fase 4, E4.2 (RN-082; 03b, seção 11): a baixa dada, desfeita ou mudada com o pagamento (o de antes ou o de depois) até a
   // data do período fechado, de lançamento que já existia.
@@ -9069,6 +9111,19 @@ function preparoF4P3(sis, S, r4, qual) {
  * da divisão (o primeiro pagamento das que nasceram dela ou o dia em que elas foram registradas, no fuso da fazenda) e, depois, as
  * que nasceram dela; paga em D é a paga com o pagamento até D. [{p, paga}].
  */
+/**
+ * O dia da divisão da parcela `p` (CANCELADA) com as que nasceram dela (`f`), pelas linhas cruas: o primeiro pagamento entre elas
+ * ou o dia em que elas foram registradas, no fuso da fazenda — ou, no substituto que refez a cadeia do título na correção, o dia
+ * da divisão do original, congelado no payload dele (`desdobramentos`; revisão da Fase 4, rodada 1, achado 1).
+ */
+function diaDaDivisaoModelo(S, p, f) {
+  const fin = S.t.FINANCEIRO.find((x) => x.financial_id === p.financial_id);
+  const ev = fin && S.ev.get(fin.event_id);
+  const cong = ev && ev.payload_json && ev.payload_json.desdobramentos ? ev.payload_json.desdobramentos[p.parcela_id] || null : null;
+  let dia = cong;
+  f.forEach((q) => [cong ? null : q.created_at ? diaNoFuso(String(q.created_at)) : null, q.status === 'LIQUIDADA' ? q.data_pagamento || null : null].forEach((x) => { if (x && (dia === null || x < dia)) dia = x; }));
+  return dia;
+}
 function parcelasEmModelo(S, fid, D) {
   const por = S._parcelasPor || (S._parcelasPor = O.agrupar(S.t.PARCELAS, 'financial_id'));
   const todas = por.get(fid) || [];
@@ -9078,8 +9133,7 @@ function parcelasEmModelo(S, fid, D) {
     const f = filhas.get(p.parcela_id) || [];
     if (p.status === 'CANCELADA') {
       if (!f.length) return;
-      let dia = null;
-      f.forEach((q) => [q.created_at ? diaNoFuso(String(q.created_at)) : null, q.status === 'LIQUIDADA' ? q.data_pagamento || null : null].forEach((x) => { if (x && (dia === null || x < dia)) dia = x; }));
+      const dia = diaDaDivisaoModelo(S, p, f);
       if (dia !== null && dia <= D) f.forEach(expandir); else out.push({ p, paga: false });
       return;
     }
