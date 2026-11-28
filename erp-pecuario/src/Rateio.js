@@ -160,6 +160,7 @@ var Rateio = (function () {
         comDias[x.animal_id] = true;
         item(a, x.dias);
       });
+      out.composicao = composicao_(L, dp);
       if (s.escopo_tipo === 'LISTA') {
         escopo.ref.forEach(function (id) { if (!comDias[id]) prob('FORA_DO_ESCOPO', 'animais', nome_(animal_(L, id)) + ' não esteve no rebanho de ' + br_(s.periodo_inicio) + ' a ' + br_(s.periodo_fim) + ': tire-o da lista.', id); });
       }
@@ -202,6 +203,38 @@ var Rateio = (function () {
     });
     if (!out.itens.length && !out.problemas.length) out.motivo = 'nenhum animal ' + onde_(L, s) + ' em ' + br_(D);
     return out;
+  }
+  /**
+   * A composição da base por dias de permanência (revisão da Fase 4, rodada 3, achado 2; regra de tempo (b)(2)): de cada animal, os
+   * trechos [início, dias] em que os dias da base foram contados, como estavam no dia do rateio. A parte de cada passagem do animal que
+   * saiu e voltou é a dos trechos que começaram nela (Conciliacao.partesPorDias), e um fato lançado depois — a volta, a transferência
+   * retroativa — não muda a parte da passagem encerrada (o rateio fica desatualizado, com o alerta, e nunca é refeito em silêncio).
+   * Os trechos seguidos se juntam, salvo quando o seguinte começa numa entrada do animal no rebanho (outra passagem). O animal com um
+   * trecho só, desde o início do período (o efetivo: o marco zero, quando o período começa antes), fica de fora: é o padrão.
+   * {inicio (o início efetivo), animais: {animal_id: [[início, dias]]}}.
+   */
+  function composicao_(L, dp) {
+    var entradas = {};
+    L.f.todasAsLinhas().forEach(function (x) { if (x.efeito === 1 && !vazio_(x.event_date)) (entradas[x.animal_id] = entradas[x.animal_id] || {})[x.event_date] = true; });
+    var out = { inicio: dp.inicio_efetivo, animais: {} };
+    dp.itens.forEach(function (x) {
+      var trechos = [];
+      (x.intervalos || []).slice().sort(function (p, q) { return p.inicio < q.inicio ? -1 : p.inicio > q.inicio ? 1 : 0; }).forEach(function (iv) {
+        var ult = trechos[trechos.length - 1];
+        if (ult && Utils.somaDias(ult.fim, 1) === iv.inicio && !(entradas[x.animal_id] || {})[iv.inicio]) { ult.fim = iv.fim; ult.dias += iv.dias; } else trechos.push({ inicio: iv.inicio, fim: iv.fim, dias: iv.dias });
+      });
+      if (trechos.length === 1 && trechos[0].inicio === out.inicio) return;
+      out.animais[x.animal_id] = trechos.map(function (t) { return [t.inicio, t.dias]; });
+    });
+    return out;
+  }
+  /**
+   * Os trechos da composição de um animal (o padrão: um trecho do início efetivo com a base inteira), ou null sem composição.
+   */
+  function trechosDe(composicao, animalId, base) {
+    if (!composicao || typeof composicao !== 'object' || !composicao.animais) return null;
+    var t = composicao.animais[animalId];
+    return Array.isArray(t) ? t : [[composicao.inicio, base]];
   }
   /**
    * A base gravada × a recalculada hoje (03b, seção 12.3: "rateio desatualizado"; nunca recalcula em silêncio). `alocacoes`:
@@ -321,6 +354,7 @@ var Rateio = (function () {
     leituras: leituras,
     descrever: descrever,
     bases: bases,
+    trechosDe: trechosDe,
     comparar: comparar,
   };
 })();

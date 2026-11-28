@@ -2162,6 +2162,7 @@ var EventService = (function () {
       b = { itens: [], motivo: cong.v.motivo, estimados: [], problemas: [] };
       cong.v.itens.forEach(function (x) { var a = m.repo.porId('ANIMAIS', x.animal_id) || cru.cruPorId('ANIMAIS', x.animal_id) || {}; b.itens.push({ animal_id: x.animal_id, chave: a.codigo_interno || x.animal_id, base: x.base, estimado: false, quem: nomeAnimal_(a) }); });
       b.estimadoNoOriginal = cong.v.estimado === true;
+      b.composicao = cong.v.composicao || null;
     } else b = Rateio.bases(L, spec);
     b.problemas.forEach(function (p) { campoRateio_(m, p.animal_id && comLista ? 'animais_rateio' : p.campo, p.codigo, p.mensagem, p.animal_id); });
     if (m.col.temErros()) return;
@@ -2189,6 +2190,10 @@ var EventService = (function () {
       erroGeral_(m, 'criterio', 'RATEIO_INVALIDO', e.message);
       return;
     }
+    // A composição da base por dias (os trechos de cada animal no dia do rateio; na correção sem mudança, a do original): a parte de
+    // cada passagem de quem saiu e voltou é dela, e um fato lançado depois não a muda (revisão da Fase 4, rodada 3, achado 2). O
+    // rateio com um animal só (DIRETO) grava a base em valor e não se reparte.
+    ctxEv.composicaoDias = r.criterio === 'DIAS_PERMANENCIA' && r.itens.length && b.composicao ? b.composicao : null;
     if (baseZero) avisoItem_(m, null, 'RATEIO_BASE_ZERO', 'Base zero: ' + b.motivo + '. Nada será alocado, e o lançamento ' + nomeFin + ' fica inteiro como "sem alocar aos animais".');
     // O período fechado: o rateio que valia no fechamento muda (o registro datado até ele; a correção que tira ou põe um).
     var alocNova = {};
@@ -4351,7 +4356,8 @@ var EventService = (function () {
     });
     ev.partner_id = c.partner_id;
     ev.total_value = bruto;
-    ctxEv.deducoes = feitas.map(function (x) { return { financial_id: x.financial_id, tipo: x.tipo }; });
+    // O tipo de cada dedução e a marca de descontada pelo comprador (a integridade confere a marca do lançamento contra esta).
+    ctxEv.deducoes = feitas.map(function (x) { return { financial_id: x.financial_id, tipo: x.tipo, retida: x.retida === true }; });
     resumoFinanceiro_(m, ctxEv, lancs, planejados);
     // Por animal, a receita e as deduções separadas (não se somam: uma é entrada, a outra saída).
     var receitaDe = Utils.indexarPor(principal.rateio.itens, 'animal_id');
@@ -4704,6 +4710,8 @@ var EventService = (function () {
       // O motivo da base zero à parte da justificativa do dono (revisão da Fase 4, rodada 2, achado 10): a entrada da correção tira
       // exatamente o prefixo "Base zero: <motivo>." da justificativa gravada, sem reconhecer o motivo no texto livre.
       motivo_base_zero: ctxEv.tipo === 'RATEIO' && ctxEv.rateio && ctxEv.rateio.base_zero ? ctxEv.rateio.motivo : null,
+      // A composição da base por dias de permanência (Rateio.bases; revisão da Fase 4, rodada 3, achado 2).
+      composicao_dias: ctxEv.tipo === 'RATEIO' && ctxEv.composicaoDias ? ctxEv.composicaoDias : null,
     };
     ev.payload_json = payload_(m, ctxEv, extra);
     var itensPorAnimal = {};

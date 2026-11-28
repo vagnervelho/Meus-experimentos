@@ -648,7 +648,7 @@ var FinancialService = (function () {
     conferirNegocios_(repo, lancs, rateioDe, achado, esc, achadoFonte);
     conferirMaiorResto_(tx, lancs, achadoFonte);
     conferirValorIndividual_(tx, achadoFonte, esc);
-    conferirAvulsosETitulos_(tx, lancs, rateioDe, achado, esc);
+    conferirAvulsosETitulos_(tx, lancs, rateioDe, achado, esc, achadoFonte);
     conferirRateios_(tx, achado, achadoFonte, esc);
     if (repo.carregada('SANIDADE')) {
       Utils.unicos(repo.vigentes('SANIDADE').map(function (x) { return x.event_id; })).forEach(function (eid) {
@@ -807,12 +807,51 @@ var FinancialService = (function () {
       if (conta && conta.codigo === 'ARRENDAMENTO_PASTO' && (crit !== 'DIAS_PERMANENCIA' || r.escopo_tipo !== 'PASTO' || r.escopo_ref !== fin.pasture_id)) achado(25, 'RATEIOS', r.rateio_id, 'O arrendamento ' + nome + ' se rateia pelos dias de permanência no pasto arrendado.');
       var porPeriodo = crit === 'DIAS_PERMANENCIA';
       if (porPeriodo && (vazio_(r.periodo_inicio) || vazio_(r.periodo_fim) || r.periodo_fim < r.periodo_inicio)) achado(25, 'RATEIOS', r.rateio_id, 'O rateio de ' + quando + ' pelos dias de permanência precisa do período (início até o fim).');
+      else if (!vazio_(pj.composicao_dias)) {
+        var probComp = problemasDaComposicao_(pj.composicao_dias, r.criterio === 'DIAS_PERMANENCIA', r, allocs);
+        if (probComp) achadoFonte(25, 'EVENTOS', ev.event_id, 'O rateio de ' + quando + ' do lançamento ' + nome + ' guarda os dias de cada animal (a parte de cada passagem de quem saiu e voltou), e eles não conferem: ' + probComp + '. Restaure o backup ou investigue a edição manual.');
+      }
       if (!porPeriodo && (!vazio_(r.periodo_inicio) || !vazio_(r.periodo_fim))) achado(25, 'RATEIOS', r.rateio_id, 'O rateio de ' + quando + ' tem período, que só os dias de permanência gravam.');
       if (!porPeriodo && vazio_(r.data_base)) achado(25, 'RATEIOS', r.rateio_id, 'O rateio de ' + quando + ' precisa da data-base (o dia em que os animais foram contados).');
       if (r.total_alocado > fin.valor) achado(25, 'RATEIOS', r.rateio_id, 'O rateio de ' + quando + ' distribui mais que o lançamento ' + nome + '.');
       var zero = r.total_alocado === 0;
       if (zero !== (allocs.length === 0) || (zero && !/^Base zero: /.test(r.justificativa || ''))) achado(25, 'RATEIOS', r.rateio_id, 'O rateio de ' + quando + (zero ? ' não distribuiu nada e precisa do motivo (base zero) sem alocações.' : ' tem total e alocações que não combinam.'));
     });
+  }
+  /**
+   * A composição da base por dias gravada no rateio (Rateio.trechosDe; revisão da Fase 4, rodada 3, achado 2), conferida contra as
+   * alocações: só no rateio pelos dias; o início efetivo no período; de cada animal listado, trechos [início, dias] em ordem, sem se
+   * sobrepor, dentro do período, somando a base dele; o animal fora da lista (um trecho do início efetivo) com a base que cabe no
+   * período. Devolve a frase do primeiro problema, ou null.
+   */
+  function problemasDaComposicao_(comp, porPeriodo, r, allocs) {
+    if (!porPeriodo) return 'o rateio não é pelos dias de permanência';
+    if (typeof comp !== 'object' || !comp.animais || typeof comp.animais !== 'object' || !Utils.dataValida(comp.inicio)) return 'a composição gravada não se lê';
+    if (comp.inicio < r.periodo_inicio || comp.inicio > r.periodo_fim) return 'o início dos dias (' + br_(comp.inicio) + ') fica fora do período';
+    var base = {};
+    allocs.forEach(function (a) { base[a.animal_id] = a.base_valor; });
+    var ids = Object.keys(comp.animais);
+    for (var i = 0; i < ids.length; i++) {
+      var t = comp.animais[ids[i]];
+      if (base[ids[i]] === undefined) return 'um animal com dias não tem alocação no rateio';
+      if (!Array.isArray(t) || !t.length) return 'os dias de um animal não se leem';
+      var soma = 0;
+      var depois = comp.inicio;
+      for (var k = 0; k < t.length; k++) {
+        var x = t[k];
+        if (!Array.isArray(x) || !Utils.dataValida(x[0]) || !inteiroPositivo_(x[1])) return 'os dias de um animal não se leem';
+        if (x[0] < depois || Utils.somaDias(x[0], x[1] - 1) > r.periodo_fim) return 'os dias de um animal (de ' + br_(x[0]) + ') saem do período ou se sobrepõem';
+        depois = Utils.somaDias(x[0], x[1]);
+        soma += x[1];
+      }
+      if (soma !== base[ids[i]]) return 'os dias de um animal somam ' + soma + ', e a base gravada dele é ' + base[ids[i]];
+    }
+    var cabem = Utils.diasNoIntervalo(comp.inicio, r.periodo_fim);
+    for (var j = 0; j < allocs.length; j++) {
+      var b = allocs[j].base_valor;
+      if (comp.animais[allocs[j].animal_id] === undefined && !(inteiroPositivo_(b) && b <= cabem)) return 'a base de um animal (' + b + ' dias) não cabe no período desde ' + br_(comp.inicio);
+    }
+    return null;
   }
   /** Invariantes 15 e 16: valor por animal × cabeçalho comercial × lançamentos do evento (COMPRA e VENDA). `esc`: só os eventos dele. */
   function conferirNegocios_(repo, lancs, rateioDe, achado, esc, achadoFonte) {
@@ -927,9 +966,13 @@ var FinancialService = (function () {
    *    número, a de origem está CANCELADA e elas somam o valor dela; e só o título que a correção refaz parcela a parcela se
    *    desdobra (tituloLivre: a compra, a receita da venda e o avulso).
    *  - 24: o encontro de contas da venda: a dedução descontada pelo comprador é quitada junto com o recebimento em que vence
-   *    (a mesma data, pelo nominal), e o recebimento quitado leva as deduções retidas dele.
+   *    (a mesma data, pelo nominal), e o recebimento quitado leva as deduções retidas dele e paga ao menos o que elas descontam
+   *    (o depósito do dia não é negativo).
+   *  - As marcas que só um lançamento grava (03b, 10.2; revisão da Fase 4, rodada 3, achado 1): `retida_pelo_comprador` = S só
+   *    na dedução (despesa de venda) de uma VENDA, e igual à marca gravada no payload da venda; `ref_event_id` só no lançamento
+   *    avulso. A marca mexida à mão é a fonte quebrada (o encontro de contas, os alertas e a âncora da passagem leem dela).
    */
-  function conferirAvulsosETitulos_(tx, lancs, rateioDe, achado, esc) {
+  function conferirAvulsosETitulos_(tx, lancs, rateioDe, achado, esc, achadoFonte) {
     var repo = tx.repo;
     var cru = tx.cru || null;
     var hoje = vazio_(tx.hoje) ? null : tx.hoje;
@@ -940,6 +983,10 @@ var FinancialService = (function () {
       var ev = repo.porId('EVENTOS', fin.event_id);
       var avulso = !!ev && ev.event_type === 'LANCAMENTO_FINANCEIRO';
       var comPeriodo = !vazio_(fin.competencia_inicio) || !vazio_(fin.competencia_fim);
+      if (fin.retida_pelo_comprador === true && !(ev && ev.event_type === 'VENDA' && fin.natureza === 'DESPESA_VENDA')) {
+        achadoFonte(24, 'FINANCEIRO', fin.financial_id, 'O lançamento ' + nome + ' está marcado como descontado pelo comprador, o que só a dedução de uma venda (frete, comissão, imposto) é: o recebimento ou o pagamento dele ficaria sem baixa. Restaure o backup ou investigue a edição manual.');
+      }
+      if (!vazio_(fin.ref_event_id) && !avulso) achadoFonte(21, 'FINANCEIRO', fin.financial_id, 'O lançamento ' + nome + ' diz que se refere a outro registro, o que só o lançamento avulso grava (este nasceu no próprio registro). Restaure o backup ou investigue a edição manual.');
       if (!avulso && comPeriodo) achado(21, 'FINANCEIRO', fin.financial_id, 'O lançamento ' + nome + ' tem período de competência, que só o lançamento avulso de custeio ou outra receita grava.');
       if (avulso) {
         if ((porEvento[fin.event_id] || []).length !== 1) achado(21, 'EVENTOS', fin.event_id, 'O lançamento avulso de ' + br_(ev.event_date) + ' tem ' + (porEvento[fin.event_id] || []).length + ' lançamentos; precisa ter um só.');
@@ -986,6 +1033,14 @@ var FinancialService = (function () {
     });
     // 24: o encontro de contas, por venda.
     Object.keys(porEvento).forEach(function (eid) {
+      var evv = repo.porId('EVENTOS', eid);
+      // A marca de cada dedução gravada no payload da venda (as vendas de antes dela não a têm): a do lançamento é a mesma.
+      var marca = {};
+      (((evv && evv.payload_json) || {}).deducoes || []).forEach(function (x) { if (x && typeof x.retida === 'boolean') marca[x.financial_id] = x.retida; });
+      porEvento[eid].forEach(function (f) {
+        if (marca[f.financial_id] === undefined || marca[f.financial_id] === (f.retida_pelo_comprador === true)) return;
+        achadoFonte(24, 'FINANCEIRO', f.financial_id, 'A dedução "' + (f.descricao || f.financial_id) + '" ' + (marca[f.financial_id] ? 'foi lançada como descontada pelo comprador e está sem a marca' : 'foi lançada como paga à parte e está marcada como descontada pelo comprador') + ': o encontro de contas do recebimento mudaria. Restaure o backup ou investigue a edição manual.');
+      });
       var receita = porEvento[eid].filter(function (f) { return f.natureza === 'RECEITA_VENDA_ANIMAIS'; })[0];
       if (!receita) return;
       var recebimentos = repo.por('PARCELAS', 'financial_id', receita.financial_id);

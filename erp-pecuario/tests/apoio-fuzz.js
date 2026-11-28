@@ -6659,6 +6659,8 @@ function executar(sis, k, cmd, antesT, opcoes) {
   falhas.push(...oraculoRecusaEsperada(cmd, r, A));
   falhas.push(...oraculoTituloIgual(cmd, r, A, S));
   falhas.push(...oraculoCadeiaRateio(cmd, r, A, S));
+  falhas.push(...oraculoComposicao(cmd, r, A, S));
+  if (!o.semGlobal) falhas.push(...oraculoPassagemEncerrada(sis, cmd, r, A, S, gravou, dv0));
   if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoCustosNaData(sis, S, k));
   // Fuzz das Fases 1 a 4, passada 3 (CONTRATOS, seção 63): o fluxo de caixa, os títulos e o saldo observado numa data passada, e o
   // custeio não alocado e o demonstrativo nela, pelo modelo das linhas cruas.
@@ -6802,6 +6804,16 @@ function oraculoCustos(sis, S) {
     });
   }
   sis.retratoCustos = { dv: sis.versao(), s: retratoDosCustos(L, R) };
+  // Revisão da Fase 4, rodada 3 (achado 2): o retrato das passagens de hoje, para a propriedade da passagem encerrada.
+  const mapa = new Map();
+  const abertas = new Map();
+  L.itens.forEach((x) => {
+    const chave = x.animal_id + '|' + x.entrada.data + '|' + (x.saida ? x.saida.data : '');
+    if (!x.saida) { (abertas.get(x.animal_id) || abertas.set(x.animal_id, []).get(x.animal_id)).push(chave); return; }
+    mapa.set(chave, [x.custeio, x.sanitario, x.alimentacao, x.reproducao, x.outros, x.receitas, x.despesas_venda, x.resultado ? x.resultado.valor : null]);
+  });
+  sis.retratoPassagensAntes = sis.retratoPassagens || null;
+  sis.retratoPassagens = { dv: sis.versao(), mapa, abertas };
   // O modelo das linhas cruas: as alocações do rateio que vale hoje, por animal, natureza e classe.
   const porRateio = new Map();
   S.t.ALOCACOES_FINANCEIRAS.forEach((a) => { (porRateio.get(a.rateio_id) || porRateio.set(a.rateio_id, []).get(a.rateio_id)).push(a); });
@@ -8247,6 +8259,24 @@ function escolherVoltaPorDias(sis, S, r5, cmd) {
     const fora = MOVEIS(S).filter((id) => existe(S, id) && SAIDA_DO_REBANHO.indexOf(S.animais.get(id).situacao_cadastral) >= 0);
     const id = sorteio(r5, fora);
     if (!id) return;
+    // Revisão da Fase 4, rodada 3 (achado 2): às vezes o rateio por dias de um período que passa da saída vem antes da volta, e a
+    // compra de volta (num passo seguinte) cai dentro do período, lançada depois do rateio: a parte da passagem encerrada não muda.
+    const saiu = (F.passagens.get(id) || []).filter((p) => p.saida).pop();
+    if (saiu && r5() < 0.5) {
+      const ini = maiorData(S.marco, somaDias(saiu.saida.data, -Math.floor(r5() * 45) - 1));
+      const fim = menorData(HOJE, somaDias(saiu.saida.data, Math.floor(r5() * 90) + 1));
+      const fins = rateaveis(S).filter((f) => f.natureza === 'CUSTEIO' && !ARREND(S, f) && !f.product_id && (S.ev.get(f.event_id) || {}).event_type === 'LANCAMENTO_FINANCEIRO' && f.data_competencia <= fim);
+      const f = sorteio(r5, fins);
+      if (f && ini <= fim) {
+        const spec = { tipo: 'RATEIO', data: entreDatas(r5, maiorData(fim, f.data_competencia), HOJE), fin: f.financial_id, criterio: 'DIAS_PERMANENCIA', escopo: 'REBANHO', ini, fim, just: 'Os dias de quem saiu, antes da volta' };
+        if (rateioModelo(S, f.financial_id, HOJE)) spec.just = 'De novo pelos dias, antes da volta';
+        novo = { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'revisão 3: rateio por dias de quem saiu, antes da volta' };
+        contar(novo.rotulo);
+        ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada'].forEach((k) => { delete cmd[k]; });
+        Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novo);
+        return;
+      }
+    }
     const data = dataPara(S, r5, [id]);
     const pasto = (sorteio(r5, pastosAtivos(S)) || {}).pasture_id;
     if (!data || !pasto) return;
@@ -8827,6 +8857,76 @@ function oraculoTituloIgual(cmd, r, A, S) {
  * A cadeia do rateio (03b, seção 12.2): o estorno ou a correção de um evento RATEIO que já não vale hoje (um re-rateio veio depois)
  * não muda o rateio que vale hoje no lançamento; a correção do que vale põe o substituto no lugar dele. Pelas linhas cruas.
  */
+/**
+ * Revisão da Fase 4, rodada 3 (achado 2): a composição gravada pelo rateio por dias que acabou de ser aceito são os trechos do
+ * modelo (as estadas das linhas cruas do dia do rateio, que o próprio rateio não muda); na correção que mantém a base do original
+ * (`congelado`), os trechos do original.
+ */
+function oraculoComposicao(cmd, r, A, S) {
+  if (!r || !r.ok || !/^evento\.(registrar|corrigir)$/.test(cmd.rota) || (r.meta && (r.meta.duplicado || r.meta.semAlteracao)) || !r.data || !r.data.event_id) return [];
+  const linha = S.t.RATEIOS.find((x) => x.event_id === r.data.event_id);
+  if (!linha || linha.criterio !== 'DIAS_PERMANENCIA' || linha.escopo_tipo === 'CATEGORIA') return [];
+  const alocs = S.t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === linha.rateio_id);
+  if (!alocs.length) return [];
+  const congelado = !!(r.data.rateio && r.data.rateio.congelado);
+  const orig = congelado ? A.t.RATEIOS.find((x) => x.event_id === (cmd.dados || {}).event_id) : null;
+  const out = [];
+  alocs.forEach((a) => {
+    if (out.length) return;
+    const srv = trechosGravados(S, linha, a.animal_id, a.base_valor);
+    if (!srv) { out.push(falha('RATEIO:COMPOSICAO', 'o rateio por dias de ' + linha.periodo_inicio + ' a ' + linha.periodo_fim + ' foi gravado sem a composição da base')); return; }
+    let mod;
+    if (congelado) {
+      const a0 = orig && A.t.ALOCACOES_FINANCEIRAS.find((x) => x.rateio_id === orig.rateio_id && x.animal_id === a.animal_id);
+      mod = orig && a0 ? trechosGravados(A, orig, a.animal_id, a0.base_valor) : null;
+      if (!mod) return;
+    } else mod = trechosModelo(S, a.animal_id, linha).trechos;
+    if (JSON.stringify(srv) !== JSON.stringify(mod)) out.push(falha('RATEIO:COMPOSICAO', (S.animais.get(a.animal_id) || {}).codigo_interno + ': os trechos gravados no rateio por dias de ' + linha.periodo_inicio + ' a ' + linha.periodo_fim + ' são ' + JSON.stringify(srv) + ', e o modelo ' + (congelado ? '(os do original) ' : '') + 'dá ' + JSON.stringify(mod)));
+  });
+  if (!out.length) contar('rateio por dias: composição gravada conferida com o modelo' + (congelado ? ' (a do original)' : ''));
+  return out;
+}
+/**
+ * Revisão da Fase 4, rodada 3 (achado 2; regra de tempo (b)(2)): a parte da passagem encerrada não muda com fatos posteriores a ela.
+ * Depois de um registro novo (fora o RATEIO, que reparte de novo), ou de um estorno ou uma correção, que só mexe em datas depois da
+ * saída de uma passagem, sem tirar passagem nenhuma do animal, as contas dela hoje (o custeio por classe, as receitas, as despesas de
+ * venda e o resultado) são as de antes do comando. Uma propriedade, não o modelo: pega a regra que mudasse a parte com um fato novo.
+ */
+function oraculoPassagemEncerrada(sis, cmd, r, A, S, gravou, dv0) {
+  const antes = sis.retratoPassagensAntes;
+  const agora = sis.retratoPassagens;
+  if (!gravou || !r || !r.ok || !antes || antes.dv !== dv0 || !agora || agora.dv !== sis.versao()) return [];
+  if (!/^evento\.(registrar|corrigir|estornar)$/.test(cmd.rota) || (r.meta && (r.meta.duplicado || r.meta.semAlteracao))) return [];
+  const d = cmd.dados || {};
+  const datas = [];
+  if (cmd.rota === 'evento.registrar') {
+    if (d.tipo === 'RATEIO') return [];
+    datas.push((d.campos || {}).event_date);
+  } else {
+    const e = A.ev.get(d.event_id);
+    if (!e || e.event_type === 'RATEIO') return [];
+    datas.push(e.event_date);
+    // A correção: a data do substituto também (a mudança de data mexe nas duas).
+    if (cmd.rota === 'evento.corrigir') datas.push(r.data && r.data.event_id && S.ev.get(r.data.event_id) ? S.ev.get(r.data.event_id).event_date : null);
+  }
+  if (datas.some((x) => !x)) return [];
+  const desde = datas.slice().sort()[0];
+  const out = [];
+  let conferidas = 0;
+  antes.mapa.forEach((v, chave) => {
+    if (out.length >= 2) return;
+    const [id, , saida] = chave.split('|');
+    if (!(saida < desde)) return;
+    // A passagem (e as outras do animal) continuam: o comando não tirou nenhuma.
+    const doAnimal = Array.from(antes.mapa.keys()).filter((k) => k.split('|')[0] === id);
+    if (doAnimal.some((k) => !agora.mapa.has(k)) || (antes.abertas.get(id) || []).some((k) => !(agora.abertas.get(id) || []).includes(k))) return;
+    const w = agora.mapa.get(chave);
+    if (JSON.stringify(v) !== JSON.stringify(w)) out.push(falha('PASSAGEM_ENCERRADA:MUDOU', 'a passagem ' + chave + ' (encerrada em ' + saida + ') mudou com ' + cmd.rota + ' ' + (d.tipo || '') + ' que só mexe a partir de ' + desde + ': ' + JSON.stringify(v) + ' → ' + JSON.stringify(w)));
+    else conferidas++;
+  });
+  if (conferidas) contar('passagem encerrada: a mesma depois de um fato posterior a ela', conferidas);
+  return out;
+}
 function oraculoCadeiaRateio(cmd, r, A, S) {
   if (!r || !r.ok || !/^evento\.(estornar|corrigir)$/.test(cmd.rota) || (r.meta && (r.meta.duplicado || r.meta.semAlteracao))) return [];
   const e = A.ev.get((cmd.dados || {}).event_id);
@@ -8938,12 +9038,45 @@ function estadasModeloAte(S, id, D) {
   return out.filter((x) => x.fim === null || x.fim > x.ini);
 }
 /**
- * O custo por passagem em D do animal que saiu e voltou, pelas linhas cruas (revisão da Fase 4, rodada 2, achados 1 e 2; 07, 3.3):
- * cada alocação vai para a passagem aberta ou fechada pelo registro de negócio do lançamento; a do rateio por dias se reparte
- * entre as passagens pelos dias de cada uma no escopo dentro do período (contados como em D), pelo maior resto (no empate, mais
- * dias e a passagem mais antiga); as outras, para a última passagem começada até a data de referência do rateio (sem ela, a
- * primeira). Map(animal_id → [{entrada, custeio, receitas, despesas_venda, classes}]) só de quem tem duas passagens ou mais até D;
- * o animal com o rateio por dias da categoria fica de fora (o modelo não sabe a categoria).
+ * Os trechos da base por dias de um animal pelo modelo (revisão da Fase 4, rodada 3, achado 2): as estadas das linhas cruas que
+ * valem (todas: o dia do rateio vê as saídas que já estavam lançadas) recortadas ao período desde o início efetivo (o marco zero,
+ * quando o período começa antes), só as do pasto no escopo PASTO, juntando as seguidas salvo quando a seguinte começa numa entrada
+ * do animal. [[início, dias]].
+ */
+function trechosModelo(S, id, r) {
+  const marco = S.marco || D0;
+  const de = r.periodo_inicio > marco ? r.periodo_inicio : marco;
+  const depois = somaDias(r.periodo_fim, 1);
+  const entradas = new Set(S.linhasDe(id).filter((l) => l.efeito === 1).map((l) => l.data));
+  const out = [];
+  estadasModeloAte(S, id, '9999-12-31').forEach((x) => {
+    if (r.escopo_tipo === 'PASTO' && x.pasto !== r.escopo_ref) return;
+    const i0 = x.ini > de ? x.ini : de;
+    const f0 = x.fim === null || x.fim > depois ? depois : x.fim;
+    if (!(i0 < f0)) return;
+    const n = Math.round((Date.parse(f0) - Date.parse(i0)) / 86400000);
+    const ult = out[out.length - 1];
+    if (ult && somaDias(ult[0], ult[1]) === i0 && !entradas.has(i0)) ult[1] += n; else out.push([i0, n]);
+  });
+  return { de, trechos: out };
+}
+/** A composição gravada no rateio por dias (o payload do evento RATEIO): os trechos de um animal, ou null sem ela (o rateio antigo). */
+function trechosGravados(S, r, id, base) {
+  const e = S.ev.get(r.event_id) || {};
+  const pj = typeof e.payload_json === 'string' ? JSON.parse(e.payload_json || 'null') : e.payload_json;
+  const c = pj && pj.composicao_dias;
+  if (!c || !c.animais) return null;
+  return Array.isArray(c.animais[id]) ? c.animais[id] : [[c.inicio, base]];
+}
+/**
+ * O custo por passagem em D do animal que saiu e voltou, pelas linhas cruas (revisão da Fase 4, rodada 2, achados 1 e 2; rodada 3,
+ * achado 2; 07, 3.3): cada alocação vai para a passagem aberta ou fechada pelo registro de negócio do lançamento; a do rateio por dias
+ * se reparte entre as passagens pelos dias de cada uma — os trechos gravados no rateio (o fato congelado: o dia do rateio), cada um
+ * na passagem em D em que começou (o que não cai em passagem nenhuma, na da data de referência) —, pelo maior resto (no empate, mais
+ * dias e a passagem mais antiga); o rateio antigo, sem os trechos, pelos dias contados como em D; as outras, para a última passagem
+ * começada até a data de referência do rateio (sem ela, a primeira). Map(animal_id → [{entrada, custeio, receitas, despesas_venda,
+ * classes}]) só de quem tem duas passagens ou mais até D; o animal com o rateio por dias da categoria sem os trechos fica de fora (o
+ * modelo não sabe a categoria).
  */
 function custoPorPassagemModelo(S, D) {
   const F = fatosDasVisoes(S);
@@ -8980,7 +9113,30 @@ function custoPorPassagemModelo(S, D) {
       const v = a.valor_alocado || 0;
       const ancorada = ps.find((p) => p.entrada.ev === ancora || (p.saida && p.saida.ev === ancora));
       if (ancorada) { somar(ancorada, v); return; }
-      if (r.criterio === 'DIAS_PERMANENCIA' && r.periodo_inicio && r.periodo_fim) {
+      const ref0 = r.data_base || r.periodo_fim || f.data_competencia;
+      const naRef = () => { let x = null; ps.forEach((p) => { if (p.entrada.data <= ref0) x = p; }); return x || ps[0]; };
+      const doDia = (lista, dia) => { for (let k2 = lista.length - 1; k2 >= 0; k2--) { const p = lista[k2]; if (p.entrada.data <= dia && (!(p.saida && p.saida.data <= D) || dia < p.saida.data)) return k2; } return -1; };
+      const repartir = (lista, dias) => {
+        const total = dias.reduce((t, x) => t + x, 0);
+        const com = dias.filter((x) => x > 0).length;
+        if (!total) return false;
+        if (com === 1) { somar(lista[dias.findIndex((x) => x > 0)], v); return true; }
+        const partes = lista.map((p, k2) => ({ p, k2, d: dias[k2], q: Math.floor((v * dias[k2]) / total), resto: (v * dias[k2]) % total }));
+        let sobra = v - partes.reduce((t, x) => t + x.q, 0);
+        partes.filter((x) => x.d > 0).sort((x, y) => y.resto - x.resto || y.d - x.d || x.k2 - y.k2).forEach((x) => { if (sobra > 0) { x.q += 1; sobra -= 1; } });
+        partes.filter((x) => x.d > 0).forEach((x) => somar(x.p, x.q));
+        contar('custos em D: rateio por dias repartido entre passagens (modelo)');
+        return true;
+      };
+      const gravados = r.criterio === 'DIAS_PERMANENCIA' && r.periodo_inicio && r.periodo_fim ? trechosGravados(S, r, a.animal_id, a.base_valor) : null;
+      if (gravados && ps.length >= 2) {
+        const dias = ps.map(() => 0);
+        let sem = 0;
+        gravados.forEach((t) => { const k2 = doDia(ps, t[0]); if (k2 < 0) sem += t[1]; else dias[k2] += t[1]; });
+        if (sem) dias[ps.indexOf(naRef())] += sem;
+        contar('custos em D: rateio por dias pelos trechos gravados (modelo)');
+        if (repartir(ps, dias)) return;
+      } else if (!gravados && r.criterio === 'DIAS_PERMANENCIA' && r.periodo_inicio && r.periodo_fim) {
         if (r.escopo_tipo === 'CATEGORIA') { fora.add(a.animal_id); return; }
         const cand = ps.filter((p) => p.entrada.data <= r.periodo_fim && !(p.saida && p.saida.data <= D && p.saida.data <= r.periodo_inicio));
         if (cand.length >= 2) {

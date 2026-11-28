@@ -167,6 +167,8 @@ var Conciliacao = (function () {
             escopo_ref: vazio_(r.escopo_ref) ? null : r.escopo_ref,
             data_base: vazio_(r.data_base) ? null : r.data_base, periodo_inicio: vazio_(r.periodo_inicio) ? null : r.periodo_inicio, periodo_fim: vazio_(r.periodo_fim) ? null : r.periodo_fim,
             base_total: r.base_total === undefined ? null : r.base_total,
+            // A composição da base por dias gravada no rateio (Rateio.trechosDe; revisão da Fase 4, rodada 3, achado 2).
+            composicao: er.payload_json && er.payload_json.composicao_dias && typeof er.payload_json.composicao_dias === 'object' ? er.payload_json.composicao_dias : null,
             alocacoes: alocs.map(function (a) { return { animal_id: a.animal_id, valor: a.valor_alocado || 0, base: a.base_valor === undefined ? null : a.base_valor }; }),
           };
         }),
@@ -273,14 +275,18 @@ var Conciliacao = (function () {
   }
   /**
    * As partes de uma alocação por dias de permanência entre as passagens do animal em D (revisão da Fase 4, rodada 2, achados 1 e
-   * 2; 07, seção 3.3: "animal já baixado recebe o custo dos dias em que esteve presente"; 03a, 4.3.3: a reentrada é outra
-   * permanência). A alocação é uma linha por animal (a base soma os dias de todas as estadas dele no escopo dentro do período); com
-   * dias em mais de uma passagem, o valor se reparte entre elas pelos dias de cada uma, pelo maior resto (07, 3.2; no empate, mais
-   * dias e depois a passagem mais antiga), sem criar nem perder centavo. Os dias são contados como em D (Timeline.diasPermanencia
-   * sobre as linhas do animal com data até D — a regra de tempo: a saída depois de D não existe em D) e cada estada cai na passagem
-   * em que começou. null quando não há o que repartir: outro critério, o lançamento do histórico, o registro de negócio que abre ou
-   * fecha a passagem (a regra de `passagemNaLista`), uma passagem só com dias, ou nenhum dia achado (o rateio desatualizado: a
-   * regra de `passagemNaLista`). Senão [{passagem, a: {animal_id, valor (a parte), base (os dias da passagem), base_animal,
+   * 2; rodada 3, achado 2; 07, seção 3.3: "animal já baixado recebe o custo dos dias em que esteve presente"; 03a, 4.3.3: a reentrada
+   * é outra permanência). A alocação é uma linha por animal (a base soma os dias de todas as estadas dele no escopo dentro do
+   * período); com dias em mais de uma passagem, o valor se reparte entre elas pelos dias de cada uma, pelo maior resto (07, 3.2; no
+   * empate, mais dias e depois a passagem mais antiga), sem criar nem perder centavo. Os dias de cada passagem são os da composição
+   * gravada no rateio (Rateio.trechosDe: os trechos de cada animal como estavam no dia do rateio — o fato congelado, regra de tempo
+   * (b)(2)), e cada trecho cai na passagem em D em que começou; o trecho que não cai em passagem nenhuma (a entrada corrigida depois)
+   * vai para a da regra de `passagemNaLista`. Um fato lançado depois do rateio (a volta, a transferência retroativa) não muda a parte
+   * da passagem encerrada: o rateio fica desatualizado (o alerta BASE_RATEIO) e só um rateio novo reparte de outro jeito. O rateio
+   * gravado antes da composição (sem ela) conta os dias como em D (Timeline.diasPermanencia sobre as linhas do animal com data até
+   * D), cada estada na passagem em que começou. null quando não há o que repartir: outro critério, o lançamento do histórico, o
+   * registro de negócio que abre ou fecha a passagem (a regra de `passagemNaLista`), uma passagem só, ou nenhum dia achado (a regra
+   * de `passagemNaLista`). Senão [{passagem, a: {animal_id, valor (a parte), base (os dias da passagem), base_animal,
    * valor_animal}}], na ordem das passagens.
    */
   function partesPorDias(fx, l, r, a, ps, D) {
@@ -289,6 +295,21 @@ var Conciliacao = (function () {
     var fim = r.periodo_fim;
     var lista = (ps || []).filter(function (p) { return !p.historica && p.entrada.data <= D; });
     if (lista.some(function (p) { return p.entrada.event_id === l.ancora || (p.saida && p.saida.event_id === l.ancora); })) return null;
+    var trechos = Rateio.trechosDe(r.composicao, a.animal_id, a.base);
+    if (trechos) {
+      if (lista.length < 2) return null;
+      var porTrecho = lista.map(function () { return 0; });
+      var semPassagem = 0;
+      trechos.forEach(function (t) {
+        var k = passagemDoDia_(lista, t[0], D);
+        if (k < 0) semPassagem += t[1] || 0; else porTrecho[k] += t[1] || 0;
+      });
+      if (semPassagem) {
+        var p0 = passagemNaLista(lista, l, r) || lista[0];
+        porTrecho[lista.indexOf(p0)] += semPassagem;
+      }
+      return repartir_(lista, porTrecho, a);
+    }
     var cand = lista.filter(function (p) { return p.entrada.data <= fim && !(p.saida && p.saida.data <= D && p.saida.data <= ini); });
     if (cand.length < 2) return null;
     var escopo = escopoDosDias_(r, a.animal_id);
@@ -299,12 +320,22 @@ var Conciliacao = (function () {
     if (!item) return null;
     var dias = cand.map(function () { return 0; });
     item.intervalos.forEach(function (iv) {
-      for (var k = cand.length - 1; k >= 0; k--) {
-        var p = cand[k];
-        var aberta = !(p.saida && p.saida.data <= D);
-        if (p.entrada.data <= iv.inicio && (aberta || iv.inicio < p.saida.data)) { dias[k] += iv.dias; return; }
-      }
+      var k = passagemDoDia_(cand, iv.inicio, D);
+      if (k >= 0) dias[k] += iv.dias;
     });
+    return repartir_(cand, dias, a);
+  }
+  /** A passagem (o índice na lista, ou −1) em que um dia cai em D: a última começada até o dia, aberta em D ou fechada depois dele. */
+  function passagemDoDia_(lista, dia, D) {
+    for (var k = lista.length - 1; k >= 0; k--) {
+      var p = lista[k];
+      var aberta = !(p.saida && p.saida.data <= D);
+      if (p.entrada.data <= dia && (aberta || dia < p.saida.data)) return k;
+    }
+    return -1;
+  }
+  /** O valor da alocação repartido entre as passagens pelos dias de cada uma, pelo maior resto (no empate, mais dias e a mais antiga). */
+  function repartir_(cand, dias, a) {
     var total = dias.reduce(function (t, x) { return t + x; }, 0);
     var com = dias.filter(function (x) { return x > 0; }).length;
     if (!total || com < 2) {

@@ -280,7 +280,7 @@ var Correcao = (function () {
     // ainda que um fato lançado depois a mudasse (isso é o alerta "rateio desatualizado", e o caminho é ratear de novo);
     // mudar uma delas refaz a base pela conta de hoje.
     'RATEIO.bases': {
-      tipo: 'RATEIO', natureza: 'DERIVADO', de: 'a base de cada animal na data-base ou no período (Rateio.bases)', depende: 'financial_id, criterio, escopo_tipo e a referência, periodo_inicio, periodo_fim, data_base, os animais escolhidos (no MANUAL, com o valor digitado de cada um)', grava: 'ALOCACOES_FINANCEIRAS.base_valor; RATEIOS.base_total',
+      tipo: 'RATEIO', natureza: 'DERIVADO', de: 'a base de cada animal na data-base ou no período (Rateio.bases)', depende: 'financial_id, criterio, escopo_tipo e a referência, periodo_inicio, periodo_fim, data_base, os animais escolhidos (no MANUAL, com o valor digitado de cada um)', grava: 'ALOCACOES_FINANCEIRAS.base_valor; RATEIOS.base_total; EVENTOS.payload_json.composicao_dias',
       valor: function (c, n) {
         if (c.original.event_type !== 'RATEIO' || !c.cru) return null;
         var r = linhas_(c, 'RATEIOS')[0];
@@ -298,7 +298,9 @@ var Correcao = (function () {
         var m0 = motivoBaseZero_(c.pj, r);
         var estimado = ((c.pj.avisos_aceitos || []).some(function (a) { return a.codigo === 'RATEIO_SEM_PESO'; }));
         // Com um animal só (DIRETO), a base gravada é o valor; o rateio de novo com um animal dá o mesmo DIRETO.
-        return { v: { itens: allocs.map(function (a) { return { animal_id: a.animal_id, base: a.base_valor }; }), motivo: r.total_alocado === 0 && m0 ? m0 : null, estimado: estimado } };
+        // A composição da base por dias (os trechos de cada animal) vai junto: a base é a mesma, e a parte de cada passagem também.
+        var comp = c.pj.composicao_dias && typeof c.pj.composicao_dias === 'object' ? c.pj.composicao_dias : null;
+        return { v: { itens: allocs.map(function (a) { return { animal_id: a.animal_id, base: a.base_valor }; }), motivo: r.total_alocado === 0 && m0 ? m0 : null, estimado: estimado, composicao: comp } };
       },
     },
     // Fase 4, achado do teste aleatório da E4.4 (semente 9970030): a descrição do rateio cita o nome do lançamento (a descrição
