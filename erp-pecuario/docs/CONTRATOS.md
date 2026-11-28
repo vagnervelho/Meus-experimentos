@@ -1281,6 +1281,7 @@ entrada); as mensagens da correção de cadastro usam o rótulo do campo (`Event
 | `leiturasEvento(tipo)` | Abas que o planejamento do tipo lê (catálogo + `Timeline.LEITURAS` + ANEXOS) |
 | `leiturasEntrada()` | Abas que esse planejamento lê |
 | `conferirRestauracao(tx, eventIds, animalIds, verbo)` | O que deixar de valer os eventos `eventIds` DEVOLVE aos animais `animalIds` que eles só tocaram: as mesmas conferências do estorno (brinco hoje de outro, sexo e nascimento com os filhos, mãe e pai pela genealogia, categoria desativada). Devolve os conflitos (`[detalhe com conflito]`), sem lançar; exige as leituras do motor e acesso cru. Usado pelo desfazer da importação de eventos (seção 18.2) |
+| `rateiosDependentes(tx, eventId)` | Os eventos RATEIO que valem e rateiam um lançamento do evento `eventId` (a mesma conta do estorno e da correção, `RATEIO_DEPENDENTE`, e do desfazer da importação, `DEPENDENTE`; seção 62.4): `[{fin, rateio}]` (o lançamento e o evento RATEIO), sem lançar; exige o acesso cru |
 | `classificarCategoria(perfil, data, categorias)` | Perfil `{sexo, data_nascimento, castrado, reprodutor, parida, categoria_modo, categoria_manual_id}` (valores em D) → `{category_id, codigo, nome, manual}` ou `null` |
 | `coberturaCategorias(categorias)` | `{completa, testes, lacunas: [{perfil, rotulo, idade_de, idade_ate}]}` (05, seção 4.9); base do aviso CATEGORIAS_SEM_COBERTURA em `categoria.salvar` |
 | `MAX_ANIMAIS` (1000), `MAX_CRIAS` (4) | Limites de um lançamento e de crias por parto |
@@ -5335,3 +5336,96 @@ a uma primeira identificação, a uma correção de cadastro, à venda na carên
 títulos a vencer nem à correção tardia com o cadastro mudado. Lacuna do desenho registrada, sem mudança: a saída retroativa (a morte,
 o descarte) num mês fechado muda o custo de aquisição de quem saiu naquele mês sem o aviso do período fechado — RN-082 fala de
 criar ou cancelar lançamento e de mexer em baixa, e a saída sem custo nem receita não cria lançamento.
+
+## 62. Fuzz das Fases 1 a 4, passada 2 — `tests/apoio-fuzz.js` (as interações novas, o custo numa data passada pelo modelo, os números numa data depois do cadastro, a cadeia do rateio, os títulos iguais, a recusa esperada), `tests/fase4.fuzz.regressoes.test.js`, `tests/fase2.fuzz.test.js`; `Repository` (`versaoQueVale`), `EventService` (`rateio_`), `Rateio` (`bases`), `FinancialService` (o detalhe do lançamento), `Conciliacao` (`fatos`), `Timeline` (`aquisicoes`)
+
+O teste aleatório (seções 36 e 61) ganha as interações que a passada 1 não montava e quatro oráculos novos. Nenhuma rota nem tela
+muda; o conserto do servidor está na seção 62.4.
+
+### 62.1 O que o gerador ainda não gerava (lido em `tests/apoio-fuzz.js` antes de mexer)
+
+Dos comandos da Fase 4, todos já saíam do gerador comum ou das interações da passada 1 (o avulso em parcelas, a baixa inteira, em
+parte, em lote, com juros e desconto, o desfazer, o desdobramento, cada critério × escopo, o re-rateio, o arrendamento, o preço, o
+valor de abertura pela tabela, o fechamento e a reabertura). Faltavam as combinações: o encontro de contas da venda saía raramente
+(a dedução retida só em parte das vendas com erro de propósito, e nenhuma interação ia atrás dele); a correção e o estorno do
+registro com o título dividido; o estorno e a correção do rateio que já não vale (o antigo da cadeia); a morte, o estorno e a
+correção da pesagem e o estorno da transferência que mudam a base de um rateio depois dele (a passada 1 só lançava a pesagem e a
+transferência novas); o valor de abertura pela tabela com o marco zero no período fechado; e o estorno e a correção da aplicação de
+insumo do período fechado (a passada 1 só lançava a aplicação). Dos oráculos: o custo por animal e por pasto só era conferido
+contra o modelo das linhas cruas hoje (numa data passada, só pela impressão digital da viagem no tempo, que muda com qualquer
+cadastro); e o cadastro que não muda número só comparava os fins de mês da conciliação e o custo de hoje — não o custo, o fluxo,
+os títulos, a lista dos lançamentos e o patrimônio numa data passada.
+
+### 62.2 O gerador das interações novas (`interacaoF4P2`, `preparoF4P2`, no mesmo sorteio do `r4`)
+
+O sorteio da passada 1 (seção 61.3) ganha oito interações e passa de perto de 1 em 7 passos para perto de 1 em 5 (as da passada 1
+continuam na mesma frequência). A interação sem como ser montada manda o preparo dela, e a seguinte tende a voltar a ela:
+
+| Interação | O que manda (o preparo, quando falta) |
+|---|---|
+| `encontroDeContas` | A baixa do recebimento da venda com a dedução retida pelo comprador (às vezes com juros), o desfazer, a retida baixada sozinha (recusa esperada `PARCELA_RETIDA`), a baixa em parte do recebimento com a retida que vence nele (recusa esperada `BAIXA_PARCIAL_COM_RETENCAO`), a correção da venda sem mudança (pela entrada do servidor), com a mesma especificação ou com mudança, e o estorno (a venda de um animal do rebanho, por cabeça, com o FUNRURAL retido e às vezes a comissão) |
+| `tituloDivididoCorrigido` | O registro com o título dividido (o desdobramento, a baixa em parte) corrigido sem mudança pela entrada do servidor (os mesmos títulos: oráculo `tituloIgual`), corrigido com mudança ou estornado (a divisão de uma parcela aberta de título livre, ou a baixa em parte) |
+| `rateioAntigoNaCadeia` | O estorno ou a correção (outra data ou outra entrada) do evento RATEIO que já não vale num lançamento com dois ou mais na cadeia (o re-rateio) |
+| `retroativoSobRateio` | Sob um rateio de evento RATEIO por cabeça, pelo peso, pelos dias ou DIRETO num escopo que não é o do registro: a morte com data até a data-base (ou dentro do período) de um animal da base, o estorno e a correção (o peso × 0,9, 1,1 ou 1,25) da pesagem que dava o peso até a data-base, o estorno da transferência dentro do período (um rateio pelo REBANHO, PASTO ou LISTA, por cabeça, pelo peso ou pelos dias) |
+| `aberturaNoFechado` | O valor de abertura pela tabela (aplicar ou desfazer, com a prévia do servidor) com o marco zero no período fechado (o preço geral por cabeça desde o marco zero; o mês do marco zero fechado) |
+| `insumoDoFechadoDesfeito` | O estorno ou a correção da aplicação de insumo com o consumo no período fechado (a aplicação no período fechado; o mês fechado) |
+| `registroReferidoMexido` | O registro de negócio a que um avulso se refere corrigido sem mudança (pela entrada do servidor), corrigido com mudança, estornado, ou o avulso rateado de novo pelos animais dele (o rateio do avulso pelo registro; o avulso com o registro a que se refere) |
+| `desfazerComRateio` | O desfazer da importação concluída com um lançamento importado rateado de novo por um evento RATEIO de fora (recusa esperada `DEPENDENTE`) (o re-rateio, por cabeça entre os animais do registro, de um lançamento importado) |
+
+### 62.3 Os oráculos novos
+
+- **A recusa que a interação manda** (`oraculoRecusaEsperada`, com `cmd.recusaEsperada`): o comando é recusado e um dos detalhes tem
+  o código esperado (fora a importação em curso, que recusa antes; desenho-base 16.8).
+- **Os títulos iguais na correção sem mudança** (`oraculoTituloIgual`, com `cmd.tituloIgual`): a correção pela entrada do servidor é
+  aceita (salvo as recusas documentadas da seção 50, `recusaDocumentada`) e o substituto tem os mesmos títulos do original — as
+  parcelas que valem (a dividida fica fora) com a natureza, o valor do lançamento, o valor, o vencimento, a situação, o pagamento, o
+  valor pago, os juros e o desconto (seção 56: "a correção sem mudança grava os mesmos títulos").
+- **A cadeia do rateio** (`oraculoCadeiaRateio`, em todo estorno e correção aceitos de um evento RATEIO): o estorno ou a correção do
+  rateio que já não valia não muda o rateio que vale hoje no lançamento (03b, 12.2: vale o último na ordem da cadeia; o substituto
+  fica na posição do original); a correção do que vale põe o substituto no lugar dele. Pelas linhas cruas (`rateioModelo`).
+- **O custo numa data passada pelo modelo** (`oraculoCustosNaData`, depois de todo passo que grava): em D (a data do retrato da
+  viagem no tempo, ou o fim de um dos cinco meses anteriores, pelo passo), o custo por animal de quem tem uma passagem só com
+  entrada até D — as alocações dos lançamentos com competência até D, pelo rateio que valia em D (`modeloCustosAte`), por natureza
+  e por classe — e todo animal com alocação até D na lista de D (a passagem aberta em D ou fechada desde o início do ano de D); e o
+  custo por pasto nos 90 dias até D pelo mesmo modelo da seção 61.1 (`conferirPastosPeloModelo`: a competência no período, o
+  custeio sem pasto, o alocado + o não alocado = o custo, os animais-dia, os totais por posse). É a regra de tempo pelo lado do fato
+  retroativo nos custos: o número de D muda só pelo que a regra manda, porque o modelo o refaz da regra a cada passo.
+- **Os números numa data depois do cadastro** (`bateriaNumerica`, `compararNumerica`): antes de todo comando que só mexe em cadastro
+  (`soCadastro`, seção 61.2), a bateria da viagem no tempo dos grupos do financeiro (`conc`, `lanc`, `fluxo`, `tit`, `res`, `custo`,
+  `custoA`, `custoP`, `pat`) numa data D (a do retrato ou o fim de um mês anterior); depois dele, a mesma bateria; só os números
+  (`soNumeros`: os textos e as marcas saem; as listas de registros viram mapas pela chave do registro, porque o nome muda a ordem) têm
+  de ser iguais, e o registro sem número (o pasto novo, a conta nova) não conta (`diferencaNumerica`). Fica fora, por desenho, o que
+  o desenho manda ler do cadastro de hoje (`foraPorDesenho`): o patrimônio depois de categoria, parâmetro ou preço (a categoria do
+  animal em D pela regra de hoje, o peso de referência, a tabela de preços que só cresce: seção 60); o fluxo depois do saldo inicial
+  do caixa (a observação do dono); a posse, a área, o R$/ha e a contagem dos pastos listados depois do pasto (03a, 4.2, cadastro sem
+  vigência; seção 58.6); e a categoria, a margem por arroba, as arrobas e o rendimento depois de categoria ou parâmetro.
+- **O modelo segue a cadeia das correções** (`versaoQueValeModelo`): os animais do registro a que o lançamento se refere
+  (`animaisDoRegistro`), a base refeita do rateio pelo registro (`rateioDesatualizadoModelo`: estornado, não há como refazer) e a
+  âncora da passagem de cada alocação (`fatosDasVisoes`) são os da versão que vale hoje (seção 62.4).
+
+### 62.4 Achados do sistema — `Repository` (`versaoQueVale`), `EventService` (`rateio_`, `rateiosDependentes`), `Rateio` (`bases`), `FinancialService` (o detalhe do lançamento), `Conciliacao` (`fatos`), `Timeline` (`aquisicoes`), `ImportService` (`dependentesEventos_`)
+
+- **O registro a que o lançamento se refere, corrigido, deixava o lançamento apontando para a versão substituída** (semente 4800251;
+  assinatura `CORRECAO:B1:RECUSA:RATEIO`, o oráculo da correção): o custo da exposição ao touro cobrado depois (o avulso com
+  `ref_event_id`), rateado pelos animais do registro (escopo EVENTO); a correção da exposição (sem mudança, pelas linhas) anulou a
+  versão a que o avulso se referia, e a correção sem mudança do rateio era recusada (`JA_ANULADO`, "o registro a que o lançamento se
+  refere não vale mais"), como também todo rateio novo pelo registro; a base refeita do rateio lia os animais da versão velha (a
+  correção que tirava um animal do registro não deixava o rateio desatualizado); e a âncora da passagem de cada alocação (a compra
+  do frete cobrado depois) deixava de casar com a passagem. A correção é o mesmo registro numa versão nova (desenho-base 16.1): o
+  `ref_event_id` gravado não muda (fato congelado), e quem o lê pega a versão que vale hoje por uma função só,
+  `Repository.versaoQueVale(id)` — o próprio evento quando vale, senão o substituto que o anulou, seguindo a cadeia; `null` quando ela
+  termina num estorno. Usam-na o escopo EVENTO do rateio (`EventService.rateio_`: estornado, `JA_ANULADO` "foi estornado: escolha
+  outro escopo"), a base refeita (`Rateio.bases`: estornado, o problema `JA_ANULADO`, e o rateio fica desatualizado sem como ser
+  refeito), o detalhe do lançamento (`FinancialService`: os escopos que aceitam o registro), a âncora das três visões
+  (`Conciliacao.fatos`) e a do custo de aquisição da projeção (`Timeline.aquisicoes`). `RATEIOS.escopo_ref` continua sendo a
+  referência do lançamento (a invariante 25 não muda). Testes do caminho em `tests/fase4.fuzz.regressoes.test.js` (a pesagem corrigida
+  sem o 7 depois do rateio pelo registro: a correção sem mudança e o rateio de novo aceitos, o rateio de antes desatualizado, e
+  estornada a pesagem, o alerta e o `JA_ANULADO`), escritos antes do conserto e conferidos falhando sem ele.
+- **O desfazer da importação com um lançamento importado rateado de novo por um evento RATEIO de fora só era recusado pela trava**
+  (semente 4900391, na leva da etapa, conferida entre as recusas da trava; `CONFLICT INTEGRIDADE_FINANCEIRO`, a invariante 25): o
+  consumo da vacinação importada re-rateado depois; a lista dos dependentes do desfazer (`ImportService.dependentesEventos_`) não
+  tinha a conferência do estorno (`RATEIO_DEPENDENTE`), e o dono recebia a recusa genérica da trava, sem o link do rateio. Agora a
+  conferência é uma conta só, `EventService.rateiosDependentes(tx, eventId)`, usada pelo estorno e pela correção (`RATEIO_DEPENDENTE`)
+  e pelo desfazer da importação (`DEPENDENTE`, "recebeu o rateio de custo de dd/mm, lançado fora da importação. Estorne esse rateio
+  antes", com o link), como a seção 57 já prometia. Teste do caminho em `tests/import.manejo.test.js`, escrito antes do conserto e
+  conferido falhando sem ele; o gerador ganhou a interação `desfazerComRateio`.
