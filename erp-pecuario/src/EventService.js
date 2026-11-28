@@ -326,7 +326,6 @@ var EventService = (function () {
   function camposDoItem_(m, it, definicoes, valores) {
     EventCatalog.validarCampos(definicoes, valores, { listas: m.listas, desativados: m.desativados }).forEach(function (d) { erroItem_(m, it, d.campo, d.codigo, d.mensagem); });
   }
-  /** Na correção, o cadastro (pasto, propriedade, categoria) que o original já usava: desativado depois, ainda vale. */
   /** O original corrigido tinha o arrendamento (a conta ARRENDAMENTO_PASTO) do pasto `pastureId`. */
   function arrendamentoNoOriginal_(m, ctxEv, pastureId) {
     var o = ctxEv && ctxEv.original;
@@ -337,6 +336,7 @@ var EventService = (function () {
       return f.pasture_id === pastureId && !!conta && conta.codigo === CONTA_ARRENDAMENTO;
     });
   }
+  /** Na correção, o cadastro (pasto, propriedade, categoria) que o original já usava: desativado depois, ainda vale. */
   function usadoNoOriginal_(m, id) {
     return !!m.usadosOriginal && !vazio_(id) && m.usadosOriginal[id] === true;
   }

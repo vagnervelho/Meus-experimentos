@@ -9445,16 +9445,6 @@ function preparoF4P3(sis, S, r4, qual) {
 
 // --- o caixa numa data passada pelo modelo (a regra de tempo do fluxo, dos títulos e do saldo observado) ---
 /**
- * As parcelas do lançamento como estavam no fim do dia D, pelas linhas cruas (CONTRATOS, 56.4): a parcela dividida vale até o dia
- * da divisão (o primeiro pagamento das que nasceram dela ou o dia em que elas foram registradas, no fuso da fazenda) e, depois, as
- * que nasceram dela; paga em D é a paga com o pagamento até D. [{p, paga}].
- */
-/**
- * O dia da divisão da parcela `p` (CANCELADA) com as que nasceram dela (`f`), pelas linhas cruas: o primeiro pagamento entre elas
- * ou o dia em que elas foram registradas, no fuso da fazenda — ou, no substituto que refez a cadeia do título na correção, o dia
- * da divisão do original, congelado no payload dele (`desdobramentos`; revisão da Fase 4, rodada 1, achado 1).
- */
-/**
  * O dia do registro da divisão da parcela `p` (as que nasceram dela, `f`), pela fonte e nunca pelo dia congelado que o código grava
  * (revisão da Fase 4, rodada 2, achado 22): a cadeia refeita pela correção sem mudança (a parcela de origem e as que nasceram dela
  * gravadas junto com o substituto) vem do registro corrigido — a parcela dividida dele com o mesmo número, vencimento e valor —,
@@ -9483,6 +9473,11 @@ function diaDaDivisaoModelo(S, p, f) {
   if (ev && ev.payload_json && ev.payload_json.desdobramentos && ev.payload_json.desdobramentos[p.parcela_id]) contar('caixa em D: dia da divisão do substituto derivado do registro corrigido');
   return dia;
 }
+/**
+ * As parcelas do lançamento como estavam no fim do dia D, pelas linhas cruas (CONTRATOS, 56.4): a parcela dividida vale até o dia
+ * da divisão (o primeiro pagamento das que nasceram dela ou o dia em que elas foram registradas, no fuso da fazenda) e, depois, as
+ * que nasceram dela; paga em D é a paga com o pagamento até D. [{p, paga}].
+ */
 function parcelasEmModelo(S, fid, D) {
   const por = S._parcelasPor || (S._parcelasPor = O.agrupar(S.t.PARCELAS, 'financial_id'));
   const todas = por.get(fid) || [];
