@@ -59,6 +59,13 @@
  * cadeia do rateio, o custo por animal e por pasto numa data passada pelo modelo e os números do financeiro numa data antes e
  * depois de todo comando que só mexe em cadastro.
  *
+ * Fuzz das Fases 1 a 4, passada 3 (CONTRATOS, seção 63): as interações que faltavam (a baixa em lote mista e a que não passa inteira,
+ * o rateio de lançamento do período fechado, a divisão no dia fechado, o registro que criou um animal com custo de rateio — o
+ * estorno, o desfazer da importação, o re-rateio sem ele e o estorno do rateio antigo —, a entrada lançada depois dentro da base do
+ * rateio, a saída do animal com o valor de abertura e o valor de abertura depois dela, o arrendamento rateado mexido); os oráculos
+ * novos conferem o fluxo de caixa, os títulos e o saldo observado numa data passada pelo modelo das linhas cruas, o custeio não
+ * alocado e o demonstrativo numa data passada, e que todo rateio da cadeia só dá custo a animal que existe.
+ *
  * Em falha, o teste imprime a semente e a sequência mínima (encolhida automaticamente), pronta para virar um caso de
  * tests/fase2.fuzz.regressoes.test.js (ou de tests/fase3.fuzz.regressoes.test.js).
  *

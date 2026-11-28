@@ -304,6 +304,24 @@ var Repository = (function () {
       var lista = vazio_(financialId) ? null : candidatosRateio_()[financialId];
       return (lista || []).map(function (c) { return c.rateio; });
     }
+    /**
+     * As alocações de todo rateio da cadeia de um lançamento que vale, de evento vigente (o de hoje e os substituídos, que valem
+     * nas datas de antes do re-rateio — `rateioEm` — e voltam a valer se o re-rateio sair): o custo que o animal recebeu ou pode
+     * voltar a receber. Sem `animalId`, as de todos. A conta única do estorno e da correção que anulam o animal (EventService), do
+     * desfazer da importação (ImportService) e da chave estrangeira da integridade (AuditService): com o animal anulado, o valor que
+     * o rateio de uma data passada deu a ele sumiria do custo por animal e do custeio não alocado daquela data (07, 2.1; fuzz das
+     * Fases 1 a 4, passada 3: CONTRATOS, seção 63.4).
+     */
+    function alocacoesDaCadeia(animalId) {
+      var ok = lembrar_('v' + SEP + 'RATEIOS' + SEP + 'daCadeia', function () {
+        var m = mapa_();
+        var porLanc = candidatosRateio_();
+        Object.keys(porLanc).forEach(function (fid) { porLanc[fid].forEach(function (c) { m[c.rateio.rateio_id] = true; }); });
+        return m;
+      });
+      var linhas = vazio_(animalId) ? cru('ALOCACOES_FINANCEIRAS') : cruPor('ALOCACOES_FINANCEIRAS', 'animal_id', animalId);
+      return linhas.filter(function (a) { return ok[a.rateio_id] === true; });
+    }
     function rateiosVigentes_() {
       var porLanc = candidatosRateio_();
       var vale = mapa_();
@@ -454,7 +472,7 @@ var Repository = (function () {
       return {
         vigentes: vigentes, porId: porId, por: por, unico: unico, agrupados: agrupados,
         eventoVigente: eventoVigente, versaoQueVale: versaoQueVale, contador: contador, carregada: carregada,
-        rateioEm: rateioEm, rateiosDoLancamento: rateiosDoLancamento, alocacoesEm: alocacoesEm,
+        rateioEm: rateioEm, rateiosDoLancamento: rateiosDoLancamento, alocacoesEm: alocacoesEm, alocacoesDaCadeia: alocacoesDaCadeia,
       };
     }
     /**
@@ -479,7 +497,7 @@ var Repository = (function () {
       carregadas: function () { return Object.keys(dados); },
       vigentes: vigentes, porId: porId, por: por, unico: unico, agrupados: agrupados,
       eventoVigente: eventoVigente, versaoQueVale: versaoQueVale, avaliar: avaliar, contador: contador,
-      rateioEm: rateioEm, rateiosDoLancamento: rateiosDoLancamento, alocacoesEm: alocacoesEm,
+      rateioEm: rateioEm, rateiosDoLancamento: rateiosDoLancamento, alocacoesEm: alocacoesEm, alocacoesDaCadeia: alocacoesDaCadeia,
       cru: cru, cruPorId: cruPorId, cruPor: cruPor, linhaDe: linhaDe,
       cabecalho: function (tabela) { return tabela_(tabela).cabecalho.slice(); },
       operacoesOrfas: operacoesOrfas, celulaCoercida: celulaCoercida,

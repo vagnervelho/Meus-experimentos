@@ -698,6 +698,12 @@ var AuditService = (function () {
       return rotuloAnimal_(r, r.animal_id) + ' ficaria com ' + (mae ? 'a mãe ' : 'o pai ') + animal + ', que seria ' + (mae ? 'anulada (sem o lançamento que a criou).' : 'anulado (sem o lançamento que o criou).');
     }
     if (t === 'REPRODUCAO' && coluna === 'touro_id') return 'O registro reprodutivo de ' + br_(r.data) + ' ficaria com o touro ' + animal + ', que seria anulado (sem o lançamento que o criou).';
+    // O rateio da cadeia (o de hoje ou um substituído, que vale nas datas passadas): o valor dado ao animal sumiria do custo delas.
+    if (t === 'ALOCACOES_FINANCEIRAS') {
+      var rat = tx.repo.carregada('RATEIOS') ? tx.cru.cruPorId('RATEIOS', r.rateio_id) : null;
+      var dono = rat && tx.repo.carregada('EVENTOS') ? tx.cru.cruPorId('EVENTOS', rat.event_id) : null;
+      return (dono ? 'O rateio de custo de ' + br_(dono.event_date) : 'Um rateio de custo') + ' continuaria dando ' + Utils.formatarReais(r.valor_alocado || 0) + ' ao animal ' + animal + ', que seria anulado (sem o lançamento que o criou): estorne esse rateio antes.';
+    }
     var ev = !vazio_(r.event_id) && tx.repo.carregada('EVENTOS') ? tx.cru.cruPorId('EVENTOS', r.event_id) : null;
     return (ev ? '"' + rotuloEvento_(ev) + '"' : 'Um registro') + ' continuaria citando o animal ' + animal + ', que seria anulado (sem o lançamento que o criou).';
   }
@@ -757,10 +763,14 @@ var AuditService = (function () {
         col.achado('FK', { tabela: t, id: id, campo: 'entity_id', mensagem: 'O anexo ' + r.nome_arquivo + ' pertence a ' + r.entidade + ' ' + r.entity_id + ', que não existe.', chaves: t + '|' + id + '|entity_id|INEXISTENTE|' + r.entity_id, event_id: evento });
       }
     }
+    // As alocações de todo rateio da cadeia de um lançamento que vale (o de hoje e os substituídos, que valem nas datas passadas:
+    // fuzz das Fases 1 a 4, passada 3, CONTRATOS 63.4), não só as do rateio de hoje: a mesma conta do estorno
+    // (Repository.alocacoesDaCadeia).
+    var comAlocacoes = ['ALOCACOES_FINANCEIRAS', 'RATEIOS', 'FINANCEIRO', 'EVENTOS'].every(carregada);
     if (!esc) {
       Schema.nomesTabelas().filter(carregada).forEach(function (t) {
         if (!fksDe(t).length && t !== 'ANEXOS') return;
-        repo.vigentes(t).forEach(function (r) { conferirLinha(t, r); });
+        (t === 'ALOCACOES_FINANCEIRAS' && comAlocacoes ? repo.alocacoesDaCadeia() : repo.vigentes(t)).forEach(function (r) { conferirLinha(t, r); });
       });
       return;
     }
@@ -781,7 +791,18 @@ var AuditService = (function () {
       visitar('ANIMAIS', repo.porId('ANIMAIS', id));
       var a = cru.cruPorId('ANIMAIS', id);
       if (!a || a.situacao_cadastral !== 'ANULADO') return;
-      paraAnimais.forEach(function (x) { repo.por(x.tabela, x.coluna, id).forEach(function (r) { visitar(x.tabela, r); }); });
+      paraAnimais.forEach(function (x) {
+        if (x.tabela === 'ALOCACOES_FINANCEIRAS' && comAlocacoes) {
+          repo.alocacoesDaCadeia(id).forEach(function (r) {
+            var k = x.tabela + '\u0000' + r.alloc_id;
+            if (vistos[k]) return;
+            vistos[k] = true;
+            conferirLinha(x.tabela, r);
+          });
+          return;
+        }
+        repo.por(x.tabela, x.coluna, id).forEach(function (r) { visitar(x.tabela, r); });
+      });
     });
     // Os eventos que passam a valer sem estar no plano (a conclusão de uma importação): todas as linhas deles.
     Object.keys(esc.eventosImportados).forEach(function (id) {

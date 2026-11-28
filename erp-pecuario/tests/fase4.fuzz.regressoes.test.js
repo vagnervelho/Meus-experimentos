@@ -237,22 +237,119 @@ const CASOS = [
     // rateio dele já não valia, e nada o segurava); o estorno do re-rateio traria de volta o primeiro, com o custo num animal
     // anulado: só a trava recusava, com o texto genérico ("estorne antes o que depende dele"). Agora o estorno do rateio confere o
     // rateio que volta a valer e diz qual estornar antes, com o link dele (RATEIO_ANTERIOR_INVALIDO).
-    nome: 'estorno do re-rateio que traria de volta um rateio com animal anulado: recusado com o rateio a estornar antes',
+    // Passada 3 (seção 63.4): o estado de antes não se monta mais pelos comandos — o estorno do parto é recusado enquanto o rateio
+    // antigo da cadeia dá custo ao bezerro (REFERENCIA_RATEIO); estornado o antigo, o parto e o re-rateio saem, e o lançamento fica
+    // sem rateio. A conferência do estorno do re-rateio continua para o estado antigo gravado (a trava o acusa: FK).
+    nome: 'estorno do re-rateio que traria de volta um rateio com animal anulado: o animal não se anula com o rateio antigo; estornado o antigo, tudo sai',
     comandos: [
       passo(0, 'evento.registrar', { tipo: 'NASCIMENTO', campos: { event_date: '2026-04-24', tipo_parto: 'NORMAL' }, animais: [{ animal_id: '@b:1' }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'M', brinco: '72', peso: 30, metodo_pesagem: 'BALANCA' }] }),
       avulso(1, 90000, '2026-05-01'),
       passo(2, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-05-20', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-05-15' }, animais_rateio: [{ animal_id: '@0.a0' }] }),
       passo(3, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-05-25', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-05-15', justificativa_rateio: 'O custo foi do 6' }, animais_rateio: [{ animal_id: '@b:6' }] }),
-      passo(4, 'evento.estornar', { event_id: '@0.e0', justificativa: 'Lançado errado' }),
-      passo(5, 'evento.estornar', { event_id: '@3.e0', justificativa: 'Lançado errado' }, { simular: true }),
-      passo(6, 'evento.estornar', { event_id: '@2.e0', justificativa: 'Lançado errado' }),
-      passo(7, 'evento.estornar', { event_id: '@3.e0', justificativa: 'Lançado errado' }),
+      passo(4, 'evento.estornar', { event_id: '@0.e0', justificativa: 'Lançado errado' }, { simular: true }),
+      passo(5, 'evento.estornar', { event_id: '@2.e0', justificativa: 'Lançado errado' }),
+      passo(6, 'evento.estornar', { event_id: '@0.e0', justificativa: 'Lançado errado' }),
+      passo(7, 'evento.estornar', { event_id: '@3.e0', justificativa: 'Lançado errado' }, { simular: true }),
     ],
-    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK', 4: 'OK', 5: 'CONFLICT:RATEIO_ANTERIOR_INVALIDO', 6: 'OK', 7: 'OK' },
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK', 4: 'CONFLICT:REFERENCIA_RATEIO', 5: 'OK', 6: 'OK', 7: 'OK' },
     depois: (sis, t) => {
       const lanc = t.FINANCEIRO.find((f) => f.financial_id === sis.uuid.get('@1.m0'));
       assert.equal(lanc.animal_id, null, 'sem rateio que valha, o lançamento fica sem animal direto');
       assert.equal(t.RATEIOS.filter((r) => r.financial_id === lanc.financial_id).length, 2, 'as linhas dos rateios ficam (RN-080)');
+    },
+  },
+  // Fuzz das Fases 1 a 4, passada 3 (CONTRATOS, seção 63.4).
+  {
+    // O oráculo novo das alocações (ALOCACOES:ANIMAL_ANULADO) e a interação `criadorDoRateado`, no sistema: o custo da visita rateado
+    // entre o bezerro e o 6 em 20/05 e, em 25/05, rateado de novo só para o 6; o estorno do parto anulava o bezerro, e o rateio de
+    // 20/05 — o que vale de 20/05 a 24/05 (57.2) — continuava dando R$ 450,00 a um animal que não existe: em 22/05 o valor sumia do
+    // custo por animal e do custeio não alocado (07, 2.1; nenhum centavo criado ou perdido). O estorno do registro que criou o animal
+    // confere todo rateio que vale numa data (o de hoje e os antigos da cadeia): recusado com o rateio que o segura; estornado esse
+    // rateio antigo, o estorno do parto passa, e em 22/05 o lançamento fica sem rateio (o custeio inteiro não alocado).
+    nome: 'estorno do registro que criou o animal com custo de um rateio antigo da cadeia: recusado com o rateio que o segura; estornado o antigo, passa',
+    comandos: [
+      passo(0, 'evento.registrar', { tipo: 'NASCIMENTO', campos: { event_date: '2026-04-24', tipo_parto: 'NORMAL' }, animais: [{ animal_id: '@b:1' }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'M', brinco: '72', peso: 30, metodo_pesagem: 'BALANCA' }] }),
+      avulso(1, 90000, '2026-05-01'),
+      passo(2, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-05-20', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-05-15' }, animais_rateio: [{ animal_id: '@0.a0' }, { animal_id: '@b:6' }] }),
+      passo(3, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-05-25', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-05-15', justificativa_rateio: 'O custo foi do 6' }, animais_rateio: [{ animal_id: '@b:6' }] }),
+      passo(4, 'evento.estornar', { event_id: '@0.e0', justificativa: 'Lançado errado' }, { simular: true }),
+      passo(5, 'evento.estornar', { event_id: '@2.e0', justificativa: 'Rateio antigo lançado errado' }),
+      passo(6, 'evento.estornar', { event_id: '@0.e0', justificativa: 'Lançado errado' }),
+    ],
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK', 4: 'CONFLICT:REFERENCIA_RATEIO', 5: 'OK', 6: 'OK' },
+    depois: (sis) => {
+      const r = sis.api('financeiro.resultado', { de: '2026-05-01', ate: '2026-05-22' });
+      assert.equal(r.ok, true, JSON.stringify(r.error));
+      assert.equal(r.data.custeio_nao_alocado.total, 90000, 'em 22/05 nenhum rateio vale: o custeio inteiro fica não alocado');
+      const integ = sis.api('sistema.integridade', {});
+      assert.deepEqual(integ.data.achados.filter((a) => a.nivel === 'ERRO'), []);
+    },
+  },
+  {
+    // O rateio antigo da cadeia que hoje não vale em data nenhuma (o re-rateio datado antes dele: 03b, 12.1) também segura o animal:
+    // ele continua gravado e volta a valer se o re-rateio sair (o estorno do re-rateio traria de volta o custo num animal anulado).
+    nome: 'estorno do registro que criou o animal com custo de um rateio da cadeia que hoje não vale em data nenhuma: recusado; estornado o re-rateio, o rateio volta a valer com o animal',
+    comandos: [
+      passo(0, 'evento.registrar', { tipo: 'NASCIMENTO', campos: { event_date: '2026-04-24', tipo_parto: 'NORMAL' }, animais: [{ animal_id: '@b:1' }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'M', brinco: '72', peso: 30, metodo_pesagem: 'BALANCA' }] }),
+      avulso(1, 90000, '2026-05-01'),
+      passo(2, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-05-20', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-05-15' }, animais_rateio: [{ animal_id: '@0.a0' }, { animal_id: '@b:6' }] }),
+      passo(3, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-05-18', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-05-15', justificativa_rateio: 'O custo foi do 6' }, animais_rateio: [{ animal_id: '@b:6' }] }),
+      passo(4, 'evento.estornar', { event_id: '@0.e0', justificativa: 'Lançado errado' }, { simular: true }),
+      passo(5, 'evento.estornar', { event_id: '@3.e0', justificativa: 'Lançado errado' }),
+    ],
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK', 4: 'CONFLICT:REFERENCIA_RATEIO', 5: 'OK' },
+    depois: (sis) => {
+      const r = sis.api('financeiro.custosAnimal', { data: '2026-05-22', de: '2026-01-01' });
+      const bezerro = r.data.itens.find((x) => x.animal_id === sis.uuid.get('@0.a0'));
+      assert.equal(bezerro && bezerro.custeio, 45000, 'estornado o re-rateio, o rateio de 20/05 volta a valer, com o bezerro');
+    },
+  },
+  {
+    // A mesma regra na correção que tira a cria (o parto de gêmeos corrigido para um bezerro só) e na mensagem: o conflito aponta o
+    // rateio de 20/05, que já não vale hoje (o custo foi rateado de novo) e continua valendo nas datas de antes.
+    nome: 'correção que tira a cria com custo de um rateio antigo da cadeia: recusada com o rateio que a segura',
+    comandos: [
+      passo(0, 'evento.registrar', { tipo: 'NASCIMENTO', campos: { event_date: '2026-04-24', tipo_parto: 'ASSISTIDO' }, animais: [{ animal_id: '@b:1' }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'M', brinco: '72', peso: 30, metodo_pesagem: 'BALANCA' }, { situacao_nascimento: 'VIVO', sexo: 'F', brinco: '73', peso: 28, metodo_pesagem: 'BALANCA' }] }),
+      avulso(1, 90000, '2026-05-01'),
+      passo(2, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-05-20', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-05-15' }, animais_rateio: [{ animal_id: '@0.a1' }, { animal_id: '@b:6' }] }),
+      passo(3, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-05-25', financial_id: '@1.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-05-15', justificativa_rateio: 'O custo foi do 6' }, animais_rateio: [{ animal_id: '@b:6' }] }),
+      passo(4, 'evento.corrigir', { tipo: 'NASCIMENTO', campos: { event_date: '2026-04-24', tipo_parto: 'NORMAL' }, animais: [{ animal_id: '@b:1' }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'M', brinco: '72', animal_id: '@0.a0', peso: 30, metodo_pesagem: 'BALANCA' }], event_id: '@0.e0', justificativa: 'Foi um bezerro só' }, { simular: true }),
+    ],
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK', 4: 'CONFLICT:REFERENCIA_RATEIO' },
+    depois: (sis) => {
+      const r = sis.api('evento.corrigir', { tipo: 'NASCIMENTO', campos: { event_date: '2026-04-24', tipo_parto: 'NORMAL' }, animais: [{ animal_id: sis.uuid.get('@b:1') }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'M', brinco: '72', animal_id: sis.uuid.get('@0.a0'), peso: 30, metodo_pesagem: 'BALANCA' }], event_id: sis.uuid.get('@0.e0'), justificativa: 'Foi um bezerro só' }, { idempotencyKey: 'correcao-gemeos-p3', avisosAceitos: AVISOS });
+      assert.equal(r.ok, false);
+      const d = r.error.details.find((x) => x.codigo === 'REFERENCIA_RATEIO');
+      assert.ok(d, JSON.stringify(r.error.details));
+      assert.equal(d.conflito.event_id, sis.uuid.get('@2.e0'), 'o link é o do rateio antigo, que segura a cria');
+      assert.match(d.mensagem, /20\/05\/2026/);
+      assert.match(d.mensagem, /rateado de novo substituiu/, 'o rateio antigo, substituído pelo re-rateio, continua valendo nas datas de antes');
+    },
+  },
+  {
+    // E no desfazer da importação (a mesma conta do estorno; CONTRATOS, 62.4): a compra importada do 501, rateado em 20/03 com o 6 e,
+    // em 25/03, rateado de novo só para o 6; o desfazer anularia o 501 com o custo do rateio de 20/03.
+    nome: 'desfazer a importação do animal com custo de um rateio antigo da cadeia: recusado com o rateio que o segura',
+    comandos: [
+      passo(10, 'importacao.criar', { tipo: 'COMPRAS', arquivo_nome: 'compras-p3.csv', texto: 'grupo;data;fornecedor;modalidade;valor;preco;brinco;sexo;pasto;peso;frete;parcelas;vencimento\nC1;10/03/2026;Fazenda Vizinha;cabeça;3.000,00;3.000,00;501;M;Pasto C;;;;', formato: { delimitador: ';', codificacao: 'UTF-8', formato_data: 'dd/MM/yyyy', decimal: ',' } }, { avisos: [] }),
+      passo(17, 'importacao.validarBloco', { import_id: '@10.i0', bloco: 1, mapeamento: MAPA_4600061 }, { avisos: [] }),
+      passo(18, 'importacao.importarBloco', { import_id: '@10.i0', bloco: 1, modo: 'TOTAL' }, { avisos: [] }),
+      passo(20, 'importacao.concluir', { import_id: '@10.i0' }, { avisos: [] }),
+      avulso(21, 90000, '2026-03-12'),
+      passo(22, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-20', financial_id: '@21.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-03-15' }, animais_rateio: [{ animal_id: '@18.a0' }, { animal_id: '@b:6' }] }),
+      passo(23, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-03-25', financial_id: '@21.m0', criterio: 'CABECAS', escopo_tipo: 'LISTA', data_base: '2026-03-15', justificativa_rateio: 'O custo foi do 6' }, animais_rateio: [{ animal_id: '@b:6' }] }),
+    ],
+    esperado: { 10: 'OK', 17: 'OK', 18: 'OK', 20: 'OK', 21: 'OK', 22: 'OK', 23: 'OK' },
+    depois: (sis) => {
+      const r = sis.api('importacao.desfazer', { import_id: sis.uuid.get('@10.i0'), justificativa: 'Arquivo errado' }, { idempotencyKey: 'desfazer-p3', avisosAceitos: AVISOS });
+      assert.equal(r.ok, false, 'o desfazer anularia o 501 com o custo do rateio de 20/03');
+      const d = r.error.details.find((x) => x.codigo === 'DEPENDENTE' && x.conflito && x.conflito.event_id === sis.uuid.get('@22.e0'));
+      assert.ok(d, 'o dependente é o rateio antigo, com o link: ' + JSON.stringify(r.error.details.map((x) => x.codigo + ': ' + x.mensagem)));
+      assert.ok(!r.error.details.some((x) => /^INTEGRIDADE_/.test(x.codigo)), 'a recusa é a do desfazer, não a da trava');
+      const e = sis.api('evento.estornar', { event_id: sis.uuid.get('@22.e0'), justificativa: 'Rateio antigo lançado errado' }, { idempotencyKey: 'estorno-antigo-p3', avisosAceitos: AVISOS });
+      assert.equal(e.ok, true, JSON.stringify(e.error));
+      const r2 = sis.api('importacao.desfazer', { import_id: sis.uuid.get('@10.i0'), justificativa: 'Arquivo errado' }, { idempotencyKey: 'desfazer-p3-2', avisosAceitos: AVISOS });
+      assert.equal(r2.ok, true, JSON.stringify(r2.error));
     },
   },
 ];

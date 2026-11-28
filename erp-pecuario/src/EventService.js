@@ -3538,19 +3538,27 @@ var EventService = (function () {
       conflito_(m, it, refEvento_(m, 'REFERENCIA_TOURO', r.event_id), 'é o pai ' + doReproducao_(r) + '.');
     });
     // Valor alocado ao animal por outro evento: o conflito é com o evento dono do rateio (tipo e data dele), uma vez
-    // só por evento (o que já entrou como dependente pela linha do tempo não se repete).
+    // só por evento (o que já entrou como dependente pela linha do tempo não se repete). Conta todo rateio da cadeia do
+    // lançamento — o de hoje e os substituídos, que valem nas datas de antes do re-rateio e voltam a valer se ele sair (fuzz das
+    // Fases 1 a 4, passada 3: CONTRATOS, seção 63.4): sem o animal, o que o rateio antigo deu a ele sumiria do custo por animal e
+    // do custeio não alocado daquelas datas.
     var porRateio = {};
-    m.repo.por('ALOCACOES_FINANCEIRAS', 'animal_id', animalId).forEach(function (a) {
-      var rat = m.repo.porId('RATEIOS', a.rateio_id);
+    var antigo = {};
+    var cruR = m.tx.cru;
+    m.repo.alocacoesDaCadeia(animalId).forEach(function (a) {
+      var rat = cruR ? cruR.cruPorId('RATEIOS', a.rateio_id) : m.repo.porId('RATEIOS', a.rateio_id);
       if (!rat || rat.event_id === eventoId || m.f.excluidos[rat.event_id]) return;
       porRateio[rat.event_id] = (porRateio[rat.event_id] || 0) + (a.valor_alocado || 0);
+      if (!m.repo.porId('RATEIOS', rat.rateio_id)) antigo[rat.event_id] = true;
     });
     Object.keys(porRateio).forEach(function (evId) {
       if (outros[evId]) return;
       outros[evId] = true;
       var dono = m.f.evento(evId) || {};
       var rateio = dono.event_type === 'RATEIO';
-      var texto = rateio
+      var texto = rateio && antigo[evId]
+        ? 'recebeu ' + Utils.formatarReais(porRateio[evId]) + ' do rateio de custo de ' + br_(dono.event_date) + ', que o custo rateado de novo substituiu (ele continua valendo nas datas de antes e volta a valer se o rateio novo sair); estorne esse rateio antes.'
+        : rateio
         ? 'recebeu ' + Utils.formatarReais(porRateio[evId]) + ' do rateio de custo de ' + br_(dono.event_date) + '; refaça o rateio sem este animal antes.'
         : 'recebeu ' + Utils.formatarReais(porRateio[evId]) + ' do financeiro de ' + EventCatalog.nomeEvento(dono.event_type, dono.event_subtype) + ' de ' + br_(dono.event_date) + '; estorne ou corrija esse lançamento antes.';
       conflito_(m, it, { codigo: 'REFERENCIA_RATEIO', event_id: evId, event_type: dono.event_type || null, event_subtype: dono.event_subtype || null, event_date: dono.event_date || null }, texto);

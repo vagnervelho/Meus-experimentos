@@ -1121,9 +1121,11 @@ var ImportService = (function () {
         var nome = ev.event_type ? EventCatalog.nomeEvento(ev.event_type, ev.event_subtype) : 'um lançamento';
         out.push(Validation.detalhe({ codigo: 'DEPENDENTE', animal_id: id, brinco: a.brinco || null, mensagem: quem + ' é o touro ' + (r.tipo_evento === 'PARTO' ? 'do parto' : 'do registro reprodutivo') + ' de ' + br_(r.data) + ', lançado fora da importação. Estorne ou corrija esse lançamento antes.', conflito: { event_id: r.event_id, tipo: ev.event_type || null, subtipo: ev.event_subtype || null, data: ev.event_date || null, nome: ev.event_type ? nome : null } }));
       });
+      // Todo rateio da cadeia do lançamento — o de hoje e os substituídos, que valem nas datas passadas (fuzz das Fases 1 a 4,
+      // passada 3: CONTRATOS, seção 63.4): a mesma conta do estorno da entrada (Repository.alocacoesDaCadeia).
       var porRateio = {};
-      (tx.repo.carregada('ALOCACOES_FINANCEIRAS') ? tx.repo.por('ALOCACOES_FINANCEIRAS', 'animal_id', id) : []).forEach(function (al) {
-        var rat = tx.repo.porId('RATEIOS', al.rateio_id);
+      (tx.repo.carregada('ALOCACOES_FINANCEIRAS') && tx.repo.carregada('RATEIOS') ? tx.repo.alocacoesDaCadeia(id) : []).forEach(function (al) {
+        var rat = tx.cru ? tx.cru.cruPorId('RATEIOS', al.rateio_id) : tx.repo.porId('RATEIOS', al.rateio_id);
         if (rat && !eventos[rat.event_id]) porRateio[rat.event_id] = true;
       });
       Object.keys(porRateio).forEach(function (evId) {
