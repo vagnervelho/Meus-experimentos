@@ -6326,7 +6326,7 @@ function b1DepoisDoSeguinte(sis, S, e, novo, foto1, plano, contexto, k, i) {
   } else return [];
   const S2 = estado(tabelas(sis));
   const x2 = parcelasDoEventoModelo(S2, novo).find((y) => y.chave === x0.chave);
-  if (!x2) return [falha('CORRECAO:B1:SEGUINTE:PARCELA', contexto + 'a parcela ' + x0.chave + ' do original não tem a correspondente no substituto')];
+  if (!x2) return [falha('CORRECAO:B1:SEGUINTE:PARCELA', contexto + 'a parcela ' + x0.chave + ' do original não tem a correspondente no substituto (' + parcelasDoEventoModelo(S2, novo).map((y) => y.chave).join('; ') + ')')];
   const datas = Array.from(new Set([e.event_date, HOJE].concat(S.t.PARCELAS.filter((p) => p.data_pagamento).map((p) => p.data_pagamento)).concat(S.t.PARCELAS.filter((p) => p.created_at).map((p) => diaNoFuso(String(p.created_at)))))).filter((d) => d >= (S.marco || D0) && d <= HOJE).sort();
   const escolhidas = datas.length > 6 ? alguns(rnd, datas, 6).sort() : datas;
   const numeros = (troca) => escolhidas.map((D) => bateriaTempo(sis, { D, animais: [], amostra: [], pastos: [], estacoes: [], categoria: null, fichas: {} }, { grupos: new Set(['fluxo', 'tit']), semIds: true })
@@ -6409,10 +6409,6 @@ function oraculoCorrecao(sis, S0, k, plano) {
       const dOutros = diferencasDeMapa(outrosRegistros(S, [e.event_id]), outrosRegistros(S2, [e.event_id, novo]));
       dOutros.slice(0, 1).forEach((x) => out.push(falha('CORRECAO:B1:OUTROS', contexto + 'outro registro mudou: ' + x.k + ' ' + curto(x.antes) + ' → ' + curto(x.depois))));
       diferencasDeMapa(antesCad, cadastrosProjetados(S2, [e.event_id, novo])).slice(0, 1).forEach((x) => out.push(falha('CORRECAO:B1:PROJECAO', contexto + x.k + ' mudou: ' + curto(x.antes) + ' → ' + curto(x.depois))));
-      // (b1 depois do comando seguinte; revisão da Fase 4, rodada 2, achado 22) O mesmo comando de caixa nos dois caminhos — com a
-      // correção sem mudança e sem ela: desfazer a baixa de uma parcela do registro, ou dar a baixa numa aberta com outro dia — e
-      // os títulos e o fluxo de datas passadas iguais. A correção sem mudança não muda nada, também depois do comando seguinte.
-      out.push.apply(out, b1DepoisDoSeguinte(sis, S, e, novo, foto1, plano, contexto, k, i));
       if (datas.length) {
         b4feito = true;
         // Os identificadores do substituto nas respostas (o evento da entrada, da saída, da pesagem) são os do original.
@@ -6429,6 +6425,11 @@ function oraculoCorrecao(sis, S0, k, plano) {
           contar('correção: consultas conferidas depois da correção sem mudança', bat0[j].length);
         });
       }
+      // (b1 depois do comando seguinte; revisão da Fase 4, rodada 2, achado 22) O mesmo comando de caixa nos dois caminhos — com a
+      // correção sem mudança e sem ela: desfazer a baixa de uma parcela do registro, ou dar a baixa numa aberta com outro dia — e
+      // os títulos e o fluxo de datas passadas iguais. A correção sem mudança não muda nada, também depois do comando seguinte. Depois
+      // do b4 (que consulta o estado com a correção); o estado fica o de `foto1`.
+      out.push.apply(out, b1DepoisDoSeguinte(sis, S, e, novo, foto1, plano, contexto, k, i));
       sis.gas.estado.restaurar(foto1);
     });
     // (b2, b3) A mudança de um campo, nos mesmos eventos, pela entrada do servidor (Correcao.montar).
@@ -6961,7 +6962,8 @@ function oraculoPeriodo(cmd, A, S, pedidos) {
   // das três visões das linhas cruas de antes e de depois. O patrimônio estimado (que o modelo não refaz aqui) também pede o
   // aviso: com um registro até o fechamento mexido, o aviso não é à toa.
   let rebanhoNoFechado = false;
-  if (ate && !mexidos.length) {
+  // A conclusão da importação não pede (o aviso do registro importado é pedido no bloco, como o do lançamento do bloco).
+  if (ate && !mexidos.length && cmd.rota !== 'importacao.concluir') {
     let desde = null;
     const ver = (d) => { if (d && (desde === null || d < desde)) desde = d; };
     S.t.EVENTOS.forEach((e) => {

@@ -2337,8 +2337,12 @@ var EventService = (function () {
         // depois qualquer em aberto; a paga com outra baixa só por último (PARCELA_JA_PAGA).
         var candidatas = b ? novas.filter(function (x) { return !usadas[x.parcela_id] && x.valor === p.valor && x.data_vencimento === p.data_vencimento; }) : [];
         var abertas = candidatas.filter(function (x) { return x.status !== 'LIQUIDADA'; });
+        // Entre as iguais em aberto, a do mesmo número da paga (achado do teste aleatório da revisão da Fase 4, rodada 2: com duas
+        // parcelas iguais, a baixa da 2ª ia para a 1ª, e a correção sem mudança trocava qual parcela estava paga).
+        var mesmaForma = abertas.filter(function (x) { return nulo_(x.forma_pagamento) === nulo_(b.v.forma_pagamento); });
+        var mesmoNum = function (l) { return l.filter(function (x) { return x.parcela_num === p.parcela_num; })[0]; };
         var q = candidatas.filter(function (x) { return x.status === 'LIQUIDADA' && iguais(x); })[0]
-          || abertas.filter(function (x) { return nulo_(x.forma_pagamento) === nulo_(b.v.forma_pagamento); })[0] || abertas[0] || candidatas[0] || null;
+          || mesmoNum(mesmaForma) || mesmaForma[0] || mesmoNum(abertas) || abertas[0] || candidatas[0] || null;
         var nome = '"' + (fin.descricao || EventCatalog.nomeEvento(original.event_type, original.event_subtype)) + '"';
         if (!q) {
           m.conflitos.push(Validation.detalhe({

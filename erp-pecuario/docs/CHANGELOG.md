@@ -3099,6 +3099,11 @@ cada comando, de cada passo do teste aleatório e na base de demonstração. Con
   resposta velha descartada (os filtros e as prévias); os filtros com a conta e o parceiro desativados; a frase do fechamento pelo
   servidor e as frases da conciliação em reais; o aviso do período fechado confirmado uma vez na folha da baixa; o valor de abertura
   sem preço no marco zero recusado e sem o botão; sem "Ordenar por" vazio.
+- **Achados do teste aleatório da etapa** (sementes fixas): a baixa transportada pela correção entre duas parcelas iguais ia para a
+  primeira (a correção sem mudança trocava qual estava paga; o b1 depois do comando seguinte acusou, semente 1): agora vai para a do
+  mesmo número; e o registro do bloco importado com data até o fechamento pede o aviso no bloco (a conclusão da importação não o pede,
+  semente 4242). As sementes fixas ganham a 5814 e a 5831 (nenhuma das anteriores chegava a aceitar um tratamento nem um diagnóstico
+  de doença com o gerador novo).
 - Testes alterados pela decisão nova (não enfraquecidos): `tests/estoque.test.js` e o passo `saida-perda` da aceitação
   (`TestRunner`) conferem a perda como custeio; `tests/jornada.fase3.test.js` conta a perda das 4 doses no custo sanitário (não
   alocado); `tests/financeiro.rateio.test.js` confere a recusa de deixar um animal de fora e o estorno do re-rateio com R$ 0,02;

@@ -2691,17 +2691,20 @@ var AuditService = (function () {
     return a0 ? [Validation.detalhe({ codigo: a0.codigo, campo: 'justificativa_aviso', mensagem: Rateio.avisoNoFechamento(mexido.descricao || mexido.natureza || mexido.financial_id, ate) })] : [];
   }
   /** O primeiro dia dos registros que o comando cria, cancela ou corrige (o novo, o corrigido, o estornado, o do bloco importado), ou null. */
-  function primeiroDiaDoComando_(t) {
-    var d = null;
-    var ver = function (x) { if (!vazio_(x) && Utils.dataValida(x) && (d === null || x < d)) d = x; };
+  function primeiroDiaDoComando_(t, ate) {
+    var o = { desde: null, pendente: null };
+    var ver = function (e) { var x = e && e.event_type !== 'ESTORNO' ? e.event_date : null; if (!vazio_(x) && Utils.dataValida(x) && (o.desde === null || x < o.desde)) o.desde = x; };
     var antes = function (id) { return vazio_(id) ? null : t.antes.cru.cruPorId('EVENTOS', id); };
+    var vale = typeof t.depois.repo.eventoVigente === 'function' ? function (id) { return t.depois.repo.eventoVigente(id); } : function () { return true; };
     ((t.lote || {}).EVENTOS || []).forEach(function (e) {
-      if (e.event_type !== 'ESTORNO') ver(e.event_date);
-      var alvo = antes(e.reversal_of_event_id);
-      if (alvo) ver(alvo.event_date);
+      // O registro do bloco importado ainda não vale (vale na conclusão da importação): o aviso é pedido no bloco, como o do
+      // lançamento do bloco (seção 59.2), sem a conta dos números (que ainda não mudaram).
+      if (e.event_type !== 'ESTORNO' && !vale(e.event_id)) { if (!vazio_(e.event_date) && e.event_date <= ate && (o.pendente === null || e.event_date < o.pendente)) o.pendente = e.event_date; }
+      else ver(e);
+      ver(antes(e.reversal_of_event_id));
     });
-    (t.auditoria || []).forEach(function (l) { if (l.entidade === 'EVENTOS') { var e = antes(l.entity_id); if (e) ver(e.event_date); } });
-    return d;
+    (t.auditoria || []).forEach(function (l) { if (l.entidade === 'EVENTOS') ver(antes(l.entity_id)); });
+    return o;
   }
   /** Os números do período fechado que vêm do rebanho, num retrato (a trava): o resultado e o custo do rebanho de cada fim de mês e o patrimônio estimado. */
   function numerosDoFechado_(tx, desde, ate, comPatrimonio) {
@@ -2737,7 +2740,9 @@ var AuditService = (function () {
     var ate = params.fin_bloqueio_ate;
     var mz = params.data_marco_zero;
     if (vazio_(mz) || ate < mz || !t.antes.repo.carregada('FINANCEIRO') || !t.depois.repo.carregada('FINANCEIRO')) return [];
-    var desde = primeiroDiaDoComando_(t);
+    var pc = primeiroDiaDoComando_(t, ate);
+    if (pc.pendente !== null) return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: 'O bloco importado traz registros com data até o fechamento (o primeiro de ' + br_(pc.pendente) + '; período financeiro fechado até ' + br_(ate) + '): concluída a importação, eles mudam números do período fechado. Confirme com uma justificativa.' })];
+    var desde = pc.desde;
     if (desde === null || desde > ate) return [];
     if (desde < mz) desde = mz;
     var comPatrimonio = t.antes.repo.carregada('TABELA_PRECOS') && t.depois.repo.carregada('TABELA_PRECOS') && t.antes.repo.carregada('CATEGORIAS');

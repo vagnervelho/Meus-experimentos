@@ -4886,7 +4886,7 @@ resultante, qualquer que seja o caminho; o tratador que já o pediu (o motor de 
 | **divide uma parcela** (o desdobramento, também o da baixa em parte) | o dia do comando até a data (a parcela dividida vale até o dia do desdobramento: `Caixa.parcelasEm`; com o parâmetro em hoje, a divisão de hoje muda os títulos do dia fechado) | E4.7 |
 | muda o rateio que vale num lançamento numa data fechada, ou o valor de quem saiu até ela | o rateio que vale em cada data até ela é outro (o novo, o estorno ou a correção, também de um rateio substituído antes do fechamento); depois dela, o valor de um animal que saiu até ela é outro (`Rateio.mudaNoFechamento`) | E4.3 (seção 57.3); seção 64.2 |
 | **grava ou muda um preço de referência** (TABELA_PRECOS, por `preco.salvar` ou por qualquer comando que grave a tabela) | a vigência começando até a data (o patrimônio numa data usa o preço que valia nela: 03a, seção 4.14) — lido no retrato de depois e, quando o comando não leu a aba, pela auditoria do plano, que a UnitOfWork passa à trava (`auditoria`) | E4.7 |
-| **cria, cancela ou corrige um registro sem lançamento com data até a data** (a morte e a baixa na contagem sem custo, a pesagem, o nascimento; o registro, o retroativo, a correção, o estorno, o bloco importado e o desfazer) | o retrato de antes e o de depois diferem, do mês do primeiro registro mexido até o fechamento, no resultado de um mês fechado (o custo de aquisição de quem saiu nele), no custo do rebanho ativo no fim de um mês fechado ou no patrimônio estimado no fim dele (`AuditService.avisoDoRebanho_`; o comando com todos os registros depois da data não faz a conta) | seção 65.3 |
+| **cria, cancela ou corrige um registro sem lançamento com data até a data** (a morte e a baixa na contagem sem custo, a pesagem, o nascimento; o registro, o retroativo, a correção, o estorno e o desfazer; o bloco importado com registro até a data pede no bloco, e a conclusão não pede) | o retrato de antes e o de depois diferem, do mês do primeiro registro mexido até o fechamento, no resultado de um mês fechado (o custo de aquisição de quem saiu nele), no custo do rebanho ativo no fim de um mês fechado ou no patrimônio estimado no fim dele (`AuditService.avisoDoRebanho_`; o comando com todos os registros depois da data não faz a conta) | seção 65.3 |
 
 **Uma confirmação só** (achado do teste aleatório desta etapa, semente 10300005): com um aviso do tratador ainda não aceito, o
 comando para antes da trava; agora a `UnitOfWork` monta o plano e o retrato de depois também nesse ponto (`avisosDaTravaAntecipados_`,
@@ -5790,7 +5790,7 @@ Execuções com o código final: `npm test` 1.050 testes, 1.050 aprovados, 0 fal
 ## 65. Conserto da revisão da Fase 4, rodada 2 — `Conciliacao` (`partesPorDias`, `fatos`: as linhas, a categoria e a referência do escopo; as frases), `Custos` (a parte de cada passagem, `valor_alocado_animal`, o total do resultado como indicador), `Caixa` (`diaDoRegistroDaDivisao`), `EventService` (`transportarDesdobramentos_`, a perda do insumo no acerto, `motivo_base_zero`, `arrendamentoNoOriginal_`, `todosDoRegistro`), `AuditService` (`conferirDesdobramentos_`, `avisoDoRebanho_`, a perda do insumo na checagem COPIAS, `TABELA_PRECOS` nas leituras da trava), `Correcao` (`ESTOQUE.custo_perda`, `ESTOQUE.conta_perda`, `ESTOQUE.nome_perda`, `motivoBaseZero_`), `Rateio` (`FALTA_NO_RATEIO`), `FinancialService` (a lista dos lançamentos numa data), `HealthService` (`custoSanitario` pela regra única), `Fechamento` (`conciliacao_mensagem`), `Patrimonio` (`ganhaValorPelaTabela_`, `estadoAbertura_`), `TestRunner`, `Financial`, `Components` (`envio`, o eixo de baixo dos gráficos de linha, o "Ordenar por"), `JavaScript` (`Store.contas`, `Store.parceiros`); `tests/revisao2.fase4.rateio.test.js`, `tests/revisao2.fase4.caixa.test.js`, `tests/revisao2.fase4.telas.test.js`, `tests/ui/revisao2.fase4.test.js`, `tests/apoio-fuzz.js`, `tests/correcao.contrato.test.js`, `tests/estoque.test.js`, `tests/financeiro.rateio.test.js`, `tests/jornada.fase3.test.js`
 
 22 achados (5 altos, 12 médios e 5 baixos). Cada um tem o teste do caminho, escrito antes do conserto e conferido falhando no código
-de antes (uma cópia do `HEAD` com os testes novos: 8 + 8 + 3 testes de servidor e 8 de navegador). Nenhuma rota nova (78); nenhum
+de antes (uma cópia do `HEAD` com os testes novos: 10 + 5 + 3 testes de servidor e 4 de navegador, cada um a 1280 e a 360 px). Nenhuma rota nova (78); nenhum
 tipo de evento novo; nenhuma coluna nova.
 
 ### 65.1 O rateio por dias de quem saiu e voltou (achados 1 e 2) — `Conciliacao.partesPorDias`
@@ -5838,7 +5838,9 @@ cria, cancela ou corrige um registro com data até `fin_bloqueio_ate` compara pe
 registro mexido ao fechamento: o resultado do mês e o custo de aquisição de quem saiu nele (pedidos hoje), o custo do rebanho ativo no
 fim do mês e o patrimônio estimado no fim dele (o valor, as cabeças e as valoradas). Diferindo, pede PERIODO_BLOQUEADO, um só, com a
 frase do que muda ("O registro de 20/06/2027 que este comando mexe muda números do período financeiro fechado (até 30/06/2027): o
-resultado de 06/2027 (o custo de quem saiu do rebanho). Confirme com uma justificativa."). A trava passa a ler TABELA_PRECOS. Os
+resultado de 06/2027 (o custo de quem saiu do rebanho). Confirme com uma justificativa."). O registro do bloco importado ainda não vale
+(vale na conclusão): como o lançamento do bloco, o aviso é pedido no bloco que traz registro com data até o fechamento (sem a conta
+dos números, que só mudam na conclusão), e a conclusão não o pede. A trava passa a ler TABELA_PRECOS. Os
 indicadores zootécnicos (animais-dia, lotação, GMD) do período fechado continuam fora do fechamento financeiro. Fuzz: `oraculoPeriodo`
 modela o resultado e o custo do rebanho pelos fatos das três visões de antes e de depois; com um registro até o fechamento mexido, o
 aviso pelo patrimônio (que o oráculo não refaz) não é "à toa".
@@ -5905,6 +5907,8 @@ com custo). O período fechado pede o aviso pela competência do lançamento (se
   receita.
 - No rateio pelo valor digitado do próprio registro, todo animal fica na lista (sem valor zero: a base é positiva).
 - A posse do pasto continua sem vigência: a regra do arrendamento é do tratador; a integridade não a confere.
+- A baixa transportada pela correção entre parcelas iguais (o mesmo valor e vencimento) vai para a do mesmo número da paga (achado
+  do b1 depois do comando seguinte, semente 1 das fixas: a correção sem mudança trocava qual das duas parcelas iguais estava paga).
 - Códigos novos: `FALTA_NO_RATEIO`. A tabela B ganha 3 valores. Nenhuma rota, tipo de evento ou coluna nova.
 
 ### 65.8 Teste aleatório e execuções
