@@ -150,8 +150,7 @@ test('achado 3: as duas datas corrigidas pelo mesmo número de dias (a venda par
   const { s, id } = k;
   s.hoje('2027-08-02');
   s.ok('evento.corrigir', { event_id: k.venda.event_id, justificativa: 'A data da venda', mudanca: { campos: { event_date: '2027-06-13' } } }, C.TODOS);
-  const volta = s.tabela('EVENTOS').filter((e) => e.event_type === 'OUTRA_ENTRADA' && e.status === 'ATIVO').find((e) => s.tabela('EVENTO_ANIMAIS').some((l) => l.event_id === e.event_id && l.animal_id === id.A1));
-  s.ok('evento.corrigir', { event_id: volta.event_id, justificativa: 'A data da volta', mudanca: { campos: { event_date: '2027-07-23' } } }, C.TODOS);
+  s.ok('evento.corrigir', { event_id: k.volta.event_id, justificativa: 'A data da volta', mudanca: { campos: { event_date: '2027-07-23' } } }, C.TODOS);
   const al = s.consulta('alerta.listar', {}).alertas.filter((a) => a.codigo === 'RATEIO_DESATUALIZADO');
   assert.equal(al.length, 1, 'os dias de cada passagem mudaram (12 + 9 hoje, 9 + 12 gravados): o rateio está desatualizado');
   // A parte gravada não muda em silêncio (o fato congelado): só um rateio novo reparte de outro jeito.
