@@ -6251,7 +6251,10 @@ Uma primeira versão do conserto (a recusa) foi escrita e desfeita: quebrava ess
   fecha uma passagem posterior (antes, os dois ficavam de fora — exatamente o caso do achado).
 - **As passagens do fechado** (`retratoPassagensFechadas`, `PERIODO:PASSAGEM_SEM_AVISO`): antes e depois de todo registro, correção,
   estorno, bloco importado e desfazer aceito sem PERIODO_BLOQUEADO, as contas e a margem de quem saiu no fechado, pela api(), são as
-  mesmas; o aviso pedido por elas não é à toa no `oraculoPeriodo`.
+  mesmas; o aviso pedido por elas não é à toa no `oraculoPeriodo`. Com a política IGNORA do PERIODO_BLOQUEADO, o comando é aceito sem
+  pedir (a mudança é contada, não acusada; com BLOQUEIA, aceito é falha): a primeira versão do oráculo, sem a política, acusou as
+  sementes 13400008 e 13400194 da leva (falso positivo do oráculo, não do sistema); o oráculo do cadastro (`PERIODO:CADASTRO_SEM_AVISO`)
+  ganhou a mesma regra.
 - **O retrato do fechado do cadastro** (`retratoDoFechado`, achados 10 e 11): também as passagens do fechado (com a margem) e o custo
   por pasto dos meses fechados (o custo de cada posse e o R$/ha dos pastos com custo; a contagem dos pastos de cada posse é do cadastro
   de hoje — o pasto novo ou desativado sem custo entra ou sai da lista —, e a primeira versão do retrato com ela acusou o pasto novo nas

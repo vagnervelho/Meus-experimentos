@@ -6608,7 +6608,11 @@ function executar(sis, k, cmd, antesT, opcoes) {
       if (passagensAntes && (S.config.get('fin_bloqueio_ate') || null) === passagensAntes.ate) {
         const pd = retratoPassagensFechadas(sis, S, cmd.relogio || HOJE);
         passagemMudou = !!pd && pd.s !== passagensAntes.s;
-        if (passagemMudou && pedidos.indexOf('PERIODO_BLOQUEADO') < 0) falhas.push(falha('PERIODO:PASSAGEM_SEM_AVISO', cmd.rota + ' (' + (cmd.rotulo || '') + ') mudou as contas de quem saiu no período fechado (até ' + passagensAntes.ate + ') sem pedir PERIODO_BLOQUEADO: ' + JSON.stringify(primeiraDiferenca(JSON.parse(passagensAntes.s), JSON.parse(pd.s), '')).slice(0, 400)));
+        // A política do aviso (o dono pode ignorá-lo: IGNORA, ou recusar o comando: BLOQUEIA).
+        const polPer = politicaDe(A).PERIODO_BLOQUEADO || 'AVISA';
+        if (passagemMudou && polPer === 'BLOQUEIA') falhas.push(falha('PERIODO:BLOQUEIA', cmd.rota + ' aceito com a política BLOQUEIA mudou as contas de quem saiu no período fechado (até ' + passagensAntes.ate + ')'));
+        else if (passagemMudou && polPer === 'IGNORA') contar('período fechado: passagem encerrada mudada com o aviso ignorado pela política');
+        else if (passagemMudou && pedidos.indexOf('PERIODO_BLOQUEADO') < 0) falhas.push(falha('PERIODO:PASSAGEM_SEM_AVISO', cmd.rota + ' (' + (cmd.rotulo || '') + ') mudou as contas de quem saiu no período fechado (até ' + passagensAntes.ate + ') sem pedir PERIODO_BLOQUEADO: ' + JSON.stringify(primeiraDiferenca(JSON.parse(passagensAntes.s), JSON.parse(pd.s), '')).slice(0, 400)));
         else if (passagemMudou) contar('período fechado: passagem encerrada mudada com o aviso');
         else contar('período fechado: passagens encerradas iguais depois de ' + cmd.rota);
       }
@@ -6689,7 +6693,10 @@ function executar(sis, k, cmd, antesT, opcoes) {
   if (numAntes && gravou && r.ok) falhas.push(...compararNumerica(sis, cmd, numAntes));
   if (fechadoAntes && gravou && r.ok && pedidos.indexOf('PERIODO_BLOQUEADO') < 0 && (S.config.get('fin_bloqueio_ate') || null) === fechadoAntes.ate) {
     const depois = retratoDoFechado(sis, S, cmd.relogio || HOJE);
-    if (depois && depois.s !== fechadoAntes.s) falhas.push(falha('PERIODO:CADASTRO_SEM_AVISO', cmd.rota + ' (' + (cmd.rotulo || '') + ') mudou números do período fechado (até ' + fechadoAntes.ate + ') sem pedir PERIODO_BLOQUEADO: ' + fechadoAntes.s.slice(0, 300) + ' → ' + depois.s.slice(0, 300)));
+    // A política IGNORA do aviso aceita o comando sem pedir (revisão da Fase 4, rodada 4: o falso positivo das sementes 13400008 e
+    // 13400194 no oráculo das passagens; o mesmo vale aqui).
+    if (depois && depois.s !== fechadoAntes.s && (politicaDe(A).PERIODO_BLOQUEADO || 'AVISA') === 'IGNORA') contar('período fechado: cadastro com o aviso ignorado pela política');
+    else if (depois && depois.s !== fechadoAntes.s) falhas.push(falha('PERIODO:CADASTRO_SEM_AVISO', cmd.rota + ' (' + (cmd.rotulo || '') + ') mudou números do período fechado (até ' + fechadoAntes.ate + ') sem pedir PERIODO_BLOQUEADO: ' + fechadoAntes.s.slice(0, 300) + ' → ' + depois.s.slice(0, 300)));
     else if (depois) contar('período fechado: cadastro sem aviso, números do fechado iguais (' + cmd.rota + ')');
   }
   if (!o.semGlobal && gravou && r.ok && soCadastro(cmd)) {
