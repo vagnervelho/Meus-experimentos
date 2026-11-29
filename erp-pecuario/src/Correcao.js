@@ -386,6 +386,12 @@ var Correcao = (function () {
         return l ? { v: typeof l.valor_individual === 'number' ? l.valor_individual : null } : null;
       },
     },
+    // A arroba e o rendimento de carcaça padrão do dia da venda (revisão da Fase 4, rodada 4, achados 4 e 10): a margem por arroba de
+    // quem saiu não muda com o parâmetro mudado depois, nem quando outro campo da venda é corrigido (regra de tempo (b)(2)).
+    'VENDA.parametros_arroba': {
+      tipo: 'VENDA', natureza: 'COPIA', de: 'CONFIGURACOES.arroba_kg e rendimento_carcaca_padrao_pct (os do dia do registro)', depende: 'nenhuma entrada (a cópia do registro)', grava: 'EVENTOS.payload_json.parametros_arroba',
+      valor: function (c) { var x = c.pj.parametros_arroba; return c.original.event_type === 'VENDA' && x && typeof x === 'object' && typeof x.arroba_kg === 'number' ? { v: { arroba_kg: x.arroba_kg, rendimento_padrao_pct: typeof x.rendimento_padrao_pct === 'number' ? x.rendimento_padrao_pct : null } } : null; },
+    },
     'VENDA.rotulo_deducao': {
       tipo: 'VENDA', natureza: 'COPIA', de: 'LISTAS (TIPO_DEDUCAO_VENDA).rotulo (na descrição proposta da dedução)', depende: 'o tipo da dedução', grava: 'FINANCEIRO.descricao (dedução)',
       valor: function (c, n) {

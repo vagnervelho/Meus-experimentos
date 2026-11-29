@@ -1375,7 +1375,7 @@ var FinancialService = (function () {
         var cmp = Rateio.desatualizado(L, tx.cru, r);
         item.desatualizado = cmp.desatualizado ? {
           refazivel: cmp.refazivel, problemas: cmp.problemas.map(function (p) { return p.mensagem; }),
-          diferencas: cmp.diferencas.map(function (x) { var a = tx.cru.cruPorId('ANIMAIS', x.animal_id) || {}; return { animal_id: x.animal_id, codigo_interno: a.codigo_interno || null, brinco: nulo_(a.brinco), gravada: x.gravada, hoje: x.hoje }; }),
+          diferencas: cmp.diferencas.map(function (x) { var a = tx.cru.cruPorId('ANIMAIS', x.animal_id) || {}; return { animal_id: x.animal_id, codigo_interno: a.codigo_interno || null, brinco: nulo_(a.brinco), gravada: x.gravada, hoje: x.hoje, trechos: x.trechos === true }; }),
         } : null;
       }
       return item;

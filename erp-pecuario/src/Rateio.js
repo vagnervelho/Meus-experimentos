@@ -285,9 +285,30 @@ var Rateio = (function () {
   function desatualizado(L, cru, r) {
     var gravadas = cru.cruPor('ALOCACOES_FINANCEIRAS', 'rateio_id', r.rateio_id);
     var hoje = bases(L, specGravado(cru, r));
+    // A composição da base por dias (revisão da Fase 4, rodada 4, achados 2 e 3): os trechos de hoje de cada animal, antes de a base do
+    // DIRETO virar o valor.
+    var ev = cru.cruPorId('EVENTOS', r.event_id) || {};
+    var compGravada = ev.payload_json && ev.payload_json.composicao_dias && typeof ev.payload_json.composicao_dias === 'object' ? ev.payload_json.composicao_dias : null;
+    var trechosHoje = {};
+    if (compGravada && hoje.composicao) (hoje.itens || []).forEach(function (x) { trechosHoje[x.animal_id] = trechosDe(hoje.composicao, x.animal_id, x.base); });
     // Com um animal só, o rateio é DIRETO e a base gravada é o valor (invariante 13): continua o mesmo se hoje também é só ele.
     if (r.criterio === 'DIRETO' && gravadas.length === 1 && hoje.itens.length === 1 && hoje.itens[0].animal_id === gravadas[0].animal_id) hoje.itens[0].base = gravadas[0].base_valor;
-    return comparar(gravadas, hoje);
+    var c = comparar(gravadas, hoje);
+    // A mesma base com outros trechos (os dias passados de uma passagem para outra: duas datas corrigidas pelo mesmo número de dias,
+    // ou a composição mexida à mão com a mesma soma) também deixa o rateio desatualizado: a parte de cada passagem é a dos trechos
+    // gravados, e a de hoje seria outra (03b, 12.3; 07, 3.4: nunca muda em silêncio).
+    if (compGravada && hoje.composicao && c.refazivel) {
+      var jaDiferem = {};
+      c.diferencas.forEach(function (d) { jaDiferem[d.animal_id] = true; });
+      gravadas.forEach(function (a) {
+        var th = trechosHoje[a.animal_id];
+        if (jaDiferem[a.animal_id] || !th) return;
+        if (JSON.stringify(trechosDe(compGravada, a.animal_id, a.base_valor)) !== JSON.stringify(th)) c.diferencas.push({ animal_id: a.animal_id, gravada: a.base_valor, hoje: a.base_valor, trechos: true });
+      });
+      c.diferencas.sort(function (x, y) { return x.animal_id < y.animal_id ? -1 : x.animal_id > y.animal_id ? 1 : 0; });
+      c.desatualizado = c.diferencas.length > 0 || c.problemas.length > 0;
+    }
+    return c;
   }
 
   /**

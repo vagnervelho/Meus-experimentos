@@ -96,10 +96,19 @@ var PastureService = (function () {
    * ARRENDADO e precisa existir em PARCEIROS (opcional mesmo arrendado); INATIVO só sem animal no pasto.
    * Resposta: o pasto gravado.
    */
+  /** A justificativa do pedido (o motivo da mudança) como a do aviso do período fechado, quando o pedido não traz a do aviso. */
+  function comJustificativaDoAviso_(dados) {
+    if (!dados || typeof dados !== 'object' || !vazio_(dados.justificativa_aviso) || vazio_(dados.justificativa)) return dados;
+    var d = Utils.clonar(dados);
+    d.justificativa_aviso = d.justificativa;
+    return d;
+  }
   function comandoSalvarPasto(pedido) {
     var p = pedido || {};
     return {
-      rota: 'pasto.salvar', idempotencyKey: p.idempotencyKey, dados: p.dados, avisosAceitos: p.avisosAceitos || [],
+      // O motivo da mudança vale também como a justificativa do aviso do período fechado (a posse e a área mudam o custo por pasto de
+      // um mês fechado; revisão da Fase 4, rodada 4, achado 11).
+      rota: 'pasto.salvar', idempotencyKey: p.idempotencyKey, dados: comJustificativaDoAviso_(p.dados), avisosAceitos: p.avisosAceitos || [],
       dataVersionEsperada: p.dataVersionEsperada, reads: ['PASTOS', 'PROPRIEDADES', 'PARCEIROS', 'ANIMAIS'],
       tratador: function (tx) {
         var d = tx.dados || {};

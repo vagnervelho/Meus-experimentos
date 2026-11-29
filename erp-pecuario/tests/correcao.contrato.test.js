@@ -104,8 +104,10 @@ test('a tabela B do contrato (CONTRATOS, 50.4) é a do código: cada valor que a
   // origem, o número e o dia da divisão — fica no substituto quando a correção não muda as parcelas).
   // Revisão da Fase 4, rodada 2 (seção 65): entraram ESTOQUE.custo_perda, ESTOQUE.conta_perda e ESTOQUE.nome_perda (COPIA: a perda do
   // insumo no acerto que tira do estoque fica com o custo da unidade, a conta e o nome do produto do acerto original).
-  assert.equal(doCodigo.length, 32);
+  // Revisão da Fase 4, rodada 4 (seção 67): entrou VENDA.parametros_arroba (COPIA: a arroba e o rendimento padrão do dia da venda, que
+  // a margem por arroba usa; a correção os mantém).
+  assert.equal(doCodigo.length, 33);
   assert.deepEqual(doContrato, doCodigo);
   const natureza = (n) => doCodigo.filter((x) => x.endsWith(' ' + n)).length;
-  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [18, 8, 6], 'as contagens que o contrato e o registro de alterações citam');
+  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [19, 8, 6], 'as contagens que o contrato e o registro de alterações citam');
 });

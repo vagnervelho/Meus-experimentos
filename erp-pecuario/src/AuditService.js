@@ -1409,7 +1409,7 @@ var AuditService = (function () {
         var cmp = Rateio.desatualizado(L, tx.cru, r);
         if (!cmp.desatualizado) return;
         var fin = repo.porId('FINANCEIRO', r.financial_id) || {};
-        var oque = cmp.diferencas.slice(0, 4).map(function (x) { return nomeDe(x.animal_id) + ' (' + (x.gravada === null ? 'fora' : x.gravada) + ' → ' + (x.hoje === null ? 'fora' : x.hoje) + ')'; }).join(', ');
+        var oque = cmp.diferencas.slice(0, 4).map(function (x) { return nomeDe(x.animal_id) + (x.trechos ? ' (os dias de cada passagem mudaram)' : ' (' + (x.gravada === null ? 'fora' : x.gravada) + ' → ' + (x.hoje === null ? 'fora' : x.hoje) + ')'); }).join(', ');
         col.achado('BASE_RATEIO', { tabela: 'RATEIOS', id: r.rateio_id, mensagem: 'O rateio de ' + br_(dono.event_date) + ' do lançamento "' + (fin.descricao || r.financial_id) + '" está desatualizado: ' + (cmp.refazivel ? 'a base refeita hoje muda' + (oque ? ' — ' + oque + (cmp.diferencas.length > 4 ? ' e mais ' + (cmp.diferencas.length - 4) : '') : '') : cmp.problemas.map(function (p) { return p.mensagem; }).slice(0, 2).join(' ')) + '. Rateie de novo por decisão do dono.' });
         return;
       }
@@ -2256,12 +2256,17 @@ var AuditService = (function () {
         return;
       }
       if (e === 'IMPORTACOES') { if (m.campo === 'status') marcar('importacoes', m.entity_id); return; }
-      if (e === 'CATEGORIAS') { if (m.acao !== 'CRIAR') marcar('categorias', m.entity_id); return; }
+      // A categoria criada também (revisão da Fase 4, rodada 4, achados 6 e 8): a classificação automática pega nela os animais que
+      // cabem nas faixas dela, em toda data — o patrimônio estimado de um fim de mês fechado pode mudar (avisoDosParametros_).
+      if (e === 'CATEGORIAS') { marcar('categorias', m.entity_id); return; }
       if (e === 'CONFIGURACOES') { if (PARAMETROS_DO_DOMINIO.indexOf(m.entity_id) >= 0) { s.tudo = true; s.dominio = true; } if (PARAMETROS_DO_FECHADO.indexOf(m.entity_id) >= 0) s.dominio = true; return; }
       if (e === 'PLANO_CONTAS') { if (m.acao !== 'CRIAR') marcar('contas', m.entity_id); return; }
       if (e === 'PARCELAS') { marcar('parcelas', m.entity_id); return; }
       if (e === 'FINANCEIRO') { marcar('lancamentos', m.entity_id); return; }
       if (e === 'PRODUTOS') { linha(e, m.entity_id); marcar('produtos', m.entity_id); return; }
+      // A posse e a área do pasto (sem vigência: 03a, 4.2) entram no custo por pasto de toda data (revisão da Fase 4, rodada 4, achado
+      // 11): a trava lê o domínio para o aviso do período fechado (avisoDosPastos_).
+      if (e === 'PASTOS' && CAMPOS_DO_CUSTO_DO_PASTO.indexOf(m.campo) >= 0) s.dominio = true;
       linha(e, m.entity_id);
     });
     if (derivados) {
@@ -2691,6 +2696,45 @@ var AuditService = (function () {
     var a0 = FinancialService.avisoPeriodo(params, ate, '-');
     return a0 ? [Validation.detalhe({ codigo: a0.codigo, campo: 'justificativa_aviso', mensagem: Rateio.avisoNoFechamento(mexido.descricao || mexido.natureza || mexido.financial_id, ate) })] : [];
   }
+  /** Os campos do pasto que o custo por pasto lê do cadastro de hoje: a posse (próprios × arrendados) e a área (o R$/ha). */
+  var CAMPOS_DO_CUSTO_DO_PASTO = Object.freeze(['posse', 'area_hectares']);
+  var ROTULO_DO_CAMPO_DO_PASTO = { posse: 'a posse', area_hectares: 'a área' };
+  /**
+   * O pasto revisto com o período fechado (revisão da Fase 4, rodada 4, achado 11; RN-082 estendida): a posse e a área do pasto não têm
+   * vigência (03a, 4.2) e o custo por pasto de toda data as lê do cadastro de hoje (os totais por posse, o R$/ha). O comando que muda uma
+   * delas num pasto com custeio de competência no período fechado (do marco zero ao fechamento) muda o custo por pasto de um mês
+   * fechado e pede PERIODO_BLOQUEADO, um só.
+   */
+  function avisoDosPastos_(t, params) {
+    var ate = params.fin_bloqueio_ate;
+    var mz = params.data_marco_zero;
+    if (vazio_(mz) || ate < mz || !t.depois.repo.carregada('FINANCEIRO')) return [];
+    var mudou = {};
+    (t.auditoria || []).forEach(function (l) {
+      if (l.entidade !== 'PASTOS' || vazio_(l.entity_id) || CAMPOS_DO_CUSTO_DO_PASTO.indexOf(l.campo) < 0) return;
+      if (l.acao === 'ALTERAR' && JSON.stringify(nulo_(l.valor_anterior)) !== JSON.stringify(nulo_(l.valor_novo))) (mudou[l.entity_id] = mudou[l.entity_id] || []).push(l.campo);
+    });
+    var achado = null;
+    Object.keys(mudou).sort().forEach(function (pid) {
+      if (achado) return;
+      var mes = null;
+      t.depois.repo.vigentes('FINANCEIRO').forEach(function (f) {
+        if (f.natureza !== 'CUSTEIO' || f.pasture_id !== pid || f.status === 'CANCELADO') return;
+        var ini = vazio_(f.competencia_inicio) ? f.data_competencia : f.competencia_inicio;
+        var fim = vazio_(f.competencia_fim) ? f.data_competencia : f.competencia_fim;
+        if (vazio_(ini) || ini > ate || fim < mz) return;
+        var m = (ini < mz ? mz : ini).slice(0, 7);
+        if (mes === null || m < mes) mes = m;
+      });
+      if (mes !== null) achado = { pid: pid, campos: mudou[pid], mes: mes };
+    });
+    if (!achado) return [];
+    var p = t.depois.repo.porId('PASTOS', achado.pid) || {};
+    var oque = achado.campos.map(function (c) { return ROTULO_DO_CAMPO_DO_PASTO[c]; }).join(' e ');
+    return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: 'Mudar ' + oque + ' do pasto ' + (p.nome || '') + ' muda números do período financeiro fechado (até ' + br_(ate) + '): o custo por pasto de ' + br_(achado.mes + '-01').slice(3) + ' (' + (achado.campos.indexOf('posse') >= 0 ? 'próprios e arrendados' : 'o custo por hectare') + '), porque o cadastro do pasto não tem data de início. Confirme com uma justificativa.' })];
+  }
+  /** Os tipos do histórico (anteriores ao marco zero) que não entram em número nenhum do marco zero em diante. */
+  var HISTORICO_SEM_NUMERO = Object.freeze(['TRANSFERENCIA']);
   /** O primeiro dia dos registros que o comando cria, cancela ou corrige (o novo, o corrigido, o estornado, o do bloco importado), ou null. */
   function primeiroDiaDoComando_(t, ate, mz) {
     var o = { desde: null, pendente: null };
@@ -2708,9 +2752,12 @@ var AuditService = (function () {
       doLote[e.event_id] = true;
       // O registro do bloco importado ainda não vale (vale na conclusão da importação): o aviso é pedido no bloco, como o do
       // lançamento do bloco (seção 59.2), sem a conta dos números (que ainda não mudaram).
-      // O registro do histórico (anterior ao marco zero, efeito 0) não entra em número nenhum do período fechado, que começa no marco
-      // zero (revisão da Fase 4, rodada 3, achado 12).
-      if (e.event_type !== 'ESTORNO' && !vale(e.event_id)) { if (!vazio_(e.event_date) && e.event_date <= ate && e.pre_marco_zero !== true && !(mz && e.event_date < mz) && (o.pendente === null || e.event_date < o.pendente)) o.pendente = e.event_date; }
+      // O registro do histórico (anterior ao marco zero, efeito 0) entra nos números do marco zero em diante, salvo a transferência
+      // (a posição no pasto desde o marco zero é a do rebanho inicial): a pesagem é o peso vigente (o patrimônio pelo peso), o parto e o
+      // nascimento fazem a vaca parida, a ocorrência e a sanidade mudam a categoria e as marcas (revisão da Fase 4, rodada 3, achado 12;
+      // rodada 4, achados 5 e 12). A data do aviso é a do registro.
+      var semNumero = e.pre_marco_zero === true && HISTORICO_SEM_NUMERO.indexOf(e.event_type) >= 0;
+      if (e.event_type !== 'ESTORNO' && !vale(e.event_id)) { if (!vazio_(e.event_date) && e.event_date <= ate && !semNumero && (o.pendente === null || e.event_date < o.pendente)) o.pendente = e.event_date; }
       else ver(e);
       ver(antes(e.reversal_of_event_id));
     });
@@ -2762,6 +2809,8 @@ var AuditService = (function () {
     if (pc.pendente !== null) return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: 'O bloco importado traz registros com data até o fechamento (o primeiro de ' + br_(pc.pendente) + '; período financeiro fechado até ' + br_(ate) + '): concluída a importação, eles podem mudar números do período fechado. Confirme com uma justificativa.' })];
     var desde = pc.desde;
     if (desde === null || desde > ate) return [];
+    // A frase cita a data do registro (o do histórico, antes do marco zero, também); a conta vai do marco zero em diante.
+    var doRegistro = desde;
     if (desde < mz) desde = mz;
     var comPatrimonio = t.antes.repo.carregada('TABELA_PRECOS') && t.depois.repo.carregada('TABELA_PRECOS') && t.antes.repo.carregada('CATEGORIAS');
     var a = numerosDoFechado_(t.antes, desde, ate, comPatrimonio);
@@ -2775,8 +2824,87 @@ var AuditService = (function () {
       else if (x.patrimonio !== y.patrimonio) achado = 'o patrimônio estimado em ' + br_(x.fim);
     });
     if (!achado) return [];
-    var quem = pc.neutro ? 'A correção do cadastro que este comando grava vale para todo o histórico do animal e' : 'O registro de ' + br_(desde) + ' que este comando mexe';
+    var quem = pc.neutro ? 'A correção do cadastro que este comando grava vale para todo o histórico do animal e' : 'O registro de ' + br_(doRegistro) + ' que este comando mexe';
     return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: quem + ' muda números do período financeiro fechado (até ' + br_(ate) + '): ' + achado + '. Confirme com uma justificativa.' })];
+  }
+  /**
+   * Os animais que o comando toca pelos registros (o que ele grava, estorna, corrige, conclui ou desfaz) e pelas alocações que grava:
+   * os das linhas de EVENTO_ANIMAIS desses registros, no retrato de antes e no de depois. [animal_id], em ordem.
+   */
+  function animaisDoComando_(t) {
+    var eventos = {};
+    var ids = {};
+    var lote = t.lote || {};
+    (lote.EVENTOS || []).forEach(function (e) { eventos[e.event_id] = true; if (!vazio_(e.reversal_of_event_id)) eventos[e.reversal_of_event_id] = true; });
+    (t.auditoria || []).forEach(function (l) { if (l.entidade === 'EVENTOS' && !vazio_(l.entity_id)) eventos[l.entity_id] = true; });
+    // O registro que deixa de valer sem linha nova (o desfazer da importação, a anulação). O que passa a valer sem estar no lote (a
+    // conclusão da importação) já pediu o aviso no bloco (seção 59.2), como em `primeiroDiaDoComando_`.
+    if (t.antes.repo.carregada('EVENTOS') && t.depois.repo.carregada('EVENTOS')) {
+      var vd = {};
+      t.depois.repo.vigentes('EVENTOS').forEach(function (e) { vd[e.event_id] = true; });
+      t.antes.repo.vigentes('EVENTOS').forEach(function (e) { if (!vd[e.event_id]) eventos[e.event_id] = true; });
+    }
+    (lote.EVENTO_ANIMAIS || []).forEach(function (l) { if (!vazio_(l.animal_id)) ids[l.animal_id] = true; });
+    (lote.ALOCACOES_FINANCEIRAS || []).forEach(function (a) { if (!vazio_(a.animal_id)) ids[a.animal_id] = true; });
+    Object.keys(eventos).forEach(function (eid) {
+      [t.antes, t.depois].forEach(function (lado) { lado.cru.cruPor('EVENTO_ANIMAIS', 'event_id', eid).forEach(function (l) { if (!vazio_(l.animal_id)) ids[l.animal_id] = true; }); });
+    });
+    return Object.keys(ids).sort();
+  }
+  /**
+   * As contas, pedidas hoje, das passagens dos animais `ids` encerradas até `ate` (a saída no período fechado), num retrato: por animal
+   * e pela ordem da passagem entre as encerradas até `ate`, {saida (a data), valores: [aquisição, custeio, receitas, despesas de venda]}
+   * — a regra única do custo por animal (Custos.alocacoesEm).
+   */
+  function passagensDoFechado_(tx, ids, ate) {
+    var fx = Conciliacao.fatos(tx, { animais: ids });
+    var hoje = tx.hoje || ate;
+    var so = {};
+    ids.forEach(function (id) { so[id] = true; });
+    var alocs = Custos.alocacoesEm(fx, hoje, so);
+    var out = {};
+    ids.forEach(function (id) {
+      (fx.permanencias[id] || []).filter(function (p) { return p.saida && p.saida.data <= ate; }).forEach(function (p, k) {
+        var v = { AQUISICAO_ANIMAIS: 0, CUSTEIO: 0, RECEITA: 0, DESPESA_VENDA: 0 };
+        (alocs[id] || []).forEach(function (x) {
+          if (x.passagem !== p) return;
+          var n = x.l.natureza === 'RECEITA_VENDA_ANIMAIS' || x.l.natureza === 'OUTRA_RECEITA' ? 'RECEITA' : x.l.natureza;
+          if (n in v) v[n] += x.a.valor || 0;
+        });
+        out[id + '|' + k] = { animal_id: id, saida: p.saida.data, valores: [v.AQUISICAO_ANIMAIS, v.CUSTEIO, v.RECEITA, v.DESPESA_VENDA].join('|') };
+      });
+    });
+    return out;
+  }
+  /**
+   * As passagens encerradas no período fechado (revisão da Fase 4, rodada 4, achado 1; RN-082 e Rateio.avisoNoFechamento: o custo e o
+   * resultado de quem saiu no período fechado só mudam com o aviso aceito): o comando que muda, pelo retrato de antes e o de depois, as
+   * contas de hoje (a aquisição, o custeio, as receitas e as despesas de venda) de uma passagem dos animais que ele toca com a saída até
+   * `fin_bloqueio_ate`, ou a data dessa saída, pede PERIODO_BLOQUEADO — qualquer que seja a data do registro (o estorno de julho de uma
+   * volta que mudasse a parte da passagem vendida em junho, fechado).
+   */
+  function avisoDasPassagens_(t, params) {
+    var ate = params.fin_bloqueio_ate;
+    var mz = params.data_marco_zero;
+    if (vazio_(mz) || ate < mz) return [];
+    var tabs = ['FINANCEIRO', 'RATEIOS', 'ALOCACOES_FINANCEIRAS', 'EVENTOS', 'EVENTO_ANIMAIS'];
+    if (!tabs.every(function (x) { return t.antes.repo.carregada(x) && t.depois.repo.carregada(x); })) return [];
+    var ids = animaisDoComando_(t);
+    if (!ids.length) return [];
+    var a = passagensDoFechado_(t.antes, ids, ate);
+    var b = passagensDoFechado_(t.depois, ids, ate);
+    var achado = null;
+    Utils.unicos(Object.keys(a).concat(Object.keys(b))).sort().forEach(function (k) {
+      if (achado) return;
+      var x = a[k];
+      var y = b[k];
+      if (x && y && x.saida === y.saida && x.valores === y.valores) return;
+      achado = x || y;
+    });
+    if (!achado) return [];
+    var an = t.depois.cru.cruPorId('ANIMAIS', achado.animal_id) || t.antes.cru.cruPorId('ANIMAIS', achado.animal_id) || {};
+    var quem = an.brinco || an.codigo_interno || 'um animal';
+    return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: 'O registro que este comando mexe muda números do período financeiro fechado (até ' + br_(ate) + '): o custo e o resultado de ' + quem + ', que saiu do rebanho em ' + br_(achado.saida) + '. Confirme com uma justificativa.' })];
   }
   /**
    * Os parâmetros que os números do período fechado leem (revisão da Fase 4, rodada 3, achado 7): o saldo inicial do caixa e a data
@@ -2784,6 +2912,20 @@ var AuditService = (function () {
    * rendimento padrão).
    */
   var PARAMETROS_DO_FECHADO = Object.freeze(['caixa_saldo_inicial', 'caixa_saldo_inicial_data', 'arroba_kg', 'peso_validade_dias', 'patrimonio_valor_manual_validade_dias', 'rendimento_carcaca_padrao_pct']);
+  /** Os nomes da tela (Configurações › Parâmetros) dos parâmetros do período fechado, para a frase do aviso. */
+  var ROTULO_PARAMETRO_DO_FECHADO = {
+    caixa_saldo_inicial: 'o saldo inicial do caixa', caixa_saldo_inicial_data: 'a data do saldo inicial do caixa', arroba_kg: 'o peso da arroba',
+    peso_validade_dias: 'a validade da pesagem', patrimonio_valor_manual_validade_dias: 'a validade do valor manual do animal', rendimento_carcaca_padrao_pct: 'o rendimento de carcaça padrão',
+  };
+  /** Os nomes das categorias que o comando cria ou muda (o retrato de antes e o de depois), na ordem do nome. */
+  function categoriasMudadas_(antes, depois) {
+    if (!antes.carregada('CATEGORIAS') || !depois.carregada('CATEGORIAS')) return [];
+    var velhas = {};
+    antes.vigentes('CATEGORIAS').forEach(function (c) { var o = Utils.clonar(c); delete o.updated_at; velhas[c.category_id] = JSON.stringify(o); });
+    var nomes = [];
+    depois.vigentes('CATEGORIAS').forEach(function (c) { var o = Utils.clonar(c); delete o.updated_at; if (velhas[c.category_id] !== JSON.stringify(o)) nomes.push(c.nome); });
+    return nomes.sort();
+  }
   /**
    * O parâmetro mudado com o período fechado (revisão da Fase 4, rodada 3, achado 7; RN-082 e CONTRATOS, 59.2 e 65.3: o número do
    * período fechado só muda com o aviso aceito, por qualquer caminho): o comando que muda um dos `PARAMETROS_DO_FECHADO` compara,
@@ -2821,8 +2963,14 @@ var AuditService = (function () {
       else if (x.patrimonio !== y.patrimonio) achado = 'o patrimônio estimado em ' + br_(x.fim);
     });
     if (!achado) return [];
-    var quem = mudou.length ? 'O parâmetro que este comando muda (' + mudou.join(', ') + ')' : 'A categoria que este comando muda';
-    return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: quem + ' muda números do período financeiro fechado (até ' + br_(ate) + '): ' + achado + '. Confirme com uma justificativa.' })];
+    // A frase na linguagem do pecuarista (revisão da Fase 4, rodada 4, achado 15): os nomes da tela, não as chaves internas.
+    var quem;
+    if (mudou.length) quem = 'Mudar ' + mudou.map(function (k) { return ROTULO_PARAMETRO_DO_FECHADO[k] || k; }).join(' e ');
+    else {
+      var nomesCat = categoriasMudadas_(t.antes.repo, t.depois.repo);
+      quem = nomesCat.length === 1 ? 'Mudar a categoria ' + nomesCat[0] : nomesCat.length ? 'Mudar as categorias ' + nomesCat.slice(0, -1).join(', ') + ' e ' + nomesCat[nomesCat.length - 1] : 'Mudar as categorias';
+    }
+    return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: quem + ' muda ' + achado + ', no período financeiro fechado (até ' + br_(ate) + '). Confirme com uma justificativa.' })];
   }
   /**
    * Avisos da trava (CONTRATOS, seção 10.5, item 6, e seção 59.2): o que o ESTADO RESULTANTE pede confirmar, por qualquer
@@ -2858,8 +3006,12 @@ var AuditService = (function () {
       if (rateios.length) return rateios;
       var precos = avisoDosPrecos_(t, params);
       if (precos.length) return precos;
+      var pastos = avisoDosPastos_(t, params);
+      if (pastos.length) return pastos;
       var parametros = avisoDosParametros_(t, params);
-      return parametros.length ? parametros : avisoDoRebanho_(t, params);
+      if (parametros.length) return parametros;
+      var rebanho = avisoDoRebanho_(t, params);
+      return rebanho.length ? rebanho : avisoDasPassagens_(t, params);
     }
     mexidos.sort(function (a, b) { return a.f.data_competencia < b.f.data_competencia ? -1 : a.f.data_competencia > b.f.data_competencia ? 1 : 0; });
     var m = mexidos[0];

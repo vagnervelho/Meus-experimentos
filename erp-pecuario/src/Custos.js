@@ -80,26 +80,9 @@ var Custos = (function () {
       r.alocacoes.forEach(function (a) {
         if (so && !so[a.animal_id]) return;
         var ps = passagens(fx, a.animal_id, D);
-        // O rateio por dias de quem saiu e voltou: a parte de cada passagem pelos dias dela (Conciliacao.partesPorDias, a regra
-        // única; revisão da Fase 4, rodada 2, achados 1 e 2).
-        var partes = Conciliacao.partesPorDias(fx, l, r, a, ps, D);
-        if (partes) {
-          partes.forEach(function (x) { (out[a.animal_id] = out[a.animal_id] || []).push({ l: l, r: r, a: x.a, passagem: x.passagem }); });
-          return;
-        }
-        // A alocação de antes da primeira passagem do animal (o parto ou a entrada corrigidos para depois da data de referência do
-        // rateio: o rateio fica desatualizado, o alerta BASE_RATEIO, e nunca é refeito em silêncio) continua do animal — o custeio
-        // alocado é a soma das alocações (07, 2.1, visão 3) — e vai para a primeira passagem dele até D (fuzz das Fases 1 a 4). Não
-        // o custo de aquisição, que é da passagem que o registro de negócio abriu (sem ela, fica fora, como na identidade), nem o
-        // lançamento anterior ao marco zero, que é da passagem histórica (semente 4600061: a compra antiga do touro do rebanho
-        // inicial ia para a passagem do marco zero, de custo desconhecido).
-        var p = Conciliacao.passagemNaLista(ps, l, r);
-        if (!p && l.natureza !== 'AQUISICAO_ANIMAIS' && l.pre_marco_zero !== true) p = ps[0] || null;
-        // Sem passagem do marco zero em diante até D (a entrada corrigida para depois do rateio), a alocação não está em animal
-        // nenhum em D: é custeio não alocado de D (Conciliacao.temPassagemEm, a mesma regra do não alocado; revisão da Fase 4,
-        // rodada 1, achado 8).
-        if (l.pre_marco_zero !== true && !Conciliacao.temPassagemEm(fx, a.animal_id, D)) p = null;
-        (out[a.animal_id] = out[a.animal_id] || []).push({ l: l, r: r, a: a, passagem: p });
+        // A parte de cada passagem pela regra única das três visões (Conciliacao.partesDaAlocacao: o rateio por dias pelos trechos da
+        // composição, a passagem do registro de negócio ou da data de referência; a parte sem passagem em D é custeio não alocado de D).
+        Conciliacao.partesDaAlocacao(fx, l, r, a, ps, D).forEach(function (x) { (out[a.animal_id] = out[a.animal_id] || []).push({ l: l, r: r, a: x.a, passagem: x.passagem }); });
       });
     });
     return out;
@@ -148,7 +131,11 @@ var Custos = (function () {
     // teste aleatório da E4.4: a margem trazia as arrobas da venda futura).
     if (fechada && venda && venda.arrobas > 0) { margem.arrobas = Math.round(venda.arrobas * 100) / 100; margem.estimado = venda.estimado === true; margem.base = venda.base; }
     if (resultado.valor === null) margem.motivo = 'DADOS_INSUFICIENTES';
-    else if (!margem.arrobas) { margem.motivo = 'DADOS_INSUFICIENTES'; margem.mensagem = p.saida && p.saida.tipo === 'VENDA' ? 'Sem o peso do animal na venda, a margem por arroba não é calculada.' : 'A margem por arroba só existe na venda.'; }
+    else if (!margem.arrobas) {
+      margem.motivo = 'DADOS_INSUFICIENTES';
+      margem.mensagem = venda && venda.semParametros ? 'A venda foi registrada antes de o sistema guardar a arroba e o rendimento usados nela: corrija a venda, sem mudar nada, para calcular a margem por arroba.'
+        : p.saida && p.saida.tipo === 'VENDA' ? 'Sem o peso do animal na venda, a margem por arroba não é calculada.' : 'A margem por arroba só existe na venda.';
+    }
     else margem.valor = razao_(resultado.valor, venda.arrobas);
     return {
       aquisicao: aquisicao, aquisicao_origem: origemAquisicao_(p, itens), sanitario: o.sanitario, alimentacao: o.alimentacao, reproducao: o.reproducao,
@@ -160,25 +147,30 @@ var Custos = (function () {
   }
   /**
    * As arrobas do animal na venda que fechou a passagem (07, seção 6: a margem por arroba): pelo peso de carcaça da linha dele
-   * (apurado) ou pelo peso vivo da linha × o rendimento da venda (estimado, salvo o rendimento apurado); sem peso na linha, null.
-   * {arrobas, estimado, base: CARCACA | VIVO}. `arrobaKg`: o parâmetro (padrão 15).
+   * (apurado) ou pelo peso vivo da linha × o rendimento da venda (estimado, salvo o rendimento apurado); sem carcaça e sem rendimento
+   * na venda (por kg vivo, por cabeça com o peso), pelo peso vivo × o rendimento padrão, estimadas (base VIVO_PADRAO; revisão da Fase 4,
+   * rodada 3, achado 5). A arroba e o rendimento padrão são os do dia da venda, guardados nela (`parametros_arroba`; rodada 4, achados 4
+   * e 10: o parâmetro mudado depois não muda a margem de uma venda passada). Sem peso na linha, null; a venda gravada antes de guardar
+   * os parâmetros, {semParametros: true} (a margem fica sem valor, com o motivo). {arrobas, estimado, base: CARCACA | VIVO | VIVO_PADRAO}.
    */
-  function arrobasNaVenda(repo, p, params) {
+  function arrobasNaVenda(repo, p) {
     if (!p || !p.saida || p.saida.tipo !== 'VENDA' || vazio_(p.saida.event_animal_id)) return null;
-    var prm = params && typeof params === 'object' ? params : { arroba_kg: params };
-    var kg = typeof prm.arroba_kg === 'number' && prm.arroba_kg > 0 ? prm.arroba_kg : 15;
     var linha = repo.porId('EVENTO_ANIMAIS', p.saida.event_animal_id);
     if (!linha) return null;
-    if (typeof linha.peso_carcaca_kg === 'number' && linha.peso_carcaca_kg > 0) return { arrobas: linha.peso_carcaca_kg / kg, estimado: false, base: 'CARCACA' };
+    var carcaca = typeof linha.peso_carcaca_kg === 'number' && linha.peso_carcaca_kg > 0;
+    var vivo = typeof linha.peso === 'number' && linha.peso > 0;
+    if (!carcaca && !vivo) return null;
+    var ev = repo.carregada('EVENTOS') ? repo.porId('EVENTOS', p.saida.event_id) : null;
+    var pa = ev && ev.payload_json && ev.payload_json.parametros_arroba && typeof ev.payload_json.parametros_arroba === 'object' ? ev.payload_json.parametros_arroba : null;
+    if (!pa || !(typeof pa.arroba_kg === 'number' && pa.arroba_kg > 0)) return { arrobas: null, semParametros: true };
+    var kg = pa.arroba_kg;
+    if (carcaca) return { arrobas: linha.peso_carcaca_kg / kg, estimado: false, base: 'CARCACA' };
     var v = repo.carregada('VENDAS') ? repo.por('VENDAS', 'event_id', p.saida.event_id)[0] : null;
-    if (typeof linha.peso === 'number' && linha.peso > 0 && v && typeof v.rendimento_carcaca_pct === 'number' && v.rendimento_carcaca_pct > 0) {
+    if (v && typeof v.rendimento_carcaca_pct === 'number' && v.rendimento_carcaca_pct > 0) {
       return { arrobas: linha.peso * v.rendimento_carcaca_pct / 100 / kg, estimado: v.rendimento_tipo !== 'APURADO', base: 'VIVO' };
     }
-    // Sem carcaça e sem rendimento na venda (por kg vivo, por cabeça com o peso): as arrobas estimadas pelo peso vivo da linha e pelo
-    // rendimento padrão, como o equivalente da revisão da venda (revisão da Fase 4, rodada 3, achado 5; 07, seção 6: "null sem peso de
-    // venda"), rotuladas estimadas.
-    var rend = prm.rendimento_carcaca_padrao_pct;
-    if (typeof linha.peso === 'number' && linha.peso > 0 && typeof rend === 'number' && rend > 0 && rend < 100) return { arrobas: linha.peso * rend / 100 / kg, estimado: true, base: 'VIVO_PADRAO' };
+    var rend = pa.rendimento_padrao_pct;
+    if (typeof rend === 'number' && rend > 0 && rend < 100) return { arrobas: linha.peso * rend / 100 / kg, estimado: true, base: 'VIVO_PADRAO' };
     return null;
   }
   /** Uma alocação do animal na lista (o critério de cada valor; 08, seção 3, bloco H). */
@@ -226,7 +218,7 @@ var Custos = (function () {
     var fx = Conciliacao.fatos(tx, { animais: [a.animal_id] });
     var D = L.hoje;
     var p = passagemEm(fx, a.animal_id, D);
-    var venda = arrobasNaVenda(tx.repo, p, L.params || {});
+    var venda = arrobasNaVenda(tx.repo, p);
     var r = doAnimal(fx, a.animal_id, D, venda);
     var c = r.contas;
     var vazio = { RECEITA_VENDA_ANIMAIS: 0, OUTRA_RECEITA: 0, AQUISICAO_ANIMAIS: 0, CUSTEIO: 0, DESPESA_VENDA: 0 };
@@ -274,7 +266,7 @@ var Custos = (function () {
     var pasto = aberta ? Timeline.situacaoEm(linhas, D, L.marcoZero).pasture_id : Timeline.pastoAntesDaSaida(linhas, ref, L.marcoZero).pasture_id;
     var cat = AnimalService.categoriaEm(L, a, ref);
     var pst = L.f.pasto(pasto);
-    var venda = arrobasNaVenda(tx.repo, p, L.params);
+    var venda = arrobasNaVenda(tx.repo, p);
     var itens = (alocs[a.animal_id] || []).filter(function (x) { return x.passagem === p; });
     var c = contas(p, itens, D, venda);
     return {
@@ -516,7 +508,7 @@ var Custos = (function () {
           if (!a || a.situacao_cadastral === 'EXTERNO') throw Validation.erro('NOT_FOUND', 'Animal não encontrado. Atualize a tela e tente de novo.');
           var fa = Conciliacao.fatos(tx, { animais: [a.animal_id] });
           var p = passagemEm(fa, a.animal_id, dt.D);
-          var r = doAnimal(fa, a.animal_id, dt.D, arrobasNaVenda(tx.repo, p, L.params));
+          var r = doAnimal(fa, a.animal_id, dt.D, arrobasNaVenda(tx.repo, p));
           var linha = null;
           if (p) linha = linhaAnimal_(tx, L, fa, a, p, dt.D, alocacoesEm(fa, dt.D, mapaDe_([a.animal_id])));
           return {

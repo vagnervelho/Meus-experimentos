@@ -62,6 +62,9 @@ var TelaPastos = (function () {
       { id: 'arrendador_id', rotulo: 'Arrendador (de quem é alugado)', tipo: 'ref:PARCEIROS', visivel_se: { campo: 'posse', valores: ['ARRENDADO'] } },
       { id: 'observacoes', rotulo: 'Observações', tipo: 'texto' },
       novo ? null : { id: 'status', rotulo: 'Situação', tipo: 'lista', opcoes: ['ATIVO', 'INATIVO'], obrigatorio: true },
+      // A posse e a área entram no custo por pasto de toda data: com o mês fechado, o servidor pede a confirmação, e o motivo vale como
+      // a justificativa dela (revisão da Fase 4, rodada 4, achado 11).
+      novo ? null : { id: 'justificativa', rotulo: 'Motivo da mudança (obrigatório quando muda número de mês fechado)', tipo: 'texto' },
     ].filter(Boolean);
     var num = function (v, c) { return v === null || v === undefined ? null : Fmt.numero(v, c === undefined ? 4 : c).replace(/\./g, '').replace(/,?0+$/, ''); };
     var valores = novo ? {} : {
@@ -75,7 +78,11 @@ var TelaPastos = (function () {
       extra: !novo ? null : Store.propriedades().length ? null : UI.nota('Cadastre antes a propriedade (Configurações › Propriedades).', 'aviso'),
       montar: function (c) {
         if (c.posse !== 'ARRENDADO') c.arrendador_id = null;
-        return novo ? { campos: c } : { pasture_id: p.pasture_id, campos: c };
+        var j = c.justificativa;
+        delete c.justificativa;
+        var dados = novo ? { campos: c } : { pasture_id: p.pasture_id, campos: c };
+        if (!Util.vazio(j)) dados.justificativa = String(j).trim();
+        return dados;
       },
       sucesso: function (d) { return 'Pasto "' + (d && d.nome) + '" ' + (novo ? 'cadastrado.' : 'atualizado.'); },
       aoSalvar: aoSalvar,

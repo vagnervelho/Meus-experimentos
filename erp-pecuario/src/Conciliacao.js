@@ -276,19 +276,22 @@ var Conciliacao = (function () {
   }
   /**
    * As partes de uma alocação por dias de permanência entre as passagens do animal em D (revisão da Fase 4, rodada 2, achados 1 e
-   * 2; rodada 3, achado 2; 07, seção 3.3: "animal já baixado recebe o custo dos dias em que esteve presente"; 03a, 4.3.3: a reentrada
-   * é outra permanência). A alocação é uma linha por animal (a base soma os dias de todas as estadas dele no escopo dentro do
-   * período); com dias em mais de uma passagem, o valor se reparte entre elas pelos dias de cada uma, pelo maior resto (07, 3.2; no
+   * 2; rodadas 3 e 4, achados 2, 1 e 7; 07, seção 3.3: "animal já baixado recebe o custo dos dias em que esteve presente"; 03a, 4.3.3:
+   * a reentrada é outra permanência). A alocação é uma linha por animal (a base soma os dias de todas as estadas dele no escopo dentro
+   * do período); com dias em mais de uma passagem, o valor se reparte entre elas pelos dias de cada uma, pelo maior resto (07, 3.2; no
    * empate, mais dias e depois a passagem mais antiga), sem criar nem perder centavo. Os dias de cada passagem são os da composição
    * gravada no rateio (Rateio.trechosDe: os trechos de cada animal como estavam no dia do rateio — o fato congelado, regra de tempo
-   * (b)(2)), e cada trecho cai na passagem em D em que começou; o trecho que não cai em passagem nenhuma (a entrada corrigida depois)
-   * vai para a da regra de `passagemNaLista`. Um fato lançado depois do rateio (a volta, a transferência retroativa) não muda a parte
-   * da passagem encerrada: o rateio fica desatualizado (o alerta BASE_RATEIO) e só um rateio novo reparte de outro jeito. O rateio
-   * gravado antes da composição (sem ela) conta os dias como em D (Timeline.diasPermanencia sobre as linhas do animal com data até
-   * D), cada estada na passagem em que começou. null quando não há o que repartir: outro critério, o lançamento do histórico, o
-   * registro de negócio que abre ou fecha a passagem (a regra de `passagemNaLista`), uma passagem só, ou nenhum dia achado (a regra
-   * de `passagemNaLista`). Senão [{passagem, a: {animal_id, valor (a parte), base (os dias da passagem), base_animal,
-   * valor_animal}}], na ordem das passagens.
+   * (b)(2)), e cada trecho vai para a passagem em D em que começou (`passagemDoTrecho_`); o trecho que começa antes da primeira passagem
+   * (a entrada corrigida para depois dele) vai para a primeira; o trecho que não cai em passagem nenhuma em D — a volta estornada, a
+   * volta corrigida para depois do período, a volta que em D ainda não aconteceu — fica sem passagem (`passagem` null): é custeio não
+   * alocado de D, como a alocação de quem não tinha passagem em D (rodada 1, achado 8), e nunca vai para uma passagem encerrada antes
+   * do dia dele (rodada 4, achados 1 e 7). Um fato lançado depois do rateio não muda a parte da passagem encerrada: o rateio fica
+   * desatualizado (o alerta BASE_RATEIO) e só um rateio novo reparte de outro jeito. O rateio gravado antes da composição (sem ela)
+   * conta os dias como em D (Timeline.diasPermanencia sobre as linhas do animal com data até D), cada estada na passagem em que
+   * começou (a regra da rodada 2). null quando não há o que repartir: outro critério, o lançamento do histórico, o registro de negócio
+   * que abre ou fecha a passagem (a regra de `passagemNaLista`) e, no rateio sem a composição, uma passagem só ou nenhum dia achado.
+   * Senão [{passagem (ou null: o não alocado de D), a: {animal_id, valor (a parte), base (os dias da parte), base_animal,
+   * valor_animal}}], na ordem das passagens (a parte sem passagem por último).
    */
   function partesPorDias(fx, l, r, a, ps, D) {
     var porDias = !!r && (r.criterio === 'DIAS_PERMANENCIA' || (r.criterio === 'DIRETO' && r.criterio_pedido === 'DIAS_PERMANENCIA'));
@@ -299,18 +302,13 @@ var Conciliacao = (function () {
     if (lista.some(function (p) { return p.entrada.event_id === l.ancora || (p.saida && p.saida.event_id === l.ancora); })) return null;
     var trechos = Rateio.trechosDe(r.composicao, a.animal_id, a.base);
     if (trechos) {
-      if (lista.length < 2) return null;
       var porTrecho = lista.map(function () { return 0; });
       var semPassagem = 0;
       trechos.forEach(function (t) {
-        var k = passagemDoDia_(lista, t[0], D);
+        var k = passagemDoTrecho_(lista, t, D);
         if (k < 0) semPassagem += t[1] || 0; else porTrecho[k] += t[1] || 0;
       });
-      if (semPassagem) {
-        var p0 = passagemNaLista(lista, l, r) || lista[0];
-        porTrecho[lista.indexOf(p0)] += semPassagem;
-      }
-      return repartir_(lista, porTrecho, a);
+      return repartir_(lista, porTrecho, a, semPassagem);
     }
     var cand = lista.filter(function (p) { return p.entrada.data <= fim && !(p.saida && p.saida.data <= D && p.saida.data <= ini); });
     if (cand.length < 2) return null;
@@ -325,7 +323,7 @@ var Conciliacao = (function () {
       var k = passagemDoDia_(cand, iv.inicio, D);
       if (k >= 0) dias[k] += iv.dias;
     });
-    return repartir_(cand, dias, a);
+    return repartir_(cand, dias, a, 0);
   }
   /** A passagem (o índice na lista, ou −1) em que um dia cai em D: a última começada até o dia, aberta em D ou fechada depois dele. */
   function passagemDoDia_(lista, dia, D) {
@@ -336,20 +334,41 @@ var Conciliacao = (function () {
     }
     return -1;
   }
-  /** O valor da alocação repartido entre as passagens pelos dias de cada uma, pelo maior resto (no empate, mais dias e a mais antiga). */
-  function repartir_(cand, dias, a) {
-    var total = dias.reduce(function (t, x) { return t + x; }, 0);
-    var com = dias.filter(function (x) { return x > 0; }).length;
+  /**
+   * A passagem em D de um trecho [início, dias] da composição (o índice na lista, ou −1): a em que ele começou (`passagemDoDia_`); o
+   * trecho que começa antes da primeira passagem (a entrada corrigida para depois dele), a primeira; o que começa num intervalo entre
+   * passagens (depois de uma saída), nenhuma — salvo a passagem seguinte que começa dentro dos dias dele (a volta corrigida alguns dias
+   * para depois), que fica com ele.
+   */
+  function passagemDoTrecho_(lista, t, D) {
+    var k = passagemDoDia_(lista, t[0], D);
+    if (k >= 0 || !lista.length) return k;
+    if (t[0] < lista[0].entrada.data) return 0;
+    var ultimo = Utils.somaDias(t[0], (t[1] || 1) - 1);
+    for (var j = 0; j < lista.length; j++) if (lista[j].entrada.data > t[0] && lista[j].entrada.data <= ultimo) return j;
+    return -1;
+  }
+  /**
+   * O valor da alocação repartido entre as passagens pelos dias de cada uma e a parte sem passagem (`sem`: os dias dos trechos que não
+   * caem em passagem nenhuma em D, a parte de passagem null), pelo maior resto (no empate, mais dias e a mais antiga; a sem passagem
+   * por último), sem criar nem perder centavo.
+   */
+  function repartir_(cand, dias, a, sem) {
+    var baldes = cand.slice();
+    var ds = dias.slice();
+    if (sem > 0) { baldes.push(null); ds.push(sem); }
+    var total = ds.reduce(function (t, x) { return t + x; }, 0);
+    var com = ds.filter(function (x) { return x > 0; }).length;
     if (!total || com < 2) {
       if (com !== 1) return null;
-      var so = dias.indexOf(total);
-      return [{ passagem: cand[so], a: { animal_id: a.animal_id, valor: a.valor, base: a.base, base_animal: a.base, valor_animal: a.valor } }];
+      var so = ds.indexOf(total);
+      return [{ passagem: baldes[so], a: { animal_id: a.animal_id, valor: a.valor, base: a.base, base_animal: a.base, valor_animal: a.valor } }];
     }
     var V = a.valor || 0;
-    var partes = cand.map(function (p, k) {
-      var prod = V * dias[k];
+    var partes = baldes.map(function (p, k) {
+      var prod = V * ds[k];
       var q = Math.floor(prod / total);
-      return { k: k, passagem: p, dias: dias[k], valor: q, resto: prod - q * total };
+      return { k: k, passagem: p, dias: ds[k], valor: q, resto: prod - q * total };
     });
     var sobra = V - partes.reduce(function (t, x) { return t + x.valor; }, 0);
     partes.slice().filter(function (x) { return x.dias > 0; }).sort(function (x, y) { return y.resto - x.resto || y.dias - x.dias || x.k - y.k; })
@@ -383,9 +402,70 @@ var Conciliacao = (function () {
     if (fx.so && !fx.so[animalId]) return true;
     return (fx.permanencias[animalId] || []).some(function (p) { return p.entrada.data <= D; });
   }
-  /** As alocações do lançamento pelo rateio que vale em D, só as de animal com passagem até D (`temPassagemEm`): o alocado em D. */
+  /**
+   * A passagem do marco zero em diante que se fechou em D antes do dia de referência de uma alocação de um dia só (revisão da
+   * Fase 4, rodada 4, achado 1): a data-base do rateio (o dia em que os animais foram contados) ou a competência do lançamento, fora
+   * a passagem aberta ou fechada pelo registro de negócio do lançamento e o rateio pelo período (os dias de permanência, que se
+   * repartem pelos trechos). O animal que saiu antes do dia em que foi contado (a venda corrigida para antes da data-base) não estava
+   * no rebanho nele: a alocação não vai para a passagem encerrada antes dela (é custeio não alocado de D até que um fato a ponha numa
+   * passagem — a volta que cobre o dia). O registro do próprio dia da saída (a aplicação no dia da venda) é da passagem que se fecha.
+   */
+  function encerradaAntesDaReferencia_(p, l, r, D) {
+    if (!p || !p.saida || p.historica || p.saida.data > D) return false;
+    if (p.entrada.event_id === l.ancora || p.saida.event_id === l.ancora) return false;
+    if (r && vazio_(r.data_base) && !vazio_(r.periodo_fim)) return false;
+    var ref = r && !vazio_(r.data_base) ? r.data_base : l.data;
+    // O dia da saída ainda é da passagem para o registro do dia (a aplicação, a pesagem no dia da venda: CT-17).
+    return !vazio_(ref) && p.saida.data < ref;
+  }
+  /**
+   * As partes de uma alocação entre as passagens do animal em D — a regra única do custo por animal (Custos.alocacoesEm) e do alocado em
+   * D das três visões (`alocadasEm`: o custeio não alocado, o custo por pasto, o sanitário, a lista dos lançamentos). `ps`: as passagens
+   * do animal em D (as do marco zero em diante começadas até D, ou a histórica). [{passagem (null: a parte que em D não está em animal
+   * nenhum — custeio não alocado de D; na aquisição, sem permanência), a}]. O rateio por dias se reparte pelos trechos
+   * (`partesPorDias`); as outras vão inteiras para a passagem de `passagemNaLista` — sem ela, a do custeio de antes da primeira passagem
+   * do animal (o parto ou a entrada corrigidos para depois da data de referência do rateio: o rateio fica desatualizado, o alerta
+   * BASE_RATEIO, e a alocação continua do animal, na primeira passagem dele até D; fuzz das Fases 1 a 4), salvo o custo de aquisição
+   * (que é da passagem que o registro de negócio abriu) e o lançamento anterior ao marco zero (da passagem histórica); nunca a passagem
+   * encerrada antes do dia de referência (`encerradaAntesDaReferencia_`). Sem passagem do marco zero em diante até D (a entrada
+   * corrigida para depois do rateio), a alocação não está em animal nenhum em D (`temPassagemEm`; rodada 1, achado 8). `semRecontar`:
+   * o rateio por dias gravado antes da composição vai inteiro para a passagem (a soma do que está em animal em D é a mesma: os dias
+   * recontados repartem a alocação inteira entre as passagens).
+   */
+  function partesDaAlocacao(fx, l, r, a, ps, D, semRecontar) {
+    var partes = semRecontar && r && !r.composicao ? null : partesPorDias(fx, l, r, a, ps, D);
+    if (partes) return partes;
+    var custeio = l.natureza !== 'AQUISICAO_ANIMAIS' && l.pre_marco_zero !== true;
+    var p = passagemNaLista(ps, l, r);
+    if (custeio && encerradaAntesDaReferencia_(p, l, r, D)) p = null;
+    else if (!p && custeio) p = (ps || [])[0] || null;
+    if (l.pre_marco_zero !== true && !temPassagemEm(fx, a.animal_id, D)) p = null;
+    return [{ passagem: p, a: a }];
+  }
+  /** As passagens do animal em D (as do marco zero em diante começadas até D; sem nenhuma, a histórica: Custos.passagens). */
+  function passagensEm_(fx, id, D) {
+    var lista = (fx.permanencias[id] || []).filter(function (p) { return p.entrada.data <= D; });
+    return lista.length ? lista : (fx.historicas || {})[id] || [];
+  }
+  /**
+   * O alocado em D de um lançamento: as alocações pelo rateio que vale em D, cada uma com o valor da parte que está numa passagem do
+   * animal em D (`partesDaAlocacao`); a de animal sem passagem até D e a parte do trecho sem passagem ficam de fora (custeio não alocado
+   * de D). [{animal_id, valor (a parte alocada em D), base}].
+   */
   function alocadasEm(fx, l, D) {
-    return alocacoesEm(l, D).filter(function (a) { return l.pre_marco_zero === true || temPassagemEm(fx, a.animal_id, D); });
+    var r = rateioEm(l, D);
+    if (!r) return [];
+    var out = [];
+    r.alocacoes.forEach(function (a) {
+      if (l.pre_marco_zero === true || (fx.so && !fx.so[a.animal_id])) { out.push(a); return; }
+      // O custo de aquisição: a alocação de quem tem passagem em D (a passagem dele é a do registro de negócio; sem ela, a conciliação
+      // acusa a falta de permanência).
+      if (l.natureza === 'AQUISICAO_ANIMAIS') { if (temPassagemEm(fx, a.animal_id, D)) out.push(a); return; }
+      var v = 0;
+      partesDaAlocacao(fx, l, r, a, passagensEm_(fx, a.animal_id, D), D, true).forEach(function (x) { if (x.passagem) v += x.a.valor || 0; });
+      if (v) out.push(v === a.valor ? a : { animal_id: a.animal_id, valor: v, base: a.base });
+    });
+    return out;
   }
   /**
    * As alocações de aquisição dos lançamentos que contam em D, cada uma com a sua permanência, pelo rateio que vale em `em`
@@ -867,6 +947,7 @@ var Conciliacao = (function () {
     fatos: fatos,
     passagemNaLista: passagemNaLista,
     partesPorDias: partesPorDias,
+    partesDaAlocacao: partesDaAlocacao,
     rateioEm: rateioEm,
     alocacoesEm: alocacoesEm,
     alocadasEm: alocadasEm,

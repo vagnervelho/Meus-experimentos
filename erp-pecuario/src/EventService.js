@@ -4309,7 +4309,7 @@ var EventService = (function () {
       peso_total_kg: typeof c.peso_vivo_total_kg === 'number' ? c.peso_vivo_total_kg : null,
       peso_carcaca_total_kg: typeof c.peso_carcaca_total_kg === 'number' ? c.peso_carcaca_total_kg : null, carcacaTotal: true,
       valor: receita, valor_conferencia: bruto, campo_valor: 'valor_bruto', rotulo_valor: 'a receita da venda (bruto menos desconto)',
-      criterio_rateio: nulo_(c.criterio_rateio), arroba_kg: m.params.arroba_kg, tolerancia_pct: m.params.fin_tolerancia_conferencia_pct,
+      criterio_rateio: nulo_(c.criterio_rateio), arroba_kg: parametrosArroba_(m, ctxEv).arroba_kg, tolerancia_pct: m.params.fin_tolerancia_conferencia_pct,
       animais: itens.map(function (it) { var n = it.negocio; return { chave: it.codigo_interno, peso: n.peso, peso_carcaca_kg: n.peso_carcaca_kg, valor_individual: n.valor_individual, base_manual: n.base_manual }; }),
       pesagens: itens.map(function (it) { return it.ultimaPesagem ? it.ultimaPesagem.peso_kg : null; }),
       bases_congeladas: basesCong ? basesCong.v : null,
@@ -4410,7 +4410,7 @@ var EventService = (function () {
       var r = receitaDe[it.animal_id];
       return { animal_id: it.animal_id, codigo_interno: it.codigo_interno || null, brinco: it.brincoTexto || null, base: r.base, valor: r.valor, deducoes: deducaoDe[it.animal_id] || 0, liquido: r.valor - (deducaoDe[it.animal_id] || 0) };
     });
-    ctxEv.venda = resumoVenda_(m, c, neg, tot, n);
+    ctxEv.venda = resumoVenda_(m, c, neg, tot, n, parametrosArroba_(m, ctxEv));
     var a = FinancialService.avisoPeriodo(m.params, ev.event_date, 'A venda');
     if (a) avisoItem_(m, null, a.codigo, a.mensagem);
   }
@@ -4419,14 +4419,28 @@ var EventService = (function () {
    * pelo preço, pesos, arrobas com a base, preços médios pela receita e, sem arroba na negociação, o equivalente em
    * arrobas estimadas pelo rendimento padrão (rotulado).
    */
-  function resumoVenda_(m, c, neg, tot, n) {
-    var arroba = m.params.arroba_kg || 15;
+  /**
+   * A arroba (kg) e o rendimento de carcaça padrão da venda (revisão da Fase 4, rodada 4, achados 4 e 10; regra de tempo (b)(2)): os
+   * parâmetros do dia do registro, guardados no payload (`parametros_arroba`) — a conferência da negociação, o equivalente da revisão e
+   * a margem por arroba de quem saiu (Custos.arrobasNaVenda) usam estes, nunca os de hoje. A correção mantém os do original
+   * (Correcao 'VENDA.parametros_arroba'). {arroba_kg, rendimento_padrao_pct (ou null)}.
+   */
+  function parametrosArroba_(m, ctxEv) {
+    if (!ctxEv.parametrosArroba) {
+      var cong = Correcao.congelado(ctxEv.correcao, 'VENDA.parametros_arroba', {});
+      var rend = m.params.rendimento_carcaca_padrao_pct;
+      ctxEv.parametrosArroba = cong ? cong.v : { arroba_kg: typeof m.params.arroba_kg === 'number' && m.params.arroba_kg > 0 ? m.params.arroba_kg : 15, rendimento_padrao_pct: typeof rend === 'number' && rend > 0 && rend < 100 ? rend : null };
+    }
+    return ctxEv.parametrosArroba;
+  }
+  function resumoVenda_(m, c, neg, tot, n, pa) {
+    var arroba = pa.arroba_kg || 15;
     var vivo = neg.peso_vivo_total;
     var exatas = neg.peso_carcaca_total !== null ? neg.peso_carcaca_total / arroba
       : neg.base_peso === 'VIVO' && vivo !== null && neg.rendimento_pct !== null ? vivo * neg.rendimento_pct / 100 / arroba : null;
     var base = neg.peso_carcaca_total !== null ? 'CARCACA' : exatas !== null ? (neg.rendimento_tipo === 'NEGOCIADO' ? 'NEGOCIADA' : 'ESTIMADA') : null;
     var equivalente = null;
-    var rend = m.params.rendimento_carcaca_padrao_pct;
+    var rend = pa.rendimento_padrao_pct;
     if (exatas === null && vivo !== null && typeof rend === 'number' && rend > 0) {
       var eq = vivo * rend / 100 / arroba;
       equivalente = { rendimento_pct: rend, arrobas: Utils.arredondar(eq, 2), preco_arroba: Math.round(tot.receita / eq), base: 'ESTIMADA' };
@@ -4755,6 +4769,8 @@ var EventService = (function () {
       motivo_base_zero: ctxEv.tipo === 'RATEIO' && ctxEv.rateio && ctxEv.rateio.base_zero ? ctxEv.rateio.motivo : null,
       // A composição da base por dias de permanência (Rateio.bases; revisão da Fase 4, rodada 3, achado 2).
       composicao_dias: ctxEv.tipo === 'RATEIO' && ctxEv.composicaoDias ? ctxEv.composicaoDias : null,
+      // A arroba e o rendimento padrão do dia da venda (revisão da Fase 4, rodada 4, achados 4 e 10).
+      parametros_arroba: ctxEv.tipo === 'VENDA' && ctxEv.parametrosArroba ? ctxEv.parametrosArroba : null,
     };
     ev.payload_json = payload_(m, ctxEv, extra);
     var itensPorAnimal = {};

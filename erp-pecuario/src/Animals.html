@@ -463,7 +463,7 @@ var TelaRebanho = (function () {
       b.dias ? ['Dias no rebanho · custeio por dia', b.dias + ' · ' + UI.valorInd(b.custo_diario, Fmt.dinheiro).texto] : null,
       b.receitas ? ['Receitas', Fmt.dinheiro(b.receitas)] : null, b.despesas_venda ? ['Despesas de venda', Fmt.dinheiro(b.despesas_venda)] : null,
       ['Resultado', b.resultado && b.resultado.valor !== null ? Fmt.dinheiro(b.resultado.valor) : '— (' + ((b.resultado && b.resultado.mensagem) || Fmt.rotulo('MOTIVO', 'DADOS_INSUFICIENTES')) + ')'],
-      ma.valor !== null && ma.valor !== undefined ? ['Margem por arroba', Fmt.dinheiro(ma.valor) + ' (' + Fmt.numero(ma.arrobas, 2) + ' @' + (ma.estimado ? ', estimada' : '') + ')'] : null,
+      ma.valor !== null && ma.valor !== undefined ? ['Margem por arroba', Fmt.dinheiro(ma.valor) + ' (' + Fmt.numero(ma.arrobas, 2) + ' @' + (ma.estimado ? ', estimada' : '') + ')'] : ma.mensagem ? ['Margem por arroba', '— (' + ma.mensagem + ')'] : null,
     ].filter(Boolean)));
     caixa.appendChild((b.lancamentos || []).length ? UI.tabela({ id: 'lancamentos-animal', rotulo: 'Lançamentos do animal', linhas: b.lancamentos, chave: function (x) { return x.financial_id; },
       colunas: [

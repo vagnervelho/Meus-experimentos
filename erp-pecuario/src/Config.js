@@ -139,7 +139,7 @@ var Config = (function () {
       var linha = carregada ? repo.porId('CONFIGURACOES', s.chave) : null;
       var texto = linha ? nulo_(linha.valor) : nulo_(s.padrao);
       var item = {
-        chave: s.chave, grupo: s.grupo, tipo: s.tipo, formato: s.formato || null, descricao: s.descricao, padrao: nulo_(s.padrao),
+        chave: s.chave, grupo: s.grupo, tipo: s.tipo, formato: s.formato || null, descricao: descricaoNaTela_(s), padrao: nulo_(s.padrao),
         texto: texto, valor: null, origem: linha ? 'PLANILHA' : 'PADRAO', erro: null, faixa: FAIXAS[s.chave] ? Utils.clonar(FAIXAS[s.chave]) : null,
       };
       try {
@@ -278,6 +278,13 @@ var Config = (function () {
    * zero não futuro e imutável enquanto houver evento vigente com efeito de inventário (RN-101, CONFLICT);
    * limite mínimo do GMD plausível menor que o máximo. Resposta: os itens alterados, na forma de `listar`.
    */
+  /**
+   * A descrição do parâmetro na tela, na linguagem do pecuarista (revisão da Fase 4, rodada 4, achado 15): o dicionário (03a) cita o nome
+   * de uma aba da planilha numa delas; a tela diz "na tabela de preços".
+   */
+  function descricaoNaTela_(s) {
+    return String(s.descricao || '').replace(/ em TABELA_PRECOS\b/g, ' na tabela de preços').replace(/\bTABELA_PRECOS\b/g, 'tabela de preços');
+  }
   function comJustificativaDoAviso_(dados) {
     if (!ehObjeto_(dados) || !vazio_(dados.justificativa_aviso) || vazio_(dados.justificativa)) return dados;
     var d = Utils.clonar(dados);

@@ -175,7 +175,7 @@ test('achado 7 (o mesmo caminho pela categoria): o peso de referência da catego
   assert.equal(r.ok, false, 'pede o aviso: ' + String(JSON.stringify(r.error)).slice(0, 300));
   const d = (r.error.details || []).find((x) => x.codigo === 'PERIODO_BLOQUEADO');
   assert.ok(d, JSON.stringify(r.error).slice(0, 400));
-  assert.match(d.mensagem, /A categoria que este comando muda muda números do período financeiro fechado/);
+  assert.match(d.mensagem, /Mudar a categoria Boi muda o patrimônio estimado em .*, no período financeiro fechado/); // rodada 4, achado 15: a frase com o nome da tela
   assert.equal(pat(), p0);
   s.ok('categoria.salvar', { category_id: boi.category_id, campos: { nome: 'Boi gordo' } }, []);
 });

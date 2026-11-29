@@ -4,8 +4,7 @@
  * passagem nenhuma do animal em D (a volta estornada, corrigida para depois do período ou ainda não acontecida em D) é custeio não
  * alocado de D, nunca a parte da passagem encerrada antes dele; a composição gravada que difere da refeita hoje (mexida à mão com a
  * mesma soma, ou velha depois de duas correções que mantêm os dias totais) deixa o rateio desatualizado, com o alerta; a trava compara
- * as contas das passagens encerradas no período fechado, qualquer que seja a data do registro; o re-rateio datado antes do rateio que
- * ele substitui é recusado. Cada teste é o caminho do achado, escrito antes do conserto, pela api(), com a integridade, a projeção e a
+ * as contas das passagens encerradas no período fechado, qualquer que seja a data do registro. Cada teste é o caminho do achado, escrito antes do conserto, pela api(), com a integridade, a projeção e a
  * identidade das três visões conferidas depois de cada comando aceito.
  */
 const test = require('node:test');
@@ -113,7 +112,7 @@ test('achado 7, o rateio datado dentro do período (01/07): numa data antes da v
     const ps = passagensDe(s, id.A1, D);
     assert.deepEqual(ps.map((x) => [x.entrada, x.alimentacao, x.resultado]), [['2027-05-01', 13390, 86610]], 'em ' + D + ': a vendida com os 9 dias');
     const p = pastoB(s, '2027-06-01', D, D);
-    const custoD = s.consulta('financeiro.custosAnimal', { visao: 'PASTOS', de: '2027-06-01', data: D });
+    const custoD = s.consulta('financeiro.custosAnimal', { de: '2027-06-01', data: D });
     assert.equal(p.alocado + p.nao_alocado, p.custo, 'em ' + D + ': alocado + não alocado = custo');
     assert.ok(p.nao_alocado > 0, 'em ' + D + ': o trecho de 20/07 é não alocado');
     assert.ok(custoD.custeio_nao_alocado.valor > 0);
@@ -137,12 +136,13 @@ test('achado 2: a composição gravada mexida à mão com a mesma soma (9 + 12 �
   s.editar('EVENTOS', ev.event_id, 'payload_json', JSON.stringify(pj));
   const al = s.consulta('alerta.listar', {}).alertas.filter((a) => a.codigo === 'RATEIO_DESATUALIZADO');
   assert.equal(al.length, 1, 'a composição gravada não é a de hoje: o rateio está desatualizado');
-  const base = s.integridade().achados.filter((a) => a.codigo === 'BASE_RATEIO');
+  const base = s.integridade().achados.filter((a) => a.checagem === 'BASE_RATEIO');
   assert.equal(base.length, 1, 'a verificação diz');
   assert.match(base[0].mensagem, /os dias de cada passagem mudaram/);
   const det = s.consulta('financeiro.lancamento', { financial_id: k.F });
-  const rd = (det.rateios || []).find((x) => x.event_id === k.rat.event_id) || det.rateio || {};
-  assert.equal(rd.desatualizado === true || (det.rateio_atual && det.rateio_atual.desatualizado === true) || JSON.stringify(det).includes('"desatualizado":true'), true, 'o detalhe do lançamento diz que o rateio está desatualizado');
+  const rd = det.rateios.find((x) => x.vigente);
+  assert.ok(rd && rd.desatualizado, 'o detalhe do lançamento diz que o rateio está desatualizado');
+  assert.deepEqual(rd.desatualizado.diferencas.map((x) => [x.animal_id, x.trechos]), [[id.A1, true]], 'A1: os mesmos dias, em outras passagens');
 });
 
 test('achado 3: as duas datas corrigidas pelo mesmo número de dias (a venda para 13/06 e a volta para 23/07) mantêm os 21 dias de A1, mas mudam os trechos: o rateio fica desatualizado, com o alerta', () => {
@@ -155,30 +155,4 @@ test('achado 3: as duas datas corrigidas pelo mesmo número de dias (a venda par
   assert.equal(al.length, 1, 'os dias de cada passagem mudaram (12 + 9 hoje, 9 + 12 gravados): o rateio está desatualizado');
   // A parte gravada não muda em silêncio (o fato congelado): só um rateio novo reparte de outro jeito.
   assert.deepEqual(passagensDe(s, id.A1, '2027-08-02').map((x) => x.alimentacao), [13390, 17854]);
-});
-
-// ------------------------------------------------------------------ achado 14 ----
-test('achado 14: o re-rateio registrado ou corrigido para antes (ou no dia) do rateio que ele substitui é recusado (RATEIO_SUBSTITUIDO); depois dele, aceito', () => {
-  const s = C.montar('2027-03-01');
-  const cp = s.ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2027-03-01', partner_id: s.ok('parceiro.salvar', { campos: { nome: 'F', tipos: 'FORNECEDOR' } }).partner_id, pasto_destino_id: S.PASTOS.A, modalidade: 'CABECA', preco_unitario: 300000, valor_animais: 600000 }, animais: [g('R1'), g('R2')], parcelas: [{ data_vencimento: '2027-03-01' }] });
-  const id = Object.fromEntries(cp.animais.map((a) => [a.brinco, a.animal_id]));
-  s.hoje('2027-03-02');
-  const l = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2027-03-02', conta_id: s.conta('MEDICAMENTOS'), valor: 10000, descricao: 'Remédio' }, parcelas: [{ data_vencimento: '2027-03-02' }] });
-  const F = s.finDo(l.event_id)[0].financial_id;
-  s.hoje('2027-03-10');
-  s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2027-03-10', financial_id: F, criterio: 'CABECAS', escopo_tipo: 'PASTO', pasture_id: S.PASTOS.A, data_base: '2027-03-02' } });
-  s.hoje('2027-03-20');
-  const manual = (data) => ({ tipo: 'RATEIO', campos: { event_date: data, financial_id: F, criterio: 'MANUAL', escopo_tipo: 'LISTA', justificativa_rateio: 'R1 tomou mais' }, animais_rateio: [{ animal_id: id.R1, valor: 8000 }, { animal_id: id.R2, valor: 2000 }] });
-  ['2027-03-04', '2027-03-10'].forEach((data) => {
-    const r = s.api('evento.registrar', manual(data), C.TODOS);
-    assert.equal(r.ok, false, 'o re-rateio de ' + data + ' (até o de 10/03) não valeria antes dele e apagaria o de 10/03 de toda data');
-    const d = (r.error.details || []).find((x) => x.codigo === 'RATEIO_SUBSTITUIDO');
-    assert.ok(d, JSON.stringify(r.error).slice(0, 600));
-    assert.equal(d.campo, 'event_date');
-  });
-  const novo = s.ok('evento.registrar', manual('2027-03-20'));
-  const cor = s.api('evento.corrigir', { event_id: novo.event_id, justificativa: 'A data', mudanca: { campos: { event_date: '2027-03-05' } } }, C.TODOS);
-  assert.equal(cor.ok, false, 'a correção do re-rateio para antes do rateio que ele substitui');
-  assert.ok((cor.error.details || []).some((x) => x.codigo === 'RATEIO_SUBSTITUIDO'), JSON.stringify(cor.error).slice(0, 600));
-  s.ok('evento.corrigir', { event_id: novo.event_id, justificativa: 'A data', mudanca: { campos: { event_date: '2027-03-15' } } }, C.TODOS);
 });

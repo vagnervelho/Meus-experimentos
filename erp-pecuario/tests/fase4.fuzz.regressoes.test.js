@@ -82,6 +82,38 @@ const CASOS = [
       rateio(4, { event_date: '2026-03-12', valor: 30000, justificativa_rateio: 'Só o 7, numa parte' }, ['@b:7'])],
     esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK', 4: 'OK' },
   },
+  ...['estorno', 'correção para depois do período'].map((como) => ({
+    // Revisão da Fase 4, rodada 4 (achado 1; CONTRATOS, seção 67): o garrote 6 vendido em 10/05 e de volta em 20/06; o custeio de maio e
+    // junho rateado pelos dias no rebanho em 01/07 (a composição dele: a passagem vendida e a da volta); maio fechado. Tirar a volta
+    // (o estorno, ou a correção para depois do período) não mexe no fechado: o trecho de 20/06 fica sem passagem em D (custeio não
+    // alocado), nunca na passagem vendida — o oráculo da passagem encerrada (sem a isenção de antes) e o das passagens do fechado
+    // (PERIODO:PASSAGEM_SEM_AVISO) rodam em cada passo, e o passo 5 não aceita aviso nenhum.
+    nome: 'a volta tirada pelo ' + como + ' com o mês da venda fechado: a passagem vendida fica com os dias dela, o trecho da volta é não alocado',
+    comandos: [
+      passo(0, 'evento.registrar', { tipo: 'VENDA', campos: { event_date: '2026-05-10', partner_id: '@f:comprador', finalidade: 'ABATE', modalidade: 'CABECA', preco_unitario: 300000, valor_bruto: 300000 }, animais: [{ animal_id: '@b:6' }], parcelas: [{ data_vencimento: '2026-05-10' }] }),
+      passo(1, 'evento.registrar', { tipo: 'OUTRA_ENTRADA', campos: { event_date: '2026-06-20', description: 'Voltou do comprador' }, animais: [{ animal_id: '@b:6', pasto_destino_id: '@p:A' }] }),
+      passo(2, 'evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-05-01', conta_id: '@conta', valor: 61000, descricao: 'Visita da veterinária', competencia_inicio: '2026-05-01', competencia_fim: '2026-06-30' }, parcelas: [{ data_vencimento: '2026-05-05' }] }),
+      passo(3, 'evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2026-07-01', financial_id: '@2.m0', criterio: 'DIAS_PERMANENCIA', escopo_tipo: 'REBANHO', periodo_inicio: '2026-05-01', periodo_fim: '2026-06-30' } }),
+      passo(4, 'financeiro.fechamento', { acao: 'FECHAR', mes: '2026-05', justificativa: 'Conferido com o extrato' }),
+      como === 'estorno' ? passo(5, 'evento.estornar', { event_id: '@1.e0', justificativa: 'Não voltou' }, { avisos: AVISOS.filter((a) => a !== 'PERIODO_BLOQUEADO'), aceitar: false })
+        : passo(5, 'evento.corrigir', { tipo: 'OUTRA_ENTRADA', campos: { event_date: '2026-07-05', description: 'Voltou do comprador' }, animais: [{ animal_id: '@b:6', pasto_destino_id: '@p:A' }], event_id: '@1.e0', justificativa: 'Voltou em julho' }, { avisos: AVISOS.filter((a) => a !== 'PERIODO_BLOQUEADO'), aceitar: false }),
+    ],
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK', 3: 'OK', 4: 'OK', 5: 'OK' },
+    depois: (sis, t) => {
+      const id = sis.uuid.get('@b:6');
+      const r = sis.api('financeiro.custosAnimal', { data: '2026-07-10', de: '2026-01-01', situacao: 'TODOS' });
+      assert.equal(r.ok, true, JSON.stringify(r.error));
+      const ps = r.data.itens.filter((x) => x.animal_id === id).sort((a, b) => (a.entrada.data < b.entrada.data ? -1 : 1));
+      const vendida = ps.find((x) => x.saida && x.saida.data === '2026-05-10');
+      assert.ok(vendida, 'a passagem vendida');
+      const comp = (() => { const ev = t.EVENTOS.find((e) => e.event_id === sis.uuid.get('@3.e0')); const pj = typeof ev.payload_json === 'string' ? JSON.parse(ev.payload_json) : ev.payload_json; return pj.composicao_dias.animais[id]; })();
+      assert.equal(comp.length, 2, 'a composição gravada: a passagem vendida e a da volta');
+      const aloc = t.ALOCACOES_FINANCEIRAS.find((a) => a.animal_id === id && a.financial_id === sis.uuid.get('@2.m0')).valor_alocado;
+      const parte = Math.round(aloc * comp[0][1] / (comp[0][1] + comp[1][1]));
+      assert.ok(Math.abs(vendida.custeio - parte) <= 1, 'a passagem vendida fica com os dias dela (' + vendida.custeio + ' de ' + aloc + ')');
+      assert.ok(ps.every((x) => x === vendida || x.custeio === 0), 'o trecho da volta não está em passagem nenhuma: não alocado');
+    },
+  })),
   {
     // Semente 4500182 (assinatura CUSTOS:MODELO, no sistema): o bezerro rateado por cabeça na data-base de 15/05 teve o parto
     // corrigido para 18/08 (o fato retroativo deixa o rateio desatualizado: o alerta, nunca o recálculo em silêncio); o custo

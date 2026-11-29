@@ -266,7 +266,7 @@ var TelaFinanceiro = (function () {
         corpo.appendChild(h('div', { class: 'indicadores', role: 'list', dataset: { resumoFechamento: '1' } },
           UI.indicador('Financeiro fechado até', r.fechado_ate ? Fmt.data(r.fechado_ate) : 'Nenhum mês', r.fechado_ate ? 'o que tem data até aqui pede justificativa para mudar' : 'tudo aberto', 'fechado-ate'),
           r.fecha === null ? null : UI.indicador('Três visões', r.fecha ? 'Conciliadas' : 'Não conciliam', r.conciliacao_mensagem, 'conciliacao')));
-        corpo.appendChild(UI.nota('Fechar um mês fecha tudo até o fim dele. Depois, lançar, cancelar, dar ou desfazer baixa, dividir parcela, ratear ou mudar preço com data até lá pede a confirmação com uma justificativa (que fica na auditoria). Reabrir devolve o fechamento à véspera do mês.', 'info'));
+        corpo.appendChild(UI.nota('Fechar um mês fecha tudo até o fim dele. Depois, todo comando que muda um número até lá pede a confirmação com uma justificativa (que fica na auditoria): lançar, cancelar, dar ou desfazer baixa, dividir parcela, ratear ou mudar preço; registrar, corrigir ou estornar nascimento, morte, pesagem e os outros registros do rebanho; importar registros com data até lá; corrigir o cadastro de um animal; mudar o saldo inicial do caixa, os parâmetros do patrimônio, uma categoria ou a posse e a área de um pasto. Reabrir devolve o fechamento à véspera do mês.', 'info'));
         if (r.motivo) { corpo.appendChild(UI.nota(r.mensagem, 'aviso')); return; }
         corpo.appendChild(UI.tabela({
           id: 'fechamento-meses', rotulo: 'Meses', linhas: r.meses, chave: function (m) { return m.mes; },
@@ -414,7 +414,7 @@ var TelaFinanceiro = (function () {
   function avisoDesatualizado(d) {
     var mudancas = d.diferencas.slice(0, 8).map(function (x) {
       var nome = x.brinco || x.codigo_interno || 'animal';
-      return nome + (x.gravada === null ? ' entra' : x.hoje === null ? ' sai' : ' (' + Fmt.numero(x.gravada, Fmt.casas(x.gravada)) + ' → ' + Fmt.numero(x.hoje, Fmt.casas(x.hoje)) + ')');
+      return nome + (x.trechos ? ' (os mesmos dias, em outras passagens)' : x.gravada === null ? ' entra' : x.hoje === null ? ' sai' : ' (' + Fmt.numero(x.gravada, Fmt.casas(x.gravada)) + ' → ' + Fmt.numero(x.hoje, Fmt.casas(x.hoje)) + ')');
     });
     var texto = 'Rateio desatualizado: refeita hoje, a base muda' + (mudancas.length ? ': ' + mudancas.join(', ') + (d.diferencas.length > 8 ? ' e mais ' + (d.diferencas.length - 8) : '') : '') + '. ' +
       (d.problemas.length ? d.problemas.join(' ') + ' ' : '') + 'O valor de cada animal não muda sozinho: rateie de novo se quiser a base de hoje.';
@@ -630,7 +630,7 @@ var TelaFinanceiro = (function () {
         ind.appendChild(UI.indicador('A pagar vencido', Fmt.dinheiro(r.vencidos.a_pagar), 'em aberto, vencido antes de ' + Fmt.data(r.data), 'vencidos-pagar'));
         ind.appendChild(UI.indicador('A receber vencido', Fmt.dinheiro(r.vencidos.a_receber), 'em aberto, vencido antes de ' + Fmt.data(r.data), 'vencidos-receber'));
         corpo.appendChild(ind);
-        corpo.appendChild(UI.nota('De ' + Fmt.data(r.de) + ' a ' + Fmt.data(r.ate) + '. Realizado: o que foi pago ou recebido até ' + Fmt.data(r.data) + '. Previsto: as parcelas em aberto, pelo vencimento, de ' + Fmt.data(r.data) + ' em diante; as vencidas antes ficam em "Vencidos" e, no saldo projetado, entram como devidas em ' + Fmt.data(r.data) + '.', 'info'));
+        corpo.appendChild(UI.nota('De ' + Fmt.data(r.de) + ' a ' + Fmt.data(r.ate) + '. Realizado: o que foi pago ou recebido até ' + Fmt.data(r.data) + '. Previsto: as parcelas em aberto, pelo vencimento, de ' + Fmt.data(r.data) + ' em diante; as vencidas antes ficam em "A pagar vencido" e "A receber vencido" e, no saldo projetado, entram como devidas em ' + Fmt.data(r.data) + '.', 'info'));
         corpo.appendChild(UI.grafico({
           tipo: 'barras', titulo: 'Líquido de cada período (realizado e previsto)', rotuloX: 'Período', rotuloValor: 'R$', dado: 'fluxo-liquido', zero: true,
           series: [{ nome: 'Líquido', pontos: r.periodos.map(function (p) { return { x: p.rotulo, y: p.liquido }; }) }], formatar: Fmt.dinheiro, rotuloEixo: eixoReais, vazio: 'Sem movimento no período.',
@@ -865,7 +865,7 @@ var TelaFinanceiro = (function () {
             { id: 'receitas', rotulo: 'Receita', num: true, formatar: function (x) { return Fmt.dinheiro(x.receitas); } },
             { id: 'despesas_venda', rotulo: 'Despesas de venda', num: true, formatar: function (x) { return Fmt.dinheiro(x.despesas_venda); } },
             { id: 'resultado', rotulo: 'Resultado', num: true, valor: function (x) { return x.resultado.valor; }, formatar: function (x) { return x.resultado.valor === null ? '—' : Fmt.dinheiro(x.resultado.valor); } },
-            { id: 'margem', rotulo: 'Margem por @', num: true, valor: function (x) { return x.margem_arroba.valor; }, formatar: function (x) { return x.margem_arroba.valor === null ? '—' : Fmt.dinheiro(x.margem_arroba.valor) + (x.margem_arroba.estimado ? ' (estimada)' : ''); } },
+            { id: 'margem', rotulo: 'Margem por @', num: true, valor: function (x) { return x.margem_arroba.valor; }, formatar: function (x) { return x.margem_arroba.valor === null ? '—' + (x.margem_arroba.mensagem ? ' (' + x.margem_arroba.mensagem + ')' : '') : Fmt.dinheiro(x.margem_arroba.valor) + (x.margem_arroba.estimado ? ' (estimada)' : ''); } },
           ], vazio: { texto: 'Nenhum animal com esses filtros.' },
         }).el);
       } catch (e) {

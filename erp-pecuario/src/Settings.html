@@ -186,13 +186,23 @@ var TelaConfig = (function () {
       { id: 'peso_referencia_kg', rotulo: 'Peso de referência', tipo: 'decimal', casas: 1, unidade: 'kg', min: 0, min_exclusivo: true },
       { id: 'descricao', rotulo: 'Descrição', tipo: 'texto' },
       { id: 'ativo', rotulo: 'Ativa', tipo: 'bool', obrigatorio: true, default: true },
+      // A categoria nova ou revista pode reclassificar animais em toda data e mudar o patrimônio de um mês fechado: o servidor pede a
+      // confirmação, e o motivo vale como a justificativa dela (revisão da Fase 4, rodada 4, achados 9 e 13).
+      { id: 'justificativa', rotulo: 'Motivo da mudança (obrigatório quando muda número de mês fechado)', tipo: 'texto' },
     ]);
     var s = function (v) { return v === null || v === undefined ? null : String(v); };
     Cadastro.folha({ titulo: novo ? 'Nova categoria' : 'Editar ' + c.nome, rota: 'categoria.salvar', origem: origem, idBase: 'cat', defs: defs,
       valores: novo ? {} : { nome: c.nome, sexo_aplicavel: c.sexo_aplicavel, idade_minima_meses: s(c.idade_minima_meses), idade_maxima_meses: s(c.idade_maxima_meses), condicao: c.condicao, prioridade: s(c.prioridade), peso_referencia_kg: c.peso_referencia_kg === null ? null : Fmt.numero(c.peso_referencia_kg, 1).replace(/\./g, ''), descricao: c.descricao, ativo: c.ativo !== false },
       extra: UI.nota('Ao salvar, o sistema confere se todo perfil de animal continua com categoria; se não, mostra a lacuna e pede confirmação.', 'info'),
-      montar: function (v) { return novo ? { campos: v } : { category_id: c.category_id, campos: v }; },
+      montar: function (v) { return comMotivo(v, novo ? { campos: v } : { category_id: c.category_id, campos: v }); },
       sucesso: function (d) { return d && d.cobertura && !d.cobertura.completa ? 'Categoria salva. Ainda há perfis sem categoria.' : 'Categoria salva.'; }, aoSalvar: function () { recarregar('categorias'); } });
+  }
+  /** O "Motivo da mudança" do formulário sai dos campos do cadastro e vai como a justificativa do pedido (a do aviso do período fechado). */
+  function comMotivo(v, dados) {
+    var j = v.justificativa;
+    delete v.justificativa;
+    if (!Util.vazio(j)) dados.justificativa = String(j).trim();
+    return dados;
   }
 
   // ------------------------------------------------------------------ propriedades e parceiros ----
