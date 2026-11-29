@@ -1,0 +1,8 @@
+node_modules/
+.clasp.json
+.clasprc.json
+artifacts/
+*.log
+.DS_Store
+client_secret*.json
+creds*.json

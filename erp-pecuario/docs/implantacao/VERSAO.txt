@@ -1,0 +1,4 @@
+7ef1dee
+# Commit a implantar no Apps Script: a entrega da Fase 4 (Financeiro). Verificado de forma independente pela sessão de nuvem em 29/11/2026,
+# numa cópia limpa: npm test 1.090/1.090 (36 min) e npm run ui:check 258/258, ambos com saída 0.
+# Versões anteriores: 48ac987, 955a76e. A sessão de nuvem atualiza esta linha quando houver versão nova verificada.
