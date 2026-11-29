@@ -1,4 +1,4 @@
-48ac987
-# Commit a implantar no Apps Script. Verificado de forma independente pela sessão de nuvem em 28/11/2026, numa cópia limpa:
-# npm test 1.069/1.069 (40 min) e npm run ui:check 254/254, ambos com saída 0. Inclui os consertos das revisões 1 e 2 da Fase 4.
-# Versão anterior: 955a76e. A sessão de nuvem atualiza esta linha quando houver versão nova verificada.
+7ef1dee
+# Commit a implantar no Apps Script: a entrega da Fase 4 (Financeiro). Verificado de forma independente pela sessão de nuvem em 29/11/2026,
+# numa cópia limpa: npm test 1.090/1.090 (36 min) e npm run ui:check 258/258, ambos com saída 0.
+# Versões anteriores: 48ac987, 955a76e. A sessão de nuvem atualiza esta linha quando houver versão nova verificada.
