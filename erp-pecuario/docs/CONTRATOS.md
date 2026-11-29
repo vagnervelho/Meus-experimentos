@@ -6128,7 +6128,7 @@ conta.
   mês fechado (com o aviso) 15; o cadastro sem aviso com os números do fechado iguais 757 (187 pelo `config.salvar`, 43 pelo
   `animal.editar`, 36 pelo `categoria.salvar`).
 
-## 67. Conserto da revisão da Fase 4, rodada 4 — `Conciliacao` (`partesPorDias` com a parte sem passagem, `passagemDoTrecho_`, `partesDaAlocacao`, `alocadasEm` pelas partes, `encerradaAntesDaReferencia_`), `Custos` (`alocacoesEm` pela regra única, `arrobasNaVenda` pelos parâmetros da venda), `Rateio` (`desatualizado` com a composição), `AuditService` (`avisoDasPassagens_`, `avisoDosPastos_`, `animaisDoComando_`, `categoriasMudadas_`, `HISTORICO_SEM_NUMERO`, a categoria criada no escopo da trava, as frases), `EventService` (`parametrosArroba_`), `Correcao` (`VENDA.parametros_arroba`), `Config` (`descricaoNaTela_`), `PastureService` (a justificativa do pedido como a do aviso), `FinancialService` (a marca `trechos` no detalhe), `Settings`, `Pastures`, `Financial`, `Animals`; `tests/revisao4.fase4.rateio.test.js`, `tests/revisao4.fase4.periodo.test.js`, `tests/ui/revisao4.fase4.test.js`, `tests/apoio-fuzz.js`, `tests/fase4.fuzz.regressoes.test.js`, `tests/correcao.contrato.test.js`
+## 67. Conserto da revisão da Fase 4, rodada 4 — `Conciliacao` (`partesPorDias` com a parte sem passagem, `passagemDoTrecho_`, `partesDaAlocacao`, `alocadasEm` pelas partes, `encerradaAntesDaReferencia_`), `Custos` (`alocacoesEm` pela regra única, `arrobasNaVenda` pelos parâmetros da venda), `Rateio` (`desatualizado` com a composição), `AuditService` (`avisoDasPassagens_`, `avisoDosPastos_`, `animaisDoComando_`, `categoriasMudadas_`, `HISTORICO_SEM_NUMERO`, a categoria criada no escopo da trava, as frases), `EventService` (`parametrosArroba_`), `Correcao` (`VENDA.parametros_arroba`), `Config` (`descricaoNaTela_`), `PastureService` (a justificativa do pedido como a do aviso), `FinancialService` (a marca `trechos` no detalhe, `fatosPorLancamento_`), `Settings`, `Pastures`, `Financial`, `Animals`; `tests/revisao4.fase4.rateio.test.js`, `tests/revisao4.fase4.periodo.test.js`, `tests/ui/revisao4.fase4.test.js`, `tests/apoio-fuzz.js`, `tests/fase4.fuzz.regressoes.test.js`, `tests/correcao.contrato.test.js`
 
 16 achados (2 altos, 11 médios e 3 baixos; três pares iguais vindos de lentes diferentes: 5 e 12, 6 e 8, 9 e 13): 15 CORRIGIDOS e 1
 REFUTADO (o 14, de acordo com o desenho: 67.7). Cada um tem
@@ -6158,7 +6158,10 @@ lançamentos numa data):
   lançamento (a âncora), o rateio pelo período e o custo de aquisição (que é da passagem que o registro de negócio abriu; sem ela, a
   conciliação acusa a falta de permanência, como antes).
 - **O alocado em D** (`alocadasEm`) é, de cada alocação, a soma das partes com passagem; o custo de aquisição conta inteiro para quem
-  tem passagem até D (como antes); o rateio por dias sem a composição, inteiro (os dias recontados repartem a alocação inteira).
+  tem passagem até D (como antes); o rateio por dias sem a composição, inteiro (os dias recontados repartem a alocação inteira). A lista
+  dos lançamentos (`financeiro.lancamentos`) e o detalhe (`financeiro.lancamento`) mostram o alocado e o não alocado por esta regra em
+  `ate` ou, sem a data, hoje (`FinancialService.fatosPorLancamento_`): a lista sem a data é a mesma pedida com a data de hoje (a viagem
+  no tempo do teste aleatório, `TEMPO:PADRAO:lanc`, acusou a diferença nas sementes fixas 3213 e 3318).
 
 ### 67.2 A composição na base desatualizada (achados 2 e 3) — `Rateio.desatualizado`
 
@@ -6237,15 +6240,22 @@ Uma primeira versão do conserto (a recusa) foi escrita e desfeita: quebrava ess
 ### 67.8 O teste aleatório — `tests/apoio-fuzz.js`, `tests/fase4.fuzz.regressoes.test.js`
 
 - **O modelo pela regra nova**: `passagemDoTrechoModelo`, `repartirComSemModelo` e `naoAlocadoModelo` (a regra de 67.1) no custo por
-  passagem em D (`custoPorPassagemModelo`), no custo de quem tem uma passagem só (`modeloCustosAte`: só o alocado em D) e no custeio não
-  alocado numa data (`oraculoNaoAlocadoNaData`).
+  passagem em D (`custoPorPassagemModelo`), no custo de quem tem uma passagem só (`modeloCustosAte` e o modelo de hoje de `oraculoCustos`:
+  só o alocado em D) e no custeio não alocado numa data (`oraculoNaoAlocadoNaData`). Na sequência fixada "rateio pelo valor digitado corrigido
+  sem mudança …", a alocação do escolhido que morreu antes da data-base passa a ser não alocado (o servidor e o modelo de antes a
+  davam à passagem encerrada).
+- **O rateio desatualizado do modelo** (achados 2 e 3): `rateioDesatualizadoModelo` compara também os trechos gravados com os de hoje
+  (`trechosModelo`); sem isso, a semente fixa 505 acusava o BASE_RATEIO certo do servidor (o DIRETO pelos dias num pasto, com os mesmos
+  dias em outra passagem) como falso.
 - **Sem a isenção** (achado 1): `oraculoPassagemEncerrada` confere também o animal com trecho fora das passagens e o comando que tira ou
   fecha uma passagem posterior (antes, os dois ficavam de fora — exatamente o caso do achado).
 - **As passagens do fechado** (`retratoPassagensFechadas`, `PERIODO:PASSAGEM_SEM_AVISO`): antes e depois de todo registro, correção,
   estorno, bloco importado e desfazer aceito sem PERIODO_BLOQUEADO, as contas e a margem de quem saiu no fechado, pela api(), são as
   mesmas; o aviso pedido por elas não é à toa no `oraculoPeriodo`.
 - **O retrato do fechado do cadastro** (`retratoDoFechado`, achados 10 e 11): também as passagens do fechado (com a margem) e o custo
-  por pasto dos meses fechados (os totais por posse, o R$/ha). A bateria numérica depois do `config.salvar` não tira mais a margem e as
+  por pasto dos meses fechados (o custo de cada posse e o R$/ha dos pastos com custo; a contagem dos pastos de cada posse é do cadastro
+  de hoje — o pasto novo ou desativado sem custo entra ou sai da lista —, e a primeira versão do retrato com ela acusou o pasto novo nas
+  sementes fixas 11, 31, 262, 1111 e 4242: um falso positivo do oráculo). A bateria numérica depois do `config.salvar` não tira mais a margem e as
   arrobas da comparação (`foraPorDesenho`): elas não dependem mais do parâmetro de hoje.
 - **As sequências fixadas** (achado 1): a volta tirada pelo estorno e pela correção para depois do período com o mês da venda fechado
   (o passo sem aceitar PERIODO_BLOQUEADO; a passagem vendida com os dias dela e o trecho da volta não alocado).

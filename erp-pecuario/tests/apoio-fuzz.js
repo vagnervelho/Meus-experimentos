@@ -6557,7 +6557,9 @@ function executar(sis, k, cmd, antesT, opcoes) {
   const numAntes = !o.semGlobal && soCadastro(cmd) && !cmd.reenvio && !cmd.outraChave && !cmd.dvVelha ? bateriaNumerica(sis, A, k) : null;
   // Revisão da Fase 4, rodada 3 (achados 7 e 11): o retrato do período fechado antes do comando de cadastro (a configuração, a
   // categoria, a correção do cadastro do animal), para a propriedade "sem o aviso aceito, número do fechado não muda".
-  const fechadoAntes = !o.semGlobal && candidatoAoFechado(cmd) && !cmd.reenvio && !cmd.outraChave && !cmd.dvVelha ? retratoDoFechado(sis, A) : null;
+  const fechadoAntes = !o.semGlobal && candidatoAoFechado(cmd) && !cmd.reenvio && !cmd.outraChave && !cmd.dvVelha ? retratoDoFechado(sis, A, cmd.relogio || HOJE) : null;
+  // Revisão da Fase 4, rodada 4 (achado 1): as passagens encerradas no fechado antes do registro, da correção, do estorno e da importação.
+  const passagensAntes = !o.semGlobal && candidatoAPassagem(cmd) && !cmd.reenvio && !cmd.outraChave && !cmd.dvVelha ? retratoPassagensFechadas(sis, A, cmd.relogio || HOJE) : null;
   try {
     r = naHora(() => sis.api(cmd.rota, cmd.dados, extra));
   } catch (e) {
@@ -6600,7 +6602,17 @@ function executar(sis, k, cmd, antesT, opcoes) {
     } else if (r.meta && r.meta.duplicado) falhas.push(falha('REENVIO', 'comando novo tratado como duplicado'));
     else if (!r.meta || !r.meta.semAlteracao) {
       falhas.push(...oraculoEfeito(sis, cmd, r.data, A, S));
-      falhas.push(...oraculoPeriodo(cmd, A, S, pedidos));
+      // Revisão da Fase 4, rodada 4 (achado 1): a passagem encerrada no fechado só muda com o aviso aceito, qualquer que seja a data do
+      // comando; o aviso pedido por ela não é à toa.
+      let passagemMudou = false;
+      if (passagensAntes && (S.config.get('fin_bloqueio_ate') || null) === passagensAntes.ate) {
+        const pd = retratoPassagensFechadas(sis, S, cmd.relogio || HOJE);
+        passagemMudou = !!pd && pd.s !== passagensAntes.s;
+        if (passagemMudou && pedidos.indexOf('PERIODO_BLOQUEADO') < 0) falhas.push(falha('PERIODO:PASSAGEM_SEM_AVISO', cmd.rota + ' (' + (cmd.rotulo || '') + ') mudou as contas de quem saiu no período fechado (até ' + passagensAntes.ate + ') sem pedir PERIODO_BLOQUEADO: ' + JSON.stringify(primeiraDiferenca(JSON.parse(passagensAntes.s), JSON.parse(pd.s), '')).slice(0, 400)));
+        else if (passagemMudou) contar('período fechado: passagem encerrada mudada com o aviso');
+        else contar('período fechado: passagens encerradas iguais depois de ' + cmd.rota);
+      }
+      falhas.push(...oraculoPeriodo(cmd, A, S, pedidos, passagemMudou));
       falhas.push(...oraculoPoliticaGravada(A, S));
       falhas.push(...oraculoAvisosDeTransicao(cmd, A, S, pedidos));
     }
@@ -6676,7 +6688,7 @@ function executar(sis, k, cmd, antesT, opcoes) {
   if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoCaixaNaData(sis, S, k), ...oraculoNaoAlocadoNaData(sis, S, k));
   if (numAntes && gravou && r.ok) falhas.push(...compararNumerica(sis, cmd, numAntes));
   if (fechadoAntes && gravou && r.ok && pedidos.indexOf('PERIODO_BLOQUEADO') < 0 && (S.config.get('fin_bloqueio_ate') || null) === fechadoAntes.ate) {
-    const depois = retratoDoFechado(sis, S);
+    const depois = retratoDoFechado(sis, S, cmd.relogio || HOJE);
     if (depois && depois.s !== fechadoAntes.s) falhas.push(falha('PERIODO:CADASTRO_SEM_AVISO', cmd.rota + ' (' + (cmd.rotulo || '') + ') mudou números do período fechado (até ' + fechadoAntes.ate + ') sem pedir PERIODO_BLOQUEADO: ' + fechadoAntes.s.slice(0, 300) + ' → ' + depois.s.slice(0, 300)));
     else if (depois) contar('período fechado: cadastro sem aviso, números do fechado iguais (' + cmd.rota + ')');
   }
@@ -6833,13 +6845,17 @@ function oraculoCustos(sis, S) {
   S.t.ALOCACOES_FINANCEIRAS.forEach((a) => { (porRateio.get(a.rateio_id) || porRateio.set(a.rateio_id, []).get(a.rateio_id)).push(a); });
   const classeDe = new Map(S.t.PLANO_CONTAS.map((c) => [c.conta_id, c.classe_custo_animal]));
   const modelo = new Map();
+  const FH = fatosDasVisoes(S);
   S.t.FINANCEIRO.forEach((f) => {
     if (!S.vig.get(f.event_id) || f.data_competencia > HOJE || NAO_RATEIA.indexOf(f.natureza) >= 0) return;
     const r = rateioModelo(S, f.financial_id, HOJE);
     if (!r) return;
+    const historico = (S.ev.get(f.event_id) || {}).pre_marco_zero === true;
     (porRateio.get(r.rateio_id) || []).forEach((a) => {
       const m = modelo.get(a.animal_id) || modelo.set(a.animal_id, { AQUISICAO_ANIMAIS: 0, CUSTEIO: 0, RECEITA: 0, DESPESA_VENDA: 0, SANITARIO: 0, ALIMENTACAO: 0, REPRODUCAO: 0, OUTROS: 0, n: 0 }).get(a.animal_id);
-      const v = a.valor_alocado || 0;
+      // Só o que está em animal hoje (revisão da Fase 4, rodada 4: o trecho sem passagem e a alocação de um dia fora da passagem
+      // encerrada são custeio não alocado; naoAlocadoModelo, a regra única).
+      const v = (a.valor_alocado || 0) - (historico ? 0 : naoAlocadoModelo(S, FH, f, r, a, HOJE));
       m.n++;
       if (f.natureza === 'AQUISICAO_ANIMAIS' || f.natureza === 'CUSTEIO' || f.natureza === 'DESPESA_VENDA') m[f.natureza] += v; else m.RECEITA += v;
       if (f.natureza === 'CUSTEIO') { const cl = classeDe.get(f.conta_id); m[['SANITARIO', 'ALIMENTACAO', 'REPRODUCAO'].indexOf(cl) >= 0 ? cl : 'OUTROS'] += v; }
@@ -6924,7 +6940,7 @@ function oraculoPoliticaGravada(A, S) {
  * aviso PERIODO_BLOQUEADO (política AVISA) ou foi recusado (BLOQUEIA); com IGNORA, nada. E o aviso só é pedido quando o
  * comando mexe num lançamento do período.
  */
-function oraculoPeriodo(cmd, A, S, pedidos) {
+function oraculoPeriodo(cmd, A, S, pedidos, passagemMudou) {
   const ate = A.config.get('fin_bloqueio_ate') || null;
   const pol = politicaDe(A).PERIODO_BLOQUEADO || 'AVISA';
   const antes = new Map(A.t.FINANCEIRO.map((f) => [f.financial_id, f]));
@@ -7052,7 +7068,7 @@ function oraculoPeriodo(cmd, A, S, pedidos) {
   if (mexidos.length && pol === 'BLOQUEIA') out.push(falha('PERIODO:BLOQUEIA', cmd.rota + ' aceito com a política BLOQUEIA no período fechado até ' + ate + ': ' + mexidos.slice(0, 3).join('; ')));
   if (mexidos.length && pol === 'AVISA' && !pediu) out.push(falha('PERIODO:SEM_AVISO', cmd.rota + ' mexeu no período fechado até ' + ate + ' sem pedir a confirmação PERIODO_BLOQUEADO: ' + mexidos.slice(0, 3).join('; ')));
   if (mexidos.length && pol === 'AVISA' && pediu && semJustificativa(cmd)) out.push(falha('PERIODO:SEM_JUSTIFICATIVA', cmd.rota + ' aceito no período fechado sem a justificativa do aviso'));
-  if (!mexidos.length && pediu && !rebanhoNoFechado && !cadastroNoFechado) out.push(falha('PERIODO:AVISO_A_TOA', cmd.rota + ' pediu a confirmação PERIODO_BLOQUEADO (até ' + ate + ') sem criar nem cancelar lançamento do período'));
+  if (!mexidos.length && pediu && !rebanhoNoFechado && !cadastroNoFechado && !passagemMudou) out.push(falha('PERIODO:AVISO_A_TOA', cmd.rota + ' pediu a confirmação PERIODO_BLOQUEADO (até ' + ate + ') sem criar nem cancelar lançamento do período'));
   return out;
 }
 
@@ -8064,6 +8080,14 @@ function rateioDesatualizadoModelo(S, r) {
     const h = hoje.has(id) ? hoje.get(id) : null;
     if (g === null || h === null || Math.abs(g - h) > 1e-9) return true;
   }
+  // Revisão da Fase 4, rodada 4 (achados 2 e 3): com a mesma base, os trechos de hoje diferentes dos gravados (os mesmos dias em outras
+  // passagens) também deixam o rateio desatualizado.
+  if (crit === 'DIAS_PERMANENCIA' && r.periodo_inicio && r.periodo_fim) {
+    for (const a of al) {
+      const g = trechosGravados(S, r, a.animal_id, a.base_valor);
+      if (g && JSON.stringify(g) !== JSON.stringify(trechosModelo(S, a.animal_id, r).trechos)) { contar('rateio desatualizado: os mesmos dias em outras passagens (modelo)'); return true; }
+    }
+  }
   return false;
 }
 /**
@@ -8144,13 +8168,38 @@ function candidatoAoFechado(cmd) {
   return soCadastro(cmd) || cmd.rota === 'animal.editar';
 }
 /** O saldo de caixa no fim de cada mês e o patrimônio estimado (valor, cabeças, valoradas) do marco zero ao fechamento, pela api(). */
-function retratoDoFechado(sis, X) {
+function retratoDoFechado(sis, X, D) {
   const ate = X.config.get('fin_bloqueio_ate') || null;
   if (!ate || !X.marco || ate < X.marco || ate > HOJE) return null;
   const n = Math.min(36, mesesEntre(X.marco, ate).length);
   const p = sis.api('financeiro.patrimonio', { data: ate, serie_meses: n });
   const f = sis.api('financeiro.fluxoCaixa', { data: ate, de: X.marco, ate, agrupar: 'MES' });
-  return { ate, s: JSON.stringify({ p: p.ok ? (p.data.serie || []).map((x) => [x.data, x.valor, x.cabecas, x.valoradas]) : null, f: f.ok ? f.data.periodos.map((x) => [x.fim, x.saldo_fim]) : null }) };
+  // Revisão da Fase 4, rodada 4 (achados 10 e 11): as contas e a margem de quem saiu no fechado e o custo por pasto dos meses fechados.
+  const pas = retratoPassagensFechadas(sis, X, D);
+  const cp = sis.api('financeiro.custosAnimal', { visao: 'PASTOS', de: X.marco, data: ate });
+  // O custo de cada posse e o R$/ha dos pastos com custo (a contagem de pastos de cada posse é do cadastro de hoje: o pasto novo ou
+  // desativado sem custo nem animal entra ou sai da lista; CONTRATOS, seção 58.6).
+  const pastos = cp.ok ? { posse: (cp.data.por_posse || []).map((g) => [g.posse, g.custo]), ha: (cp.data.pastos || []).filter((x) => x.custo).map((x) => [x.pasture_id, x.custo_ha && x.custo_ha.valor]).sort() } : null;
+  return { ate, s: JSON.stringify({ p: p.ok ? (p.data.serie || []).map((x) => [x.data, x.valor, x.cabecas, x.valoradas]) : null, f: f.ok ? f.data.periodos.map((x) => [x.fim, x.saldo_fim]) : null, passagens: pas ? pas.s : null, pastos }) };
+}
+/**
+ * As passagens encerradas no período fechado, pedidas em D (o dia do comando), pela api() (revisão da Fase 4, rodada 4, achado 1): de
+ * cada animal, pela ordem entre as encerradas até o fechamento, a saída, a aquisição, o custeio, as receitas, as despesas de venda e a
+ * margem por arroba. {ate, s} ou null sem fechamento.
+ */
+function retratoPassagensFechadas(sis, X, D) {
+  const ate = X.config.get('fin_bloqueio_ate') || null;
+  if (!ate || !X.marco || ate < X.marco || ate > HOJE) return null;
+  const r = sis.api('financeiro.custosAnimal', { data: D || HOJE, de: X.marco, situacao: 'SAIRAM' });
+  if (!r.ok) return null;
+  const itens = r.data.itens.filter((x) => x.saida && x.saida.data <= ate).sort((a, b) => cmp(a.animal_id, b.animal_id) || cmp(a.saida.data, b.saida.data));
+  const ordem = new Map();
+  const lista = itens.map((x) => { const k = ordem.get(x.animal_id) || 0; ordem.set(x.animal_id, k + 1); return [x.animal_id, k, x.saida.data, x.aquisicao, x.custeio, x.receitas, x.despesas_venda, x.margem_arroba ? x.margem_arroba.valor : null]; });
+  return { ate, s: JSON.stringify(lista) };
+}
+/** O comando que pode mexer numa passagem encerrada no período fechado qualquer que seja a data dele (o registro, a correção, o estorno, o bloco importado e o desfazer; a conclusão não pede o aviso: o bloco pediu). */
+function candidatoAPassagem(cmd) {
+  return /^evento\.(registrar|corrigir|estornar)$/.test(cmd.rota) || /^importacao\.(importarBloco|desfazer)$/.test(cmd.rota);
 }
 function soCadastro(cmd) {
   if (ROTAS_SO_CADASTRO.has(cmd.rota)) return true;
@@ -8993,39 +9042,15 @@ function oraculoPassagemEncerrada(sis, cmd, r, A, S, gravou, dv0) {
   const desde = datas.slice().sort()[0];
   const out = [];
   let conferidas = 0;
-  // O trecho da composição que não cai em passagem nenhuma do animal (o rateio desatualizado por um fato retroativo: a saída lançada
-  // depois com data antes do trecho) vai para a passagem da regra de `passagemNaLista`, até que um fato o ponha numa passagem (a volta):
-  // aí ele vai para ela, de propósito (CONTRATOS, 66.2). O animal com um trecho assim fica fora da propriedade.
-  const FA = fatosDasVisoes(A);
-  const foraDaPassagem = new Map();
-  const temTrechoFora = (id) => {
-    if (foraDaPassagem.has(id)) return foraDaPassagem.get(id);
-    const ps = FA.passagens.get(id) || [];
-    let fora = false;
-    // A data de referência de cada alocação (os trechos do rateio por dias; a data-base dos outros): fora de toda passagem do
-    // animal, o rateio está desatualizado por um fato retroativo, e a alocação vai pela regra de `passagemNaLista`.
-    const dentro = (d) => ps.some((p) => p.entrada.data <= d && (!p.saida || d < p.saida.data));
-    A.t.ALOCACOES_FINANCEIRAS.forEach((a) => {
-      if (fora || a.animal_id !== id) return;
-      const r = A.t.RATEIOS.find((x) => x.rateio_id === a.rateio_id);
-      if (!r || !A.vig.get(r.event_id) || r.escopo_tipo === 'EVENTO') return;
-      if (porDiasModelo(A, r)) {
-        const ts = trechosGravados(A, r, id, a.base_valor);
-        if (!ts || ts.some((t) => !dentro(t[0]))) fora = true;
-      } else if (r.data_base && !dentro(r.data_base)) fora = true;
-    });
-    foraDaPassagem.set(id, fora);
-    if (fora) contar('passagem encerrada: animal com trecho fora das passagens (fora da propriedade)');
-    return fora;
-  };
+  // Revisão da Fase 4, rodada 4 (achado 1): sem isenção. O trecho da composição que não cai em passagem nenhuma do animal em D e a
+  // alocação de um dia fora da passagem encerrada são custeio não alocado de D (Conciliacao.partesDaAlocacao): nunca vão para a passagem
+  // encerrada antes do dia deles, e o comando que tira uma passagem posterior (o estorno da volta) não muda a encerrada.
   antes.mapa.forEach((v, chave) => {
     if (out.length >= 2) return;
     const [id, , saida] = chave.split('|');
     if (!(saida < desde)) return;
-    if (temTrechoFora(id)) return;
-    // A passagem (e as outras do animal) continuam: o comando não tirou nenhuma.
     const doAnimal = Array.from(antes.mapa.keys()).filter((k) => k.split('|')[0] === id);
-    if (doAnimal.some((k) => !agora.mapa.has(k)) || (antes.abertas.get(id) || []).some((k) => !(agora.abertas.get(id) || []).includes(k))) return;
+    if (doAnimal.some((k) => !agora.mapa.has(k)) || (antes.abertas.get(id) || []).some((k) => !(agora.abertas.get(id) || []).includes(k))) contar('passagem encerrada: a mesma com uma passagem posterior tirada ou fechada pelo comando');
     const w = agora.mapa.get(chave);
     if (JSON.stringify(v) !== JSON.stringify(w)) out.push(falha('PASSAGEM_ENCERRADA:MUDOU', 'a passagem ' + chave + ' (encerrada em ' + saida + ') mudou com ' + cmd.rota + ' ' + (d.tipo || '') + ' que só mexe a partir de ' + desde + ': ' + JSON.stringify(v) + ' → ' + JSON.stringify(w)));
     else conferidas++;
@@ -9076,13 +9101,17 @@ function modeloCustosAte(S, D) {
   S.t.ALOCACOES_FINANCEIRAS.forEach((a) => { (porRateio.get(a.rateio_id) || porRateio.set(a.rateio_id, []).get(a.rateio_id)).push(a); });
   const classeDe = new Map(S.t.PLANO_CONTAS.map((c) => [c.conta_id, c.classe_custo_animal]));
   const modelo = new Map();
+  const F = fatosDasVisoes(S);
   S.t.FINANCEIRO.forEach((f) => {
     if (!S.vig.get(f.event_id) || f.data_competencia > D || NAO_RATEIA.indexOf(f.natureza) >= 0) return;
     const r = rateioModelo(S, f.financial_id, D);
     if (!r) return;
+    const historico = (S.ev.get(f.event_id) || {}).pre_marco_zero === true;
     (porRateio.get(r.rateio_id) || []).forEach((a) => {
       const m = modelo.get(a.animal_id) || modelo.set(a.animal_id, { AQUISICAO_ANIMAIS: 0, CUSTEIO: 0, RECEITA: 0, DESPESA_VENDA: 0, SANITARIO: 0, ALIMENTACAO: 0, REPRODUCAO: 0, OUTROS: 0, n: 0 }).get(a.animal_id);
-      const v = a.valor_alocado || 0;
+      // Só o que está em animal em D (revisão da Fase 4, rodada 4: o trecho sem passagem e a alocação de um dia fora da passagem
+      // encerrada são não alocado de D).
+      const v = (a.valor_alocado || 0) - (historico ? 0 : naoAlocadoModelo(S, F, f, r, a, D));
       m.n++;
       if (f.natureza === 'AQUISICAO_ANIMAIS' || f.natureza === 'CUSTEIO' || f.natureza === 'DESPESA_VENDA') m[f.natureza] += v; else m.RECEITA += v;
       if (f.natureza === 'CUSTEIO') { const cl = classeDe.get(f.conta_id); m[['SANITARIO', 'ALIMENTACAO', 'REPRODUCAO'].indexOf(cl) >= 0 ? cl : 'OUTROS'] += v; }
@@ -9192,6 +9221,59 @@ function trechosGravados(S, r, id, base) {
  * classes}]) só de quem tem duas passagens ou mais até D; o animal com o rateio por dias da categoria sem os trechos fica de fora (o
  * modelo não sabe a categoria).
  */
+/**
+ * A passagem em D de um trecho [início, dias] da composição pelo modelo (revisão da Fase 4, rodada 4, achados 1 e 7; a regra de
+ * Conciliacao.passagemDoTrecho_): a em que ele começou (a última começada até o dia, aberta em D ou fechada depois dele); o que começa
+ * antes da primeira passagem, a primeira; o que começa num intervalo entre passagens, a seguinte que começa dentro dos dias dele; senão,
+ * nenhuma (−1: custeio não alocado de D).
+ */
+function passagemDoTrechoModelo(ps, t, D) {
+  for (let k = ps.length - 1; k >= 0; k--) { const p = ps[k]; if (p.entrada.data <= t[0] && (!(p.saida && p.saida.data <= D) || t[0] < p.saida.data)) return k; }
+  if (!ps.length) return -1;
+  if (t[0] < ps[0].entrada.data) return 0;
+  const ultimo = somaDias(t[0], (t[1] || 1) - 1);
+  for (let j = 0; j < ps.length; j++) if (ps[j].entrada.data > t[0] && ps[j].entrada.data <= ultimo) return j;
+  return -1;
+}
+/** O valor `v` repartido pelos dias de cada passagem e a parte sem passagem (o último balde), pelo maior resto (Conciliacao.repartir_). */
+function repartirComSemModelo(dias, sem, v) {
+  const ds = dias.concat(sem > 0 ? [sem] : []);
+  const total = ds.reduce((t, x) => t + x, 0);
+  const com = ds.filter((x) => x > 0).length;
+  if (!total) return { partes: dias.map(() => 0), sem: 0 };
+  if (com === 1) { const so = ds.findIndex((x) => x > 0); return { partes: dias.map((_, k) => (k === so ? v : 0)), sem: so === dias.length ? v : 0 }; }
+  const partes = ds.map((d, k) => ({ k, d, q: Math.floor((v * d) / total), resto: (v * d) % total }));
+  let sobra = v - partes.reduce((t, x) => t + x.q, 0);
+  partes.filter((x) => x.d > 0).sort((x, y) => y.resto - x.resto || y.d - x.d || x.k - y.k).forEach((x) => { if (sobra > 0) { x.q += 1; sobra -= 1; } });
+  return { partes: dias.map((_, k) => partes[k].q), sem: sem > 0 ? partes[dias.length].q : 0 };
+}
+/**
+ * O que de uma alocação não está em animal nenhum em D, pelo modelo (a regra única de Conciliacao.partesDaAlocacao e alocadasEm; revisão
+ * da Fase 4, rodada 1, achado 8; rodada 4, achados 1 e 7): sem passagem do marco zero em diante até D, a alocação inteira; o custo de
+ * aquisição e a alocação da passagem do registro de negócio do lançamento, nada; o rateio por dias com a composição, a parte dos trechos
+ * sem passagem em D; a alocação de um dia só (a data-base, a competência) cuja passagem (a última começada até o dia) se fechou em D
+ * antes dele, a alocação inteira (o registro do dia da saída é da passagem que se fecha). `F`: fatosDasVisoes(S); `f`: a linha de FINANCEIRO; `r`: a linha de RATEIOS que vale em D.
+ */
+function naoAlocadoModelo(S, F, f, r, a, D) {
+  const v = a.valor_alocado || 0;
+  const ps = (F.passagens.get(a.animal_id) || []).filter((p) => p.entrada.data <= D);
+  if (!ps.length) return v;
+  if (f.natureza === 'AQUISICAO_ANIMAIS') return 0;
+  const ancora = versaoQueValeModelo(S, f.ref_event_id || f.event_id) || f.ref_event_id || f.event_id;
+  if (ps.some((p) => p.entrada.ev === ancora || (p.saida && p.saida.ev === ancora))) return 0;
+  if (porDiasModelo(S, r) && r.periodo_inicio && r.periodo_fim) {
+    const gravados = trechosGravados(S, r, a.animal_id, a.base_valor);
+    if (!gravados) return 0;
+    const dias = ps.map(() => 0);
+    let sem = 0;
+    gravados.forEach((t) => { const k2 = passagemDoTrechoModelo(ps, t, D); if (k2 < 0) sem += t[1]; else dias[k2] += t[1]; });
+    return repartirComSemModelo(dias, sem, v).sem;
+  }
+  const ref = r.data_base || f.data_competencia;
+  let p = null;
+  ps.forEach((x) => { if (x.entrada.data <= ref) p = x; });
+  return p && p.saida && p.saida.data <= D && p.saida.data < ref ? v : 0;
+}
 function custoPorPassagemModelo(S, D) {
   const F = fatosDasVisoes(S);
   const porRateio = new Map();
@@ -9243,13 +9325,18 @@ function custoPorPassagemModelo(S, D) {
         return true;
       };
       const gravados = porDiasModelo(S, r) && r.periodo_inicio && r.periodo_fim ? trechosGravados(S, r, a.animal_id, a.base_valor) : null;
-      if (gravados && ps.length >= 2) {
+      if (gravados) {
+        // Revisão da Fase 4, rodada 4 (achados 1 e 7): cada trecho na passagem em D em que começou (antes da primeira, a primeira; num
+        // intervalo, a seguinte que começa dentro dele); o trecho sem passagem em D é custeio não alocado de D, nunca da passagem encerrada.
         const dias = ps.map(() => 0);
         let sem = 0;
-        gravados.forEach((t) => { const k2 = doDia(ps, t[0]); if (k2 < 0) sem += t[1]; else dias[k2] += t[1]; });
-        if (sem) dias[ps.indexOf(naRef())] += sem;
+        gravados.forEach((t) => { const k2 = passagemDoTrechoModelo(ps, t, D); if (k2 < 0) sem += t[1]; else dias[k2] += t[1]; });
+        const rp = repartirComSemModelo(dias, sem, v);
+        rp.partes.forEach((q, k2) => { if (dias[k2] > 0) somar(ps[k2], q); });
         contar('custos em D: rateio por dias pelos trechos gravados (modelo)');
-        if (repartir(ps, dias)) return;
+        if (rp.sem) contar('custos em D: trecho sem passagem em D no não alocado (modelo)');
+        if (dias.filter((x) => x > 0).length >= 2) contar('custos em D: rateio por dias repartido entre passagens (modelo)');
+        return;
       } else if (!gravados && porDiasModelo(S, r) && r.periodo_inicio && r.periodo_fim) {
         if (r.escopo_tipo === 'CATEGORIA') { fora.add(a.animal_id); return; }
         const cand = ps.filter((p) => p.entrada.data <= r.periodo_fim && !(p.saida && p.saida.data <= D && p.saida.data <= r.periodo_inicio));
@@ -9285,6 +9372,9 @@ function custoPorPassagemModelo(S, D) {
       const ref = r.data_base || r.periodo_fim || f.data_competencia;
       let achada = null;
       ps.forEach((p) => { if (p.entrada.data <= ref) achada = p; });
+      // A passagem que se fechou em D no dia de referência de um dia só (a data-base, a competência) ou antes dele: a alocação não vai
+      // para ela (revisão da Fase 4, rodada 4, achado 1); é não alocado de D.
+      if (achada && !(porDiasModelo(S, r) && !r.data_base) && achada.saida && achada.saida.data <= D && achada.saida.data < ref) { contar('custos em D: alocação de um dia fora da passagem encerrada (modelo)'); return; }
       somar(achada || ps[0], v);
     });
   });
@@ -9398,7 +9488,7 @@ function foraPorDesenho(cmd, grupo) {
   if (grupo === 'fluxo' && config && (Object.prototype.hasOwnProperty.call(v, 'caixa_saldo_inicial') || Object.prototype.hasOwnProperty.call(v, 'caixa_saldo_inicial_data'))) return null;
   // O pasto novo, desativado ou reativado entra ou sai da lista dos pastos (os ativos e os com custo ou animal no período): a
   // contagem dos pastos listados é do cadastro de hoje; o custo e os animais-dia de cada um, não.
-  return (c, x) => (cmd.rota === 'pasto.salvar' && (/^(por_posse|custo_ha|area_hectares|area)$/.test(c) || (c === 'pastos' && typeof x === 'number'))) || ((config || cmd.rota === 'categoria.salvar') && /categoria|margem|arroba|rendimento/.test(c));
+  return (c, x) => (cmd.rota === 'pasto.salvar' && (/^(por_posse|custo_ha|area_hectares|area)$/.test(c) || (c === 'pastos' && typeof x === 'number'))) || (cmd.rota === 'categoria.salvar' && /categoria/.test(c)) || (config && /categoria/.test(c));
 }
 /** A bateria numérica em D (os grupos do financeiro da viagem no tempo), antes do comando de cadastro. */
 function bateriaNumerica(sis, S, k) {
@@ -9980,8 +10070,11 @@ function oraculoNaoAlocadoNaData(sis, S, k) {
     const r = rateioDoLancamentoEm(F, l.fid, D);
     // Só está alocado em D o que foi a animal com uma passagem do marco zero em diante começada até D (revisão da Fase 4, rodada 1,
     // achado 8: a entrada corrigida para depois do rateio — o valor dela é custeio não alocado de D, nenhum centavo some).
+    // Revisão da Fase 4, rodada 4 (achados 1 e 7): a parte do trecho sem passagem em D e a alocação de um dia fora da passagem encerrada
+    // também (naoAlocadoModelo, a regra única).
     const emD = (id) => (F.passagens.get(id) || []).some((p) => p.entrada.data <= D);
-    const v = l.valor - (r ? (F.alocsPor.get(r.rateio_id) || []).filter((a) => emD(a.animal_id)).reduce((t, a) => t + (a.valor_alocado || 0), 0) : 0);
+    const fin = r ? S.t.FINANCEIRO.find((x) => x.financial_id === l.fid) : null;
+    const v = l.valor - (r ? (F.alocsPor.get(r.rateio_id) || []).reduce((t, a) => t + (a.valor_alocado || 0) - naoAlocadoModelo(S, F, fin, r, a, D), 0) : 0);
     if (r && (F.alocsPor.get(r.rateio_id) || []).some((a) => !emD(a.animal_id))) contar('custos em D: alocação de quem ainda não estava no rebanho no não alocado');
     if (v <= 0) return;
     const x = { valor: v, data: l.data, ini: l.ini, fim: l.fim };

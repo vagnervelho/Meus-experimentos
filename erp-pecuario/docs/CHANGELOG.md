@@ -3249,3 +3249,44 @@ achado alto? Não: a rodada 3 teve 2 altos, corrigidos, e os 17 consertos dela n
   continua apontando o commit `48ac987` (com os consertos das rodadas 1 e 2): o código com a rodada 3 (o `src/` do `21b6330`, igual
   no `7a4a6a4`, salvamentos automáticos da orquestração) ainda não passou pela verificação independente da sessão de nuvem, e esta
   documentação ainda não tem commit. Esta etapa não fez commit nem push.
+
+## 29/11/2026 — Fase 4, conserto da revisão (rodada 4: 16 achados, 2 altos, 11 médios e 3 baixos)
+
+Detalhe no CONTRATOS, seção 67. 15 achados CORRIGIDOS e 1 REFUTADO (o 14, de acordo com o desenho); nenhum adiado. Três pares eram o
+mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
+
+- **O trecho sem passagem e a alocação de um dia fora da passagem** (achados 1, alto, e 7; 67.1): na regra única das partes de uma
+  alocação (`Conciliacao.partesDaAlocacao`, usada pelo custo por animal e pelo alocado em D das três visões), o trecho da composição que
+  não cai em passagem nenhuma em D — a volta estornada, corrigida para depois do período, ou que em D ainda não aconteceu — é custeio não
+  alocado de D, nunca a parte da passagem vendida; o estorno da volta e a correção dela para depois do período com o mês da venda
+  fechado não mudam mais o resultado da venda (nem pedem aviso, porque não mexem no fechado). A alocação de um dia só (a data-base, a
+  competência) não vai para a passagem que se fechou antes do dia dela.
+- **A composição na base desatualizada** (achados 2, alto, e 3; 67.2): os mesmos dias em outras passagens (duas datas corrigidas pelo
+  mesmo número de dias, ou a composição mexida à mão com a mesma soma) deixam o rateio desatualizado, com o alerta e o BASE_RATEIO.
+- **As passagens encerradas no fechado pela trava** (achado 1; 67.3): o comando que muda as contas de quem saiu no período fechado pede
+  PERIODO_BLOQUEADO, qualquer que seja a data dele (o rateio antigo, sem a composição; o lançamento posterior alocado a quem saiu).
+- **A margem por arroba** (achados 4 e 10; 67.4): a venda guarda a arroba e o rendimento padrão do dia do registro
+  (`parametros_arroba`; `Correcao 'VENDA.parametros_arroba'`); mudar os parâmetros depois não muda a margem de venda nenhuma.
+- **O período fechado pelo cadastro e pela importação** (achados 5, 6, 8, 11 e 12; 67.5): a categoria criada que pega animais, a posse e
+  a área de um pasto com custeio no fechado e o bloco importado com registro do histórico (a pesagem, o parto; fora a transferência)
+  pedem PERIODO_BLOQUEADO; a frase do desfazer cita a data do registro, não o marco zero.
+- **As telas** (achados 9, 13, 15 e 16; 67.6): o "Motivo da mudança" na folha da categoria e na do pasto (a revisão com o mês fechado se
+  grava pela tela); as frases do aviso com os nomes da tela ("Mudar o saldo inicial do caixa muda …", "Mudar a categoria Boi muda …"); a
+  descrição do parâmetro com "na tabela de preços"; a margem sem valor com o motivo do servidor na lista e na ficha; as notas do fluxo e
+  do fechamento.
+- **REFUTADO, o re-rateio datado antes do que ele substitui** (achado 14; 67.7): é o re-rateio retroativo que o desenho pede (seção 57; o
+  teste "a correção da posição" e o CT-13 f, o re-rateio no mesmo dia); a primeira versão da recusa foi desfeita.
+- **A lista e o detalhe dos lançamentos** (67.1): o alocado e o não alocado pela mesma regra, em `ate` ou hoje (a lista sem a data é a
+  pedida com a data de hoje: a viagem no tempo acusou a diferença nas sementes fixas 3213 e 3318 com a primeira versão do conserto).
+- **O teste aleatório** (67.8): o modelo pela regra nova (`passagemDoTrechoModelo`, `naoAlocadoModelo`, os trechos no rateio
+  desatualizado do modelo); `oraculoPassagemEncerrada` sem a isenção; `PERIODO:PASSAGEM_SEM_AVISO` (as passagens do fechado iguais depois de todo registro, correção, estorno, bloco e desfazer
+  aceito sem o aviso); o retrato do fechado com as passagens, a margem e o custo por pasto; a margem e as arrobas de volta à comparação
+  da bateria numérica depois do `config.salvar`; as duas sequências do achado 1 fixadas em `tests/fase4.fuzz.regressoes.test.js`.
+- Testes novos, cada um escrito antes do conserto e conferido falhando no código de antes (uma cópia do `HEAD` `365b015` com os testes
+  novos), pela asserção do achado: `tests/revisao4.fase4.rateio.test.js` (6), `tests/revisao4.fase4.periodo.test.js` (5) e
+  `tests/ui/revisao4.fase4.test.js` (5 de navegador, a 1280 e a 360 px). Expectativas mudadas de propósito: a tabela B com 33 valores
+  (`tests/correcao.contrato.test.js`), a frase do aviso da categoria (`tests/revisao3.fase4.telas.test.js`) e o payload da venda com
+  `parametros_arroba` (`tests/venda.test.js`, também na correção).
+- Nenhuma rota nova (78), nenhum tipo de evento nem coluna nova; campo novo de payload `VENDA.parametros_arroba`. `docs/fase-0/` não
+  mudou. Esta etapa não fez commit nem push.
+- Executado com o código final: RESULTADOS_AQUI

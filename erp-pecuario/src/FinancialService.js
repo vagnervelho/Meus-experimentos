@@ -1215,6 +1215,13 @@ var FinancialService = (function () {
    * em aberto e vencido hoje, o critério do rateio vigente em `data` (sem data, o de hoje) e o que ficou sem alocar. Todo
    * número vem pronto: a tela não soma.
    */
+  /** Os fatos das três visões com o índice por lançamento (o alocado em D da lista e do detalhe). */
+  function fatosPorLancamento_(tx) {
+    var fx = Conciliacao.fatos(tx);
+    fx.porFin = {};
+    fx.lancamentos.concat(fx.historico).forEach(function (l) { fx.porFin[l.financial_id] = l; });
+    return fx;
+  }
   function lancamentoPublico_(tx, fin, hoje, data, fx) {
     var situacao = situacaoLancamento_(tx, fin);
     var conta = tx.repo.porId('PLANO_CONTAS', fin.conta_id);
@@ -1240,9 +1247,10 @@ var FinancialService = (function () {
     var nAnimais = r.alocacoes.length;
     // Numa data (a lista até `ate`), o alocado em D é a regra única das três visões (Conciliacao.alocadasEm: a alocação a quem ainda
     // não estava no rebanho em D é custeio não alocado de D; revisão da Fase 4, rodada 2, achado 8).
-    var lf = fx && situacao === 'ATIVO' && !vazio_(data) ? fx.porFin[fin.financial_id] : null;
-    if (lf) {
-      var em = Conciliacao.alocadasEm(fx, lf, data);
+    var lf = fx && situacao === 'ATIVO' ? fx.porFin[fin.financial_id] : null;
+    var dataAlocado = vazio_(data) ? hoje : data;
+    if (lf && !vazio_(dataAlocado)) {
+      var em = Conciliacao.alocadasEm(fx, lf, dataAlocado);
       alocado = em.reduce(function (s, a) { return s + (a.valor || 0); }, 0);
       nAnimais = em.length;
     }
@@ -1296,8 +1304,9 @@ var FinancialService = (function () {
         var pagina = typeof o.pagina === 'number' && o.pagina >= 1 ? Math.floor(o.pagina) : 1;
         var itens = [];
         var totais = { receitas: 0, despesas: 0 };
-        var fx = ate ? Conciliacao.fatos(tx) : null;
-        if (fx) { fx.porFin = {}; fx.lancamentos.concat(fx.historico).forEach(function (l) { fx.porFin[l.financial_id] = l; }); }
+        // O alocado de cada lançamento pela regra única das três visões, em `ate` ou hoje (revisão da Fase 4, rodada 4: a parte sem
+        // passagem em D é custeio não alocado de D; a lista sem a data é a de hoje, a mesma que a pedida com a data de hoje).
+        var fx = fatosPorLancamento_(tx);
         tx.cru.cru('FINANCEIRO').forEach(function (fin) {
           var sit = situacaoLancamento_(tx, fin);
           if (sit === null || (situacao !== 'TODOS' && sit !== situacao)) return;
@@ -1397,7 +1406,7 @@ var FinancialService = (function () {
       tratador: function (tx) {
         var fin = vazio_(o.financial_id) ? null : tx.cru.cruPorId('FINANCEIRO', o.financial_id);
         if (!fin || situacaoLancamento_(tx, fin) === null) throw Validation.erro('NOT_FOUND', 'Lançamento financeiro não encontrado.');
-        var item = lancamentoPublico_(tx, fin, tx.hoje);
+        var item = lancamentoPublico_(tx, fin, tx.hoje, null, fatosPorLancamento_(tx));
         var ev = tx.cru.cruPorId('EVENTOS', fin.event_id);
         var resumo = function (e) { return e ? { event_id: e.event_id, event_type: e.event_type, event_subtype: nulo_(e.event_subtype), rotulo: EventCatalog.existe(e.event_type) ? EventCatalog.tipo(e.event_type).rotulo : e.event_type, event_date: e.event_date, vigente: tx.cru.avaliar(e.event_id).vigente } : null; };
         var rat = item._rateio.rateio;
