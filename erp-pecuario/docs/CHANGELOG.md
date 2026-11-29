@@ -3181,3 +3181,71 @@ Detalhe no CONTRATOS, seção 66. Todos os 17 achados CORRIGIDOS; nenhum refutad
 - Nenhuma rota nova (78), nenhum tipo de evento nem coluna nova; códigos novos `TIPO_DA_PARCELA_PAGA`, `RATEIO_SUBSTITUIDO` e
   `ARRENDAMENTO_FORA_DO_PERIODO`; campos novos de payload `VENDA.deducoes[].retida` e `RATEIO.composicao_dias`. `docs/fase-0/` não
   mudou. Esta etapa não fez commit nem push.
+
+## 29/11/2026 — Fase 4, DOCUMENTAÇÃO DE ENTREGA (E4.1 a E4.7, as três rodadas da revisão e o relatório da fase)
+
+Por quê: a Fase 4 teve as etapas das sete entregas, a aceitação, três passadas do teste aleatório e três rodadas de revisão
+independente. Faltava o relatório da fase, com os números de uma execução feita agora e um balanço honesto, o guia atualizado (com
+o roteiro do fechamento do mês) e os trechos da Fase 0 que a implementação contrariou ou estendeu. A última rodada terminou sem
+achado alto? Não: a rodada 3 teve 2 altos, corrigidos, e os 17 consertos dela não foram revisados. Esta etapa não mudou código.
+
+- `docs/RELATORIO_FASE4.md` (novo), com a estrutura e a regra de honestidade do da Fase 3: as entregas E4.1 a E4.7 e as
+  transversais (arquivos, testes, estado); os resultados executados nesta etapa, com a contagem por arquivo novo ou alterado, cada um
+  rodado sozinho, e o tamanho da página inicial e de cada tela; os cenários por nível; o que só o dono pode executar (conferir as três
+  visões com um mês real, definir os preços de referência, `runAcceptanceTests`, os tempos no Sheets); as 13 decisões; as 10
+  limitações; o teste aleatório por etapa (sementes, falhas do sistema × do modelo); as três rodadas da revisão (63 achados, 15
+  altos, por lente e gravidade, com a decisão de cada um) e o balanço; o veredito.
+- `docs/GUIA_DE_IMPLANTACAO.md`: título das Fases 1 a 4; a seção 3 com os 32 arquivos de servidor (entraram os que faltavam desde a
+  Fase 3, `Identificacao` e `Correcao`, e os seis da Fase 4; a coluna "Depende de" refeita pelo código) e os 14 de interface (o
+  `Financial`; `Events` e `Settings` sob demanda); 47 arquivos na seção 2; a seção 6 com os 27 cenários e a demonstração com o ano
+  financeiro; a seção 11.3 nova, a atualização para a Fase 4, com o **roteiro do fechamento do mês** (lançar o que falta, ratear,
+  dar as baixas pelo extrato, conferir o caixa e a conciliação, ver os alertas, fechar o mês) e o que contar depois.
+- `README.md`: o estado de 28/11/2026, o que a Fase 4 acrescenta, os 32 `.js` e 14 `.html`, 47 arquivos, a última execução.
+- `docs/CONTRATOS.md`: o título (Fases 1 a 4) e a frase do estado com as passadas 2 e 3, as três rodadas e esta etapa; as seções 55
+  a 66 conferidas com o código por amostra (as 100 funções `Modulo.funcao` citadas existem; os 111 códigos citados existem em
+  `src/`, salvo os compostos na hora e duas constantes do teste; os arquivos de teste citados existem; a tabela B tem os 32 valores
+  do código); na seção 64.6, a nota da lacuna do período fechado diz que ela foi fechada na rodada 2 (seção 65.3). Sem mudança de
+  contrato.
+- **Trechos da Fase 0 que a implementação contrariou ou estendeu, atualizados nesta etapa** (cada um com a nota "Na implementação
+  (Fase 4)"):
+  - `01-arquitetura.md`, seção 6.2: `Events` e `Settings` saíram da página inicial e vêm sob demanda (contrariava "a página inicial
+    leva … `Events` e `Settings`"); seção 6.1: os arquivos de domínio novos (`Identificacao` e `Correcao` da Fase 3; `Caixa`,
+    `Rateio`, `Conciliacao`, `Custos`, `Patrimonio` e `Fechamento` da Fase 4) e o que ficou no `FinancialService`;
+  - `07-financeiro-e-indicadores.md`, seção 2.1: a conciliação ganhou tela (contrariava "sem tela no MVP") e a identidade é função
+    pura conferida em todo comando; seção 5: a perda, o vencimento e a contagem a menor de insumo viram custeio não alocado (lacuna
+    do desenho, decidida pelo princípio do custo no consumo);
+  - `05-regras-de-negocio.md`, depois da tabela 2.11: a RN-082 estendida a todo comando que muda um número do período fechado (o
+    texto falava só de lançamento e baixa) e o fechamento por mês, cumulativo; as funções nos arquivos novos;
+  - `00-desenho-base.md`, seção 4.4 (a mesma extensão da RN-082) e seção 7 (a perda do insumo; o encontro de contas com um
+    recebimento só no dia da retida e o depósito nunca negativo; a identidade completa e a tela da conciliação);
+  - `08-ux-ui.md`, seção 16: as rotas próprias do Financeiro (lançamentos, títulos, patrimônio), `#/financeiro/titulos` no lugar
+    de `#/financeiro/parcelas`, a tabela de preços no Financeiro (não em Configurações), as abas Alertas e Fechamento, o rateio a
+    partir do lançamento;
+  - `10-plano-de-implementacao.md`: os arquivos da Fase 4 como foram feitos; no checklist da seção 8, uma linha por entrega E4.1 a
+    E4.7 com o estado real (todas `[x]`, com o que fica para a conta do dono) e a linha `[ ]` da validação da Fase 4 na conta do dono;
+  - `11-riscos-e-premissas.md`: R-13 (a identidade conferida em todo comando, no teste aleatório e na demonstração; os três casos de
+    dupla contagem ou de valor sumido que a revisão achou), R-14 (os números do financeiro sem zero inventado, a cobertura, a
+    margem estimada, o saldo "não avaliado"; os quatro zeros que a revisão achou) e R-31 (a página inicial com 370 KB e as telas sob
+    demanda da Fase 4; a hipótese NV pesa mais com o histórico e as configurações).
+- Executado nesta etapa, com o código final (`src/` e testes do commit `21b6330`; os salvamentos automáticos da orquestração durante
+  esta etapa, do `7a4a6a4` em diante, levaram só documentos):
+  - `npm test` antes de mexer em documento: **1.090 testes, 1.090 aprovados, 0 falhas** (1.124,8 s; as 46 sementes fixas × 60
+    passos: 1.773 aceitos, 782 recusados, 0 falhas);
+  - `npm run ui:check`, sozinho: estática verde (página inicial montada com 370 KB de 450 KB — 378.778 bytes, sobram 82.022 —; sob
+    demanda, Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 84 KB, Events 31 KB e Settings 41 KB, de 150
+    KB cada) e **258 testes de navegador, 258 aprovados, 0 falhas** (569,9 s);
+  - `npm test` final, depois de todas as mudanças nos documentos que os testes leem (`CONTRATOS.md` e `docs/fase-0/`): **1.090
+    testes, 1.090 aprovados, 0 falhas** (1.473,0 s, com metade da leva de confirmação ao lado; as sementes fixas iguais);
+  - cada arquivo novo ou alterado desde o relatório da Fase 3, num processo próprio: os 42 de Node mais `static` e
+    `revisao4.interface` (que leem os documentos mudados), **44 arquivos, 467 testes, 467 aprovados, 0 falhas**; os 12 de navegador,
+    sozinhos, **70 testes, 70 aprovados, 0 falhas**; a contagem dos 107 arquivos de Node (1.090) e dos 40 de navegador (258) pelo
+    registrador, e a do commit `8e1f0f9` (914 e 212);
+  - teste aleatório de confirmação, **100 sementes novas × 100 passos** (13300000 a 13300099, 2 processos de 50): 6.407 aceitos,
+    2.947 recusados, **0 falhas** (a viagem no tempo comparou 891.516 unidades; 3.630 correções sem mudança conferidas, com 199.321
+    consultas depois delas; a conciliação em 6.095 passos);
+  - `npm run trava:medir -- --vezes 1`, sozinho: 601 comandos da base de demonstração, média de 162,8 ms (p50 145,7; p95 362,4),
+    28,8 s de 97,8 s na trava (29%; na Fase 3, 430 comandos e 31%).
+- Ficam para o dono e para a próxima etapa: a validação na conta do dono (relatório, seção 3); o `docs/implantacao/VERSAO.txt`
+  continua apontando o commit `48ac987` (com os consertos das rodadas 1 e 2): o código com a rodada 3 (o `src/` do `21b6330`, igual
+  no `7a4a6a4`, salvamentos automáticos da orquestração) ainda não passou pela verificação independente da sessão de nuvem, e esta
+  documentação ainda não tem commit. Esta etapa não fez commit nem push.
