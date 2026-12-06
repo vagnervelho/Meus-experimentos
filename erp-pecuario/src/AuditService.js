@@ -2841,6 +2841,18 @@ var AuditService = (function () {
       ver(antes(e.reversal_of_event_id));
     });
     (t.auditoria || []).forEach(function (l) { if (l.entidade === 'EVENTOS') ver(antes(l.entity_id)); });
+    // A cria cadastrada com a mãe (revisão da Fase 4, rodada 5; o teste aleatório, semente 13520240): a fêmea é parida em D com a cria
+    // nascida até D, e a cria sem data de nascimento conta em toda data (05, seção 4.9; CONTRATOS, seção 46). A cria que o comando
+    // cadastra (a entrada de junho com a mãe) ou cuja mãe ou nascimento ele muda reclassifica a mãe desde o nascimento dela (sem ele,
+    // desde o marco zero): a categoria e o patrimônio de um fim de mês fechado mudam, qualquer que seja a data do registro.
+    var cria = function (d) { if (!vazio_(d) && Utils.dataValida(d) && (o.desde === null || d < o.desde)) { o.desde = d; o.neutro = false; o.cria = true; } };
+    ((t.lote || {}).ANIMAIS || []).forEach(function (a) { if (!vazio_(a.mae_id)) cria(vazio_(a.data_nascimento) ? mz : a.data_nascimento); });
+    (t.auditoria || []).forEach(function (l) {
+      if (l.entidade !== 'ANIMAIS' || (l.campo !== 'mae_id' && l.campo !== 'data_nascimento')) return;
+      var a = t.depois.repo.carregada('ANIMAIS') ? t.depois.cru.cruPorId('ANIMAIS', l.entity_id) : null;
+      if (a && !vazio_(a.mae_id)) cria(mz);
+      if (l.campo === 'mae_id' && !vazio_(l.valor_anterior)) cria(mz);
+    });
     // O registro que deixa de valer sem linha nova (o desfazer da importação, a anulação): a diferença entre os que valem antes e
     // depois. O que passa a valer sem estar no lote (a conclusão da importação) já pediu o aviso no bloco.
     if (t.antes.repo.carregada('EVENTOS') && t.depois.repo.carregada('EVENTOS')) {
@@ -2916,7 +2928,7 @@ var AuditService = (function () {
       else achado = patrimonioMudou_(x.patrimonio, y.patrimonio, x.fim);
     });
     if (!achado) return [];
-    var quem = pc.neutro ? 'A correção do cadastro que este comando grava vale para todo o histórico do animal e' : 'O registro de ' + br_(doRegistro) + ' que este comando mexe';
+    var quem = pc.cria ? 'A cria que este comando cadastra com a mãe (a mãe passa a contar como parida desde ' + br_(doRegistro) + ')' : pc.neutro ? 'A correção do cadastro que este comando grava vale para todo o histórico do animal e' : 'O registro de ' + br_(doRegistro) + ' que este comando mexe';
     return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: quem + ' muda números do período financeiro fechado (até ' + br_(ate) + '): ' + achado + '. Confirme com uma justificativa.' })];
   }
   /**
