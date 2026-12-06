@@ -357,7 +357,8 @@ var TelaFinanceiro = (function () {
             { id: 'situacao', rotulo: 'Situação', valor: situacao },
             { id: 'parceiro', rotulo: 'Parceiro' },
             { id: 'origem', rotulo: 'Origem', valor: origem },
-            { id: 'nao_alocado', rotulo: 'Sem alocar aos animais', num: true, formatar: function (l) { return l.nao_alocado === null ? '—' : Fmt.dinheiro(l.nao_alocado); } },
+            // A data em que o alocado foi contado vem do servidor (o "até" do filtro, ou hoje): o detalhe conta hoje.
+            { id: 'nao_alocado', rotulo: 'Sem alocar aos animais' + (r.alocado_em ? ' em ' + Fmt.data(r.alocado_em) : ''), num: true, formatar: function (l) { return l.nao_alocado === null ? '—' : Fmt.dinheiro(l.nao_alocado); } },
           ],
         }).el);
         if (r.paginas > 1) {
@@ -473,7 +474,7 @@ var TelaFinanceiro = (function () {
           UI.pares([
             ['Critério', rat ? Fmt.rotulo('CRITERIO_RATEIO', rat.criterio) : 'sem rateio'],
             rat && rat.descricao ? ['Como foi dividido', rat.descricao] : null,
-            ['Distribuído', Fmt.dinheiro(l.alocado)], ['Sem alocar', Fmt.dinheiro(l.nao_alocado)],
+            ['Distribuído' + (l.alocado_em ? ' em ' + Fmt.data(l.alocado_em) : ''), Fmt.dinheiro(l.alocado)], ['Sem alocar' + (l.alocado_em ? ' em ' + Fmt.data(l.alocado_em) : ''), Fmt.dinheiro(l.nao_alocado)],
             rat && !rat.vigente ? ['Rateio', 'sem efeito: o lançamento foi cancelado'] : null,
             rat && rat.justificativa ? ['Justificativa', rat.justificativa] : null,
           ].filter(Boolean)),
@@ -484,7 +485,10 @@ var TelaFinanceiro = (function () {
               { id: 'animal', rotulo: 'Animal', valor: nomeAnimal, formatar: function (x) { return link('animal/' + x.animal_id + '/financeiro', nomeAnimal(x)); } },
               { id: 'base_valor', rotulo: 'Base', num: true, formatar: function (x) { return Fmt.numero(x.base_valor, Fmt.casas(x.base_valor)); } },
               { id: 'valor_alocado', rotulo: 'Valor do animal', num: true, formatar: function (x) { return Fmt.dinheiro(x.valor_alocado); } },
-            ],
+              // A parte que hoje não está em passagem nenhuma do animal (os dias em que ele não estava no rebanho) fica sem alocar, pelo
+              // servidor: a coluna aparece só quando há essa parte.
+              o.alocacoes.some(function (x) { return x.nao_alocado; }) ? { id: 'nao_alocado', rotulo: 'Sem alocar (fora do rebanho)', num: true, formatar: function (x) { return x.nao_alocado ? Fmt.dinheiro(x.nao_alocado) : '—'; } } : null,
+            ].filter(Boolean),
           }).el : null, historicoRateios(o.rateios)), { dado: 'rateio' }));
       } else corpo.appendChild(UI.secao('Divisão entre os animais', h('p', { class: 'suave', text: 'Não se aplica: ' + Fmt.rotulo('NATUREZA', l.natureza).toLowerCase() + ' não é custo nem receita de animal.' }), { dado: 'rateio' }));
       if (o.anexos.length) corpo.appendChild(UI.secao('Documentos', h('ul', { class: 'lista-simples' }, o.anexos.map(function (a) { return h('li', { text: a.nome_arquivo + (a.descricao ? ' · ' + a.descricao : '') }); })), { dado: 'anexos' }));

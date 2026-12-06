@@ -1249,10 +1249,15 @@ var FinancialService = (function () {
     // não estava no rebanho em D é custeio não alocado de D; revisão da Fase 4, rodada 2, achado 8).
     var lf = fx && situacao === 'ATIVO' ? fx.porFin[fin.financial_id] : null;
     var dataAlocado = vazio_(data) ? hoje : data;
+    // O alocado em D de cada animal (o detalhe mostra, por animal, o alocado e o sem alocar pela mesma regra: revisão da Fase 4, rodada
+    // 5, achado 8).
+    var emD = null;
     if (lf && !vazio_(dataAlocado)) {
       var em = Conciliacao.alocadasEm(fx, lf, dataAlocado);
       alocado = em.reduce(function (s, a) { return s + (a.valor || 0); }, 0);
       nAnimais = em.length;
+      emD = {};
+      em.forEach(function (a) { emD[a.animal_id] = (emD[a.animal_id] || 0) + (a.valor || 0); });
     }
     var semRateio = SEM_RATEIO.indexOf(fin.natureza) >= 0;
     return {
@@ -1270,7 +1275,10 @@ var FinancialService = (function () {
       parcelas: validas.length, em_aberto: aberto, vencido: vencido, proximo_vencimento: proximo,
       criterio: r.rateio ? r.rateio.criterio : null, alocado: semRateio ? null : alocado,
       nao_alocado: semRateio ? null : fin.valor - alocado, animais: nAnimais,
-      _todas: todas, _rateio: r,
+      // A data em que o alocado e o não alocado foram contados (o "até" da lista, ou hoje): a tela a mostra (revisão da Fase 4, rodada 5,
+      // achado 12: a lista filtrada e o detalhe contam em datas diferentes).
+      alocado_em: semRateio || vazio_(dataAlocado) ? null : dataAlocado,
+      _todas: todas, _rateio: r, _emD: emD,
     };
   }
   function semInterno_(item) {
@@ -1329,6 +1337,8 @@ var FinancialService = (function () {
         var inicio = (pagina - 1) * porPagina;
         return {
           total: itens.length, pagina: pagina, por_pagina: porPagina, paginas: Math.max(1, Math.ceil(itens.length / porPagina)), totais: totais,
+          // A data em que o alocado de cada linha foi contado: o "até" do filtro, ou hoje (a coluna da tela diz qual).
+          alocado_em: ate || tx.hoje || null,
           itens: itens.slice(inicio, inicio + porPagina).map(semInterno_),
         };
       },
@@ -1410,9 +1420,15 @@ var FinancialService = (function () {
         var ev = tx.cru.cruPorId('EVENTOS', fin.event_id);
         var resumo = function (e) { return e ? { event_id: e.event_id, event_type: e.event_type, event_subtype: nulo_(e.event_subtype), rotulo: EventCatalog.existe(e.event_type) ? EventCatalog.tipo(e.event_type).rotulo : e.event_type, event_date: e.event_date, vigente: tx.cru.avaliar(e.event_id).vigente } : null; };
         var rat = item._rateio.rateio;
+        // De cada animal, a alocação gravada, a parte dela alocada hoje e a parte sem alocar (a que hoje não está em passagem nenhuma dele:
+        // Conciliacao.alocadasEm, a regra das três visões; revisão da Fase 4, rodada 5, achado 8): somam o alocado e o não alocado do
+        // lançamento.
+        var emD = item._emD;
         var alocs = Utils.ordenarPor(item._rateio.alocacoes.map(function (a) {
           var an = tx.cru.cruPorId('ANIMAIS', a.animal_id) || {};
-          return { animal_id: a.animal_id, codigo_interno: an.codigo_interno || null, brinco: nulo_(an.brinco), situacao_cadastral: an.situacao_cadastral || null, base_valor: a.base_valor, valor_alocado: a.valor_alocado || 0 };
+          var v = a.valor_alocado || 0;
+          var noAnimal = emD ? emD[a.animal_id] || 0 : v;
+          return { animal_id: a.animal_id, codigo_interno: an.codigo_interno || null, brinco: nulo_(an.brinco), situacao_cadastral: an.situacao_cadastral || null, base_valor: a.base_valor, valor_alocado: v, alocado_em_d: noAnimal, nao_alocado: v - noAnimal };
         }), 'codigo_interno');
         var conta = tx.cru.cruPorId('PLANO_CONTAS', fin.conta_id) || {};
         var paraRatear = rateioParaTela_(tx, fin, item.situacao === 'ATIVO');

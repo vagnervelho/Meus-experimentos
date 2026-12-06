@@ -6560,6 +6560,9 @@ function executar(sis, k, cmd, antesT, opcoes) {
   const fechadoAntes = !o.semGlobal && candidatoAoFechado(cmd) && !cmd.reenvio && !cmd.outraChave && !cmd.dvVelha ? retratoDoFechado(sis, A, cmd.relogio || HOJE) : null;
   // Revisão da Fase 4, rodada 4 (achado 1): as passagens encerradas no fechado antes do registro, da correção, do estorno e da importação.
   const passagensAntes = !o.semGlobal && candidatoAPassagem(cmd) && !cmd.reenvio && !cmd.outraChave && !cmd.dvVelha ? retratoPassagensFechadas(sis, A, cmd.relogio || HOJE) : null;
+  // Revisão da Fase 4, rodada 5 (achado 6): o custo por pasto e o patrimônio por pasto e por categoria do fechado antes do registro, da
+  // correção, do estorno e da importação (a transferência retroativa dentro do mês fechado).
+  const pastosAntes = !o.semGlobal && candidatoAPassagem(cmd) && !cmd.reenvio && !cmd.outraChave && !cmd.dvVelha ? retratoPastosDoFechado(sis, A) : null;
   try {
     r = naHora(() => sis.api(cmd.rota, cmd.dados, extra));
   } catch (e) {
@@ -6615,6 +6618,18 @@ function executar(sis, k, cmd, antesT, opcoes) {
         else if (passagemMudou && pedidos.indexOf('PERIODO_BLOQUEADO') < 0) falhas.push(falha('PERIODO:PASSAGEM_SEM_AVISO', cmd.rota + ' (' + (cmd.rotulo || '') + ') mudou as contas de quem saiu no período fechado (até ' + passagensAntes.ate + ') sem pedir PERIODO_BLOQUEADO: ' + JSON.stringify(primeiraDiferenca(JSON.parse(passagensAntes.s), JSON.parse(pd.s), '')).slice(0, 400)));
         else if (passagemMudou) contar('período fechado: passagem encerrada mudada com o aviso');
         else contar('período fechado: passagens encerradas iguais depois de ' + cmd.rota);
+      }
+      // Revisão da Fase 4, rodada 5 (achado 6): o custo por pasto (os animais-dia e o R$ por animal-dia) e o patrimônio por pasto e por
+      // categoria do fechado só mudam com o aviso aceito.
+      if (pastosAntes && (S.config.get('fin_bloqueio_ate') || null) === pastosAntes.ate) {
+        const pd = retratoPastosDoFechado(sis, S);
+        const mudou = !!pd && pd.s !== pastosAntes.s;
+        const polPer = politicaDe(A).PERIODO_BLOQUEADO || 'AVISA';
+        if (mudou && polPer === 'BLOQUEIA') falhas.push(falha('PERIODO:BLOQUEIA', cmd.rota + ' aceito com a política BLOQUEIA mudou o custo ou o patrimônio por pasto do período fechado (até ' + pastosAntes.ate + ')'));
+        else if (mudou && polPer === 'IGNORA') contar('período fechado: pastos mudados com o aviso ignorado pela política');
+        else if (mudou && pedidos.indexOf('PERIODO_BLOQUEADO') < 0) falhas.push(falha('PERIODO:PASTOS_SEM_AVISO', cmd.rota + ' (' + (cmd.rotulo || '') + ') mudou o custo por pasto ou o patrimônio por pasto ou por categoria do período fechado (até ' + pastosAntes.ate + ') sem pedir PERIODO_BLOQUEADO: ' + JSON.stringify(primeiraDiferenca(JSON.parse(pastosAntes.s), JSON.parse(pd.s), '')).slice(0, 400)));
+        else if (mudou) contar('período fechado: custo ou patrimônio por pasto mudado com o aviso (' + cmd.rota + ')');
+        else contar('período fechado: custo e patrimônio por pasto iguais depois de ' + cmd.rota);
       }
       falhas.push(...oraculoPeriodo(cmd, A, S, pedidos, passagemMudou));
       falhas.push(...oraculoPoliticaGravada(A, S));
@@ -6681,6 +6696,7 @@ function executar(sis, k, cmd, antesT, opcoes) {
   // Fuzz das Fases 1 a 4, passada 2 (CONTRATOS, seção 62): a recusa que a interação manda, a correção sem mudança do título
   // dividido, a cadeia do rateio, o custo numa data passada pelo modelo e os números numa data depois do cadastro.
   falhas.push(...oraculoRecusaEsperada(cmd, r, A));
+  if (gravou) falhas.push(...oraculoParametrosArroba(sis, A, S));
   falhas.push(...oraculoTituloIgual(cmd, r, A, S));
   falhas.push(...oraculoCadeiaRateio(cmd, r, A, S));
   falhas.push(...oraculoComposicao(cmd, r, A, S));
@@ -7052,6 +7068,10 @@ function oraculoPeriodo(cmd, A, S, pedidos, passagemMudou) {
     const mud = CH.filter((c) => norm(A.config.get(c)) !== norm(S.config.get(c)));
     const cats = (X) => JSON.stringify(X.t.CATEGORIAS.map((c) => Object.assign({}, c, { updated_at: null })).sort((x, y) => cmp(x.category_id, y.category_id)));
     if (mud.some((c) => !/^caixa_/.test(c)) || cats(A) !== cats(S)) cadastroNoFechado = true;
+    // A posse e a área do pasto (sem vigência) mudam o custo por pasto do fechado (revisão da Fase 4, rodada 5, achados 4, 7 e 10: também
+    // o pasto sem custeio, com animais no mês fechado): o aviso pedido não é à toa.
+    const pastosCad = (X) => JSON.stringify(X.t.PASTOS.map((p) => [p.pasture_id, p.posse || 'PROPRIO', p.area_hectares === undefined ? null : p.area_hectares]).sort());
+    if (pastosCad(A) !== pastosCad(S)) cadastroNoFechado = true;
     if (mud.some((c) => /^caixa_/.test(c))) {
       const FS = fatosDasVisoes(S);
       const si = (X, fim) => {
@@ -8088,11 +8108,22 @@ function rateioDesatualizadoModelo(S, r) {
     if (g === null || h === null || Math.abs(g - h) > 1e-9) return true;
   }
   // Revisão da Fase 4, rodada 4 (achados 2 e 3): com a mesma base, os trechos de hoje diferentes dos gravados (os mesmos dias em outras
-  // passagens) também deixam o rateio desatualizado.
+  // passagens) também deixam o rateio desatualizado. Rodada 5 (achado 17): pelos dias de cada passagem, não pelos trechos crus — os
+  // trechos que mudam dentro da mesma passagem repartem o valor do mesmo jeito.
   if (crit === 'DIAS_PERMANENCIA' && r.periodo_inicio && r.periodo_fim) {
+    const F = fatosDasVisoes(S);
+    const porPassagem = (id, trechos) => {
+      const ps = F.passagens.get(id) || [];
+      const dias = new Map();
+      trechos.forEach((t) => { const k = passagemDoTrechoModelo(ps, t, '9999-12-31'); dias.set(k, (dias.get(k) || 0) + t[1]); });
+      return JSON.stringify(Array.from(dias.entries()).sort((x, y) => x[0] - y[0]));
+    };
     for (const a of al) {
       const g = trechosGravados(S, r, a.animal_id, a.base_valor);
-      if (g && JSON.stringify(g) !== JSON.stringify(trechosModelo(S, a.animal_id, r).trechos)) { contar('rateio desatualizado: os mesmos dias em outras passagens (modelo)'); return true; }
+      if (!g) continue;
+      const h = trechosModelo(S, a.animal_id, r).trechos;
+      if (porPassagem(a.animal_id, g) !== porPassagem(a.animal_id, h)) { contar('rateio desatualizado: os mesmos dias em outras passagens (modelo)'); return true; }
+      if (JSON.stringify(g) !== JSON.stringify(h)) contar('rateio em dia: os trechos mudaram dentro da mesma passagem (modelo)');
     }
   }
   return false;
@@ -8187,7 +8218,57 @@ function retratoDoFechado(sis, X, D) {
   // O custo de cada posse e o R$/ha dos pastos com custo (a contagem de pastos de cada posse é do cadastro de hoje: o pasto novo ou
   // desativado sem custo nem animal entra ou sai da lista; CONTRATOS, seção 58.6).
   const pastos = cp.ok ? { posse: (cp.data.por_posse || []).map((g) => [g.posse, g.custo]), ha: (cp.data.pastos || []).filter((x) => x.custo).map((x) => [x.pasture_id, x.custo_ha && x.custo_ha.valor]).sort() } : null;
-  return { ate, s: JSON.stringify({ p: p.ok ? (p.data.serie || []).map((x) => [x.data, x.valor, x.cabecas, x.valoradas]) : null, f: f.ok ? f.data.periodos.map((x) => [x.fim, x.saldo_fim]) : null, passagens: pas ? pas.s : null, pastos }) };
+  // Revisão da Fase 4, rodada 5 (achados 4, 5, 7, 10 e 11): também os animais-dia e o R$ por animal-dia de cada posse e de cada pasto, e o
+  // patrimônio por categoria e por pasto no fechamento.
+  const pd = retratoPastosDoFechado(sis, X);
+  return { ate, s: JSON.stringify({ p: p.ok ? (p.data.serie || []).map((x) => [x.data, x.valor, x.cabecas, x.valoradas]) : null, f: f.ok ? f.data.periodos.map((x) => [x.fim, x.saldo_fim]) : null, passagens: pas ? pas.s : null, pastos, pd: pd ? pd.s : null }) };
+}
+/**
+ * A arroba e o rendimento padrão guardados em cada venda (revisão da Fase 4, rodadas 4 e 5, achados 1 a 3 e 14), pelo modelo: a venda
+ * registrada (pelo formulário ou pela importação) guarda os de CONFIGURACOES no instante do registro (os do estado de antes do comando,
+ * normalizados como o servidor: a arroba sem valor válido vale 15 kg, o rendimento fora de 0 a 100 fica vazio); a correção, os do primeiro
+ * registro da cadeia (o mapa do sistema de teste, nunca os de hoje). Depois de todo comando que gravou.
+ */
+function oraculoParametrosArroba(sis, A, S) {
+  if (!sis.arrobaDoRegistro) sis.arrobaDoRegistro = new Map();
+  const out = [];
+  const a0 = paramNum(A, 'arroba_kg', 15);
+  const r0 = paramNum(A, 'rendimento_carcaca_padrao_pct', 50);
+  const agora = { arroba_kg: a0 > 0 ? a0 : 15, rendimento_padrao_pct: r0 > 0 && r0 < 100 ? r0 : null };
+  S.t.EVENTOS.forEach((e) => {
+    if (e.event_type !== 'VENDA' || A.ev.has(e.event_id)) return;
+    const pj = (typeof e.payload_json === 'object' && e.payload_json) || {};
+    let esperado = agora;
+    if (e.reversal_of_event_id) {
+      let raiz = e;
+      for (let volta = 0; raiz && raiz.reversal_of_event_id && volta < 200; volta++) { const ant = S.ev.get(raiz.reversal_of_event_id); if (!ant || ant.event_type !== 'VENDA') break; raiz = ant; }
+      if (!sis.arrobaDoRegistro.has(raiz.event_id)) { contar('parâmetros da arroba: correção de venda sem o registro no modelo'); return; }
+      esperado = sis.arrobaDoRegistro.get(raiz.event_id);
+      contar('parâmetros da arroba: correção da venda com os do primeiro registro');
+    } else {
+      sis.arrobaDoRegistro.set(e.event_id, agora);
+      contar('parâmetros da arroba: venda registrada com os de agora');
+    }
+    if (JSON.stringify(pj.parametros_arroba || null) !== JSON.stringify(esperado)) out.push(falha('ARROBA:PARAMETROS', 'a venda ' + e.event_id + ' (' + e.event_date + ') guarda ' + JSON.stringify(pj.parametros_arroba || null) + ', e o esperado é ' + JSON.stringify(esperado) + (e.reversal_of_event_id ? ' (os do primeiro registro da cadeia)' : ' (os de agora)')));
+  });
+  return out;
+}
+/**
+ * O custo por pasto do marco zero ao fechamento e o patrimônio no fechamento como a tela os mostra, pela api() (revisão da Fase 4, rodada
+ * 5, achados 4 a 7, 10 e 11): de cada posse, o custo, os animais-dia e o R$ por animal-dia; de cada pasto com custo ou animal, a posse,
+ * o custo, os animais-dia e o R$/ha (com custo); o patrimônio por categoria e por pasto (a chave, as cabeças, as valoradas e o valor). A
+ * contagem dos pastos de cada posse fica de fora (é do cadastro de hoje: CONTRATOS, seção 67.8). {ate, s} ou null sem fechamento.
+ */
+function retratoPastosDoFechado(sis, X) {
+  const ate = X.config.get('fin_bloqueio_ate') || null;
+  if (!ate || !X.marco || ate < X.marco || ate > HOJE) return null;
+  const cp = sis.api('financeiro.custosAnimal', { visao: 'PASTOS', de: X.marco, data: ate });
+  const pat = sis.api('financeiro.patrimonio', { data: ate, serie_meses: 0 });
+  const pastos = cp.ok && cp.data.por_posse ? { posse: cp.data.por_posse.map((g) => [g.posse, g.custo, g.animais_dia, g.custo_animal_dia]), pastos: cp.data.pastos.filter((x) => x.custo || x.animais_dia).map((x) => [x.pasture_id, x.posse, x.custo, x.animais_dia, x.custo ? x.custo_ha.valor : null]).sort() } : null;
+  const g = (lista) => (lista || []).map((x) => [x.chave, x.cabecas, x.valoradas, x.valor]);
+  const grupos = pat.ok ? { c: g(pat.data.por_categoria), p: g(pat.data.por_pasto) } : null;
+  contar('período fechado: retrato dos pastos e dos grupos do patrimônio');
+  return { ate, s: JSON.stringify({ pastos, grupos }) };
 }
 /**
  * As passagens encerradas no período fechado, pedidas em D (o dia do comando), pela api() (revisão da Fase 4, rodada 4, achado 1): de
@@ -8952,6 +9033,11 @@ function oraculoRecusaEsperada(cmd, r, A) {
   if (!cmd.recusaEsperada || !r || cmd.reenvio || cmd.outraChave || cmd.dvVelha || A.emCurso.length) return [];
   if (r.ok) return [falha('RECUSA_ESPERADA:ACEITO', cmd.rotulo + ' foi aceito; o esperado era a recusa ' + cmd.recusaEsperada.join(', '))];
   const cods = (r.error.details || []).map((d) => d.codigo);
+  // A política BLOQUEIA de um aviso do comando (o período fechado) o recusa antes da conferência que daria a recusa esperada: é recusa,
+  // nada gravado (revisão da Fase 4, rodada 5: a semente 13510151, o estorno da entrada de março num mês fechado com a política
+  // BLOQUEIA — o mesmo desfecho no código de antes da rodada; falso positivo do oráculo).
+  const pol = politicaDe(A);
+  if (r.error.code === 'VALIDATION' && cods.length && cods.every((c) => pol[c] === 'BLOQUEIA')) { contar('recusa esperada: precedida pelo bloqueio da política (' + cods.join(', ') + ')'); return []; }
   if (!cmd.recusaEsperada.some((c) => cods.indexOf(c) >= 0)) return [falha('RECUSA_ESPERADA:CODIGO', cmd.rotulo + ' recusado com ' + r.error.code + ' ' + JSON.stringify(cods) + '; o esperado era ' + cmd.recusaEsperada.join(', '))];
   contar('recusa esperada: ' + cmd.recusaEsperada[0]);
   return [];

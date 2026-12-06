@@ -297,13 +297,17 @@ var Rateio = (function () {
     // A mesma base com outros trechos (os dias passados de uma passagem para outra: duas datas corrigidas pelo mesmo número de dias,
     // ou a composição mexida à mão com a mesma soma) também deixa o rateio desatualizado: a parte de cada passagem é a dos trechos
     // gravados, e a de hoje seria outra (03b, 12.3; 07, 3.4: nunca muda em silêncio).
+    // Os dias de cada passagem do animal em hoje, não os trechos crus (revisão da Fase 4, rodada 5, achado 17): a saída e a volta ao pasto
+    // corrigidas pelo mesmo número de dias dentro da mesma passagem mudam os trechos, não a parte de cada passagem (Conciliacao.partesPorDias):
+    // o rateio refeito daria os mesmos valores.
+    var porPassagem = function (trechos, id) { return L.f && typeof L.f.linhas === 'function' ? JSON.stringify(Conciliacao.diasPorPassagem(L.f.linhas(id), trechos, L.hoje)) : JSON.stringify(trechos); };
     if (compGravada && hoje.composicao && c.refazivel) {
       var jaDiferem = {};
       c.diferencas.forEach(function (d) { jaDiferem[d.animal_id] = true; });
       gravadas.forEach(function (a) {
         var th = trechosHoje[a.animal_id];
         if (jaDiferem[a.animal_id] || !th) return;
-        if (JSON.stringify(trechosDe(compGravada, a.animal_id, a.base_valor)) !== JSON.stringify(th)) c.diferencas.push({ animal_id: a.animal_id, gravada: a.base_valor, hoje: a.base_valor, trechos: true });
+        if (porPassagem(trechosDe(compGravada, a.animal_id, a.base_valor), a.animal_id) !== porPassagem(th, a.animal_id)) c.diferencas.push({ animal_id: a.animal_id, gravada: a.base_valor, hoje: a.base_valor, trechos: true });
       });
       c.diferencas.sort(function (x, y) { return x.animal_id < y.animal_id ? -1 : x.animal_id > y.animal_id ? 1 : 0; });
       c.desatualizado = c.diferencas.length > 0 || c.problemas.length > 0;

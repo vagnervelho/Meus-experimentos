@@ -2761,38 +2761,56 @@ var AuditService = (function () {
   var CAMPOS_DO_CUSTO_DO_PASTO = Object.freeze(['posse', 'area_hectares']);
   var ROTULO_DO_CAMPO_DO_PASTO = { posse: 'a posse', area_hectares: 'a área' };
   /**
-   * O pasto revisto com o período fechado (revisão da Fase 4, rodada 4, achado 11; RN-082 estendida): a posse e a área do pasto não têm
-   * vigência (03a, 4.2) e o custo por pasto de toda data as lê do cadastro de hoje (os totais por posse, o R$/ha). O comando que muda uma
-   * delas num pasto com custeio de competência no período fechado (do marco zero ao fechamento) muda o custo por pasto de um mês
-   * fechado e pede PERIODO_BLOQUEADO, um só.
+   * O custo por pasto de [de, ate] como a tela o mostra (Custos.listaPastos), para a trava comparar os números do período fechado (revisão
+   * da Fase 4, rodada 5, achados 4, 6, 7 e 10): de cada posse, o custo, os animais-dia e o R$ por animal-dia; de cada pasto com custo ou
+   * animal no período, a posse, o custo, os animais-dia e o R$/ha (com custo). A contagem dos pastos de cada posse fica de fora: é a dos pastos do
+   * cadastro de hoje (o pasto novo ou desativado sem custo nem animal entra ou sai da lista; CONTRATOS, seções 58.6 e 67.8). Texto, ou
+   * null antes do marco zero.
+   */
+  function retratoDosPastos_(tx, L, fx, de, ate) {
+    var lp = Custos.listaPastos(tx, L, fx, de, ate);
+    if (lp.motivo) return null;
+    return JSON.stringify({
+      posse: (lp.por_posse || []).map(function (g) { return [g.posse, g.custo, g.animais_dia, g.custo_animal_dia]; }),
+      // O R$/ha só com custo: sem custo, a área conhecida ou não só troca o "—" por R$ 0,00.
+      pastos: lp.pastos.filter(function (x) { return x.custo || x.animais_dia; }).map(function (x) { return [x.pasture_id, x.posse, x.custo, x.animais_dia, x.custo ? x.custo_ha.valor : null]; }),
+    });
+  }
+  /**
+   * O pasto revisto com o período fechado (revisão da Fase 4, rodada 4, achado 11; rodada 5, achados 4, 7 e 10; RN-082 estendida): a
+   * posse e a área do pasto não têm vigência (03a, 4.2) e o custo por pasto de toda data as lê do cadastro de hoje (os totais por posse —
+   * o custo, os animais-dia e o R$ por animal-dia — e o R$/ha). O comando que muda uma delas compara, pelo retrato de antes e o de
+   * depois, o custo por pasto de cada mês do marco zero ao fechamento (`retratoDosPastos_`): diferindo — o pasto com custeio ou com
+   * animais num mês fechado —, pede PERIODO_BLOQUEADO, um só, com o primeiro mês que muda. A posse do pasto sem custo nem animal no
+   * fechado e a área do pasto sem custeio não pedem.
    */
   function avisoDosPastos_(t, params) {
     var ate = params.fin_bloqueio_ate;
     var mz = params.data_marco_zero;
-    if (vazio_(mz) || ate < mz || !t.depois.repo.carregada('FINANCEIRO')) return [];
+    if (vazio_(mz) || ate < mz || !t.depois.repo.carregada('FINANCEIRO') || !t.antes.repo.carregada('FINANCEIRO')) return [];
     var mudou = {};
     (t.auditoria || []).forEach(function (l) {
       if (l.entidade !== 'PASTOS' || vazio_(l.entity_id) || CAMPOS_DO_CUSTO_DO_PASTO.indexOf(l.campo) < 0) return;
       if (l.acao === 'ALTERAR' && JSON.stringify(nulo_(l.valor_anterior)) !== JSON.stringify(nulo_(l.valor_novo))) (mudou[l.entity_id] = mudou[l.entity_id] || []).push(l.campo);
     });
-    var achado = null;
-    Object.keys(mudou).sort().forEach(function (pid) {
-      if (achado) return;
-      var mes = null;
-      t.depois.repo.vigentes('FINANCEIRO').forEach(function (f) {
-        if (f.natureza !== 'CUSTEIO' || f.pasture_id !== pid || f.status === 'CANCELADO') return;
-        var ini = vazio_(f.competencia_inicio) ? f.data_competencia : f.competencia_inicio;
-        var fim = vazio_(f.competencia_fim) ? f.data_competencia : f.competencia_fim;
-        if (vazio_(ini) || ini > ate || fim < mz) return;
-        var m = (ini < mz ? mz : ini).slice(0, 7);
-        if (mes === null || m < mes) mes = m;
-      });
-      if (mes !== null) achado = { pid: pid, campos: mudou[pid], mes: mes };
+    var ids = Object.keys(mudou).sort();
+    if (!ids.length) return [];
+    if (vazio_(t.antes.hoje) || vazio_(t.depois.hoje)) return [];
+    var lados = [t.antes, t.depois].map(function (tx) { return { tx: tx, L: AnimalService.leitor(tx), fx: Conciliacao.fatos(tx) }; });
+    var mes = null;
+    Conciliacao.meses(mz, ate).some(function (m) {
+      var ini = m + '-01' < mz ? mz : m + '-01';
+      var fimM = Utils.somaDias(Utils.somaMeses(m + '-01', 1), -1);
+      var fim = fimM > ate ? ate : fimM;
+      var r = lados.map(function (x) { return retratoDosPastos_(x.tx, x.L, x.fx, ini, fim); });
+      if (r[0] !== r[1]) mes = m;
+      return mes !== null;
     });
-    if (!achado) return [];
-    var p = t.depois.repo.porId('PASTOS', achado.pid) || {};
-    var oque = achado.campos.map(function (c) { return ROTULO_DO_CAMPO_DO_PASTO[c]; }).join(' e ');
-    return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: 'Mudar ' + oque + ' do pasto ' + (p.nome || '') + ' muda números do período financeiro fechado (até ' + br_(ate) + '): o custo por pasto de ' + br_(achado.mes + '-01').slice(3) + ' (' + (achado.campos.indexOf('posse') >= 0 ? 'próprios e arrendados' : 'o custo por hectare') + '), porque o cadastro do pasto não tem data de início. Confirme com uma justificativa.' })];
+    if (mes === null) return [];
+    var campos = Utils.unicos(ids.reduce(function (acc, id) { return acc.concat(mudou[id]); }, []));
+    var p = t.depois.repo.porId('PASTOS', ids[0]) || {};
+    var oque = campos.map(function (c) { return ROTULO_DO_CAMPO_DO_PASTO[c]; }).join(' e ');
+    return [Validation.detalhe({ codigo: 'PERIODO_BLOQUEADO', campo: 'justificativa_aviso', mensagem: 'Mudar ' + oque + ' do pasto ' + (p.nome || '') + ' muda números do período financeiro fechado (até ' + br_(ate) + '): o custo por pasto de ' + br_(mes + '-01').slice(3) + ' (' + (campos.indexOf('posse') >= 0 ? 'próprios e arrendados' : 'o custo por hectare') + '), porque o cadastro do pasto não tem data de início. Confirme com uma justificativa.' })];
   }
   /** Os tipos do histórico (anteriores ao marco zero) que não entram em número nenhum do marco zero em diante. */
   var HISTORICO_SEM_NUMERO = Object.freeze(['TRANSFERENCIA']);
@@ -2832,27 +2850,39 @@ var AuditService = (function () {
     }
     return o;
   }
-  /** Os números do período fechado que vêm do rebanho, num retrato (a trava): o resultado e o custo do rebanho de cada fim de mês e o patrimônio estimado. */
+  /**
+   * Os números do período fechado que vêm do rebanho, num retrato (a trava): de cada mês, o resultado, o custo do rebanho no fim dele, o
+   * custo por pasto do mês inteiro (os animais-dia e o R$ por animal-dia de cada pasto e de cada posse: `retratoDosPastos_`; revisão da
+   * Fase 4, rodada 5, achado 6) e o patrimônio estimado no fim dele (o total, e por categoria e por pasto: Patrimonio.retratoNaData).
+   */
   function numerosDoFechado_(tx, desde, ate, comPatrimonio) {
     var fx = Conciliacao.fatos(tx);
     var hoje = tx.hoje || ate;
     var out = [];
-    var L = comPatrimonio ? AnimalService.leitor(tx) : null;
-    var T = comPatrimonio ? Patrimonio.tabela(tx.repo) : null;
+    // O leitor do rebanho pede o dia de hoje (o fuso): sem ele, o custo por pasto e o patrimônio ficam de fora da comparação.
+    var L = vazio_(tx.hoje) ? null : AnimalService.leitor(tx);
+    var T = comPatrimonio && L ? Patrimonio.tabela(tx.repo) : null;
     Conciliacao.meses(desde, ate).forEach(function (m) {
       var ini = m + '-01' < desde ? desde : m + '-01';
       var fimM = Utils.somaDias(Utils.somaMeses(m + '-01', 1), -1);
       var fim = fimM > ate ? ate : fimM;
       var r = Conciliacao.resultado(fx, ini, fim, hoje);
       var p = Conciliacao.posicao(fx, fim, hoje);
-      var x = { mes: m, fim: fim, resultado: r.total, custo_aquisicao: r.custo_aquisicao.total, custo_rebanho: p.custo_rebanho_ativo, patrimonio: null };
-      if (comPatrimonio) {
-        var v = Patrimonio.valoracao(L, T, fim, {});
-        x.patrimonio = v.motivo ? null : [v.total, v.cobertura.cabecas, v.cobertura.valoradas].join('|');
-      }
+      // O custo por pasto é do mês inteiro (a tela o pede por mês): o registro do meio do mês muda os dias de antes dele também.
+      var x = { mes: m, fim: fim, resultado: r.total, custo_aquisicao: r.custo_aquisicao.total, custo_rebanho: p.custo_rebanho_ativo, pastos: L ? retratoDosPastos_(tx, L, fx, m + '-01', fim) : null, patrimonio: null };
+      if (T) x.patrimonio = Patrimonio.retratoNaData(L, T, fim);
       out.push(x);
     });
     return out;
+  }
+  /** O que difere entre dois retratos do patrimônio em D (Patrimonio.retratoNaData), na frase do aviso; null se iguais. */
+  function patrimonioMudou_(x, y, fim) {
+    var a = x || { total: null, por_categoria: null, por_pasto: null };
+    var b = y || { total: null, por_categoria: null, por_pasto: null };
+    if (a.total !== b.total) return 'o patrimônio estimado em ' + br_(fim);
+    if (a.por_categoria !== b.por_categoria) return 'o patrimônio estimado por categoria em ' + br_(fim);
+    if (a.por_pasto !== b.por_pasto) return 'o patrimônio estimado por pasto em ' + br_(fim);
+    return null;
   }
   /**
    * O rebanho do período fechado (revisão da Fase 4, rodada 2, achado 6; RN-082 e CONTRATOS, 59.2: o número do período fechado só
@@ -2882,7 +2912,8 @@ var AuditService = (function () {
       if (achado || !y) return;
       if (x.resultado !== y.resultado || x.custo_aquisicao !== y.custo_aquisicao) achado = 'o resultado de ' + br_(x.fim).slice(3) + ' (o custo de quem saiu do rebanho)';
       else if (x.custo_rebanho !== y.custo_rebanho) achado = 'o custo do rebanho em ' + br_(x.fim);
-      else if (x.patrimonio !== y.patrimonio) achado = 'o patrimônio estimado em ' + br_(x.fim);
+      else if (x.pastos !== y.pastos) achado = 'o custo por pasto de ' + br_(x.fim).slice(3) + ' (os animais-dia e o custo por animal-dia de cada pasto)';
+      else achado = patrimonioMudou_(x.patrimonio, y.patrimonio, x.fim);
     });
     if (!achado) return [];
     var quem = pc.neutro ? 'A correção do cadastro que este comando grava vale para todo o histórico do animal e' : 'O registro de ' + br_(doRegistro) + ' que este comando mexe';
@@ -3010,8 +3041,9 @@ var AuditService = (function () {
       return Conciliacao.meses(mz, ate).map(function (m) {
         var fimM = Utils.somaDias(Utils.somaMeses(m + '-01', 1), -1);
         var fim = fimM > ate ? ate : fimM;
-        var v = comPatrimonio ? Patrimonio.valoracao(L, T, fim, {}) : null;
-        return { fim: fim, saldo: Caixa.saldoEm(tx, fim), patrimonio: v && !v.motivo ? [v.total, v.cobertura.cabecas, v.cobertura.valoradas].join('|') : null };
+        // O patrimônio como a tela o mostra: o total e os grupos por categoria e por pasto (revisão da Fase 4, rodada 5, achados 5 e 11:
+        // com o preço geral, a categoria nova muda o "Por categoria" sem mudar o total).
+        return { fim: fim, saldo: Caixa.saldoEm(tx, fim), patrimonio: comPatrimonio ? Patrimonio.retratoNaData(L, T, fim) : null };
       });
     };
     var a = retrato(t.antes);
@@ -3021,7 +3053,7 @@ var AuditService = (function () {
       var y = b[i];
       if (achado || !y) return;
       if (x.saldo !== y.saldo) achado = 'o saldo de caixa em ' + br_(x.fim);
-      else if (x.patrimonio !== y.patrimonio) achado = 'o patrimônio estimado em ' + br_(x.fim);
+      else achado = patrimonioMudou_(x.patrimonio, y.patrimonio, x.fim);
     });
     if (!achado) return [];
     // A frase na linguagem do pecuarista (revisão da Fase 4, rodada 4, achado 15): os nomes da tela, não as chaves internas.

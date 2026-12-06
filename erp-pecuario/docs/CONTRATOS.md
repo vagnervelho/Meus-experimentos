@@ -264,6 +264,12 @@ mudança de contrato. Relatório: `docs/RELATORIO_FASE4.md`. Fase 4, conserto da
 a alocação de um dia fora da passagem como custeio não alocado de D, a composição na base desatualizada, as passagens encerradas no
 período fechado conferidas pela trava, a arroba e o rendimento padrão guardados na venda, a categoria criada, a posse e a área do pasto
 e o bloco do histórico no aviso do período fechado, o motivo na folha da categoria e do pasto; a tabela B passou a ter 33 valores (19 COPIA: entrou `VENDA.parametros_arroba`).
+Fase 4, conserto da revisão, rodada 5 (seção 68): a arroba guardada na venda conferida pela integridade e pela trava (a forma, a cadeia e
+o valor pela trilha da AUDITORIA de CONFIGURACOES), a venda antiga e a compra por arroba corrigidas com os parâmetros do instante do
+registro, o período fechado comparado como a tela o mostra (os animais-dia e o R$ por animal-dia de cada pasto e de cada posse, o
+patrimônio por categoria e por pasto), a parte sem passagem marcada na ficha e no detalhe do lançamento, o rateio antigo sem a composição
+com a parte sem passagem, a data do alocado na lista, os trechos da mesma passagem fora do rateio desatualizado e o dinheiro inteiro nas
+tabelas a 1280 px; a tabela B passou a ter 34 valores (20 COPIA: entrou `COMPRA.parametros_arroba`).
 
 ## 1. Regras que valem para todo arquivo de `src/`
 
@@ -6276,3 +6282,103 @@ Uma primeira versão do conserto (a recusa) foi escrita e desfeita: quebrava ess
   a composição gravada conferida 496 vezes (60 na correção que mantém a do original); o cadastro sem aviso com os números do fechado
   iguais 1.051 vezes (276 pelo `config.salvar`, 163 pelo `pasto.salvar`, 64 pelo `animal.editar`, 43 pelo `categoria.salvar`). As 46
   sementes fixas × 60 passos (no `npm test`): 1.773 aceitos, 782 recusados, 0 falhas.
+
+## 68. Conserto da revisão da Fase 4, rodada 5 — `Config` (`valoresNoInstante`, `normalizarParametrosArroba`, `parametrosArrobaNoInstante`), `Correcao` (`primeiroDaCadeia`, `VENDA.parametros_arroba` sem os parâmetros no original, `COMPRA.parametros_arroba`), `EventService` (`parametrosArroba_` da venda e da compra; a correção lê a AUDITORIA), `AuditService` (`conferirParametrosArroba_`, `retratoDosPastos_`, `avisoDosPastos_` pelo retrato, `numerosDoFechado_` com o custo por pasto e os grupos do patrimônio, `patrimonioMudou_`), `Patrimonio` (`retratoNaData`), `Conciliacao` (`partesPorDias` sem a composição com a parte sem passagem, `diasPorPassagem`; `semRecontar` saiu), `Rateio` (`desatualizado` pelos dias de cada passagem), `Custos` (`sem_passagem` no item, `anteriores` sem ela, `sem_passagem` no bloco H e no custo do animal), `FinancialService` (`alocado_em`, o alocado de cada animal no detalhe), `Styles` (`td.num` sem quebra), `Financial`, `Animals`; `tests/revisao5.fase4.arroba.test.js`, `tests/revisao5.fase4.periodo.test.js`, `tests/revisao5.fase4.rateio.test.js`, `tests/ui/revisao5.fase4.test.js`, `tests/apoio-fuzz.js`, `tests/correcao.contrato.test.js`
+
+17 achados (3 altos — o mesmo, de três lentes —, 12 médios e 2 baixos; pares iguais de lentes diferentes: 1, 2 e 3; 4, 7 e 10; 5 e 11;
+8 e 15): 17 CORRIGIDOS. Cada um tem o teste do caminho, escrito antes do conserto e conferido falhando numa cópia do código de antes (o
+`HEAD` `9d658f0`, com os testes novos: os 14 testes de Node falham todos; os de navegador, na seção 68.6). Nenhuma rota nova (78), nenhum
+tipo de evento, coluna nem campo de payload novo. Um valor novo na tabela B (`COMPRA.parametros_arroba`, COPIA: 34 valores, 20 COPIA,
+8 DERIVADO e 6 REGRA). Dois campos novos de resposta: `alocado_em` (a lista e o lançamento de `financeiro.lancamentos` e
+`financeiro.lancamento`) e, no detalhe, `alocado_em_d` e `nao_alocado` de cada alocação; `sem_passagem` no item de alocação do animal e
+`{n, valor}` no bloco H e em `financeiro.custosAnimal` com `animal_id`.
+
+### 68.1 A arroba guardada na venda, conferida pela integridade e pela trava (achados 1, 2 e 3, ALTO) — `AuditService.conferirParametrosArroba_`
+
+`VENDA.parametros_arroba` (o fato congelado da seção 67.4) entra na checagem COPIAS (a mesma função da trava, `conferirDominio_`), como
+fonte quebrada lida pela correção (`lidaPelaCorrecao`: a trava recusa a correção que copiaria o valor mexido para o substituto, seção 54):
+
+- **A chave fora da venda**: "guarda a arroba e o rendimento padrão, que só a venda guarda (mexido à mão)".
+- **A forma**: a arroba é um número maior que 0; o rendimento padrão é vazio ou fica entre 0 e 100 (exclusivos). Senão, "guarda, no lugar
+  da arroba e do rendimento padrão do dia, um valor que não é a arroba e o rendimento padrão (…; mexido à mão)" — antes, a margem sumia
+  com a frase falsa da venda antiga.
+- **O valor**: com a AUDITORIA lida (a verificação inteira; a correção, que passou a lê-la), os parâmetros guardados são os de
+  CONFIGURACOES no instante do registro do primeiro da cadeia de correções (`Correcao.primeiroDaCadeia`, pelas linhas cruas), pela trilha
+  da AUDITORIA (`Config.parametrosArrobaNoInstante`: o valor de hoje desfeito, da mudança mais recente para a mais antiga, até o
+  instante; a linha criada depois vale o padrão do código; uma mudança no mesmo instante do registro — dois comandos no mesmo
+  milissegundo — aceita o valor de antes, os do meio e o de depois). Senão: "guarda a arroba de 30 kg e o rendimento padrão de 50%, e os
+  parâmetros no dia do registro (20/11/2027) eram 15 kg e 50% (mexido à mão)". Sem a trilha (a trava de um comando que não lê a
+  AUDITORIA), o substituto confere com o registro que ele corrige.
+- **A falta da chave** é a venda gravada antes da rodada 4: não é achado (a margem fica sem valor, com o motivo, e a correção sem mudança
+  grava os parâmetros do instante do registro: 68.2). A chave apagada à mão de uma venda nova cai no mesmo caso: nenhum número sai errado.
+- **O custo**: `evento.corrigir` (e `evento.simular` da correção) lê a AUDITORIA, também para a trava; o registro novo não precisa (os
+  parâmetros dele são os de hoje).
+
+### 68.2 A venda antiga e a compra por arroba, pelos parâmetros do instante do registro (achados 14 e 16) — `Correcao`, `EventService.parametrosArroba_`
+
+- **A venda gravada antes de guardar os parâmetros** (achado 14), corrigida sem mudança como a tela manda: `Correcao 'VENDA.parametros_arroba'`
+  dá os do original; sem eles, os de CONFIGURACOES no instante do registro do primeiro da cadeia, pela AUDITORIA (o último dos possíveis:
+  o que valia logo depois do instante) — nunca os de hoje. A margem de junho fechado com a arroba mudada em julho fica a do dia da venda.
+- **A compra por arroba** (achado 16): a conferência da negociação da correção usa a arroba do instante do registro da compra
+  (`Correcao 'COMPRA.parametros_arroba'`, COPIA, pela AUDITORIA); a compra não guarda os parâmetros (nada os lê depois: o payload da compra
+  continua o do 03b, seção 15.1). A correção só da nota fiscal depois de a arroba mudar não pede mais VALOR_DIVERGENTE com uma conta falsa;
+  a compra nova confere com a arroba de hoje.
+- `Config.normalizarParametrosArroba` é a regra única da gravação e da conferência (a arroba sem valor válido vale 15 kg; o rendimento
+  fora de 0 a 100 fica vazio).
+
+### 68.3 Os números do período fechado como a tela os mostra (achados 4, 5, 6, 7, 10 e 11) — `AuditService`, `Patrimonio.retratoNaData`
+
+RN-082 estendida: o retrato do período fechado que a trava compara passou a ter tudo o que as telas mostram do custo por pasto e do
+patrimônio, não só os totais:
+
+- **O custo por pasto** (`retratoDosPastos_`, por `Custos.listaPastos`): de cada posse, o custo, os animais-dia e o R$ por animal-dia; de
+  cada pasto com custo ou animal no período, a posse, o custo, os animais-dia e o R$/ha (com custo). A contagem dos pastos de cada posse
+  fica de fora (é do cadastro de hoje: seções 58.6 e 67.8), e o R$/ha sem custo também (a área conhecida só troca o "—" por R$ 0,00).
+- **A posse e a área do pasto** (achados 4, 7 e 10): `avisoDosPastos_` compara esse retrato de cada mês do marco zero ao fechamento, antes e
+  depois do `pasto.salvar` que muda uma delas; diferindo, pede PERIODO_BLOQUEADO com o primeiro mês que muda ("Mudar a posse do pasto Pasto B
+  muda números do período financeiro fechado (até 30/06/2027): o custo por pasto de 05/2027 (próprios e arrendados), …"). Antes, só o
+  pasto com custeio no fechado pedia: o pasto sem custeio, com bois, passava os animais-dia de próprios para arrendados sem o aviso. A posse
+  do pasto sem custo nem animal no fechado e a área do pasto sem custeio não pedem.
+- **O patrimônio por categoria e por pasto** (achados 5 e 11): `Patrimonio.retratoNaData` dá, em cada fim de mês fechado, o total (o valor,
+  as cabeças e as valoradas) e os grupos por categoria e por pasto (a chave, as cabeças, as valoradas e o valor — 07, seção 7: "a mesma
+  soma, agrupada pelo atributo do animal em D"); `avisoDosParametros_` e `avisoDoRebanho_` os comparam (`patrimonioMudou_`: "o patrimônio
+  estimado por categoria em 31/01/2026"). Com o preço geral, a categoria nova que reclassifica o boi pede o aviso, embora o total fique.
+- **O registro retroativo no mês fechado** (achado 6): `numerosDoFechado_` tem também o custo por pasto de cada mês inteiro (a
+  transferência do meio do mês muda os animais-dia de cada pasto) e os grupos do patrimônio no fim dele; a transferência de 15/06 com
+  junho fechado pede o aviso ("… o custo por pasto de 06/2027 (os animais-dia e o custo por animal-dia de cada pasto)"); a de julho
+  (aberto), não. A premissa de `HISTORICO_SEM_NUMERO` continua só para o registro anterior ao marco zero (seção 67.5).
+
+### 68.4 A parte de uma alocação sem passagem em D, nas telas e no rateio antigo (achados 8, 9 e 15) — `Custos`, `FinancialService`, `Conciliacao`
+
+- **A ficha e o custo do animal** (achados 8 e 15): o item de alocação traz `sem_passagem` (a parte que em D não está em passagem nenhuma do
+  animal — os dias depois de uma saída sem volta, a alocação de um dia fora da passagem, o animal sem passagem até D: custeio não alocado de
+  D, seção 67.1), com `passagem_atual` false; `anteriores` (`lancamentos_anteriores` no bloco H) conta só as de uma passagem anterior; o bloco
+  H e `financeiro.custosAnimal` com `animal_id` trazem `sem_passagem: {n, valor}`. A ficha mostra "R$ 178,54 (sem alocar)" na linha e a
+  nota "R$ 178,54 de um rateio ficam sem alocar: são de dias em que o animal não estava no rebanho. Ficam fora das contas dele e entram no
+  custeio não alocado do Financeiro."; a frase das passagens anteriores só aparece com elas.
+- **O detalhe do lançamento** (achado 8): cada alocação traz `alocado_em_d` (a parte dela alocada hoje, por `Conciliacao.alocadasEm`, a
+  regra das três visões) e `nao_alocado`; a soma de `alocado_em_d` é o `alocado` do lançamento e a de `nao_alocado` mais o que nenhum animal
+  recebeu é o `nao_alocado`. A tabela "Valor por animal" ganha a coluna "Sem alocar (fora do rebanho)" quando há essa parte.
+- **O rateio por dias sem a composição** (achado 9; gravado antes da rodada 3, ou com a composição apagada à mão, que a integridade aceita):
+  os dias recontados em D (a regra da rodada 2) repartem a alocação entre as passagens, e os dias da base gravada que faltam nessa conta
+  (a volta estornada: os dias depois da saída que em D não estão em passagem nenhuma) ficam sem passagem, como na composição. Com uma
+  passagem só e nada faltando, a alocação inteira vai para ela (como antes). O alocado em D das três visões (`alocadasEm`) segue a mesma
+  regra (o atalho `semRecontar`, que punha o rateio antigo inteiro numa passagem, saiu).
+
+### 68.5 A data do alocado e os trechos da mesma passagem (achados 12 e 17) — `FinancialService`, `Rateio.desatualizado`
+
+- **A data do alocado** (achado 12): `financeiro.lancamentos` devolve `alocado_em` (o "até" do filtro, ou hoje) e cada item também; o
+  detalhe, o de hoje. A coluna da lista diz "Sem alocar aos animais em 30/06/2027"; o detalhe, "Distribuído em 05/08/2027" e "Sem alocar em
+  05/08/2027". A regra de 67.1 (a lista conta em `ate`) fica; a tela passou a dizer a data.
+- **Os trechos da mesma passagem** (achado 17): a comparação da composição gravada com a de hoje (seção 67.2) é pelos dias de cada passagem
+  do animal hoje (`Conciliacao.diasPorPassagem`: a passagem de cada trecho pela regra de `partesPorDias`), não pelos trechos crus. A saída e
+  a volta ao pasto corrigidas pelo mesmo número de dias dentro da mesma passagem pela fazenda não acendem mais o RATEIO_DESATUALIZADO nem o
+  BASE_RATEIO (o rateio refeito daria os mesmos valores); os dias passados de uma passagem para outra continuam acendendo. A composição
+  mexida à mão dentro da mesma passagem, com a mesma soma, também não acende: não muda número nenhum.
+
+### 68.6 A tela a 1280 px (achado 13) — `Styles`, `tests/ui/revisao5.fase4.test.js`
+
+`.tabela td.num` não quebra a linha (`white-space: nowrap; overflow-wrap: normal`): o valor em dinheiro nunca parte no meio nem separa o
+sinal do valor; sem largura, a tabela rola dentro da caixa dela (`.tabela-rolagem`), a página não. O teste de navegador mede, a 1280 px na
+base de demonstração, cada célula de dinheiro das telas do Financeiro (lançamentos, títulos, fluxo, resultado, custo por pasto, fechamento,
+patrimônio) e exige uma linha só, sem rolagem horizontal da página.

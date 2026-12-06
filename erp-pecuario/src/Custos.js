@@ -173,11 +173,16 @@ var Custos = (function () {
     if (typeof rend === 'number' && rend > 0 && rend < 100) return { arrobas: linha.peso * rend / 100 / kg, estimado: true, base: 'VIVO_PADRAO' };
     return null;
   }
-  /** Uma alocação do animal na lista (o critério de cada valor; 08, seção 3, bloco H). */
+  /**
+   * Uma alocação do animal na lista (o critério de cada valor; 08, seção 3, bloco H). `sem_passagem`: a parte que em D não está em
+   * passagem nenhuma do animal (os dias depois de uma saída sem volta, a alocação de um dia fora da passagem, o animal sem passagem até
+   * D) — custeio não alocado de D (Conciliacao.partesDaAlocacao; revisão da Fase 4, rodada 5, achados 8 e 15), nem desta passagem nem de
+   * uma anterior.
+   */
   function itemAlocacao_(fx, x, atual) {
     var c = (fx.contas || {})[x.l.conta_id] || {};
     return {
-      passagem_atual: atual, financial_id: x.l.financial_id, event_id: x.l.event_id, event_type: x.l.event_type, event_date: x.l.event_date,
+      passagem_atual: atual, sem_passagem: x.passagem === null, financial_id: x.l.financial_id, event_id: x.l.event_id, event_type: x.l.event_type, event_date: x.l.event_date,
       data_competencia: x.l.data, conta_codigo: c.codigo || null, conta_nome: c.nome || null, natureza: x.l.natureza, tipo: x.l.tipo,
       classe_custo_animal: x.l.classe, descricao: x.l.descricao, valor_lancamento: x.l.valor, valor_alocado: x.a.valor,
       // A alocação inteira do animal quando ela se reparte entre as passagens (o rateio por dias de quem saiu e voltou).
@@ -188,16 +193,21 @@ var Custos = (function () {
   }
   /**
    * O custo do animal em D: a passagem em D, as contas dela e todas as alocações do animal até D (as de passagens anteriores ficam
-   * na lista, fora das contas: `passagem_atual` false). {passagem, contas, lancamentos, anteriores, venda} — `passagem` null antes
-   * da entrada.
+   * na lista, fora das contas: `passagem_atual` false; a parte sem passagem em D, também fora, marcada `sem_passagem`). {passagem,
+   * contas, lancamentos, anteriores (as de uma passagem anterior), sem_passagem: {n, valor} (a parte que em D é custeio não alocado)}
+   * — `passagem` null antes da entrada.
    */
   function doAnimal(fx, id, D, venda, alocs) {
     var todas = (alocs || alocacoesEm(fx, D, mapaDe_([id])))[id] || [];
     var p = passagemEm(fx, id, D);
     var itens = todas.filter(function (x) { return x.passagem === p && p !== null; });
     var lista = todas.map(function (x) { return itemAlocacao_(fx, x, p !== null && x.passagem === p); });
-    lista = Utils.ordenarPor(lista, [{ campo: 'event_date', desc: true }, 'conta_codigo', 'financial_id']);
-    return { passagem: p, contas: p ? contas(p, itens, D, venda) : null, lancamentos: lista, anteriores: lista.filter(function (x) { return !x.passagem_atual; }).length };
+    lista = Utils.ordenarPor(lista, [{ campo: 'event_date', desc: true }, 'conta_codigo', 'financial_id', function (x) { return x.sem_passagem ? 1 : 0; }]);
+    var sem = lista.filter(function (x) { return x.sem_passagem; });
+    return {
+      passagem: p, contas: p ? contas(p, itens, D, venda) : null, lancamentos: lista, anteriores: lista.filter(function (x) { return !x.passagem_atual && !x.sem_passagem; }).length,
+      sem_passagem: { n: sem.length, valor: sem.reduce(function (t, x) { return t + (x.valor_alocado || 0); }, 0) },
+    };
   }
   function mapaDe_(ids) {
     var m = {};
@@ -236,7 +246,7 @@ var Custos = (function () {
     return {
       entregue: true, animal_id: a.animal_id || null, data: D, nota_rateio: nota,
       custo_aquisicao: c ? c.aquisicao : null, custo_aquisicao_origem: c ? c.aquisicao_origem : null,
-      desde: p ? p.entrada.data : null, lancamentos_anteriores: r.anteriores,
+      desde: p ? p.entrada.data : null, lancamentos_anteriores: r.anteriores, sem_passagem: r.sem_passagem,
       por_natureza: c ? c.por_natureza : vazio, custeio: c ? c.custeio : 0, custo_acumulado: c ? c.custo_acumulado : null,
       receitas: c ? c.receitas : 0, despesas_venda: c ? c.despesas_venda : 0,
       resultado: c ? c.resultado : { valor: null, motivo: 'DADOS_INSUFICIENTES', mensagem: a.situacao_cadastral === 'EXTERNO' ? 'Animal de fora do rebanho (referência): não tem custo nem resultado.' : 'O animal ainda não entrou no rebanho.' },
@@ -514,7 +524,7 @@ var Custos = (function () {
           return {
             visao: 'ANIMAL', data: dt.D, animal_id: a.animal_id, codigo_interno: a.codigo_interno || null, historica: !!(p && p.historica),
             animal: linha, motivo: p ? null : 'DADOS_INSUFICIENTES', mensagem: p ? null : 'O animal ainda não tinha entrado no rebanho nessa data.',
-            lancamentos: r.lancamentos, anteriores: r.anteriores,
+            lancamentos: r.lancamentos, anteriores: r.anteriores, sem_passagem: r.sem_passagem,
           };
         }
         var fx = Conciliacao.fatos(tx);

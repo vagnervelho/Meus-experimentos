@@ -307,6 +307,17 @@ var Patrimonio = (function () {
     return Utils.ordenarPor(lista, [function (x) { return x.chave ? 0 : 1; }, 'nome']);
   }
   /**
+   * O patrimônio estimado em D como a tela o mostra, para a trava comparar os números do período fechado (revisão da Fase 4, rodada 5,
+   * achados 5, 6 e 11): {total: o valor, as cabeças e as valoradas; por_categoria e por_pasto: [chave, cabeças, valoradas, valor] de
+   * cada grupo (07, seção 7: "a mesma soma, agrupada pelo atributo do animal em D")}, cada um como texto; null sem marco zero.
+   */
+  function retratoNaData(L, T, D) {
+    var v = valoracao(L, T, D, {});
+    if (v.motivo) return null;
+    var g = function (lista) { return JSON.stringify(lista.map(function (x) { return [x.chave, x.cabecas, x.valoradas, x.valor]; })); };
+    return { total: [v.total, v.cobertura.cabecas, v.cobertura.valoradas].join('|'), por_categoria: g(porCategoria_(L, v.itens)), por_pasto: g(porPasto_(L, v.itens)) };
+  }
+  /**
    * O custo ao lado do estimado (07, seção 7, "custo"; RN-087): o custo de aquisição do rebanho ativo em D — os animais da
    * valoração, a passagem aberta em D e as alocações de aquisição dela, pelo rateio que vale em D (Custos.contas: a mesma conta
    * do custo por animal; sem filtro, é o termo da conciliação). {valor, cabecas, com_custo, sem_custo, nascidos}.
@@ -841,6 +852,7 @@ var Patrimonio = (function () {
     valorPelaLinha: valorPelaLinha,
     valorDoAnimal: valorDoAnimal,
     valoracao: valoracao,
+    retratoNaData: retratoNaData,
     serie: serie,
     leituras: leituras,
     consulta: consulta,

@@ -3297,3 +3297,38 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
   Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 84 KB, Events 31 KB e Settings 41 KB, de 150 KB cada) e
   **263 testes de navegador, 263 aprovados, 0 falhas** (596,9 s). `npm run trava:medir -- --vezes 1`: 601 comandos da base de
   demonstração, média de 158,6 ms (p95 340,4), 28,5 s de 95,3 s na trava.
+
+## 06/12/2026 — Fase 4, conserto da revisão, rodada 5 (convergência)
+
+17 achados (3 altos, 12 médios e 2 baixos; os três altos são o mesmo, de três lentes; outros pares iguais: 4, 7 e 10; 5 e 11; 8 e 15):
+**17 CORRIGIDOS**, nenhum refutado nem adiado. Detalhe em `docs/CONTRATOS.md`, seção 68.
+
+- **A arroba guardada na venda, conferida** (achados 1, 2 e 3, ALTO; 68.1): `VENDA.parametros_arroba` entra na checagem COPIAS da
+  integridade e da trava (a mesma `conferirDominio_`), lida pela correção: a chave fora da venda, a forma errada (texto, arroba ≤ 0,
+  rendimento fora de 0 a 100) e o valor diferente do de CONFIGURACOES no instante do registro do primeiro da cadeia, pela trilha da
+  AUDITORIA (`Config.valoresNoInstante`, `Config.parametrosArrobaNoInstante`; o mesmo instante aceita o valor de antes e o de depois).
+  Mexida à mão, a arroba da venda é acusada e a correção que a copiaria para o substituto é recusada. `evento.corrigir` passou a ler a
+  AUDITORIA.
+- **A venda antiga e a compra por arroba** (achados 14 e 16; 68.2): a correção da venda gravada antes de guardar os parâmetros grava os do
+  instante do registro (não os de hoje); a correção da compra por arroba confere a negociação com a arroba do instante do registro
+  (`Correcao 'COMPRA.parametros_arroba'`), sem o VALOR_DIVERGENTE falso. A compra não guarda os parâmetros (o payload do 03b, 15.1, fica).
+- **O período fechado como a tela o mostra** (achados 4 a 7, 10 e 11; 68.3): a trava compara também os animais-dia e o R$ por animal-dia de
+  cada pasto e de cada posse (`retratoDosPastos_`) e o patrimônio por categoria e por pasto (`Patrimonio.retratoNaData`): a posse de um
+  pasto sem custeio mas com bois no mês fechado, a categoria nova com o preço geral e a transferência retroativa dentro do mês fechado
+  pedem PERIODO_BLOQUEADO.
+- **A parte sem passagem** (achados 8, 9 e 15; 68.4): a ficha e o custo do animal marcam `sem_passagem` (não "de passagem anterior"), com a
+  nota do sem alocar; o detalhe do lançamento mostra, por animal, o alocado hoje e o sem alocar, que somam o lançamento; o rateio por
+  dias sem a composição deixa sem passagem os dias que em D não estão em passagem nenhuma (o atalho `semRecontar` saiu).
+- **A data do alocado e os trechos da mesma passagem** (achados 12 e 17; 68.5): a lista e o detalhe dos lançamentos dizem a data em que o
+  sem alocar foi contado (`alocado_em`); o rateio desatualizado compara os dias de cada passagem, não os trechos crus.
+- **O dinheiro inteiro a 1280 px** (achado 13; 68.6): `.tabela td.num` sem quebra de linha; a tabela rola dentro da caixa dela.
+- **O teste aleatório**: `oraculoParametrosArroba` (a venda registrada guarda os parâmetros de agora; a correção, os do primeiro registro
+  da cadeia, pelo modelo); `retratoPastosDoFechado` (o custo por pasto e o patrimônio por pasto e por categoria do fechado iguais depois de
+  todo registro, correção, estorno, bloco e desfazer aceito sem o aviso: `PERIODO:PASTOS_SEM_AVISO`; e no retrato do fechado do cadastro);
+  a posse e a área do pasto justificam o aviso no `oraculoPeriodo`; o rateio desatualizado do modelo pelos dias de cada passagem.
+- Testes novos, cada um escrito antes do conserto e conferido falhando numa cópia do código de antes (o `HEAD` `9d658f0` com os testes
+  novos: 14 de 14 em Node e 3 de 3 de navegador falham), pela asserção do achado: `tests/revisao5.fase4.arroba.test.js` (6),
+  `tests/revisao5.fase4.periodo.test.js` (3), `tests/revisao5.fase4.rateio.test.js` (5) e `tests/ui/revisao5.fase4.test.js` (3 de
+  navegador). Expectativa mudada de propósito: a tabela B com 34 valores, 20 COPIA (`tests/correcao.contrato.test.js`).
+- Nenhuma rota nova (78), nenhum tipo de evento, coluna nem campo de payload novo; campos novos de resposta (`alocado_em`, `alocado_em_d`,
+  `nao_alocado` da alocação, `sem_passagem`). `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
