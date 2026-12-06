@@ -3322,13 +3322,17 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
 - **A data do alocado e os trechos da mesma passagem** (achados 12 e 17; 68.5): a lista e o detalhe dos lançamentos dizem a data em que o
   sem alocar foi contado (`alocado_em`); o rateio desatualizado compara os dias de cada passagem, não os trechos crus.
 - **O dinheiro inteiro a 1280 px** (achado 13; 68.6): `.tabela td.num` sem quebra de linha; a tabela rola dentro da caixa dela.
-- **O teste aleatório**: `oraculoParametrosArroba` (a venda registrada guarda os parâmetros de agora; a correção, os do primeiro registro
-  da cadeia, pelo modelo); `retratoPastosDoFechado` (o custo por pasto e o patrimônio por pasto e por categoria do fechado iguais depois de
-  todo registro, correção, estorno, bloco e desfazer aceito sem o aviso: `PERIODO:PASTOS_SEM_AVISO`; e no retrato do fechado do cadastro);
-  a posse e a área do pasto justificam o aviso no `oraculoPeriodo`; o rateio desatualizado do modelo pelos dias de cada passagem.
+- **O teste aleatório** (68.7): `oraculoParametrosArroba` (a venda registrada guarda os parâmetros de agora; a correção, os do primeiro
+  registro da cadeia, pelo modelo); `retratoPastosDoFechado` (o custo por pasto e o patrimônio por pasto e por categoria do fechado iguais
+  depois de todo registro, correção, estorno, bloco e desfazer aceito sem o aviso: `PERIODO:PASTOS_SEM_AVISO`; e no retrato do fechado do
+  cadastro); a posse e a área do pasto e a cria de mãe conhecida justificam o aviso no `oraculoPeriodo`; o rateio desatualizado do modelo
+  pelos dias de cada passagem. O oráculo novo achou um defeito de antes da rodada (semente 13520240): a cria de mãe conhecida sem data de
+  nascimento, cadastrada numa entrada de junho, reclassificava a mãe em janeiro fechado sem PERIODO_BLOQUEADO; consertado
+  (`primeiroDiaDoComando_` conta a cria cadastrada, corrigida ou tirada) com o teste do caminho. E um falso positivo do oráculo da recusa
+  esperada com a política BLOQUEIA (semente 13510151), consertado no oráculo.
 - Testes novos, cada um escrito antes do conserto e conferido falhando numa cópia do código de antes (o `HEAD` `9d658f0` com os testes
-  novos: 14 de 14 em Node e 3 de 3 de navegador falham), pela asserção do achado: `tests/revisao5.fase4.arroba.test.js` (6),
-  `tests/revisao5.fase4.periodo.test.js` (3), `tests/revisao5.fase4.rateio.test.js` (5) e `tests/ui/revisao5.fase4.test.js` (3 de
-  navegador). Expectativa mudada de propósito: a tabela B com 34 valores, 20 COPIA (`tests/correcao.contrato.test.js`).
+  novos: 15 de 15 em Node e 3 de 3 de navegador falham), pela asserção do achado: `tests/revisao5.fase4.arroba.test.js` (6),
+  `tests/revisao5.fase4.periodo.test.js` (4, um deles o da semente 13520240), `tests/revisao5.fase4.rateio.test.js` (5) e
+  `tests/ui/revisao5.fase4.test.js` (3 de navegador). Expectativa mudada de propósito: a tabela B com 34 valores, 20 COPIA (`tests/correcao.contrato.test.js`).
 - Nenhuma rota nova (78), nenhum tipo de evento, coluna nem campo de payload novo; campos novos de resposta (`alocado_em`, `alocado_em_d`,
   `nao_alocado` da alocação, `sem_passagem`). `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.

@@ -7059,6 +7059,18 @@ function oraculoPeriodo(cmd, A, S, pedidos, passagemMudou) {
       else if (pedidos.indexOf('PERIODO_BLOQUEADO') >= 0) contar('período fechado: registro do rebanho com o aviso (o patrimônio)');
     }
   }
+  // Revisão da Fase 4, rodada 5 (semente 13520240): a cria cadastrada com a mãe, nascida até o fechamento ou sem o nascimento (conta em
+  // toda data), reclassifica a mãe nas datas fechadas, qualquer que seja a data do registro: o aviso pedido por ela não é à toa.
+  if (ate && !mexidos.length && !rebanhoNoFechado && S.marco && ate >= S.marco) {
+    for (const [id, a] of S.animais) {
+      if (!a.mae_id || (a.data_nascimento && a.data_nascimento > ate)) continue;
+      const b = A.animais.get(id);
+      if (b && b.mae_id === a.mae_id && b.data_nascimento === a.data_nascimento && b.situacao_cadastral === a.situacao_cadastral) continue;
+      rebanhoNoFechado = true;
+      if (pedidos.indexOf('PERIODO_BLOQUEADO') >= 0) contar('período fechado: cria cadastrada com a mãe, com o aviso');
+      break;
+    }
+  }
   // Revisão da Fase 4, rodada 3 (achado 7): o saldo inicial do caixa (o valor ou a data) mudado com o mês fechado muda o saldo de um fim
   // de mês fechado (o modelo: o saldo inicial que existe no fim do mês mais os pagamentos desde ele); o parâmetro do patrimônio e a
   // categoria revista (que o modelo não refaz aqui) também justificam o aviso.

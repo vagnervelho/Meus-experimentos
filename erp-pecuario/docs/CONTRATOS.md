@@ -6287,7 +6287,8 @@ Uma primeira versão do conserto (a recusa) foi escrita e desfeita: quebrava ess
 
 17 achados (3 altos — o mesmo, de três lentes —, 12 médios e 2 baixos; pares iguais de lentes diferentes: 1, 2 e 3; 4, 7 e 10; 5 e 11;
 8 e 15): 17 CORRIGIDOS. Cada um tem o teste do caminho, escrito antes do conserto e conferido falhando numa cópia do código de antes (o
-`HEAD` `9d658f0`, com os testes novos: os 14 testes de Node falham todos; os de navegador, na seção 68.6). Nenhuma rota nova (78), nenhum
+`HEAD` `9d658f0`, com os testes novos: os 15 testes de Node falham todos, também o do defeito que o teste aleatório achou com os oráculos
+novos — a cria de mãe conhecida no período fechado, seção 68.7 —; os 3 de navegador também). Nenhuma rota nova (78), nenhum
 tipo de evento, coluna nem campo de payload novo. Um valor novo na tabela B (`COMPRA.parametros_arroba`, COPIA: 34 valores, 20 COPIA,
 8 DERIVADO e 6 REGRA). Dois campos novos de resposta: `alocado_em` (a lista e o lançamento de `financeiro.lancamentos` e
 `financeiro.lancamento`) e, no detalhe, `alocado_em_d` e `nao_alocado` de cada alocação; `sem_passagem` no item de alocação do animal e
@@ -6382,3 +6383,27 @@ patrimônio, não só os totais:
 sinal do valor; sem largura, a tabela rola dentro da caixa dela (`.tabela-rolagem`), a página não. O teste de navegador mede, a 1280 px na
 base de demonstração, cada célula de dinheiro das telas do Financeiro (lançamentos, títulos, fluxo, resultado, custo por pasto, fechamento,
 patrimônio) e exige uma linha só, sem rolagem horizontal da página.
+
+### 68.7 O que o teste aleatório achou com os oráculos novos — `AuditService.primeiroDiaDoComando_`, `tests/apoio-fuzz.js`
+
+- **A cria de mãe conhecida no período fechado** (semente 13520240, `PERIODO:PASTOS_SEM_AVISO`; o mesmo no código de antes da rodada): a
+  fêmea é parida em D com a cria nascida até D, e a cria sem data de nascimento conta em toda data (05, seção 4.9; seção 46). A entrada de
+  junho de um bezerro com a mãe e sem o nascimento reclassificava a mãe em janeiro fechado (de novilha para vaca: o patrimônio por
+  categoria, e o total com o preço por categoria) sem o aviso, porque o registro é de junho. `primeiroDiaDoComando_` passou a contar,
+  além dos registros, a cria de mãe conhecida que o comando cadastra (pela linha nova ou pela projeção do registro que ele grava), cuja mãe
+  ou nascimento ele muda, ou que deixa de valer (o estorno, a correção, o desfazer): o dia é o nascimento dela (sem ele, o marco zero), e a
+  comparação de `avisoDoRebanho_` decide ("A cria de mãe conhecida que este comando cadastra, corrige ou tira do rebanho (com ela, a mãe
+  conta como parida desde 01/01/2026) muda números do período financeiro fechado (até 31/01/2026): o patrimônio estimado por categoria em
+  31/01/2026. …"). A cria do bloco importado pede o aviso no bloco (como o registro do bloco); a conclusão não pede. O teste do caminho
+  está em `tests/revisao5.fase4.periodo.test.js` (a entrada e o estorno dela).
+- **A recusa esperada com a política BLOQUEIA** (semente 13510151, `RECUSA_ESPERADA:CODIGO`; falso positivo do oráculo, o mesmo desfecho no
+  código de antes): o estorno da entrada de um animal com custo de rateio num mês fechado com a política BLOQUEIA do período fechado é
+  recusado pelo bloqueio (VALIDATION PERIODO_BLOQUEADO) antes da conferência dos dependentes; com a política AVISA, vem a recusa esperada
+  (REFERENCIA_RATEIO, EVENTO_DEPENDENTE). `oraculoRecusaEsperada` aceita a recusa pelo bloqueio da política de um aviso do comando.
+- **Os oráculos novos**: `oraculoParametrosArroba` (a venda registrada, pelo formulário ou pela importação, guarda os parâmetros de
+  agora; a correção, os do primeiro registro da cadeia, pelo modelo); `retratoPastosDoFechado` (o custo por pasto do marco zero ao
+  fechamento — de cada posse e de cada pasto, os animais-dia, o custo e o R$ por animal-dia — e o patrimônio por categoria e por pasto no
+  fechamento, pela api()) antes e depois de todo registro, correção, estorno, bloco importado e desfazer aceito sem o aviso
+  (`PERIODO:PASTOS_SEM_AVISO`; com a política IGNORA, contado) e no retrato do fechado do cadastro (`PERIODO:CADASTRO_SEM_AVISO`); no
+  `oraculoPeriodo`, a posse e a área do pasto e a cria de mãe conhecida justificam o aviso; o rateio desatualizado do modelo pelos dias de
+  cada passagem.
