@@ -89,7 +89,10 @@ var EventService = (function () {
       rota: ROTAS[acao], idempotencyKey: p.idempotencyKey, dados: dados, avisosAceitos: p.avisosAceitos || [],
       dataVersionEsperada: p.dataVersionEsperada, modo: p.modo, acessoCru: true,
       // ANEXOS: a correção passa os anexos do original ao substituto (FileService.anexosDoSubstituto).
-      reads: Utils.unicos(EventCatalog.leituras(EventCatalog.existe(tipo) ? tipo : null).concat(Timeline.LEITURAS, ['ANEXOS'])),
+      // AUDITORIA, na correção: a arroba e o rendimento padrão do instante do registro de negócio gravado antes de guardá-los
+      // (Correcao 'VENDA.parametros_arroba' e 'COMPRA.parametros_arroba'; revisão da Fase 4, rodada 5, achado 14) e a conferência deles
+      // pela trava (AuditService.conferirParametrosArroba_, lida pela correção).
+      reads: Utils.unicos(EventCatalog.leituras(EventCatalog.existe(tipo) ? tipo : null).concat(Timeline.LEITURAS, ['ANEXOS'], acao === 'corrigir' ? ['AUDITORIA'] : [])),
       tratador: function (tx) { return acao === 'estornar' ? planejarEstorno_(tx) : planejarEvento_(tx, acao); },
       reconstruir: function (tx, op) { return resposta_(tx, op.resumo); },
     };
@@ -4070,7 +4073,7 @@ var EventService = (function () {
       modalidade: c.modalidade, base_peso: nulo_(c.base_peso), rendimento_carcaca_pct: typeof c.rendimento_carcaca_pct === 'number' ? c.rendimento_carcaca_pct : null,
       rendimento_tipo: nulo_(c.rendimento_tipo), preco_unitario: typeof c.preco_unitario === 'number' ? c.preco_unitario : null,
       peso_total_kg: typeof c.peso_total_kg === 'number' ? c.peso_total_kg : null, valor: c.valor_animais, criterio_rateio: nulo_(c.criterio_rateio),
-      arroba_kg: m.params.arroba_kg, tolerancia_pct: m.params.fin_tolerancia_conferencia_pct,
+      arroba_kg: parametrosArroba_(m, ctxEv).arroba_kg, tolerancia_pct: m.params.fin_tolerancia_conferencia_pct,
       animais: itens.map(function (it) { var n = it.negocio; return { chave: it.codigo_interno, peso: n.peso, peso_carcaca_kg: n.peso_carcaca_kg, valor_individual: n.valor_individual, base_manual: n.base_manual }; }),
     });
     // O campo do cabeçalho que o catálogo já recusou (obrigatório, fora da lista) não leva um segundo erro da negociação.
@@ -4427,9 +4430,10 @@ var EventService = (function () {
    */
   function parametrosArroba_(m, ctxEv) {
     if (!ctxEv.parametrosArroba) {
-      var cong = Correcao.congelado(ctxEv.correcao, 'VENDA.parametros_arroba', {});
-      var rend = m.params.rendimento_carcaca_padrao_pct;
-      ctxEv.parametrosArroba = cong ? cong.v : { arroba_kg: typeof m.params.arroba_kg === 'number' && m.params.arroba_kg > 0 ? m.params.arroba_kg : 15, rendimento_padrao_pct: typeof rend === 'number' && rend > 0 && rend < 100 ? rend : null };
+      // A venda e a compra (rodada 5, achado 16: a conferência da negociação por arroba da compra corrigida). Na correção, os guardados
+      // no original; sem eles (a compra, e a venda anterior à rodada 4), os do instante do registro pela AUDITORIA (rodada 5, achado 14).
+      var cong = Correcao.congelado(ctxEv.correcao, ctxEv.tipo + '.parametros_arroba', {});
+      ctxEv.parametrosArroba = cong ? cong.v : Config.normalizarParametrosArroba(m.params.arroba_kg, m.params.rendimento_carcaca_padrao_pct);
     }
     return ctxEv.parametrosArroba;
   }
@@ -4769,8 +4773,9 @@ var EventService = (function () {
       motivo_base_zero: ctxEv.tipo === 'RATEIO' && ctxEv.rateio && ctxEv.rateio.base_zero ? ctxEv.rateio.motivo : null,
       // A composição da base por dias de permanência (Rateio.bases; revisão da Fase 4, rodada 3, achado 2).
       composicao_dias: ctxEv.tipo === 'RATEIO' && ctxEv.composicaoDias ? ctxEv.composicaoDias : null,
-      // A arroba e o rendimento padrão do dia da venda (revisão da Fase 4, rodada 4, achados 4 e 10).
-      parametros_arroba: ctxEv.tipo === 'VENDA' && ctxEv.parametrosArroba ? ctxEv.parametrosArroba : null,
+      // A arroba e o rendimento padrão do dia da venda (revisão da Fase 4, rodada 4, achados 4 e 10): a margem por arroba os lê. A compra
+      // não os guarda (só a conferência da negociação dela os usa: na correção, os do instante do registro pela AUDITORIA).
+      parametros_arroba: ctxEv.tipo === 'VENDA' ? parametrosArroba_(m, ctxEv) : null,
     };
     ev.payload_json = payload_(m, ctxEv, extra);
     var itensPorAnimal = {};

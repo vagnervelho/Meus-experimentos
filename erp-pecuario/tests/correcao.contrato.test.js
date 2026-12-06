@@ -106,8 +106,10 @@ test('a tabela B do contrato (CONTRATOS, 50.4) é a do código: cada valor que a
   // insumo no acerto que tira do estoque fica com o custo da unidade, a conta e o nome do produto do acerto original).
   // Revisão da Fase 4, rodada 4 (seção 67): entrou VENDA.parametros_arroba (COPIA: a arroba e o rendimento padrão do dia da venda, que
   // a margem por arroba usa; a correção os mantém).
-  assert.equal(doCodigo.length, 33);
+  // Revisão da Fase 4, rodada 5 (seção 68): entrou COMPRA.parametros_arroba (COPIA: a arroba do instante do registro da compra, pela
+  // AUDITORIA, na conferência da negociação por arroba da correção).
+  assert.equal(doCodigo.length, 34);
   assert.deepEqual(doContrato, doCodigo);
   const natureza = (n) => doCodigo.filter((x) => x.endsWith(' ' + n)).length;
-  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [19, 8, 6], 'as contagens que o contrato e o registro de alterações citam');
+  assert.deepEqual([natureza('COPIA'), natureza('DERIVADO'), natureza('REGRA')], [20, 8, 6], 'as contagens que o contrato e o registro de alterações citam');
 });

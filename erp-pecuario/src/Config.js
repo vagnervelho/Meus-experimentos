@@ -120,6 +120,69 @@ var Config = (function () {
     });
     return out;
   }
+  /**
+   * Os valores tipados que o parâmetro `chave` tinha no instante `instante` (ISO UTC), pela trilha da AUDITORIA de CONFIGURACOES (revisão
+   * da Fase 4, rodada 5, achados 1 a 3 e 14): o valor de hoje (a linha, ou o padrão do código sem ela) desfeito, da mudança mais recente
+   * para a mais antiga, até o instante — o valor de antes da primeira mudança depois dele (a linha criada depois: o padrão). Uma mudança
+   * no MESMO instante (dois comandos no mesmo milissegundo) não tem ordem conhecida pela planilha: valem o de antes dela, o de depois e
+   * os do meio. [valor] (normalmente um só), na ordem do tempo; null sem a AUDITORIA lida. O texto que não converte fica de fora.
+   */
+  function valoresNoInstante(repo, chave, instante) {
+    var s = semente_(chave);
+    if (!s) throw interno_('Parâmetro desconhecido: ' + chave + '.');
+    if (!repo || !repo.carregada('AUDITORIA')) return null;
+    var linha = repo.carregada('CONFIGURACOES') ? repo.porId('CONFIGURACOES', chave) : null;
+    var atual = linha ? linha.valor : s.padrao;
+    var trilha = repo.por('AUDITORIA', 'entity_id', chave).filter(function (l) { return l.entidade === 'CONFIGURACOES' && l.campo === 'valor' && !vazio_(l.timestamp); })
+      .map(function (l, i) { return { l: l, i: i }; })
+      .sort(function (a, b) { return a.l.timestamp < b.l.timestamp ? -1 : a.l.timestamp > b.l.timestamp ? 1 : a.i - b.i; })
+      .map(function (x) { return x.l; });
+    var antesDe = function (l) { return l.acao === 'CRIAR' ? s.padrao : l.valor_anterior; };
+    var depois = trilha.filter(function (l) { return l.timestamp > instante; });
+    var mesmo = trilha.filter(function (l) { return l.timestamp === instante; });
+    var textos = [];
+    if (mesmo.length) {
+      textos.push(antesDe(mesmo[0]));
+      mesmo.forEach(function (l) { textos.push(l.valor_novo); });
+    }
+    textos.push(depois.length ? antesDe(depois[0]) : atual);
+    var out = [];
+    var vistos = {};
+    textos.forEach(function (t) {
+      var v;
+      try { v = converter_(s, t); } catch (e) { if (e && e.code === 'CONFIG') return; throw e; }
+      var k = JSON.stringify(v);
+      if (!vistos[k]) { vistos[k] = true; out.push(v); }
+    });
+    return out;
+  }
+  /**
+   * A arroba (kg) e o rendimento de carcaça padrão como o registro de negócio os guarda (`parametros_arroba`; revisão da Fase 4, rodadas 4
+   * e 5): {arroba_kg (sem o parâmetro válido, 15), rendimento_padrao_pct (fora de 0 a 100, null)}. A regra única da gravação
+   * (EventService) e da conferência (AuditService).
+   */
+  function normalizarParametrosArroba(arroba, rendimento) {
+    return { arroba_kg: typeof arroba === 'number' && isFinite(arroba) && arroba > 0 ? arroba : 15, rendimento_padrao_pct: typeof rendimento === 'number' && rendimento > 0 && rendimento < 100 ? rendimento : null };
+  }
+  /**
+   * Os `parametros_arroba` possíveis no instante (pela trilha: `valoresNoInstante`), na ordem do tempo — o último é o que valia logo
+   * depois do instante. null sem a AUDITORIA lida.
+   */
+  function parametrosArrobaNoInstante(repo, instante) {
+    var arrobas = valoresNoInstante(repo, 'arroba_kg', instante);
+    var rends = valoresNoInstante(repo, 'rendimento_carcaca_padrao_pct', instante);
+    if (arrobas === null || rends === null) return null;
+    var out = [];
+    var vistos = {};
+    (arrobas.length ? arrobas : [null]).forEach(function (a) {
+      (rends.length ? rends : [null]).forEach(function (r) {
+        var p = normalizarParametrosArroba(a, r);
+        var k = JSON.stringify(p);
+        if (!vistos[k]) { vistos[k] = true; out.push(p); }
+      });
+    });
+    return out;
+  }
   /** Um parâmetro tipado. Chave desconhecida → INTERNAL (erro de programação). */
   function valor(repo, chave) {
     var s = semente_(chave);
@@ -701,6 +764,9 @@ var Config = (function () {
     LEITURAS_CADASTROS: ['CONFIGURACOES', 'LISTAS', 'CATEGORIAS', 'PARCEIROS', 'PLANO_CONTAS'],
     parametros: parametros,
     valor: valor,
+    valoresNoInstante: valoresNoInstante,
+    normalizarParametrosArroba: normalizarParametrosArroba,
+    parametrosArrobaNoInstante: parametrosArrobaNoInstante,
     listar: listar,
     normalizar: normalizar,
     planejarParametro: planejarParametro,

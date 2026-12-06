@@ -388,9 +388,17 @@ var Correcao = (function () {
     },
     // A arroba e o rendimento de carcaça padrão do dia da venda (revisão da Fase 4, rodada 4, achados 4 e 10): a margem por arroba de
     // quem saiu não muda com o parâmetro mudado depois, nem quando outro campo da venda é corrigido (regra de tempo (b)(2)).
+    // Sem eles no original (a venda gravada antes da rodada 4), os de CONFIGURACOES no instante do registro da venda, pela AUDITORIA
+    // (rodada 5, achado 14): nunca os de hoje.
     'VENDA.parametros_arroba': {
-      tipo: 'VENDA', natureza: 'COPIA', de: 'CONFIGURACOES.arroba_kg e rendimento_carcaca_padrao_pct (os do dia do registro)', depende: 'nenhuma entrada (a cópia do registro)', grava: 'EVENTOS.payload_json.parametros_arroba',
-      valor: function (c) { var x = c.pj.parametros_arroba; return c.original.event_type === 'VENDA' && x && typeof x === 'object' && typeof x.arroba_kg === 'number' ? { v: { arroba_kg: x.arroba_kg, rendimento_padrao_pct: typeof x.rendimento_padrao_pct === 'number' ? x.rendimento_padrao_pct : null } } : null; },
+      tipo: 'VENDA', natureza: 'COPIA', de: 'CONFIGURACOES.arroba_kg e rendimento_carcaca_padrao_pct (os do dia do registro; sem eles no original, os do instante do registro pela AUDITORIA)', depende: 'nenhuma entrada (a cópia do registro)', grava: 'EVENTOS.payload_json.parametros_arroba',
+      valor: function (c) { return parametrosDoRegistro_(c, 'VENDA'); },
+    },
+    // A arroba do dia da compra (rodada 5, achado 16): a conferência da negociação por arroba da compra corrigida (só a nota fiscal) não
+    // usa a arroba de hoje. A compra não a guarda: é a do instante do registro, pela AUDITORIA, e nada a grava.
+    'COMPRA.parametros_arroba': {
+      tipo: 'COMPRA', natureza: 'COPIA', de: 'CONFIGURACOES.arroba_kg (a do instante do registro, pela AUDITORIA)', depende: 'nenhuma entrada (a do registro)', grava: 'nada (a conferência da negociação por arroba da correção)',
+      valor: function (c) { return parametrosDoRegistro_(c, 'COMPRA'); },
     },
     'VENDA.rotulo_deducao': {
       tipo: 'VENDA', natureza: 'COPIA', de: 'LISTAS (TIPO_DEDUCAO_VENDA).rotulo (na descrição proposta da dedução)', depende: 'o tipo da dedução', grava: 'FINANCEIRO.descricao (dedução)',
@@ -414,6 +422,34 @@ var Correcao = (function () {
   function contexto(repo, original, cru) {
     if (!original) return null;
     return { repo: repo, cru: cru || null, original: original, pj: original.payload_json || {}, memo: {} };
+  }
+  /**
+   * O primeiro registro da cadeia de correções de um registro de negócio (o original de todos os substitutos: `reversal_of_event_id`
+   * até o que não substitui nenhum do mesmo tipo), pelas linhas cruas (o substituído não vale mais). `porId(id)`: a linha crua.
+   */
+  function primeiroDaCadeia(porId, ev) {
+    var x = ev;
+    for (var volta = 0; x && !vazio_(x.reversal_of_event_id) && volta < 1000; volta++) {
+      var ant = porId(x.reversal_of_event_id);
+      if (!ant || ant.event_type !== ev.event_type) break;
+      x = ant;
+    }
+    return x;
+  }
+  /**
+   * A arroba e o rendimento padrão do registro de negócio corrigido (revisão da Fase 4, rodadas 4 e 5; regra de tempo (b)(2)): os
+   * guardados no original (`parametros_arroba`); sem eles (o registro gravado antes da rodada 4), os de CONFIGURACOES no instante do
+   * registro do primeiro da cadeia, pela trilha da AUDITORIA (Config.parametrosArrobaNoInstante: o que valia logo depois do instante) —
+   * nunca os de hoje. null quando o original não é do tipo ou sem a AUDITORIA lida.
+   */
+  function parametrosDoRegistro_(c, tipo) {
+    if (c.original.event_type !== tipo) return null;
+    var x = c.pj.parametros_arroba;
+    if (x && typeof x === 'object' && typeof x.arroba_kg === 'number') return { v: { arroba_kg: x.arroba_kg, rendimento_padrao_pct: typeof x.rendimento_padrao_pct === 'number' ? x.rendimento_padrao_pct : null } };
+    var porId = function (id) { return c.cru ? c.cru.cruPorId('EVENTOS', id) : c.repo.porId('EVENTOS', id); };
+    var raiz = primeiroDaCadeia(porId, c.original);
+    var possiveis = raiz && !vazio_(raiz.created_at) ? Config.parametrosArrobaNoInstante(c.repo, raiz.created_at) : null;
+    return possiveis && possiveis.length ? { v: possiveis[possiveis.length - 1], reconstruido: true } : null;
   }
   /** As linhas do original por tabela; o rateio dele lido cru (um re-rateio posterior o deixa de valer, e ele continua sendo dele). */
   var CRUAS = { RATEIOS: true, ALOCACOES_FINANCEIRAS: true };
@@ -984,6 +1020,7 @@ var Correcao = (function () {
   return {
     CONGELADOS: CONGELADOS,
     contexto: contexto,
+    primeiroDaCadeia: primeiroDaCadeia,
     congelado: congelado,
     tabela: tabela,
     entrada: entrada,

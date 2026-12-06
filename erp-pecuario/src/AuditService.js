@@ -2006,6 +2006,7 @@ var AuditService = (function () {
     conferirInsumos_(tx, col, eventos, f);
     conferirReproducao_(tx, col, eventos, proj);
     conferirDesdobramentos_(tx, col, eventos);
+    conferirParametrosArroba_(tx, col, eventos);
     var linhasDe = function (t) {
       if (!esc) return repo.vigentes(t);
       var out = [];
@@ -2089,6 +2090,66 @@ var AuditService = (function () {
         if (!esperados.length) { achado(pid, quem + ' não corresponde a uma parcela dividida do registro corrigido.'); return; }
         if (esperados.indexOf(dia) < 0) achado(pid, quem + ' é ' + br_(dia) + ', e a divisão no registro corrigido foi registrada em ' + br_(esperados[0]) + ' (mexido à mão).');
       });
+    });
+  }
+  /** Os tipos que guardam a arroba e o rendimento padrão do dia do registro (`parametros_arroba`): a venda (a margem por arroba). */
+  var TIPOS_COM_ARROBA = Object.freeze(['VENDA']);
+  /** A forma dos parâmetros guardados: {arroba_kg: número > 0, rendimento_padrao_pct: null ou número entre 0 e 100 (exclusivos)}. */
+  function formaDosParametros_(x) {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
+    if (!(typeof x.arroba_kg === 'number' && isFinite(x.arroba_kg) && x.arroba_kg > 0)) return false;
+    var r = x.rendimento_padrao_pct;
+    return r === null || r === undefined || (typeof r === 'number' && r > 0 && r < 100);
+  }
+  function textoDosParametros_(x) {
+    return 'a arroba de ' + Utils.formatarNumero(x.arroba_kg, 2).replace(/,00$/, '') + ' kg e o rendimento padrão ' + (typeof x.rendimento_padrao_pct === 'number' ? 'de ' + Utils.formatarNumero(x.rendimento_padrao_pct, 2).replace(/,00$/, '') + '%' : 'sem valor');
+  }
+  /**
+   * A arroba e o rendimento padrão guardados na venda (EVENTOS.payload_json.parametros_arroba; revisão da Fase 4, rodada 4, achados 4 e
+   * 10; rodada 5, achados 1 a 3): o fato congelado que a margem por arroba de quem saiu (Custos.arrobasNaVenda), a conferência da
+   * negociação e a correção leem. Fonte quebrada (COPIAS), lida pela correção (a trava recusa a correção que copiaria o valor mexido
+   * para o substituto): a chave num registro que não é venda; a forma errada (a arroba não é um número maior
+   * que 0, o rendimento não é vazio nem fica entre 0 e 100); o valor diferente do de CONFIGURACOES no instante do registro do primeiro da
+   * cadeia de correções (Config.parametrosArrobaNoInstante, pela trilha da AUDITORIA — só com ela lida: a verificação inteira e a
+   * correção) e, sem a trilha, o do substituto diferente do registro que ele corrige. A falta da chave é o registro gravado antes da
+   * rodada 4 (a margem fica sem valor, com o motivo, e a correção sem mudança grava os do instante do registro): não é achado.
+   */
+  function conferirParametrosArroba_(tx, col, eventos) {
+    var repo = tx.repo;
+    var cru = tx.cru;
+    var porId = function (id) { return vazio_(id) ? null : cru ? cru.cruPorId('EVENTOS', id) : repo.porId('EVENTOS', id); };
+    var comTrilha = repo.carregada('AUDITORIA') && repo.carregada('CONFIGURACOES');
+    var memo = {};
+    var doInstante = function (instante) {
+      if (!(instante in memo)) memo[instante] = Config.parametrosArrobaNoInstante(repo, instante);
+      return memo[instante];
+    };
+    var pjDe = function (ev) { return ev && ev.payload_json && typeof ev.payload_json === 'object' ? ev.payload_json : null; };
+    eventos.forEach(function (ev) {
+      var pj = pjDe(ev);
+      var x = pj ? pj.parametros_arroba : null;
+      if (x === undefined || x === null) return;
+      var achado = function (chave, msg) {
+        col.achado('COPIAS', { tabela: 'EVENTOS', id: ev.event_id, campo: 'payload_json', mensagem: 'EVENTOS: o registro "' + rotuloEvento_(ev) + '" ' + msg, oque: 'o registro "' + rotuloEvento_(ev) + '" ' + msg, chaves: ev.event_id + '|ARROBA|' + chave, event_id: ev.event_id, lidaPelaCorrecao: true });
+      };
+      if (TIPOS_COM_ARROBA.indexOf(ev.event_type) < 0) { achado('TIPO', 'guarda a arroba e o rendimento padrão, que só a venda guarda (mexido à mão).'); return; }
+      if (!formaDosParametros_(x)) { achado('FORMA', 'guarda, no lugar da arroba e do rendimento padrão do dia, um valor que não é a arroba e o rendimento padrão (' + String(JSON.stringify(x)).slice(0, 60) + '; mexido à mão).'); return; }
+      var gravado = { arroba_kg: x.arroba_kg, rendimento_padrao_pct: typeof x.rendimento_padrao_pct === 'number' ? x.rendimento_padrao_pct : null };
+      var k = JSON.stringify(gravado);
+      if (comTrilha) {
+        var raiz = Correcao.primeiroDaCadeia(porId, ev);
+        var possiveis = raiz && !vazio_(raiz.created_at) ? doInstante(raiz.created_at) : null;
+        if (possiveis && possiveis.length && !possiveis.some(function (p) { return JSON.stringify(p) === k; })) {
+          var certo = possiveis[possiveis.length - 1];
+          achado('VALOR', 'guarda ' + textoDosParametros_(gravado) + ', e os parâmetros no dia do registro (' + br_(diaNoFuso_(tx, raiz.created_at) || String(raiz.created_at).slice(0, 10)) + ') eram ' + textoDosParametros_(certo).replace(/^a arroba de /, '').replace(' e o rendimento padrão de ', ' e ').replace(' e o rendimento padrão sem valor', ' e o rendimento sem valor') + ' (mexido à mão).');
+        }
+        return;
+      }
+      var ant = ev.event_type === 'ESTORNO' ? null : porId(ev.reversal_of_event_id);
+      var xa = ant && ant.event_type === ev.event_type ? (pjDe(ant) || {}).parametros_arroba : null;
+      if (xa && formaDosParametros_(xa) && JSON.stringify({ arroba_kg: xa.arroba_kg, rendimento_padrao_pct: typeof xa.rendimento_padrao_pct === 'number' ? xa.rendimento_padrao_pct : null }) !== k) {
+        achado('CADEIA', 'guarda ' + textoDosParametros_(gravado) + ', diferentes dos do registro que ele corrige (mexido à mão).');
+      }
     });
   }
   function finalizar_(tx, r, estrutura) {
