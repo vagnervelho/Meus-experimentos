@@ -6407,3 +6407,13 @@ patrimônio) e exige uma linha só, sem rolagem horizontal da página.
   (`PERIODO:PASTOS_SEM_AVISO`; com a política IGNORA, contado) e no retrato do fechado do cadastro (`PERIODO:CADASTRO_SEM_AVISO`); no
   `oraculoPeriodo`, a posse e a área do pasto e a cria de mãe conhecida justificam o aviso; o rateio desatualizado do modelo pelos dias de
   cada passagem.
+- **A leva da etapa** (o código final): **300 sementes novas × 100 passos** (13530000 a 13530299; 4 processos de 75): 19.058 aceitos,
+  8.978 recusados, **0 falhas**. Duas levas anteriores foram interrompidas e refeitas com sementes novas depois de cada conserto: a de
+  13510000 (a semente 13510151, falso positivo do oráculo da recusa esperada) e a de 13520000 (a semente 13520240, o defeito da cria de mãe
+  conhecida); as duas sementes passam com o código final. Na leva final: o retrato dos pastos e dos grupos do patrimônio do fechado
+  tirado 18.837 vezes; iguais depois de 5.302 comandos de registro, correção, estorno, bloco e desfazer aceitos sem o aviso (3.015
+  registros, 993 correções, 920 estornos, 221 desfazeres e 153 blocos) e mudados com o aviso 862 vezes (39 com o aviso ignorado pela
+  política); o cadastro sem aviso com os números do fechado iguais 1.083 vezes (298 pelo `config.salvar`, 153 pelo `pasto.salvar`, 50 pelo
+  `animal.editar`, 25 pelo `categoria.salvar`); a arroba guardada conferida em 417 vendas registradas e 89 correções de venda (os do
+  primeiro registro); o rateio desatualizado conferido com o modelo 17.299 vezes (31 pelos mesmos dias em outras passagens); a passagem
+  encerrada igual depois de um fato posterior 5.259 vezes; a recusa esperada precedida pelo bloqueio da política 1 vez.

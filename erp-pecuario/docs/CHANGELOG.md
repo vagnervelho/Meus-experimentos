@@ -3336,3 +3336,6 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
   `tests/ui/revisao5.fase4.test.js` (3 de navegador). Expectativa mudada de propósito: a tabela B com 34 valores, 20 COPIA (`tests/correcao.contrato.test.js`).
 - Nenhuma rota nova (78), nenhum tipo de evento, coluna nem campo de payload novo; campos novos de resposta (`alocado_em`, `alocado_em_d`,
   `nao_alocado` da alocação, `sem_passagem`). `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
+- Teste aleatório da etapa, com o código final: **300 sementes novas × 100 passos** (13530000 a 13530299, 4 processos): 19.058 aceitos,
+  8.978 recusados, **0 falhas** (os números de cada oráculo na seção 68.7 do CONTRATOS). As levas anteriores, interrompidas, acharam a
+  semente 13510151 (falso positivo do oráculo) e a 13520240 (o defeito da cria de mãe conhecida), consertadas.
