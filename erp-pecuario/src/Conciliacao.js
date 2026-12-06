@@ -288,8 +288,10 @@ var Conciliacao = (function () {
    * do dia dele (rodada 4, achados 1 e 7). Um fato lançado depois do rateio não muda a parte da passagem encerrada: o rateio fica
    * desatualizado (o alerta BASE_RATEIO) e só um rateio novo reparte de outro jeito. O rateio gravado antes da composição (sem ela)
    * conta os dias como em D (Timeline.diasPermanencia sobre as linhas do animal com data até D), cada estada na passagem em que
-   * começou (a regra da rodada 2); os dias da base gravada que faltam nessa conta (a volta estornada: os dias depois da saída que em D
-   * não estão em passagem nenhuma) ficam sem passagem (rodada 5, achado 9). null quando não há o que repartir: outro critério, o
+   * começou (a regra da rodada 2); os dias da base gravada que faltam nessa conta ficam sem passagem até o número de dias do período
+   * fora de toda passagem em D (a volta estornada: os dias depois da saída), e o resto deles continua das passagens (o animal em outro
+   * pasto pela transferência lançada depois do rateio: estava no rebanho; rodada 5, achado 9). Sem a composição não se sabe em que dias
+   * estava a base: com as duas causas juntas, a conta é a melhor estimativa. null quando não há o que repartir: outro critério, o
    * lançamento do histórico, o registro de negócio que abre ou fecha a passagem (a regra de `passagemNaLista`) e, no rateio sem a
    * composição, uma passagem só (ou nenhum dia achado) sem dia faltando.
    * Senão [{passagem (ou null: o não alocado de D), a: {animal_id, valor (a parte), base (os dias da parte), base_animal,
@@ -323,14 +325,43 @@ var Conciliacao = (function () {
       var k = passagemDoDia_(cand, iv.inicio, D);
       if (k >= 0) dias[k] += iv.dias;
     });
-    // Os dias da base gravada que em D não estão em passagem nenhuma (a volta estornada: revisão da Fase 4, rodada 5, achado 9) ficam
-    // sem passagem — custeio não alocado de D, como na composição —, nunca na passagem encerrada. Com uma passagem só e nada faltando,
-    // a alocação inteira vai para ela (a regra de `passagemNaLista`).
+    // Os dias da base gravada que faltam na recontagem em D (revisão da Fase 4, rodada 5, achado 9). Os que caem fora de toda passagem
+    // do animal em D (a volta estornada) ficam sem passagem — custeio não alocado de D, como na composição —, nunca na passagem
+    // encerrada: no máximo os dias do período fora das passagens. Os que caem dentro de uma passagem (o animal em outro pasto ou em
+    // outra categoria por um fato lançado depois do rateio, que o deixa desatualizado) continuam das passagens, pelos dias achados de
+    // cada uma (sem dia achado, pelos dias do período em cada uma): sem rateio novo, nada sai do animal que estava no rebanho. Com uma
+    // passagem só e nada sem passagem, a alocação inteira vai para ela (a regra de `passagemNaLista`).
     var achados = dias.reduce(function (t, x) { return t + x; }, 0);
     var base = typeof a.base === 'number' && isFinite(a.base) && a.base > 0 ? Math.round(a.base) : 0;
-    var sem = base > achados ? base - achados : 0;
+    var falta = base > achados ? base - achados : 0;
+    var cobertos = diasDasPassagens_(cand, ini, fim, D);
+    var fora = Utils.diasNoIntervalo(ini, fim) - cobertos.reduce(function (t, x) { return t + x; }, 0);
+    var sem = falta < fora ? falta : fora > 0 ? fora : 0;
     if (!sem && (cand.length < 2 || !item)) return null;
+    if (sem && falta > sem) dias = somarPeloMaiorResto_(dias, falta - sem, achados ? dias : cobertos);
     return repartir_(cand, dias, a, sem);
+  }
+  /** Os dias do período [ini, fim] em cada passagem em D (a passagem fechada em D vai até a véspera da saída). */
+  function diasDasPassagens_(lista, ini, fim, D) {
+    var depois = Utils.somaDias(fim, 1);
+    return lista.map(function (p) {
+      var i0 = p.entrada.data > ini ? p.entrada.data : ini;
+      var f0 = p.saida && p.saida.data <= D && p.saida.data < depois ? p.saida.data : depois;
+      return i0 < f0 ? Utils.diffDias(i0, f0) : 0;
+    });
+  }
+  /**
+   * `dias` com `n` dias a mais repartidos pelos `pesos`, pelo maior resto (no empate, o peso maior e depois o primeiro), sem criar nem
+   * perder dia; sem peso, `dias` como está.
+   */
+  function somarPeloMaiorResto_(dias, n, pesos) {
+    var tot = pesos.reduce(function (t, x) { return t + x; }, 0);
+    if (!tot || n <= 0) return dias;
+    var partes = pesos.map(function (w, k) { var prod = n * w; var q = Math.floor(prod / tot); return { k: k, w: w, q: q, resto: prod - q * tot }; });
+    var sobra = n - partes.reduce(function (t, x) { return t + x.q; }, 0);
+    partes.slice().filter(function (x) { return x.w > 0; }).sort(function (x, y) { return y.resto - x.resto || y.w - x.w || x.k - y.k; })
+      .forEach(function (x) { if (sobra > 0) { x.q += 1; sobra -= 1; } });
+    return dias.map(function (d, k) { return d + partes[k].q; });
   }
   /** A passagem (o índice na lista, ou −1) em que um dia cai em D: a última começada até o dia, aberta em D ou fechada depois dele. */
   function passagemDoDia_(lista, dia, D) {

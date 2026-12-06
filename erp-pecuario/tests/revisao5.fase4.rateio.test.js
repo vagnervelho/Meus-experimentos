@@ -115,6 +115,36 @@ test('achado 9: com junho fechado, o mesmo estorno da volta (rateio sem a compos
   assert.equal(vendida().alimentacao, 13390);
 });
 
+test('achado 9 (o limite do conserto): no rateio por dias SEM a composição, os dias que faltam na recontagem em D mas em que o animal estava no rebanho (a transferência para outro pasto lançada depois do rateio) continuam do animal — só os dias fora de toda passagem ficam sem alocar; o rateio fica desatualizado', () => {
+  const s = C.montar('2027-05-01');
+  const viz = s.ok('parceiro.salvar', { campos: { nome: 'Vizinho', tipos: 'ARRENDADOR' } }).partner_id;
+  s.ok('pasto.salvar', { pasture_id: S.PASTOS.B, campos: { posse: 'ARRENDADO', arrendador_id: viz, area_hectares: 20 }, justificativa: 'Arrendado' });
+  const forn = s.ok('parceiro.salvar', { campos: { nome: 'Recriador', tipos: 'FORNECEDOR' } }).partner_id;
+  const cp = s.ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2027-05-01', partner_id: forn, pasto_destino_id: S.PASTOS.B, modalidade: 'CABECA', preco_unitario: 300000, valor_animais: 600000 }, animais: [g('A1'), g('A2')], parcelas: [{ data_vencimento: '2027-05-01' }] });
+  const id = Object.fromEntries(cp.animais.map((a) => [a.brinco, a.animal_id]));
+  s.hoje('2027-07-01');
+  const l = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2027-06-01', conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000, pasture_id: S.PASTOS.B, partner_id: viz, competencia_inicio: '2027-06-01', competencia_fim: '2027-06-30', descricao: 'Arrendamento junho' }, parcelas: [{ data_vencimento: '2027-06-05', pago_em: '2027-06-05' }] });
+  const F = s.finDo(l.event_id)[0].financial_id;
+  const rat = s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2027-07-01', financial_id: F } });
+  const ev = s.tabela('EVENTOS').find((e) => e.event_id === rat.event_id);
+  const pj = JSON.parse(JSON.stringify(ev.payload_json));
+  delete pj.composicao_dias;
+  s.editar('EVENTOS', ev.event_id, 'payload_json', JSON.stringify(pj));
+  C.semErro(s, 'o rateio sem a composição (o antigo) não é dado quebrado');
+  const custoA2 = () => s.consulta('financeiro.custosAnimal', { animal_id: id.A2 }).lancamentos.filter((x) => x.financial_id === F).map((x) => [x.valor_alocado, x.passagem_atual, x.sem_passagem]);
+  const det = () => { const d = s.consulta('financeiro.lancamento', { financial_id: F }); return [d.lancamento.alocado, d.lancamento.nao_alocado]; };
+  assert.deepEqual(custoA2(), [[30000, true, false]]);
+  assert.deepEqual(det(), [60000, 0]);
+  // A2 foi para o Pasto A em 20/06 (lançado em 05/07): em D, 19 dias no Pasto B, mas o mês inteiro no rebanho, na mesma passagem.
+  s.hoje('2027-07-05');
+  s.ok('evento.registrar', { tipo: 'TRANSFERENCIA', campos: { event_date: '2027-06-20', pasto_origem_id: S.PASTOS.B, pasto_destino_id: S.PASTOS.A }, animais: [{ animal_id: id.A2 }] }, C.TODOS);
+  assert.deepEqual(custoA2(), [[30000, true, false]], 'A2 estava no rebanho o mês inteiro: o custo dele fica, até um rateio novo');
+  assert.deepEqual(det(), [60000, 0], 'nada vira não alocado sem um rateio novo');
+  const desat = s.consulta('financeiro.lancamento', { financial_id: F }).rateios.find((x) => x.vigente).desatualizado;
+  assert.ok(desat && desat.diferencas.some((d) => d.animal_id === id.A2 && d.gravada === 30 && d.hoje === 19), JSON.stringify(desat));
+  C.semErro(s, 'depois da transferência');
+});
+
 // ------------------------------------------------------------------ achado 12 ----
 test('achado 12: a lista dos lançamentos diz a data em que o alocado e o sem alocar foram contados (o "até" do filtro, ou hoje); o detalhe, a de hoje', () => {
   const s = C.montar('2027-05-01');

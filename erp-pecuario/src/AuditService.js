@@ -2858,16 +2858,16 @@ var AuditService = (function () {
     // cria que passa a valer sem o registro dela no lote (a conclusão da importação) já pediu o aviso no bloco.
     if (t.antes.repo.carregada('ANIMAIS') && t.depois.repo.carregada('ANIMAIS')) {
       var velhos = {};
-      var vale = {};
+      var agora = {};
       t.antes.repo.vigentes('ANIMAIS').forEach(function (a) { velhos[a.animal_id] = a; });
-      t.depois.repo.vigentes('ANIMAIS').forEach(function (a) { vale[a.animal_id] = a; });
+      t.depois.repo.vigentes('ANIMAIS').forEach(function (a) { agora[a.animal_id] = a; });
       var igual = function (a, b) { return !!a && !!b && a.mae_id === b.mae_id && a.data_nascimento === b.data_nascimento; };
       Object.keys(velhos).forEach(function (id) {
         var a = velhos[id];
-        if (!vazio_(a.mae_id) && !igual(a, vale[id])) cria(vazio_(a.data_nascimento) ? mz : a.data_nascimento);
+        if (!vazio_(a.mae_id) && !igual(a, agora[id])) cria(vazio_(a.data_nascimento) ? mz : a.data_nascimento);
       });
-      Object.keys(vale).forEach(function (id) {
-        var b = vale[id];
+      Object.keys(agora).forEach(function (id) {
+        var b = agora[id];
         if (vazio_(b.mae_id) || igual(velhos[id], b) || !doLote[b.evento_origem_id]) return;
         cria(vazio_(b.data_nascimento) ? mz : b.data_nascimento);
       });
