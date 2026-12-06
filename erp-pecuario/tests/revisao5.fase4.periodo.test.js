@@ -104,3 +104,30 @@ test('achado 6: a transferência retroativa dentro de junho fechado muda os anim
   // A transferência de julho (aberto) não muda número de junho: sem o aviso.
   s.ok('evento.registrar', { tipo: 'TRANSFERENCIA', campos: { event_date: '2027-07-02', pasto_origem_id: S.PASTOS.A, pasto_destino_id: S.PASTOS.B }, animais: [{ animal_id: id.A1 }] }, C.TODOS);
 });
+
+// ------------------------------------------------------------------ teste aleatório, semente 13520240 ----
+test('teste aleatório (semente 13520240): a cria de mãe conhecida, sem data de nascimento, cadastrada numa entrada de junho reclassifica a mãe em janeiro fechado (a cria sem nascimento conta em toda data): pede PERIODO_BLOQUEADO; o estorno da entrada também', () => {
+  const s = C.montar('2026-01-10');
+  const r0 = s.ok('evento.registrar', S.entradaInicial([S.bicho({ brinco: '30', sexo: 'F', data_nascimento: '2021-01-01', data_nascimento_confianca: 'ESTIMADA' })], { event_date: S.D0 }));
+  const vaca = r0.animais[0].animal_id;
+  s.ok('preco.salvar', { campos: { escopo: 'GERAL', base: 'CABECA', valor: 400000, vigencia_inicio: '2026-01-01' } });
+  C.hoje(s, '2026-02-10');
+  s.ok('financeiro.fechamento', { acao: 'FECHAR', mes: '2026-01', justificativa: 'Conferido' }, FECHADO);
+  const jan = () => s.consulta('financeiro.patrimonio', { data: '2026-01-31', serie_meses: 0 }).por_categoria.map((x) => [x.nome, x.cabecas]);
+  const j0 = jan();
+  C.hoje(s, '2026-06-06');
+  const pedido = { tipo: 'OUTRA_ENTRADA', campos: { event_date: '2026-06-06', description: 'Doação do vizinho' }, animais: [{ sexo: 'M', castrado: false, reprodutor: false, pasto_destino_id: S.PASTOS.A, origem: 'DESCONHECIDA', brinco: '17', mae_id: vaca, mae_confianca: 'CONFIRMADA' }] };
+  const r = s.api('evento.registrar', pedido, C.TODOS);
+  assert.equal(r.ok, false, 'a vaca 30 passa a parida em 31/01 (fechado)');
+  const d = avisoDe(r);
+  assert.ok(d, JSON.stringify(r.error).slice(0, 500));
+  assert.match(d.mensagem, /^A cria de mãe conhecida que este comando cadastra, corrige ou tira do rebanho \(com ela, a mãe conta como parida desde 01\/01\/2026\) muda números do período financeiro fechado \(até 31\/01\/2026\): o patrimônio estimado por categoria em 31\/01\/2026/);
+  assert.deepEqual(jan(), j0, 'nada mudou');
+  const e = s.ok('evento.registrar', Object.assign({}, pedido, { justificativa_aviso: 'A vaca já tinha parido' }), FECHADO).event_id;
+  assert.notDeepEqual(jan(), j0);
+  const est = s.api('evento.estornar', { event_id: e, justificativa: 'Lançado errado' }, C.TODOS);
+  assert.equal(est.ok, false, 'o estorno devolve a vaca a não parida em 31/01');
+  assert.ok(avisoDe(est), JSON.stringify(est.error).slice(0, 500));
+  s.ok('evento.estornar', { event_id: e, justificativa: 'Lançado errado', justificativa_aviso: 'A doação não veio' }, FECHADO);
+  assert.deepEqual(jan(), j0);
+});
