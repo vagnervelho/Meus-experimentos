@@ -6181,8 +6181,9 @@ linhas dos registros que ele grava, estorna, corrige ou desfaz, e os das alocaç
 bloco pediu); diferindo, pede PERIODO_BLOQUEADO ("O registro que este comando mexe muda números do período financeiro fechado (até
 30/06/2027): o custo e o resultado de A1, que saiu do rebanho em 10/06/2027. …"), qualquer que seja a data do registro. Com a regra
 de 67.1, um fato posterior à saída não muda mais a passagem encerrada; a comparação pega o rateio gravado antes da composição (os dias
-recontados: o estorno da volta mudaria a parte da vendida) e o lançamento posterior ao fechamento que se aloca a quem saiu no fechado
-(o frete de julho de uma venda de junho, pela âncora da venda). Ela vem depois de `avisoDoRebanho_` em `avisosDaTrava`.
+recontados: o estorno da volta mudaria a parte da vendida; `tests/revisao4.fase4.rateio.test.js`) e qualquer outro caminho que mudasse
+as contas de quem saiu no fechado sem um registro datado nele (o teste aleatório confere a propriedade: 67.8). Ela vem depois de
+`avisoDoRebanho_` em `avisosDaTrava`.
 
 ### 67.4 A margem por arroba de uma venda passada (achados 4 e 10) — `EventService.parametrosArroba_`, `Custos.arrobasNaVenda`
 
@@ -6262,3 +6263,15 @@ Uma primeira versão do conserto (a recusa) foi escrita e desfeita: quebrava ess
   arrobas da comparação (`foraPorDesenho`): elas não dependem mais do parâmetro de hoje.
 - **As sequências fixadas** (achado 1): a volta tirada pelo estorno e pela correção para depois do período com o mês da venda fechado
   (o passo sem aceitar PERIODO_BLOQUEADO; a passagem vendida com os dias dela e o trecho da volta não alocado).
+- **A leva da etapa** (o código final): **300 sementes novas × 100 passos** (13410000 a 13410299; 4 processos de 75): 19.319 aceitos,
+  8.646 recusados, **0 falhas**. Uma leva anterior (13400000 em diante, 2 processos, interrompida depois de umas 90 sementes) acusou as
+  sementes 13400008 e 13400194 (`PERIODO:PASSAGEM_SEM_AVISO` com a política IGNORA: falso positivo do oráculo, consertado acima; as duas
+  passam com o oráculo final); a leva foi refeita com sementes novas e o oráculo final. Na leva final: as passagens encerradas no fechado
+  iguais depois de 5.381 comandos (3.105 registros, 968 correções, 941 estornos, 229 desfazeres e 138 blocos importados) e mudadas com o
+  aviso 394 vezes (8 com o aviso ignorado pela política); a passagem encerrada igual depois de um fato posterior a ela 5.219 vezes (35
+  com uma passagem posterior tirada ou fechada pelo comando — o caso que antes ficava isento); o custo por passagem de quem saiu e voltou
+  conferido com o modelo 3.004 vezes, pelos trechos gravados 317 (7 com o trecho sem passagem em D no não alocado); o não alocado numa
+  data conferido 18.271 vezes; o rateio desatualizado conferido com o modelo 16.632 vezes (38 pelos mesmos dias em outras passagens);
+  a composição gravada conferida 496 vezes (60 na correção que mantém a do original); o cadastro sem aviso com os números do fechado
+  iguais 1.051 vezes (276 pelo `config.salvar`, 163 pelo `pasto.salvar`, 64 pelo `animal.editar`, 43 pelo `categoria.salvar`). As 46
+  sementes fixas × 60 passos (no `npm test`): 1.773 aceitos, 782 recusados, 0 falhas.

@@ -3264,7 +3264,7 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
 - **A composição na base desatualizada** (achados 2, alto, e 3; 67.2): os mesmos dias em outras passagens (duas datas corrigidas pelo
   mesmo número de dias, ou a composição mexida à mão com a mesma soma) deixam o rateio desatualizado, com o alerta e o BASE_RATEIO.
 - **As passagens encerradas no fechado pela trava** (achado 1; 67.3): o comando que muda as contas de quem saiu no período fechado pede
-  PERIODO_BLOQUEADO, qualquer que seja a data dele (o rateio antigo, sem a composição; o lançamento posterior alocado a quem saiu).
+  PERIODO_BLOQUEADO, qualquer que seja a data dele (o rateio gravado antes da composição, com os dias recontados em D).
 - **A margem por arroba** (achados 4 e 10; 67.4): a venda guarda a arroba e o rendimento padrão do dia do registro
   (`parametros_arroba`; `Correcao 'VENDA.parametros_arroba'`); mudar os parâmetros depois não muda a margem de venda nenhuma.
 - **O período fechado pelo cadastro e pela importação** (achados 5, 6, 8, 11 e 12; 67.5): a categoria criada que pega animais, a posse e
@@ -3284,9 +3284,16 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
   da bateria numérica depois do `config.salvar`; as duas sequências do achado 1 fixadas em `tests/fase4.fuzz.regressoes.test.js`.
 - Testes novos, cada um escrito antes do conserto e conferido falhando no código de antes (uma cópia do `HEAD` `365b015` com os testes
   novos), pela asserção do achado: `tests/revisao4.fase4.rateio.test.js` (6), `tests/revisao4.fase4.periodo.test.js` (5) e
-  `tests/ui/revisao4.fase4.test.js` (5 de navegador, a 1280 e a 360 px). Expectativas mudadas de propósito: a tabela B com 33 valores
+  `tests/ui/revisao4.fase4.test.js` (5 de navegador, a 1280 e a 360 px); mais as duas sequências do achado 1 no teste aleatório fixo. Expectativas mudadas de propósito: a tabela B com 33 valores
   (`tests/correcao.contrato.test.js`), a frase do aviso da categoria (`tests/revisao3.fase4.telas.test.js`) e o payload da venda com
   `parametros_arroba` (`tests/venda.test.js`, também na correção).
 - Nenhuma rota nova (78), nenhum tipo de evento nem coluna nova; campo novo de payload `VENDA.parametros_arroba`. `docs/fase-0/` não
   mudou. Esta etapa não fez commit nem push.
-- Executado com o código final: RESULTADOS_AQUI
+- Teste aleatório da etapa, com o código final: **300 sementes novas × 100 passos** (13410000 a 13410299, 4 processos): 19.319 aceitos,
+  8.646 recusados, **0 falhas** (os números de cada oráculo na seção 67.8 do CONTRATOS). A leva anterior, interrompida, achou dois falsos
+  positivos do oráculo novo (a política IGNORA do aviso), consertados.
+- Executado com o código final: `npm test` **1.103 testes, 1.103 aprovados, 0 falhas** (1.253,8 s; as 46 sementes fixas × 60 passos:
+  1.773 aceitos, 782 recusados, 0 falhas). `npm run ui:check`: estática verde (página inicial montada com 370 KB de 450 KB; sob demanda,
+  Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 84 KB, Events 31 KB e Settings 41 KB, de 150 KB cada) e
+  **263 testes de navegador, 263 aprovados, 0 falhas** (596,9 s). `npm run trava:medir -- --vezes 1`: 601 comandos da base de
+  demonstração, média de 158,6 ms (p95 340,4), 28,5 s de 95,3 s na trava.
