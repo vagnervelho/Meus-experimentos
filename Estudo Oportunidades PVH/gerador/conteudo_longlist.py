@@ -1,0 +1,88 @@
+# -*- coding: utf-8 -*-
+"""Longlist: todas as ideias avaliadas na pesquisa, com veredito e decisão.
+
+Cada item: (ideia, grupo, veredito da pesquisa, decisão, motivo).
+A decisão começa com "BC" quando a ideia virou business case.
+"""
+
+LONGLIST = [
+    # ---- Dossiê 05: serviços técnicos prediais
+    ("Climatização, PMOC e refrigeração comercial", "Serviços técnicos prediais", "FORTE", "BC01",
+     "Obrigação legal (Lei 13.589/2018), calor o ano todo e 81 empresas formais pequenas (média de 3 pessoas). Escala por equipe. Pregão público tem preço predatório: foco no cliente privado."),
+    ("Empresa integrada de conformidade e manutenção predial por assinatura", "Serviços técnicos prediais", "FORTE", "BC02",
+     "Junta climatização, incêndio, elétrica e pragas num contrato mensal para condomínios, clínicas, escolas e varejo. É onde engenharia, direito e tecnologia dos sócios se somam."),
+    ("Segurança contra incêndio (projeto, instalação, manutenção e brigada)", "Serviços técnicos prediais", "MÉDIO", "BC03",
+     "Certificado do Corpo de Bombeiros vale 1 ano e gera recorrência. Faltam volume de vistorias e preços locais; recarga de extintor é commodity."),
+    ("Elétrica, subestações, SPDA, laudos NR-10/NR-12 e eficiência energética", "Serviços técnicos prediais", "MÉDIO", "BC04",
+     "Energia perto de R$ 1,00/kWh dá argumento de venda. Receita mais por projeto que recorrente; exige engenheiro eletricista."),
+    ("Manutenção predial e pequenas obras por licitação", "Serviços técnicos prediais", "MÉDIO", "BC05",
+     "Volume grande (131 órgãos, 72 mil servidores), mas margem de 5% a 10%, exigência de atestados e capital de giro pesado."),
+    ("Controle de pragas e limpeza de caixas d'água", "Serviços técnicos prediais", "MÉDIO", "BC06",
+     "Investimento baixo e recorrência real; 25 empresas com 296 empregados já atuam. Melhor como linha complementar."),
+    ("Lavanderia hospitalar e hoteleira", "Serviços técnicos prediais", "FRACO", "Descartada",
+     "A rede estadual lava internamente; planta hospitalar passa de R$ 1 milhão; demanda privada não confirmada."),
+    ("Limpeza e conservação terceirizada", "Serviços técnicos prediais", "FRACO", "Descartada",
+     "61 empresas, 2.591 empregados, margem de 3% a 7% e passivo trabalhista. R$ 1 milhão só financia o giro de cerca de 150 postos."),
+
+    # ---- Dossiê 01: regularização fundiária e ambiental
+    ("Escritório integrado de regularização rural 'porteira fechada' (fundiário + ambiental + reinserção comercial)", "Regularização fundiária e ambiental", "FORTE", "BC07",
+     "Um só cliente compra georreferenciamento, CAR, desembargo e reinserção no frigorífico. É onde engenheiros e advogados juntos valem mais."),
+    ("Consultoria ambiental, licenciamento e desembargo", "Regularização fundiária e ambiental", "FORTE", "BC08",
+     "6.033 embargos estaduais e 567 mil ha embargados pelo Ibama em Rondônia. Exige engenheiro e advogado; investimento baixo."),
+    ("Georreferenciamento, topografia e aerolevantamento com drones", "Regularização fundiária e ambiental", "MÉDIO", "BC09",
+     "Demanda real, mas o serviço de campo é commodity, o prazo legal foi para 2029 e há programa público gratuito para o pequeno produtor."),
+    ("REURB (regularização fundiária urbana) para Estado, prefeituras e loteadores", "Regularização fundiária e ambiental", "MÉDIO", "BC10",
+     "Há licitação real em Porto Velho e programa estadual ativo. Risco de recebimento do setor público."),
+    ("Compliance socioambiental e rastreabilidade bovina", "Regularização fundiária e ambiental", "MÉDIO", "BC11",
+     "Cerca de 40 mil propriedades com bloqueio comercial, mas frigoríficos oferecem o serviço de graça e a identificação individual obrigatória só aperta a partir de 2030."),
+    ("Restauração florestal, PRAD e viveiro de mudas nativas", "Regularização fundiária e ambiental", "MÉDIO", "BC12",
+     "Passivo acima de 400 mil ha, porém quem paga são poucos (fundos, BNDES, concessões) e ONGs locais já ocupam o espaço."),
+    ("Perícias, avaliações e laudos judiciais e bancários", "Regularização fundiária e ambiental", "FRACO", "Descartada",
+     "Honorário tabelado de R$ 538 a R$ 876 por laudo; atividade pessoal, não escala; avaliação bancária caminha para a automação."),
+
+    # ---- Dossiê 02: serviços ao produtor
+    ("Projetos de crédito rural, seguro rural e consórcio", "Serviços ao produtor rural", "MÉDIO", "BC13",
+     "Mercado medido (R$ 7,06 bilhões em RO em 2025), investimento baixo e bom encaixe com os sócios. Honorários não confirmados e crédito em queda em 2026."),
+    ("Pulverização agrícola com drones", "Serviços ao produtor rural", "MÉDIO", "BC14",
+     "Equilíbrio perto de R$ 39/ha contra faixa nacional de R$ 25 a R$ 80/ha. Sem preço local confirmado, o caso fica entre prejuízo e bom retorno."),
+    ("Agricultura de precisão: amostragem de solo e mapas de aplicação", "Serviços ao produtor rural", "MÉDIO", "BC15",
+     "Viável acima de 18 mil ha por ano; laboratório próprio não se paga com o volume da região."),
+    ("Calcário: entreposto e aplicação", "Serviços ao produtor rural", "MÉDIO", "BC16",
+     "Só três usinas, no sul do estado, a mais de 500 km. Demanda estimada em 230 mil t/ano no norte. Preço e frete não confirmados."),
+    ("Infraestrutura pecuária e reforma de pastagem chave na mão", "Serviços ao produtor rural", "MÉDIO", "BC17",
+     "Maior demanda medida do tema: R$ 176 milhões por ano financiados em cercas e currais no norte de RO. Concorrência informal e margem de obra."),
+    ("Silo-bolsa como serviço e armazenagem de grãos", "Serviços ao produtor rural", "FRACO", "Descartada",
+     "O déficit de armazenagem é real (75% em RO), mas o serviço captura cerca de R$ 0,67 por saca; armazém fixo não cabe em R$ 1 milhão."),
+    ("Reprodução bovina (IATF, sêmen e embriões)", "Serviços ao produtor rural", "FRACO", "Descartada",
+     "Negócio de veterinário-dono: com veterinário assalariado a conta zera."),
+    ("Corretagem de grãos e gado, hedge e originação", "Serviços ao produtor rural", "FRACO", "Descartada",
+     "Tradings compram direto; só 17% da soja usa custeio bancário; comissão disponível no norte do estado é pequena."),
+    ("Oficina móvel de máquinas agrícolas e pesadas", "Serviços ao produtor rural", "FRACO", "Descartada",
+     "O ativo é o mecânico, a margem estimada é de 13% e nenhum sócio é do ofício."),
+    ("Bioinsumos (biofábrica e revenda)", "Serviços ao produtor rural", "FRACO", "Descartada",
+     "Nenhuma evidência local de demanda; exige agrônomo, registro e capital de giro de revenda."),
+
+    # ---- Dossiê 03: produção e agroindústria
+    ("Avicultura de postura (ovos)", "Produção e agroindústria", "FORTE", "BC18",
+     "Porto Velho produz cerca de 39% dos ovos que consome (estimativa sobre dado do IBGE); ovo a R$ 7,76 a dúzia em 2025 e milho barato na porta. Precisa de financiamento (FNO)."),
+    ("Fábrica de suplementos minerais e proteinados", "Produção e agroindústria", "MÉDIO", "BC19",
+     "Mercado estimado em R$ 90 milhões por ano em Porto Velho, mas é jogo de escala e capital de giro contra marcas nacionais; equilíbrio perto de 180 t/mês."),
+    ("Engorda de tambaqui em viveiros arrendados", "Produção e agroindústria", "MÉDIO", "BC20",
+     "Margem estimada de R$ 3/kg com preço de 2025; em 2023 o preço quase zerava a conta. Risco biológico alto e nenhum sócio do ofício."),
+    ("Beneficiamento de tambaqui em cortes", "Produção e agroindústria", "MÉDIO", "BC21",
+     "Só 5% do peixe de Rondônia é processado no estado. Hipótese boa, mas sem preço de venda verificado e com investimento alto."),
+    ("Biomassa (cavaco e lenha para secadores, frigoríficos e cerâmicas)", "Produção e agroindústria", "MÉDIO", "BC22",
+     "Demanda cresce com a soja e quase não há floresta plantada no norte do estado. Nenhum preço local encontrado."),
+    ("Recria e engorda de bovinos em pasto arrendado", "Produção e agroindústria", "FRACO", "BC23 (referência)",
+     "Retorno estimado de 17% ao ano contra Selic de 13,75%, com risco de preço. Entra como referência por ser o investimento mais comum em Rondônia."),
+    ("Produção de alevinos", "Produção e agroindústria", "FRACO", "Descartada",
+     "Mercado estadual de R$ 11 milhões por ano; Porto Velho já responde por 14% dele."),
+    ("Hortaliças hidropônicas", "Produção e agroindústria", "FRACO", "Descartada",
+     "A dependência de fora é de tomate, batata e cebola, que a hidroponia não resolve; folhosas já são locais."),
+    ("Polpas de frutas e açaí", "Produção e agroindústria", "FRACO", "Descartada",
+     "Entrada fácil, muitas empresas, fruta escassa em Porto Velho e compras públicas reservadas à agricultura familiar."),
+    ("Torrefação de café robusta amazônico e chocolate", "Produção e agroindústria", "FRACO", "Descartada",
+     "Negócio de marca e gôndola; nenhuma evidência de lacuna local."),
+    ("Mandioca, banana, mel, castanha, pirarucu e mudas de cacau", "Produção e agroindústria", "FRACO", "Descartada",
+     "Nenhuma evidência forte; governo distribui mudas de cacau e o valor do cacau caiu quase pela metade em 2026."),
+]
