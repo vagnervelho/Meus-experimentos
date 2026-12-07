@@ -1,0 +1,62 @@
+# -*- coding: utf-8 -*-
+"""Casos sintéticos para testar o motor (cobrem Simples com fator R, regime 2, financiamento, sazonalidade, expansão)."""
+T = "texto de teste"
+AV = dict(complexidade=dict(regulacao=3, logistica=2, tecnologia=3, nota="n"), risco=dict(mercado=3, preco=2, regulatorio=3, execucao=3, concentracao=2, nota="n"),
+          escalabilidade=dict(replicabilidade=4, mercado=4, independencia=3, nota="n"),
+          aderencia=dict(engenharia=4, juridico=2, financas=3, dados_ia=4, gestao=4, nota="n"))
+DESC = dict(modelo=T, problema=T, publico=T, produtos=T, diferenciais=T, expansao=T)
+MERC = dict(porque_pvh=T, demanda=T, clientes=T, concorrentes=T, barreiras=T, riscos_comerciais=T)
+OPER = dict(estrutura=T, equipamentos=T, sistemas=T, fornecedores=T, papel_socios=T, especialistas=T, complexidade=T)
+IMPL = dict(etapas=T, prazo=T, primeiros_clientes=T, parcerias=T, mvp=T)
+
+CASOS = [
+    dict(cod="BC01", aba="BC01_Teste_Servico", nome="Serviço de teste (fator R, sazonal, expansão no mês 13)", segmento="Serviços ao agro", resumo="Teste do motor.",
+         descricao=DESC, mercado=MERC, fontes=[("Fonte de teste", "https://www.ibge.gov.br", "alta")], operacao=OPER,
+         pessoal=[("Piloto", 2, 3500, 3), ("Auxiliar", 2, 2200, 3), ("Piloto (2ª equipe)", 2, 3500, 13), ("Administrativo", 1, 2500, 1)],
+         socios=[("Gestor comercial", 1, 9000, 1.0, 1), ("Engenheiro responsável", 1, 9000, 0.5, 1)],
+         encargos=0.40, beneficio=450, encargo_prolabore=0.0,
+         investimento=[("Equipamentos e máquinas", "Drone agrícola com baterias e gerador", "={n_drones}*230000", 0, 4, 0.20, "nota"),
+                       ("Equipamentos e máquinas", "Segundo conjunto de drones", 230000, 13, 4, 0.30, ""),
+                       ("Veículos", "Picape 4x4 usada", 180000, 0, 5, 0.45, ""),
+                       ("Tecnologia e sistemas", "Software e notebooks", 20000, 0, 3, 0.0, ""),
+                       ("Instalações e obras", "Adequação da base", 30000, 0, 10, 0.0, ""),
+                       ("Estoque inicial", "Peças de reposição", 15000, 0, 0, 0.5, ""),
+                       ("Licenças e pré-operacional", "Registros e cursos", 12000, 0, 0, 0.0, ""),
+                       ("Marketing de lançamento", "Dias de campo", 15000, 0, 0, 0.0, "")],
+         giro=160000, contingencia_pct=0.10, fin_pct=0.0, mvp=dict(valor=350000, texto=T),
+         drivers=[("n_drones", "Drones na primeira equipe", "un", 1, "", "idx"), ("ha_dia", "Hectares por dia", "ha/dia", 70, "", "num", True),
+                  ("dias", "Dias trabalhados por mês (média anual)", "dias", 14, "", "num"), ("preco", "Preço por hectare", "R$/ha", 75.0, "", "brl2", True),
+                  ("ha_mes", "Hectares por mês na maturidade (derivado)", "ha/mês", "={n_drones}*2*{ha_dia}*{dias}", "", "num")],
+         receitas=[("Pulverização", "ha/mês", "={ha_mes}", "={preco}"), ("Mapeamento", "ha/mês", "={ha_mes}*0.3", 12.0, 7)],
+         cvar=[("Combustível e deslocamento", "vol1", 6.0, 0, ""), ("Peças e baterias", "vol1", 5.0, 1, ""), ("Comissão comercial", "rec", 0.03, 0, ""),
+               ("Processamento de imagens", "rec2", 0.10, 0, "")],
+         fixos=[("Aluguel da base", 2500, 1, ""), ("Seguro dos drones e veículo", 2200, 3, ""), ("Software", 800, 1, ""), ("Contabilidade", 900, 1, ""),
+                ("Marketing", 1500, 3, ""), ("Manutenção da picape", 1200, 3, "")],
+         tributos=dict(regime=1, anexo=6, aliq_excesso=0.17, nota="fator R"), ncg=dict(pmr=35, pme=45, pmp=20),
+         maturacao=dict(inicio=3, meses=14, nivel_inicial=0.2, crescimento=(1.0, 1.08, 1.15)),
+         sazonalidade=[1.5, 1.5, 1.3, 0.9, 0.6, 0.5, 0.5, 0.6, 0.8, 1.1, 1.3, 1.4],
+         cenarios=dict(P=dict(vol=0.75, preco=0.92, cvar=1.10, fixo=1.08, capex=1.15, atraso=4, dur=1.3), O=dict(vol=1.15, preco=1.03, cvar=0.97, fixo=0.98, capex=0.97, atraso=0, dur=0.9),
+                       justificativa=T),
+         implantacao=IMPL, riscos=[("Risco de teste", "Mitigador de teste")], avaliacao=AV),
+    dict(cod="BC02", aba="BC02_Teste_Agro", nome="Produção de teste (regime 2, financiamento, estoque)", segmento="Agro", resumo="Teste do motor.",
+         descricao=DESC, mercado=MERC, fontes=[], operacao=OPER,
+         pessoal=[("Operador", 3, 2400, 1), ("Encarregado", 1, 4200, 1)], socios=[("Gestor", 1, 8000, 0.5, 1)],
+         encargos=0.70, beneficio=400, encargo_prolabore=0.20,
+         investimento=[("Equipamentos e máquinas", "Misturador e ensacadeira", 380000, 0, 10, 0.4, ""),
+                       ("Instalações e obras", "Galpão alugado: adequação", 120000, 0, 10, 0.0, ""),
+                       ("Veículos", "Caminhão 3/4 usado", 220000, 0, 5, 0.4, ""),
+                       ("Estoque inicial", "Matéria-prima", 150000, 0, 0, 1.0, ""),
+                       ("Licenças e pré-operacional", "Registro e projeto", 30000, 0, 0, 0.0, "")],
+         giro=250000, contingencia_pct=0.08, fin_pct=0.6, mvp=dict(valor=500000, texto=T),
+         drivers=[("sacos", "Sacos por mês", "sc", 9000, "", "int", True), ("preco", "Preço por saco", "R$", 95.0, "", "brl2", True),
+                  ("mp", "Matéria-prima por saco", "R$", 66.0, "", "brl2")],
+         receitas=[("Suplemento mineral", "sacos/mês", "={sacos}", "={preco}")],
+         cvar=[("Matéria-prima e embalagem", "vol1", "={mp}", 1, ""), ("Frete de entrega", "vol1", 3.5, 0, ""), ("Comissão de vendedores", "rec", 0.04, 0, "")],
+         fixos=[("Aluguel do galpão", 9000, 1, ""), ("Energia", 3500, 1, ""), ("Responsável técnico", 3000, 1, ""), ("Demais", 4000, 1, "")],
+         tributos=dict(regime=2, anexo=1, aliq_receita=0.0565, irpj_csll=0.0228, nota="Lucro Presumido indústria"),
+         ncg=dict(pmr=45, pme=30, pmp=25), maturacao=dict(inicio=4, meses=18, nivel_inicial=0.1, crescimento=(1.0, 1.05, 1.10)),
+         sazonalidade=None,
+         cenarios=dict(P=dict(vol=0.7, preco=0.95, cvar=1.06, fixo=1.10, capex=1.15, atraso=3, dur=1.4), O=dict(vol=1.15, preco=1.02, cvar=0.98, fixo=1.0, capex=1.0, atraso=0, dur=0.9),
+                       justificativa=T),
+         implantacao=IMPL, riscos=[("Risco", "Mitigador")], avaliacao=AV, multiplo_saida=None),
+]
