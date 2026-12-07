@@ -10,7 +10,7 @@ Tudo é modelado em **R$ constantes** (sem inflação) por 60 meses: 24 meses me
 
 ## 2. Processo
 
-1. Leia o dossiê de pesquisa indicado na sua tarefa (pasta `pesquisa/`) e o arquivo `pesquisa/09_parametros_custos_precos.md` (salários, veículos, preços do agro, crédito). Use também `pesquisa/00_dados_ibge_bcb.md` e `pesquisa/04_dados_pncp_aneel.md` quando o tema pedir.
+1. Leia o dossiê de pesquisa indicado na sua tarefa (pasta `pesquisa/`) e o arquivo `pesquisa/09_parametros_custos_precos.md` (salários, veículos, preços do agro, crédito). Use também os "Fatos-chave" (linhas 9 a 37) de `pesquisa/00_dados_ibge_bcb.md` quando o tema pedir; não leia esse arquivo inteiro.
 2. Leia o caso-modelo `gerador/casos/bc01_*.py` (formato e nível de detalhe esperados).
 3. Escreva `gerador/casos/bcNN_slug.py`.
 4. Rode, dentro de `gerador/`: `python3 validar_caso.py casos/bcNN_slug.py`. Corrija todos os ERROS. Para cada AVISO: ajuste a premissa ou confirme que ela se sustenta na pesquisa.
@@ -28,7 +28,7 @@ Não faça buscas na web (a cota acabou). Trabalhe com os dossiês. O que não e
 ## 4. Escala e capital
 
 - Dimensione o negócio para caber no capital: **capital próprio ideal entre R$ 250 mil e R$ 800 mil**; nunca acima de R$ 1 milhão sem financiamento. Se o negócio natural é maior, modele a primeira fase (implantação gradual) e programe a expansão como investimento em mês futuro, paga pelo caixa.
-- `giro` (capital de giro) precisa cobrir o vale de caixa do cenário base: o validador dá ERRO se o caixa ficar negativo. Comece com 3 a 6 meses de custos fixos + folha e ajuste.
+- `giro` (capital de giro) precisa cobrir o vale de caixa do cenário base: o validador dá ERRO se o caixa ficar negativo. Comece com 3 a 6 meses de custos fixos + folha e ajuste. Exceção: se o negócio não se sustenta nem na maturidade (EBITDA ou caixa do ano 5 negativo no base), primeiro reveja escala, preço e custos dentro da faixa do dossiê; se continuar negativo, não aumente o giro sem fim: basta cobrir os 24 primeiros meses, o validador aceita com AVISO e o caso entra na planilha como não atrativo (diga isso com clareza nos textos).
 - `contingencia_pct`: 0,10 (padrão).
 - `fin_pct` (financiamento): deixe 0,0, salvo quando o capital próprio passaria de R$ 1 milhão (aí use até 0,6 da base financiável e explique).
 - `mvp`: a menor versão que testa o negócio (valor e texto).

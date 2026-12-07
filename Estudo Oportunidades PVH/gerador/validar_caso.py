@@ -133,7 +133,16 @@ def validar(c, verbose=True):
     kb, kp, ko = (r["cen"][s]["k"] for s in ("B", "P", "O"))
     R = r["cen"]["B"]["R"]
     if kb["aporte"] > 1:
-        erros.append(f"capital de giro insuficiente no cenário base: faltam R$ {brl(kb['aporte'])}. Aumente 'giro' (o caixa não pode ficar negativo no base).")
+        # negócio que não se sustenta na maturidade (EBITDA ou caixa do ano 5 negativo): o giro só precisa cobrir os 24 primeiros meses
+        estrutural = kb["ebitda_a"][4] <= 0 or kb["fcl_a"][4] <= 0
+        falta24 = max(0.0, -min(R["caixa"][:24]))
+        if not estrutural:
+            erros.append(f"capital de giro insuficiente no cenário base: faltam R$ {brl(kb['aporte'])}. Aumente 'giro' (o caixa não pode ficar negativo no base).")
+        elif falta24 > 1:
+            erros.append(f"capital de giro insuficiente nos 24 primeiros meses do cenário base: faltam R$ {brl(falta24)}. Aumente 'giro'.")
+        else:
+            avisos.append("o negócio NÃO SE SUSTENTA no cenário base (EBITDA ou caixa negativo no ano 5). Reveja escala, preço e custos dentro da faixa do dossiê; "
+                          "se continuar assim, mantenha o caso como não atrativo e diga isso com clareza em 'resumo', 'indicadores.leitura' e 'implantacao'.")
     if kb["cap_proprio"] > g["capital"] + 1:
         avisos.append(f"capital próprio de R$ {brl(kb['cap_proprio'])} supera o R$ 1 milhão: use financiamento (fin_pct), reduza a escala ou explique a implantação em fases")
     if kb["inv_total"] < 120000:
