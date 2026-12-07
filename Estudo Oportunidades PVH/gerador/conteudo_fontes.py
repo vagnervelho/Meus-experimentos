@@ -19,6 +19,6 @@ FONTES_GERAIS = [
     ("Lei Complementar 123/2006, Anexos I a V: tabelas do Simples Nacional usadas no cálculo dos tributos", "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm", "alta"),
     ("Programação Financeira do FNO 2026 (Ministério da Integração): taxa do FNO empresarial não confirmada na pesquisa; o estudo usa 10% a.a. como premissa", "https://www.gov.br/mdr/pt-br/assuntos/fundos-regionais-e-incentivos-fiscais/fundos-constitucionais-de-financiamento-fno-fne-e-fco/fundo-constitucional-de-financiamento-do-norte-fno/ProgramaoFinanceiraFNO2026.pdf", "baixa"),
     ("Conselho Monetário Nacional, Voto 57/2026: taxa de referência do FNO rural na safra 2026/2027 (7,73% a.a.)", "https://normativos.bcb.gov.br/Votos/CMN/202657/Voto_do_CMN_57_2026.pdf", "média"),
-    ("Portal Nacional de Contratações Públicas: licitações e contratos de órgãos de Rondônia (preços de referência de serviços)", "https://pncp.gov.br/app/editais", "alta"),
-    ("ANEEL, Dados Abertos: geração distribuída e tarifas da distribuidora de Rondônia", "https://dadosabertos.aneel.gov.br/", "alta"),
+    ("Portal Nacional de Contratações Públicas: licitações de órgãos de Rondônia citadas nos dossiês como referência de preço de serviços (consulta por busca, não por base completa)", "https://pncp.gov.br/app/editais", "média"),
+    ("ANEEL: tarifas da distribuidora de Rondônia e regras de geração distribuída e de abertura do mercado livre citadas no dossiê de energia (consulta por busca)", "https://dadosabertos.aneel.gov.br/", "média"),
 ]

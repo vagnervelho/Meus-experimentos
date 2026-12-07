@@ -53,10 +53,12 @@ INSTRUCOES = [
           "pesos do Dashboard: TIR base 20%, VPL esperado sobre o investimento 15%, TIR pessimista 15%, payback descontado 10%, caixa acumulado 10%, risco 10%, "
           "complexidade 5%, escalabilidade 10% e aderência às competências 5%. Os pesos são editáveis."),
     ("h", "8. COMO A PESQUISA FOI FEITA"),
-    ("p", "Dados oficiais baixados por API em 07/12/2026: IBGE (pecuária, lavouras, extrativismo, Censo Agropecuário 2017, Censo 2022, PIB municipal, cadastro de empresas), "
-          "Banco Central (crédito rural por município, Selic, IPCA), Portal Nacional de Contratações Públicas (licitações e contratos em Rondônia) e ANEEL (geração "
-          "distribuída e tarifas). Pesquisa de mercado em fontes abertas: órgãos estaduais e municipais, associações setoriais, imprensa local e nacional, anúncios e tabelas "
-          "de preços. Os dossiês completos, com todas as fontes, estão na pasta 'pesquisa' do repositório."),
+    ("p", "Etapa 1 (pesquisa e triagem): 65 ideias avaliadas em oito dossiês temáticos; cada uma recebeu veredito FORTE, MÉDIO ou FRACO (aba Longlist). Etapa 2: as "
+          "aprovadas e algumas referências (gado e imóvel para aluguel) viraram business cases."),
+    ("p", "Dados oficiais baixados por API em 07/12/2026: IBGE (pecuária, lavouras, extrativismo, Censo Agropecuário 2017, Censo 2022, PIB municipal, cadastro de empresas, "
+          "frota de veículos) e Banco Central (crédito rural por município, Selic, IPCA). Pesquisa de mercado em fontes abertas: órgãos estaduais e municipais, licitações "
+          "publicadas, ANEEL, associações setoriais, imprensa local e nacional, anúncios e tabelas de preços. Os dossiês completos, com todas as fontes, estão na pasta "
+          "'pesquisa' do repositório."),
     ("p", "Cada premissa das abas traz a origem na coluna de observação. 'ESTIMATIVA' ou 'premissa' significa conta própria, sem dado público. Números de franqueadoras e "
           "vendedores foram tratados como otimistas. Concorrentes citados são os encontrados na pesquisa; a lista não é exaustiva."),
     ("h", "9. LIMITES (leia antes de decidir)"),
