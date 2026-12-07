@@ -5,7 +5,7 @@ CASO = dict(
     cod="BC05", aba="BC05_Manutencao_Licitacao",
     nome="Manutenção predial e pequenas obras por licitação (2 contratos contínuos e 9 obras pequenas por ano)",
     segmento="Engenharia e serviços técnicos",
-    resumo="Empresa de engenharia que disputa contratos contínuos de manutenção predial e pequenas reformas de órgãos públicos em Porto Velho.",
+    resumo="Empresa de engenharia que disputa manutenção predial e pequenas reformas de órgãos públicos. No caso-base a margem não paga a estrutura: não atrativo.",
     descricao=dict(
         modelo="A empresa vence licitações e dispensas de órgãos públicos e recebe de três formas: um valor mensal por posto de trabalho residente (eletricista, "
                "encanador, pedreiro), serviços e materiais sob demanda pagos pela tabela oficial de custos de obras (SINAPI) com o desconto ofertado, e pequenas "
@@ -24,7 +24,8 @@ CASO = dict(
                      "contratos ruins e executar sem multas nem glosas.",
         expansao="Crescer dentro do Simples não ajuda: acima de R$ 1,8 milhão em 12 meses, cada real novo paga 22% de tributo no Anexo IV e a margem do contrato "
                  "some. O caminho que o dossiê aponta é usar esta linha como segunda etapa de uma empresa de serviços prediais já montada (ver BC01), que divide "
-                 "a estrutura, o engenheiro e os atestados. Fora do Simples, só com receita várias vezes maior e mais capital de giro do que o grupo tem.",
+                 "a estrutura, o engenheiro e os atestados. Simulação com 4 contratos e 15 obras por ano (R$ 3,4 milhões): o tributo sobe para 16,6% da receita e o "
+                 "prejuízo aumenta. Fora do Simples, só com receita várias vezes maior e mais capital de giro do que o grupo tem.",
     ),
     mercado=dict(
         porque_pvh="Porto Velho é capital: a administração pública é o maior empregador da cidade, com 72.139 pessoas em 131 organizações, e gera 23% do valor "
@@ -46,7 +47,8 @@ CASO = dict(
                   "de até 5% do contrato, retenção de 11% de INSS na nota e conta vinculada para provisões trabalhistas (regras a conferir pelo advogado do grupo).",
         riscos_comerciais="Margem fina: um erro de planilha, uma repactuação negada ou uma glosa zera o lucro do contrato. Aventureiros derrubam o preço nos pregões. "
                           "Atraso de pagamento consome o giro (uma empresa de Rondônia ficou dois meses sem receber de um órgão federal em Roraima). Um contrato "
-                          "perdido na renovação tira 30% da receita de uma vez.",
+                          "perdido na renovação tira 30% da receita de uma vez. No caso-base faltam cerca de R$ 115 mil por ano para pagar a estrutura: o "
+                          "empate exige preço de posto perto de 2,85 vezes o salário, acima da faixa de 2,3 a 2,6 usada como referência.",
     ),
     fontes=[
         ("IBGE, cadastro de empresas 2024: 131 órgãos públicos com 72.139 pessoas ocupadas em Porto Velho; 431 construtoras de edifícios e 358 empresas de engenharia",
@@ -93,8 +95,9 @@ CASO = dict(
                      "isso o salário deles está nos custos variáveis (por posto faturado) e o quadro abaixo traz só a contagem e os benefícios.",
     ),
     pessoal=[
-        ("Mestre de obras (equipe própria de reformas)", 1, 3500, 4, "ESTIMATIVA: acima do técnico de edificações em RO (R$ 2.528, CAGED 2026)"),
-        ("Servente de obras", 1, 1741, 4, "CAGED RO, jan/2026"),
+        ("Mestre de obras (equipe própria de reformas)", 1, 3500, 8,
+         "ESTIMATIVA: acima do técnico de edificações em RO (R$ 2.528, CAGED 2026). Entra quando há obra todo mês; antes disso, só empreiteiros"),
+        ("Servente de obras", 1, 1741, 13, "CAGED RO, jan/2026. Entra com o primeiro contrato contínuo"),
         ("Oficiais residentes do contrato 1 (aqui só contagem e benefícios)", 6, 0, 13,
          "Salário e encargos destes postos estão nos custos variáveis (R$ por posto faturado): entram e saem com o contrato"),
         ("Oficiais residentes do contrato 2 (aqui só contagem e benefícios)", 6, 0, 20, "Idem"),
@@ -120,7 +123,7 @@ CASO = dict(
         ("Licenças e pré-operacional", "Caixa preso em conta vinculada do contrato 2", 20000, 20, 0, 1.0, ""),
         ("Marketing de lançamento", "Portfólio técnico, site e visitas a órgãos e a clientes privados", 6000, 0, 0, 0.0, ""),
     ],
-    giro=700000, contingencia_pct=0.10, fin_pct=0.0,
+    giro=640000, contingencia_pct=0.10, fin_pct=0.0,
     mvp=dict(valor=300000, texto="Um ano só de obras pequenas (dispensas eletrônicas e clientes privados), com o engenheiro em meio período, o mestre de obras e a "
                                "picape. Testa se a empresa consegue atestados e se a margem real das obras passa de 8% antes do pró-labore. Só depois disso "
                                "assumir contrato com postos, que é onde o giro e o passivo trabalhista crescem."),
@@ -192,7 +195,8 @@ CASO = dict(
     implantacao=dict(
         etapas="Mês 0: abrir a empresa, registrar no CREA-RO, cadastrar nos sistemas de fornecedores da União, do Estado e da Prefeitura, comprar a picape e o "
                "ferramental. Meses 1 a 3: mapear editais, montar a planilha de custos padrão e fazer as primeiras propostas de dispensa. Meses 4 a 12: executar "
-               "obras pequenas públicas e privadas e registrar os atestados. Mês 13 em diante: disputar contratos contínuos com postos.",
+               "obras pequenas públicas e privadas e registrar os atestados. Mês 13 em diante: disputar contratos contínuos com postos. Aviso: no caso-base "
+               "o negócio não se sustenta nem maduro (EBITDA negativo todos os anos). Só faz sentido como segunda etapa de uma empresa predial já montada.",
         prazo="A empresa fica pronta para propor em 60 a 90 dias. O prazo que importa é outro: 12 a 24 meses até ter atestados para o primeiro contrato contínuo. "
               "Entre a medição e o pagamento passam cerca de 60 dias.",
         primeiros_clientes="Dispensas eletrônicas de pequeno valor, onde o atestado pesa menos; reformas para empresas, clínicas e condomínios conhecidos dos sócios, "
