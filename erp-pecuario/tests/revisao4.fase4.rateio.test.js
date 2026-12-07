@@ -80,7 +80,10 @@ test('achado 1, a volta corrigida para depois do período (05/08) com junho fech
   assert.equal(pastoB(s, '2027-06-01', '2027-07-31', '2027-08-06').nao_alocado, 17854);
 });
 
-test('achado 1, a trava: o rateio por dias gravado antes da composição (os dias contados como em D) muda a passagem vendida no estorno da volta; com junho fechado, o estorno de julho pede PERIODO_BLOQUEADO', () => {
+// Expectativa mudada de propósito na rodada 5 (achado 9; CONTRATOS, seção 68.4): antes, o rateio sem a composição punha na passagem
+// vendida os dias depois da volta estornada (R$ 312,44), e a trava pedia o aviso por isso; agora esses dias ficam sem passagem (custeio
+// não alocado de D), a passagem vendida fica com os 9 dias dela, nenhum número de junho muda e o estorno de julho não pede o aviso.
+test('achado 1, a trava: o rateio por dias gravado antes da composição (os dias contados como em D): o estorno da volta não muda a passagem vendida (os dias depois da saída ficam sem alocar); com junho fechado, o estorno de julho não pede PERIODO_BLOQUEADO', () => {
   const k = voltaERateio();
   const { s, id } = k;
   // O rateio gravado antes da composição (a regra da rodada 2: os dias recontados em D).
@@ -93,14 +96,12 @@ test('achado 1, a trava: o rateio por dias gravado antes da composição (os dia
   fecharJunho(s);
   s.hoje('2027-08-05');
   const r = s.api('evento.estornar', { event_id: k.volta.event_id, justificativa: 'Não voltou' }, []);
-  assert.equal(r.ok, false, 'o estorno muda o custo e o resultado de quem saiu em junho (fechado): pede o aviso');
-  const d = (r.error.details || []).find((x) => x.codigo === 'PERIODO_BLOQUEADO');
-  assert.ok(d, JSON.stringify(r.error).slice(0, 600));
-  assert.match(d.mensagem, /saiu do rebanho em 10\/06\/2027/);
-  assert.deepEqual(passagensDe(s, id.A1, '2027-08-05').map((x) => x.alimentacao), [13390, 17854], 'nada mudou');
-  const ok = s.api('evento.estornar', { event_id: k.volta.event_id, justificativa: 'Não voltou', justificativa_aviso: 'Conferido: o aluguel de julho não é dele' }, C.TODOS.concat(['PERIODO_BLOQUEADO']));
-  assert.equal(ok.ok, true, String(JSON.stringify(ok.error)).slice(0, 600));
-  C.semErro(s, 'estorno com o aviso');
+  assert.equal(r.ok, true, 'o estorno de julho não muda o custo nem o resultado de quem saiu em junho (fechado): ' + String(JSON.stringify(r.error)).slice(0, 600));
+  C.semErro(s, 'estorno da volta');
+  assert.deepEqual(passagensDe(s, id.A1, '2027-08-05').map((x) => [x.entrada, x.saida, x.alimentacao, x.resultado]), [['2027-05-01', '2027-06-10', 13390, 86610]], 'a passagem vendida fica com os 9 dias dela');
+  const p = pastoB(s, '2027-06-01', '2027-07-31', '2027-08-05');
+  assert.equal(p.nao_alocado, 17854, 'os 12 dias depois da saída, que em D não estão em passagem nenhuma: custeio não alocado');
+  assert.equal(p.alocado + p.nao_alocado, p.custo, 'nenhum centavo criado nem perdido');
 });
 
 // ------------------------------------------------------------------ achado 7 ----

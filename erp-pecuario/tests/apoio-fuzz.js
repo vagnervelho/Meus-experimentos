@@ -7364,6 +7364,8 @@ function rodar(semente, passos) {
   const r5 = aleatorio((semente ^ 0x27d4eb2f) >>> 0);
   // Revisão da Fase 4, rodada 3: as interações da rodada, num gerador à parte.
   const r6 = aleatorio((semente ^ 0x165667b1) >>> 0);
+  // Revisão da Fase 4, rodada 5 (achado 9): o rateio por dias sem a composição (o legado), num gerador à parte.
+  const r7 = aleatorio((semente ^ 0x85ebca6b) >>> 0);
   const log = [];
   const stats = { aceitos: 0, recusados: 0, porRotulo: {}, porEvento: {} };
   let t = tabelas(sis);
@@ -7398,6 +7400,7 @@ function rodar(semente, passos) {
     nomear(sis, k, t, ex.depoisT);
     memorizar(sis, k, cmd, ex.r, estado(t), ex.S);
     t = ex.depoisT;
+    if (escolherLegado(sis, estado(t), r7, cmd, ex.r)) { log[log.length - 1].legado = true; t = tabelas(sis); }
   }
   return { semente, opcoes, comandos: log, falha: null, stats };
 }
@@ -7454,6 +7457,7 @@ function reproduzir(opcoes, comandos, sisFora) {
     nomear(sis, c.k, t, ex.depoisT);
     if (ex.r) memorizar(sis, c.k, cmd, ex.r, estado(t), ex.S);
     t = ex.depoisT;
+    if (c.legado && ex.r && ex.r.ok && ex.r.data && ex.r.data.event_id && apagarComposicao(sis, ex.r.data.event_id)) t = tabelas(sis);
   }
   return null;
 }
@@ -7480,6 +7484,61 @@ function encolher(opcoes, comandos, assinatura, limite) {
     }
   }
   return { comandos: atual, tentativas };
+}
+/**
+ * Revisão da Fase 4, rodada 5 (achado 9): o rateio por dias gravado antes da composição (a base de uma implantação anterior à rodada 3,
+ * ou a composição apagada à mão, que a integridade aceita), num gerador à parte (`r7`: as sequências das sementes não mudam): logo
+ * depois de um rateio por dias aceito (o registro ou a correção; fora o escopo CATEGORIA, cuja conta o modelo não sabe), às vezes a
+ * composição sai do payload, como a planilha guardaria o rateio antigo. Naquele instante os números são os mesmos (os dias contados
+ * hoje são os da composição); daí em diante, o modelo das linhas cruas confere o rateio antigo pela regra dele
+ * (`partesLegadoModelo`): os dias como em D, e os que faltam fora de toda passagem no não alocado de D. A marca `legado` fica no
+ * comando, para a repetição e o encolhimento. true quando apagou.
+ */
+function escolherLegado(sis, S, r7, cmd, r) {
+  if (!r || !r.ok || !/^evento\.(registrar|corrigir)$/.test(cmd.rota) || (r.meta && (r.meta.duplicado || r.meta.semAlteracao)) || !r.data || !r.data.event_id) return false;
+  const linha = S.t.RATEIOS.find((x) => x.event_id === r.data.event_id);
+  if (!linha || !porDiasModelo(S, linha) || linha.escopo_tipo === 'CATEGORIA' || !linha.periodo_inicio || !linha.periodo_fim) return false;
+  if (r7() >= 0.3) return false;
+  if (!apagarComposicao(sis, r.data.event_id)) return false;
+  contar('rateio legado: composição apagada (o rateio antigo)');
+  return true;
+}
+/**
+ * Apaga a composição do payload do evento RATEIO na planilha (a edição à mão, sem comando: a versão dos dados não muda). Os retratos
+ * guardados de um passo para o outro (a viagem no tempo, as visões, os custos e as passagens) são refeitos no próximo passo. true quando
+ * havia composição.
+ */
+function apagarComposicao(sis, eventId) {
+  const banco = sis.banco();
+  const m = sis.gas.planilhas.matriz(banco, 'EVENTOS');
+  const cab = m[0];
+  const ip = cab.indexOf('event_id');
+  const ij = cab.indexOf('payload_json');
+  const i = m.findIndex((l, n) => n > 0 && l[ip] === eventId);
+  if (i < 1 || ij < 0) return false;
+  const pj = typeof m[i][ij] === 'string' ? JSON.parse(m[i][ij] || 'null') : m[i][ij];
+  if (!pj || typeof pj !== 'object' || !pj.composicao_dias) return false;
+  delete pj.composicao_dias;
+  sis.gas.planilhas.gravar(banco, 'EVENTOS', i + 1, ij + 1, [[JSON.stringify(pj)]]);
+  sis.tempo = null;
+  sis.retratoVisoes = null;
+  sis.retratoCustos = null;
+  sis.retratoPassagens = null;
+  sis.retratoPassagensAntes = null;
+  return true;
+}
+/** Os animais com alocação de um rateio por dias sem a composição (o antigo), em qualquer rateio do lançamento. */
+function animaisDoLegado(S) {
+  const legados = new Set();
+  S.t.RATEIOS.forEach((r) => {
+    if (!porDiasModelo(S, r)) return;
+    const e = S.ev.get(r.event_id) || {};
+    const pj = typeof e.payload_json === 'string' ? JSON.parse(e.payload_json || 'null') : e.payload_json;
+    if (!pj || !pj.composicao_dias) legados.add(r.rateio_id);
+  });
+  const out = new Set();
+  if (legados.size) S.t.ALOCACOES_FINANCEIRAS.forEach((a) => { if (legados.has(a.rateio_id)) out.add(a.animal_id); });
+  return out;
 }
 function relatorio(r, minimo) {
   return 'FUZZ: semente ' + r.semente + ' (opções ' + JSON.stringify(r.opcoes) + ') falhou no passo ' + r.k + ' [' + r.falha.assinatura + ']: ' + r.falha.mensagem +
@@ -9150,10 +9209,14 @@ function oraculoPassagemEncerrada(sis, cmd, r, A, S, gravou, dv0) {
   // Revisão da Fase 4, rodada 4 (achado 1): sem isenção. O trecho da composição que não cai em passagem nenhuma do animal em D e a
   // alocação de um dia fora da passagem encerrada são custeio não alocado de D (Conciliacao.partesDaAlocacao): nunca vão para a passagem
   // encerrada antes do dia deles, e o comando que tira uma passagem posterior (o estorno da volta) não muda a encerrada.
+  // O rateio por dias sem a composição (o antigo: revisão da Fase 4, rodada 5, achado 9) conta os dias como em D (a regra da rodada 2):
+  // um fato posterior muda a conta dos dias de quem tem alocação dele; fica fora desta propriedade (o modelo o confere).
+  const legado = animaisDoLegado(S);
   antes.mapa.forEach((v, chave) => {
     if (out.length >= 2) return;
     const [id, , saida] = chave.split('|');
     if (!(saida < desde)) return;
+    if (legado.has(id)) { contar('passagem encerrada: fora, com rateio sem a composição (os dias como em D)'); return; }
     const doAnimal = Array.from(antes.mapa.keys()).filter((k) => k.split('|')[0] === id);
     if (doAnimal.some((k) => !agora.mapa.has(k)) || (antes.abertas.get(id) || []).some((k) => !(agora.abertas.get(id) || []).includes(k))) contar('passagem encerrada: a mesma com uma passagem posterior tirada ou fechada pelo comando');
     const w = agora.mapa.get(chave);
@@ -9340,6 +9403,64 @@ function passagemDoTrechoModelo(ps, t, D) {
   for (let j = 0; j < ps.length; j++) if (ps[j].entrada.data > t[0] && ps[j].entrada.data <= ultimo) return j;
   return -1;
 }
+/**
+ * O rateio por dias sem a composição gravada (o antigo, ou com ela apagada à mão: o gerador `legado`) pelo modelo das linhas cruas
+ * (revisão da Fase 4, rodada 5, achado 9; a regra de Conciliacao.partesPorDias sem a composição): os dias do animal no escopo contados
+ * como em D (as estadas das linhas com data até D), cada estada na passagem em D em que começou; os dias da base gravada que faltam
+ * nessa conta ficam sem passagem até o número de dias do período fora de toda passagem em D (a volta estornada), e o resto deles vai
+ * para as passagens pelos dias do período em que cada uma tem o animal fora do escopo (o animal em outro pasto), pelo maior resto (no
+ * empate, a de mais dias e a primeira). {cand, dias, sem}, ou null quando a alocação vai inteira para a passagem da regra de um dia só
+ * (uma passagem só, ou nenhum dia achado, sem dia fora de passagem; ou nada a repartir). O escopo CATEGORIA fica de fora (o modelo não
+ * sabe a categoria; o gerador não apaga a composição dele).
+ */
+function partesLegadoModelo(S, r, a, ps, D) {
+  const ini = r.periodo_inicio;
+  const fim = r.periodo_fim;
+  const depois = somaDias(fim, 1);
+  const marco = S.marco || D0;
+  const de = ini > marco ? ini : marco;
+  const diff = (x, y) => Math.round((Date.parse(y) - Date.parse(x)) / 86400000);
+  const cand = ps.filter((p) => p.entrada.data <= fim && !(p.saida && p.saida.data <= D && p.saida.data <= ini));
+  const dias = cand.map(() => 0);
+  let item = false;
+  estadasModeloAte(S, a.animal_id, D).forEach((x) => {
+    if (r.escopo_tipo === 'PASTO' && x.pasto !== r.escopo_ref) return;
+    const i0 = x.ini > de ? x.ini : de;
+    const f0 = x.fim === null || x.fim > depois ? depois : x.fim;
+    if (!(i0 < f0)) return;
+    item = true;
+    for (let k = cand.length - 1; k >= 0; k--) {
+      const p = cand[k];
+      if (p.entrada.data <= i0 && (!(p.saida && p.saida.data <= D) || i0 < p.saida.data)) { dias[k] += diff(i0, f0); return; }
+    }
+  });
+  const achados = dias.reduce((t, x) => t + x, 0);
+  const base = typeof a.base_valor === 'number' && a.base_valor > 0 ? Math.round(a.base_valor) : 0;
+  const falta = base > achados ? base - achados : 0;
+  const cob = cand.map((p) => {
+    const i0 = p.entrada.data > ini ? p.entrada.data : ini;
+    const f0 = p.saida && p.saida.data <= D && p.saida.data < depois ? p.saida.data : depois;
+    return i0 < f0 ? diff(i0, f0) : 0;
+  });
+  const fora = diff(ini, depois) - cob.reduce((t, x) => t + x, 0);
+  const sem = falta < fora ? falta : Math.max(fora, 0);
+  if (!sem && (cand.length < 2 || !item)) return null;
+  if (falta > sem) {
+    const folga = cob.map((c, k) => Math.max(c - dias[k], 0));
+    const tot = folga.reduce((t, x) => t + x, 0);
+    const n = falta - sem;
+    if (tot) {
+      const partes = folga.map((w, k) => ({ k, w, q: Math.floor((n * w) / tot), resto: (n * w) % tot }));
+      let sobra = n - partes.reduce((t, x) => t + x.q, 0);
+      partes.filter((x) => x.w > 0).sort((x, y) => y.resto - x.resto || y.w - x.w || x.k - y.k).forEach((x) => { if (sobra > 0) { x.q += 1; sobra -= 1; } });
+      partes.forEach((x) => { dias[x.k] += x.q; });
+      contar('rateio legado: dias que faltam dentro das passagens (modelo)');
+    }
+  }
+  if (!(dias.reduce((t, x) => t + x, 0) + sem)) return null;
+  if (sem) contar('rateio legado: dias fora de toda passagem no não alocado (modelo)');
+  return { cand, dias, sem };
+}
 /** O valor `v` repartido pelos dias de cada passagem e a parte sem passagem (o último balde), pelo maior resto (Conciliacao.repartir_). */
 function repartirComSemModelo(dias, sem, v) {
   const ds = dias.concat(sem > 0 ? [sem] : []);
@@ -9368,7 +9489,12 @@ function naoAlocadoModelo(S, F, f, r, a, D) {
   if (ps.some((p) => p.entrada.ev === ancora || (p.saida && p.saida.ev === ancora))) return 0;
   if (porDiasModelo(S, r) && r.periodo_inicio && r.periodo_fim) {
     const gravados = trechosGravados(S, r, a.animal_id, a.base_valor);
-    if (!gravados) return 0;
+    if (!gravados) {
+      // O rateio sem a composição (rodada 5, achado 9): os dias que faltam fora de toda passagem em D são não alocado de D.
+      if (r.escopo_tipo === 'CATEGORIA') return 0;
+      const lg = partesLegadoModelo(S, r, a, ps, D);
+      return lg ? repartirComSemModelo(lg.dias, lg.sem, v).sem : 0;
+    }
     const dias = ps.map(() => 0);
     let sem = 0;
     gravados.forEach((t) => { const k2 = passagemDoTrechoModelo(ps, t, D); if (k2 < 0) sem += t[1]; else dias[k2] += t[1]; });
@@ -9444,34 +9570,16 @@ function custoPorPassagemModelo(S, D) {
         return;
       } else if (!gravados && porDiasModelo(S, r) && r.periodo_inicio && r.periodo_fim) {
         if (r.escopo_tipo === 'CATEGORIA') { fora.add(a.animal_id); return; }
-        const cand = ps.filter((p) => p.entrada.data <= r.periodo_fim && !(p.saida && p.saida.data <= D && p.saida.data <= r.periodo_inicio));
-        if (cand.length >= 2) {
-          const de = r.periodo_inicio > marco ? r.periodo_inicio : marco;
-          const depois = somaDias(r.periodo_fim, 1);
-          const dias = cand.map(() => 0);
-          estadasModeloAte(S, a.animal_id, D).forEach((x) => {
-            if (r.escopo_tipo === 'PASTO' && x.pasto !== r.escopo_ref) return;
-            const i0 = x.ini > de ? x.ini : de;
-            const f0 = x.fim === null || x.fim > depois ? depois : x.fim;
-            if (!(i0 < f0)) return;
-            const n = Math.round((Date.parse(f0) - Date.parse(i0)) / 86400000);
-            for (let k2 = cand.length - 1; k2 >= 0; k2--) {
-              const p = cand[k2];
-              const aberta = !(p.saida && p.saida.data <= D);
-              if (p.entrada.data <= i0 && (aberta || i0 < p.saida.data)) { dias[k2] += n; return; }
-            }
-          });
-          const total = dias.reduce((t, x) => t + x, 0);
-          const com = dias.filter((x) => x > 0).length;
-          if (total && com >= 2) {
-            const partes = cand.map((p, k2) => ({ p, k2, d: dias[k2], q: Math.floor((v * dias[k2]) / total), resto: (v * dias[k2]) % total }));
-            let sobra = v - partes.reduce((t, x) => t + x.q, 0);
-            partes.filter((x) => x.d > 0).sort((x, y) => y.resto - x.resto || y.d - x.d || x.k2 - y.k2).forEach((x) => { if (sobra > 0) { x.q += 1; sobra -= 1; } });
-            partes.filter((x) => x.d > 0).forEach((x) => somar(x.p, x.q));
-            contar('custos em D: rateio por dias repartido entre passagens (modelo)');
-            return;
-          }
-          if (total && com === 1) { somar(cand[dias.findIndex((x) => x > 0)], v); return; }
+        // O rateio sem a composição (o antigo, ou com ela apagada: revisão da Fase 4, rodada 5, achado 9): os dias contados como em D,
+        // cada estada na passagem em que começou; os dias que faltam fora de toda passagem em D ficam sem passagem (não alocado de D).
+        const lg = partesLegadoModelo(S, r, a, ps, D);
+        if (lg) {
+          const rp = repartirComSemModelo(lg.dias, lg.sem, v);
+          rp.partes.forEach((q, k2) => { if (q) somar(lg.cand[k2], q); });
+          contar('custos em D: rateio por dias sem a composição pelos dias em D (modelo)');
+          if (rp.sem) contar('custos em D: rateio sem a composição com dias fora de toda passagem no não alocado (modelo)');
+          if (lg.dias.filter((x) => x > 0).length >= 2) contar('custos em D: rateio por dias repartido entre passagens (modelo)');
+          return;
         }
       }
       const ref = r.data_base || r.periodo_fim || f.data_competencia;

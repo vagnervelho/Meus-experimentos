@@ -66,6 +66,10 @@
  * novos conferem o fluxo de caixa, os títulos e o saldo observado numa data passada pelo modelo das linhas cruas, o custeio não
  * alocado e o demonstrativo numa data passada, e que todo rateio da cadeia só dá custo a animal que existe.
  *
+ * Revisão da Fase 4, rodada 5 (CONTRATOS, seção 68.7): num gerador à parte, o rateio por dias recém-aceito às vezes perde a composição
+ * na planilha (o rateio antigo, gravado antes dela); o modelo das linhas cruas confere o custo por animal, por passagem e o não alocado
+ * dele pela regra do rateio antigo (os dias como em D, os que faltam fora de toda passagem no não alocado de D).
+ *
  * Em falha, o teste imprime a semente e a sequência mínima (encolhida automaticamente), pronta para virar um caso de
  * tests/fase2.fuzz.regressoes.test.js (ou de tests/fase3.fuzz.regressoes.test.js).
  *

@@ -289,9 +289,10 @@ var Conciliacao = (function () {
    * desatualizado (o alerta BASE_RATEIO) e só um rateio novo reparte de outro jeito. O rateio gravado antes da composição (sem ela)
    * conta os dias como em D (Timeline.diasPermanencia sobre as linhas do animal com data até D), cada estada na passagem em que
    * começou (a regra da rodada 2); os dias da base gravada que faltam nessa conta ficam sem passagem até o número de dias do período
-   * fora de toda passagem em D (a volta estornada: os dias depois da saída), e o resto deles continua das passagens (o animal em outro
-   * pasto pela transferência lançada depois do rateio: estava no rebanho; rodada 5, achado 9). Sem a composição não se sabe em que dias
-   * estava a base: com as duas causas juntas, a conta é a melhor estimativa. null quando não há o que repartir: outro critério, o
+   * fora de toda passagem em D (a volta estornada: os dias depois da saída), e o resto deles continua das passagens, pelos dias do
+   * período em que cada uma tem o animal fora do escopo (o animal em outro pasto pela transferência lançada depois do rateio: estava no
+   * rebanho; rodada 5, achado 9). Sem a composição não se sabe em que dias estava a base: com as duas causas juntas, a conta é a melhor
+   * estimativa. null quando não há o que repartir: outro critério, o
    * lançamento do histórico, o registro de negócio que abre ou fecha a passagem (a regra de `passagemNaLista`) e, no rateio sem a
    * composição, uma passagem só (ou nenhum dia achado) sem dia faltando.
    * Senão [{passagem (ou null: o não alocado de D), a: {animal_id, valor (a parte), base (os dias da parte), base_animal,
@@ -327,18 +328,19 @@ var Conciliacao = (function () {
     });
     // Os dias da base gravada que faltam na recontagem em D (revisão da Fase 4, rodada 5, achado 9). Os que caem fora de toda passagem
     // do animal em D (a volta estornada) ficam sem passagem — custeio não alocado de D, como na composição —, nunca na passagem
-    // encerrada: no máximo os dias do período fora das passagens. Os que caem dentro de uma passagem (o animal em outro pasto ou em
-    // outra categoria por um fato lançado depois do rateio, que o deixa desatualizado) continuam das passagens, pelos dias achados de
-    // cada uma (sem dia achado, pelos dias do período em cada uma): sem rateio novo, nada sai do animal que estava no rebanho. Com uma
-    // passagem só e nada sem passagem, a alocação inteira vai para ela (a regra de `passagemNaLista`).
+    // encerrada: no máximo os dias do período fora das passagens. O resto deles cai dentro de uma passagem (o animal em outro pasto ou
+    // em outra categoria por um fato lançado depois do rateio, que o deixa desatualizado) e continua das passagens, pelos dias do
+    // período em que cada uma tem o animal fora do escopo: sem rateio novo, nada sai do animal que estava no rebanho, e a passagem que
+    // tem todos os dias dela contados não recebe dia de outra. Com uma passagem só e nada sem passagem, a alocação inteira vai para ela
+    // (a regra de `passagemNaLista`).
     var achados = dias.reduce(function (t, x) { return t + x; }, 0);
     var base = typeof a.base === 'number' && isFinite(a.base) && a.base > 0 ? Math.round(a.base) : 0;
     var falta = base > achados ? base - achados : 0;
     var cobertos = diasDasPassagens_(cand, ini, fim, D);
-    var fora = Utils.diasNoIntervalo(ini, fim) - cobertos.reduce(function (t, x) { return t + x; }, 0);
+    var fora = (ini <= fim ? Utils.diasNoIntervalo(ini, fim) : 0) - cobertos.reduce(function (t, x) { return t + x; }, 0);
     var sem = falta < fora ? falta : fora > 0 ? fora : 0;
     if (!sem && (cand.length < 2 || !item)) return null;
-    if (sem && falta > sem) dias = somarPeloMaiorResto_(dias, falta - sem, achados ? dias : cobertos);
+    if (falta > sem) dias = somarPeloMaiorResto_(dias, falta - sem, cobertos.map(function (c, k) { return c > dias[k] ? c - dias[k] : 0; }));
     return repartir_(cand, dias, a, sem);
   }
   /** Os dias do período [ini, fim] em cada passagem em D (a passagem fechada em D vai até a véspera da saída). */
@@ -351,8 +353,8 @@ var Conciliacao = (function () {
     });
   }
   /**
-   * `dias` com `n` dias a mais repartidos pelos `pesos`, pelo maior resto (no empate, o peso maior e depois o primeiro), sem criar nem
-   * perder dia; sem peso, `dias` como está.
+   * `dias` com `n` dias a mais repartidos pelos `pesos` (os dias do período em cada passagem com o animal fora do escopo), pelo maior
+   * resto (no empate, o peso maior e depois o primeiro), sem criar nem perder dia; sem peso, `dias` como está.
    */
   function somarPeloMaiorResto_(dias, n, pesos) {
     var tot = pesos.reduce(function (t, x) { return t + x; }, 0);

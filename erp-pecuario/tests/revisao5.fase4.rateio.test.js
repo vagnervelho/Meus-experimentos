@@ -145,6 +145,40 @@ test('achado 9 (o limite do conserto): no rateio por dias SEM a composição, os
   C.semErro(s, 'depois da transferência');
 });
 
+test('achado 9 (o limite do conserto): no rateio por dias SEM a composição, os dias que faltam dentro da passagem da volta (a transferência dela lançada depois do rateio) não vão para a passagem vendida, que tem todos os dias dela contados', () => {
+  const s = C.montar('2027-05-01');
+  const viz = s.ok('parceiro.salvar', { campos: { nome: 'Vizinho', tipos: 'ARRENDADOR' } }).partner_id;
+  s.ok('pasto.salvar', { pasture_id: S.PASTOS.B, campos: { posse: 'ARRENDADO', arrendador_id: viz, area_hectares: 20 }, justificativa: 'Arrendado' });
+  const forn = s.ok('parceiro.salvar', { campos: { nome: 'Recriador', tipos: 'FORNECEDOR' } }).partner_id;
+  const comp = s.ok('parceiro.salvar', { campos: { nome: 'Frigo', tipos: 'COMPRADOR' } }).partner_id;
+  const cp = s.ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2027-05-01', partner_id: forn, pasto_destino_id: S.PASTOS.B, modalidade: 'CABECA', preco_unitario: 300000, valor_animais: 600000 }, animais: [g('A1'), g('A2')], parcelas: [{ data_vencimento: '2027-05-01' }] });
+  const id = Object.fromEntries(cp.animais.map((a) => [a.brinco, a.animal_id]));
+  s.hoje('2027-06-10');
+  s.ok('evento.registrar', { tipo: 'VENDA', campos: { event_date: '2027-06-10', partner_id: comp, finalidade: 'ABATE', modalidade: 'CABECA', preco_unitario: 400000, valor_bruto: 400000 }, animais: [{ animal_id: id.A1 }], parcelas: [{ data_vencimento: '2027-06-10' }] });
+  s.hoje('2027-06-12');
+  s.ok('evento.registrar', { tipo: 'OUTRA_ENTRADA', campos: { event_date: '2027-06-12', description: 'Voltou do comprador' }, animais: [{ animal_id: id.A1, pasto_destino_id: S.PASTOS.B }] }, C.TODOS);
+  s.hoje('2027-07-01');
+  const l = s.ok('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2027-06-01', conta_id: s.conta('ARRENDAMENTO_PASTO'), valor: 60000, pasture_id: S.PASTOS.B, partner_id: viz, competencia_inicio: '2027-06-01', competencia_fim: '2027-06-30', descricao: 'Arrendamento junho' }, parcelas: [{ data_vencimento: '2027-06-05', pago_em: '2027-06-05' }] });
+  const F = s.finDo(l.event_id)[0].financial_id;
+  const rat = s.ok('evento.registrar', { tipo: 'RATEIO', campos: { event_date: '2027-07-01', financial_id: F } });
+  const ev = s.tabela('EVENTOS').find((e) => e.event_id === rat.event_id);
+  const pj = JSON.parse(JSON.stringify(ev.payload_json));
+  delete pj.composicao_dias;
+  s.editar('EVENTOS', ev.event_id, 'payload_json', JSON.stringify(pj));
+  C.semErro(s, 'o rateio sem a composição');
+  const passagens = () => s.consulta('financeiro.custosAnimal', { situacao: 'TODOS' }).itens.filter((x) => x.animal_id === id.A1).sort((a, b) => (a.entrada.data < b.entrada.data ? -1 : 1)).map((x) => x.alimentacao);
+  const antes = passagens();
+  assert.equal(antes.length, 2);
+  // A1 foi para o Pasto A em 20/06, na passagem da volta (lançado em 05/07): faltam 11 dias de A1 no Pasto B, todos dentro dela.
+  s.hoje('2027-07-05');
+  s.ok('evento.registrar', { tipo: 'TRANSFERENCIA', campos: { event_date: '2027-06-20', pasto_origem_id: S.PASTOS.B, pasto_destino_id: S.PASTOS.A }, animais: [{ animal_id: id.A1 }] }, C.TODOS);
+  const depois = passagens();
+  assert.equal(depois[0], antes[0], 'a passagem vendida fica com os 9 dias dela: os dias que faltam não são dela');
+  const p = s.consulta('financeiro.custosAnimal', { visao: 'PASTOS', de: '2027-06-01' }).pastos.find((x) => x.pasture_id === S.PASTOS.B);
+  assert.equal(p.alocado + p.nao_alocado, p.custo, 'nenhum centavo criado nem perdido');
+  C.semErro(s, 'depois da transferência');
+});
+
 // ------------------------------------------------------------------ achado 12 ----
 test('achado 12: a lista dos lançamentos diz a data em que o alocado e o sem alocar foram contados (o "até" do filtro, ou hoje); o detalhe, a de hoje', () => {
   const s = C.montar('2027-05-01');

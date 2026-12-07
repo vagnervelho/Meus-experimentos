@@ -6283,12 +6283,17 @@ Uma primeira versão do conserto (a recusa) foi escrita e desfeita: quebrava ess
   iguais 1.051 vezes (276 pelo `config.salvar`, 163 pelo `pasto.salvar`, 64 pelo `animal.editar`, 43 pelo `categoria.salvar`). As 46
   sementes fixas × 60 passos (no `npm test`): 1.773 aceitos, 782 recusados, 0 falhas.
 
-## 68. Conserto da revisão da Fase 4, rodada 5 — `Config` (`valoresNoInstante`, `normalizarParametrosArroba`, `parametrosArrobaNoInstante`), `Correcao` (`primeiroDaCadeia`, `VENDA.parametros_arroba` sem os parâmetros no original, `COMPRA.parametros_arroba`), `EventService` (`parametrosArroba_` da venda e da compra; a correção lê a AUDITORIA), `AuditService` (`conferirParametrosArroba_`, `retratoDosPastos_`, `avisoDosPastos_` pelo retrato, `numerosDoFechado_` com o custo por pasto e os grupos do patrimônio, `patrimonioMudou_`), `Patrimonio` (`retratoNaData`), `Conciliacao` (`partesPorDias` sem a composição com a parte sem passagem, `diasPorPassagem`; `semRecontar` saiu), `Rateio` (`desatualizado` pelos dias de cada passagem), `Custos` (`sem_passagem` no item, `anteriores` sem ela, `sem_passagem` no bloco H e no custo do animal), `FinancialService` (`alocado_em`, o alocado de cada animal no detalhe), `Styles` (`td.num` sem quebra), `Financial`, `Animals`; `tests/revisao5.fase4.arroba.test.js`, `tests/revisao5.fase4.periodo.test.js`, `tests/revisao5.fase4.rateio.test.js`, `tests/ui/revisao5.fase4.test.js`, `tests/apoio-fuzz.js`, `tests/correcao.contrato.test.js`
+## 68. Conserto da revisão da Fase 4, rodada 5 — `Config` (`valoresNoInstante`, `normalizarParametrosArroba`, `parametrosArrobaNoInstante`), `Correcao` (`primeiroDaCadeia`, `VENDA.parametros_arroba` sem os parâmetros no original, `COMPRA.parametros_arroba`), `EventService` (`parametrosArroba_` da venda e da compra; a correção lê a AUDITORIA), `AuditService` (`conferirParametrosArroba_`, `retratoDosPastos_`, `avisoDosPastos_` pelo retrato, `numerosDoFechado_` com o custo por pasto e os grupos do patrimônio, `patrimonioMudou_`), `Patrimonio` (`retratoNaData`), `Conciliacao` (`partesPorDias` sem a composição com a parte sem passagem, limitada aos dias fora de toda passagem: `diasDasPassagens_`, `somarPeloMaiorResto_`; `diasPorPassagem`; `semRecontar` saiu), `Rateio` (`desatualizado` pelos dias de cada passagem), `Custos` (`sem_passagem` no item, `anteriores` sem ela, `sem_passagem` no bloco H e no custo do animal), `FinancialService` (`alocado_em`, o alocado de cada animal no detalhe), `Styles` (`td.num` sem quebra), `Financial`, `Animals`; `tests/revisao5.fase4.arroba.test.js`, `tests/revisao5.fase4.periodo.test.js`, `tests/revisao5.fase4.rateio.test.js`, `tests/ui/revisao5.fase4.test.js`, `tests/apoio-fuzz.js` (`escolherLegado`, `apagarComposicao`, `partesLegadoModelo`, `animaisDoLegado`), `tests/correcao.contrato.test.js`, `tests/revisao4.fase4.rateio.test.js`
 
 17 achados (3 altos — o mesmo, de três lentes —, 12 médios e 2 baixos; pares iguais de lentes diferentes: 1, 2 e 3; 4, 7 e 10; 5 e 11;
 8 e 15): 17 CORRIGIDOS. Cada um tem o teste do caminho, escrito antes do conserto e conferido falhando numa cópia do código de antes (o
 `HEAD` `9d658f0`, com os testes novos: os 15 testes de Node falham todos, também o do defeito que o teste aleatório achou com os oráculos
-novos — a cria de mãe conhecida no período fechado, seção 68.7 —; os 3 de navegador também). Nenhuma rota nova (78), nenhum
+novos — a cria de mãe conhecida no período fechado, seção 68.7 —; os 3 de navegador também). Na retomada da etapa, dois testes do limite
+do conserto do achado 9 (seção 68.4) entraram em `tests/revisao5.fase4.rateio.test.js`: o primeiro falha no código da etapa antes da
+retomada (a transferência lançada depois do rateio antigo punha no não alocado o custo do animal que estava no rebanho); o segundo guarda
+a repartição dos dias que faltam (falha com eles repartidos pelos dias achados: a passagem vendida receberia dias da passagem da volta).
+Também na retomada: `npm test` com o código da etapa falhava num teste da rodada 4 cuja expectativa era o defeito do achado 9 (seção
+68.4, a expectativa mudada de propósito). Nenhuma rota nova (78), nenhum
 tipo de evento, coluna nem campo de payload novo. Um valor novo na tabela B (`COMPRA.parametros_arroba`, COPIA: 34 valores, 20 COPIA,
 8 DERIVADO e 6 REGRA). Dois campos novos de resposta: `alocado_em` (a lista e o lançamento de `financeiro.lancamentos` e
 `financeiro.lancamento`) e, no detalhe, `alocado_em_d` e `nao_alocado` de cada alocação; `sem_passagem` no item de alocação do animal e
@@ -6365,6 +6370,18 @@ patrimônio, não só os totais:
   (a volta estornada: os dias depois da saída que em D não estão em passagem nenhuma) ficam sem passagem, como na composição. Com uma
   passagem só e nada faltando, a alocação inteira vai para ela (como antes). O alocado em D das três visões (`alocadasEm`) segue a mesma
   regra (o atalho `semRecontar`, que punha o rateio antigo inteiro numa passagem, saiu).
+- **O limite da parte sem passagem do rateio antigo** (o conserto do achado 9 conferido na retomada da etapa): sem a composição não se
+  sabe em que dias estava a base. Os dias que faltam na recontagem ficam sem passagem só até o número de dias do período fora de toda
+  passagem do animal em D (`diasDasPassagens_`); o resto deles cai dentro de uma passagem (o animal em outro pasto, ou em outra categoria,
+  por um fato lançado depois do rateio, que o deixa desatualizado com o BASE_RATEIO) e continua das passagens, repartido pelos dias do
+  período em que cada uma tem o animal fora do escopo (`somarPeloMaiorResto_`, pelo maior resto). Antes, a transferência para outro pasto
+  lançada depois do rateio antigo punha no não alocado o custo do animal que estava no rebanho o mês inteiro (11 dias de 30: R$ 110,00
+  de R$ 300,00), e a regra pelos dias achados daria à passagem vendida dias da passagem da volta. Com as duas causas juntas (a volta
+  estornada e a transferência dentro de uma passagem), a conta é uma estimativa: a composição (seção 66) é o que a resolve.
+- **Expectativa mudada de propósito** (`tests/revisao4.fase4.rateio.test.js`, "achado 1, a trava"): o estorno da volta sob o rateio antigo
+  pedia PERIODO_BLOQUEADO porque punha na passagem vendida (junho, fechado) os 12 dias depois da saída (R$ 312,44, o defeito do achado 9);
+  agora esses dias ficam sem passagem, a passagem vendida continua com os 9 dias dela (R$ 133,90), nenhum número de junho muda e o estorno
+  de julho é aceito sem o aviso; o teste confere o valor da passagem vendida e o não alocado do Pasto B (R$ 178,54).
 
 ### 68.5 A data do alocado e os trechos da mesma passagem (achados 12 e 17) — `FinancialService`, `Rateio.desatualizado`
 
