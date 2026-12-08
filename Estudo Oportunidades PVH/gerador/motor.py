@@ -125,7 +125,8 @@ def locais(caso, g):
     L["inv0"] = sum(i["val"] for i in inv if i["mes"] == 0)
     L["estoque0"] = sum(i["val"] for i in inv if i["mes"] == 0 and i["cat"] == "Estoque inicial")
     L["base_fin"] = sum(i["val"] for i in inv if i["fin"])
-    L["liq"] = sum(i["val"] * i["rev"] for i in inv)
+    # o estoque comprado no mês 0 fica dentro do capital de giro (NCG) e volta por ele no fim: não entra de novo na liquidação
+    L["liq"] = sum(i["val"] * i["rev"] for i in inv if not (i["mes"] == 0 and i["cat"] == "Estoque inicial"))
     L["giro"] = float(caso["giro"])
     L["cont"] = caso.get("contingencia_pct", 0.10) * L["inv0"]
     L["inv_total"] = L["inv0"] + L["giro"] + L["cont"]
@@ -158,7 +159,7 @@ def projetar(caso, g, L, m, tma, mult_saida):
     N = max(1.0, mat["meses"] * m["dur"])
     niv0 = mat.get("nivel_inicial", 0.0)
     nl = len(L["linhas"])
-    R = {k: [0.0] * NP for k in ("fator", "rec", "rbt", "anx", "aliq", "imp", "rl", "cv", "cve", "mc", "fix", "sal", "hc", "folha",
+    R = {k: [0.0] * NP for k in ("fator", "aj", "rec", "rbt", "anx", "aliq", "imp", "rl", "cv", "cve", "mc", "fix", "sal", "hc", "folha",
                                   "prol", "ebitda", "dep", "ebit", "juros", "irpj", "ll", "ncg", "dncg", "capex", "fcl", "amo",
                                   "div", "fca", "caixa", "acum", "fcld", "acumd", "fd")}
     R["vol"] = [[0.0] * NP for _ in range(nl)]
@@ -188,6 +189,11 @@ def projetar(caso, g, L, m, tma, mult_saida):
         ramp = 0.0 if t_mid < ini else min(1.0, niv0 + (1 - niv0) * (t_mid - ini) / N)
         fator = ramp * s * cg * m["vol"]
         R["fator"][p] = fator
+        # reação da gestão: parte da folha acompanha o volume do cenário em relação ao volume do plano (base) no mesmo período
+        ramp_b = 0.0 if t_mid < mat["inicio"] else min(1.0, niv0 + (1 - niv0) * (t_mid - mat["inicio"]) / max(1.0, mat["meses"]))
+        fat_b = ramp_b * s * cg
+        aj = 1.0 + g.get("reacao_equipe", 0.0) * ((1.0 if fat_b <= 0 else min(1.5, fator / fat_b)) - 1.0)
+        R["aj"][p] = aj
         rec = 0.0
         for i, ln in enumerate(L["linhas"]):
             gate = 1.0 if t_mid >= ln["ini"] + m["atraso"] else 0.0
@@ -197,8 +203,8 @@ def projetar(caso, g, L, m, tma, mult_saida):
             rec += v * pr
         R["rec"][p] = rec
         # folha (antes dos tributos: o fator R depende dela)
-        sal = sum(x["qtd"] * x["sal"] * ativos(t_ini, t_fim, n, x["ini"]) for x in L["pessoal"])
-        hcm = sum(x["qtd"] * ativos(t_ini, t_fim, n, x["ini"]) for x in L["pessoal"])
+        sal = sum(x["qtd"] * x["sal"] * ativos(t_ini, t_fim, n, x["ini"]) for x in L["pessoal"]) * aj
+        hcm = sum(x["qtd"] * ativos(t_ini, t_fim, n, x["ini"]) for x in L["pessoal"]) * aj
         R["sal"][p] = sal
         R["hc"][p] = sum(x["qtd"] for x in L["pessoal"] if x["ini"] <= t_fim)
         folha = (sal * (1 + enc) + hcm * ben) * m["fixo"]
@@ -256,7 +262,9 @@ def projetar(caso, g, L, m, tma, mult_saida):
         irpj = rec * trib.get("irpj_csll", 0.0) if trib["regime"] != 1 else 0.0
         R["irpj"][p] = irpj
         R["ll"][p] = ebit - juros - irpj
-        ncg = rec / n * ncgp.get("pmr", 0) / 30 + cve / n * (ncgp.get("pme", 0) - ncgp.get("pmp", 0)) / 30
+        # contas a receber + estoque (nunca abaixo do estoque inicial comprado no mês 0) - fornecedores
+        ncg = (rec / n * ncgp.get("pmr", 0) / 30 + max(L["estoque0"], cve / n * ncgp.get("pme", 0) / 30)
+               - cve / n * ncgp.get("pmp", 0) / 30)
         R["ncg"][p], R["dncg"][p] = ncg, ncg - ncg_ant
         dn = ncg - ncg_ant
         ncg_ant = ncg
@@ -303,7 +311,7 @@ def projetar(caso, g, L, m, tma, mult_saida):
         if R["rec"][p] > 0 and R["ebitda"][p] >= 0:
             mes_eb = p + 1
             break
-    cap_inv = -fcl0 + sum(R["capex"][:A3 + 1]) + R["ncg"][A3]
+    cap_inv = -fcl0 - L["estoque0"] + sum(R["capex"][:A3 + 1]) + R["ncg"][A3]      # o estoque inicial já está na NCG
     k = dict(
         inv_t0=-fcl0, inv_total=L["inv_total"], cap_proprio=L["cap_proprio"], reserva=L["reserva"],
         aporte=max(0.0, -min([caixa0] + R["caixa"])), expo=-min(0.0, min([fcl0] + R["acum"])),

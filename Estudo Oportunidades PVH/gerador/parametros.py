@@ -66,6 +66,10 @@ GLOBAIS = [
     ("choque", "Choque adverso do tornado (volume, preço, custos, investimento)", "%", 0.10, "pct", False,
      "Cada variável é piorada em 10%, uma de cada vez, para medir qual mais derruba o VPL."),
     ("choque_atraso", "Choque de atraso do tornado", "meses", 3, "idx", False, "Atraso adicional no início das vendas."),
+    ("reacao_equipe", "Reação da gestão: parcela da folha de funcionários que acompanha o volume nos cenários", "%", 0.50, "pct", True,
+     "0% = a equipe é contratada pelo plano mesmo com menos vendas (sem reação). 100% = a folha varia na mesma proporção do volume. Com 50%, um cenário "
+     "com 30% menos volume tem folha 15% menor, e um atraso nas vendas adia metade das contratações. Vale para pessimista, otimista (mais volume pede "
+     "mais gente) e tornado. Não muda o cenário base. Pró-labore e custos fixos não se ajustam."),
     ("sec", "FINANCIAMENTO (opcional; padrão FNO do Banco da Amazônia)"),
     ("fin_global", "% do investimento fixo financiado em TODAS as abas (0 = usa o % de cada aba)", "%", 0.0, "pct", False,
      "Atalho para testar 'e se financiarmos X% dos equipamentos e obras de todos os negócios'."),
@@ -120,16 +124,16 @@ AVAL = {
 PESSOAL_FAIXAS = [3, 8, 15, 30]      # limites para a nota automática de equipe
 
 # ------------------------------------------------------------------ ranking geral do Dashboard (critério, rótulo, peso, sentido)
-PESOS = [
-    ("tir", "Retorno: TIR real no cenário base", 0.20, "maior"),
-    ("ivpl", "Criação de valor: VPL esperado ÷ investimento total", 0.15, "maior"),
-    ("tir_p", "Robustez: TIR real no cenário pessimista", 0.15, "maior"),
-    ("pbd", "Liquidez: payback descontado (meses)", 0.10, "menor"),
-    ("fcl5", "Geração de caixa: FCL acumulado em 5 anos", 0.10, "maior"),
-    ("risco", "Risco (nota 1-5)", 0.10, "menor"),
-    ("complexidade", "Complexidade operacional (nota 1-5)", 0.05, "menor"),
-    ("escalabilidade", "Escalabilidade (nota 1-5)", 0.10, "maior"),
-    ("aderencia", "Aderência às competências dos sócios (nota 1-5)", 0.05, "maior"),
+PESOS = [   # (chave, critério, peso, sentido, mínimo para pontuar: None | número | "tesouro")
+    ("tir", "Retorno: TIR real no cenário base", 0.20, "maior", "tesouro"),
+    ("ivpl", "Criação de valor: VPL esperado ÷ investimento total", 0.15, "maior", 0.0),
+    ("pe", "Margem de segurança: ponto de equilíbrio em % da receita estabilizada", 0.15, "menor", 1.0),
+    ("pb", "Liquidez: payback simples (meses)", 0.10, "menor", 60),
+    ("fcl5", "Geração de caixa: FCL acumulado em 5 anos", 0.10, "maior", 0.0),
+    ("risco", "Risco (nota 1-5)", 0.10, "menor", None),
+    ("complexidade", "Complexidade operacional (nota 1-5)", 0.05, "menor", None),
+    ("escalabilidade", "Escalabilidade (nota 1-5)", 0.10, "maior", None),
+    ("aderencia", "Aderência às competências dos sócios (nota 1-5)", 0.05, "maior", None),
 ]
 
 

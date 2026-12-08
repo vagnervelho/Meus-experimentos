@@ -52,7 +52,7 @@ RANKS = [  # (título, coluna do comparativo, sentido, formato)
     ("MAIOR ESCALABILIDADE", "Escalabilidade (1-5)", "maior", "num"),
     ("MELHOR APROVEITAMENTO DAS COMPETÊNCIAS DOS SÓCIOS", "Aderência aos sócios (1-5)", "maior", "num"),
 ]
-CRIT_COL = {"tir": "TIR real base", "tir_p": "TIR pessimista", "pbd": "Payback descontado (meses)", "fcl5": "FCL acumulado 5 anos (R$)",
+CRIT_COL = {"tir": "TIR real base", "pe": "Ponto de equilíbrio (% da receita)", "pb": "Payback simples (meses)", "fcl5": "FCL acumulado 5 anos (R$)",
             "risco": "Risco (1-5)", "complexidade": "Complexidade (1-5)", "escalabilidade": "Escalabilidade (1-5)",
             "aderencia": "Aderência aos sócios (1-5)"}
 
@@ -99,15 +99,28 @@ def build_dashboard(wb, abas):
     nota(ws, 7, "Veredito: ATRATIVO = VPL > 0 nos cenários base e pessimista · ATRATIVO COM RISCO = VPL > 0 só no base · MARGINAL = TIR base entre o "
                 "Tesouro IPCA+ e a TMA · NÃO ATRATIVO = TIR base abaixo do Tesouro IPCA+. A TMA de cada negócio depende da classe de risco (aba Premissas).", 1)
     # ---- pesos
-    secao(ws, 9, "PESOS DO RANKING GERAL (editáveis) — a nota de cada critério é a posição relativa do negócio entre todos (0 = pior, 100 = melhor)", ncol)
-    cab_colunas(ws, 10, ["Critério", "Descrição", "Peso", "Sentido"], [1, 2, 3, 4])
+    secao(ws, 9, "PESOS DO RANKING GERAL (editáveis) — em cada critério a nota é a posição relativa do negócio entre todos (0 = pior, 100 = melhor); "
+                 "quem não atinge o mínimo do critério recebe zero nele", ncol)
+    cab_colunas(ws, 10, ["Critério", "Descrição", "Peso", "Sentido", "Mínimo para pontuar"], [1, 2, 3, 4, 5])
     wrow = {}
-    for i, (k, rot, peso, sent) in enumerate(PESOS):
+    FMT_MIN = {"tir": "pct", "ivpl": "num2", "pe": "pct", "pb": "num", "fcl5": "brl"}
+    NOTA_MIN = {"tir": "TIR abaixo do Tesouro IPCA+ não pontua (liga na aba Premissas)", "ivpl": "VPL esperado negativo não pontua",
+                "pe": "Ponto de equilíbrio acima de 100% da receita estabilizada (ou inexistente) não pontua",
+                "pb": "Sem payback em 60 meses não pontua", "fcl5": "Caixa acumulado negativo em 5 anos não pontua"}
+    for i, (k, rot, peso, sent, mn) in enumerate(PESOS):
         r = 11 + i
         ws.cell(r, 1, k).font = font(GRAY, italic=True)
         ws.cell(r, 2, rot).font = font()
         entrada(ws.cell(r, 3), peso, "pct", True)
         ws.cell(r, 4, "maior é melhor" if sent == "maior" else "menor é melhor").font = font(GRAY, italic=True)
+        if mn == "tesouro":
+            formula(ws.cell(r, 5), f"={G['tesouro']}", "pct")
+        elif mn is not None:
+            entrada(ws.cell(r, 5), mn, FMT_MIN.get(k, "num"))
+        else:
+            ws.cell(r, 5, "—").alignment = alin("center")
+        if k in NOTA_MIN:
+            ws.cell(r, 6, NOTA_MIN[k]).font = font(GRAY, italic=True, size=9)
         wrow[k] = r
     rs = 11 + len(PESOS)
     ws.cell(rs, 2, "Soma dos pesos (deve dar 100%)").font = font(bold=True)
@@ -118,7 +131,7 @@ def build_dashboard(wb, abas):
     cab_colunas(ws, PR0 - 1, TIT, altura=48)
     hc0 = ncol + 2                                    # colunas auxiliares do ranking
     aux_val, aux_sc = {}, {}
-    for i, (k, _rot, _p, _s) in enumerate(PESOS):
+    for i, (k, *_resto) in enumerate(PESOS):
         aux_val[k] = hc0 + i
         aux_sc[k] = hc0 + len(PESOS) + 1 + i
         for d, c in ((aux_val, "valor"), (aux_sc, "nota")):
@@ -152,26 +165,29 @@ def build_dashboard(wb, abas):
                 formula(x, f'=IF(COUNTIF({sh}!{a.check_range},"ERRO")>0,"ERRO",IF(COUNTIF({sh}!{a.check_range},"ALERTA")>0,"ALERTA","OK"))', fmt)
             elif tipo == "score":
                 termos = "+".join(f"$C${wrow[k]}*{L(aux_sc[k])}{r}" for k, *_ in PESOS)
-                formula(x, f"=100*({termos})/{soma_pesos}", fmt, True, F_OUT)
+                formula(x, f"=ROUND(100*({termos})/{soma_pesos},6)", fmt, True, F_OUT)      # arredonda: empates exatos, sem ruído de ponto flutuante
             elif tipo == "rank":
                 sc = cl("Nota geral (0-100)")
                 formula(x, f"=RANK({sc}{r},${sc}${PR0}:${sc}${last},0)", fmt, True)
             x.alignment = alin("left" if t in ("Negócio", "Segmento", "Veredito", "Variável mais sensível") else "right")
         # auxiliares: valor numérico de cada critério e nota relativa
-        for k, _rot, _p, sent in PESOS:
+        for k, _rot, _p, sent, mn in PESOS:
             x = ws.cell(r, aux_val[k])
             if k == "ivpl":
-                f = f'={cl("VPL esperado (R$)")}{r}/{cl("Investimento total (R$)")}{r}'
+                f = f'=ROUND({cl("VPL esperado (R$)")}{r}/{cl("Investimento total (R$)")}{r},9)'
             else:
                 src = f"{cl(CRIT_COL[k])}{r}"
                 pior = "999" if sent == "menor" else "-9"
-                f = f"=IF(ISNUMBER({src}),{src},{pior})"
+                f = f"=IF(ISNUMBER({src}),ROUND({src},9),{pior})"
             formula(x, f, "num3", fill=F_TOT)
             x.font = font(GRAY, size=8)
             v = L(aux_val[k])
             y = ws.cell(r, aux_sc[k])
             ordem = 1 if sent == "menor" else 0
-            formula(y, f"=IF({n}<=1,1,({n}-RANK({v}{r},${v}${PR0}:${v}${last},{ordem}))/({n}-1))", "num3", fill=F_TOT)
+            base = f"IF({n}<=1,1,({n}-RANK({v}{r},${v}${PR0}:${v}${last},{ordem}))/({n}-1))"
+            if mn is not None:                           # abaixo do mínimo do critério: zero
+                base = f"IF({v}{r}{'<' if sent == 'maior' else '>'}$E${wrow[k]},0,{base})"
+            formula(y, "=" + base, "num3", fill=F_TOT)
             y.font = font(GRAY, size=8)
     # formatação condicional
     tma_c, tes = cl("TMA do negócio"), G["tesouro"]

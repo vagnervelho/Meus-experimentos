@@ -324,8 +324,8 @@ class Aba:
         self.linha("CAPP", "Capital próprio necessário", "R$", "={INVT}-{L0}", "brl", bold=True, fill=F_OUT)
         self.linha("RESERVA", "Reserva remanescente do capital dos sócios", "R$", "=[capital]-{CAPP}", "brl", bold=True,
                    nt="Negativa = o negócio não cabe no capital disponível sem financiamento ou implantação em fases.")
-        self.linha("LIQ", "Valor de liquidação dos ativos no ano 5", "R$", f"=SUMPRODUCT({I['v']}*{I['rev']})", "brl",
-                   "Piso do valor residual: o que o mercado pagaria pelos ativos usados.")
+        self.linha("LIQ", "Valor de liquidação dos ativos no ano 5", "R$", f"=SUMPRODUCT({I['v']}*{I['rev']})-SUMPRODUCT(({I['cat']}=\"Estoque\")*({I['m']}=0)*{I['v']}*{I['rev']})", "brl",
+                   "Piso do valor residual: o que o mercado pagaria pelos ativos usados. O estoque inicial não entra aqui: ele volta pelo capital de giro.")
         mvp = self.c.get("mvp", {})
         self.linha("MVP", "Investimento de uma implantação parcial (fase 1 / estrutura mínima)", "R$", mvp.get("valor", 0), "brl")
         self.texto("Implantação parcial", mvp.get("texto", ""))
@@ -521,7 +521,8 @@ class Aba:
         return f"(({rng}<={TI})*{N}+({rng}>{TI})*({rng}<={T})*({T}-{rng}+1))"
 
     def _defs(self, completo):
-        defs = [("fator", "Fator de volume (maturação × sazonalidade × crescimento × cenário)", "×", "num3", 1, "aux")]
+        defs = [("fator", "Fator de volume (maturação × sazonalidade × crescimento × cenário)", "×", "num3", 1, "aux"),
+                ("aj", "Ajuste da equipe ao volume do cenário (× a folha planejada; 1 no cenário base)", "×", "num3", 1, "aux")]
         defs += [(f"vol{i + 1}", f"Volume — {ln['nome']}", ln["un"].split("/")[0], "num", 1, "") for i, ln in enumerate(self.LIN)]
         defs += [(f"pre{i + 1}", f"Preço / ticket médio — {ln['nome']}", "R$", "brl2", 0, "") for i, ln in enumerate(self.LIN)]
         defs += [(f"rec{i + 1}", f"Receita — {ln['nome']}", "R$", "brl", 1, "") for i, ln in enumerate(self.LIN)]
@@ -649,13 +650,15 @@ class Aba:
             ult = j == len(CP) - 1
             put("fator", col, f"=IF({TM}<{rf['INI']}+{M['atraso']},0,MIN(1,{rf['NIV0']}+(1-{rf['NIV0']})*({TM}-{rf['INI']}-{M['atraso']})"
                               f"/MAX(1,{rf['NMAT']}*{M['dur']})))*{cl}${CAL['saz']}*{cl}${CAL['cres']}*{M['vol']}")
+            fb = f"{cl}{self.blocos['B']['fator'] if 'B' in self.blocos else R['fator']}"      # fator de volume do cenário base
+            put("aj", col, f"=1+{G['reacao_equipe']}*(IF({fb}<=0,1,MIN(1.5,{cl}{R['fator']}/{fb}))-1)")
             for i, ln in enumerate(self.LIN):
                 put(f"vol{i + 1}", col, f"={cl}{R['fator']}*{ln['v']}*{N}*IF({TM}>={ln['i']}+{M['atraso']},1,0)")
                 if completo:
                     put(f"pre{i + 1}", col, f"={ln['p']}*{M['preco']}")
                 put(f"rec{i + 1}", col, f"={cl}{R[f'vol{i + 1}']}*{ln['p']}*{M['preco']}")
             put("rec", col, f"=SUM({cl}{R['rec1']}:{cl}{R[f'rec{nl}']})")
-            put("sal", col, f"=SUMPRODUCT({PES['q']}*{PES['s']}*{self.at(PES['i'], TI, T, N)})")
+            put("sal", col, f"=SUMPRODUCT({PES['q']}*{PES['s']}*{self.at(PES['i'], TI, T, N)})*{cl}{R['aj']}")
             put("plb", col, f"=SUMPRODUCT({SOC['n']}*{SOC['p']}*{SOC['d']}*{self.at(SOC['i'], TI, T, N)})")
             rec = f"{cl}{R['rec']}"
             if not mensal:
@@ -700,7 +703,7 @@ class Aba:
                 put("mcp", col, f"=IF({rec}=0,0,{cl}{R['mc']}/{rec})")
                 put("hc", col, f"=SUMPRODUCT({PES['q']}*({PES['i']}<={T}))")
             put("fix", col, f"=-SUMPRODUCT({FIX['v']}*{self.at(FIX['i'], TI, T, N)})*{M['fixo']}")
-            put("folha", col, f"=-({cl}{R['sal']}*(1+{rf['ENC']})+SUMPRODUCT({PES['q']}*{self.at(PES['i'], TI, T, N)})*{rf['BEN']})*{M['fixo']}")
+            put("folha", col, f"=-({cl}{R['sal']}*(1+{rf['ENC']})+SUMPRODUCT({PES['q']}*{self.at(PES['i'], TI, T, N)})*{rf['BEN']}*{cl}{R['aj']})*{M['fixo']}")
             put("prol", col, f"=-{cl}{R['plb']}*(1+{rf['ENCPL']})")
             if completo:
                 put("ebitda", col, f"={cl}{R['mc']}+{cl}{R['fix']}+{cl}{R['folha']}+{cl}{R['prol']}")
@@ -718,7 +721,7 @@ class Aba:
             put("irpj", col, f"=IF({rf['REG']}=1,0,-{rec}*{rf['AIR']})")
             if completo:
                 put("ll", col, f"={cl}{R['ebit']}+{cl}{R['juros']}+{cl}{R['irpj']}")
-            put("ncg", col, f"={rec}/{N}*{rf['PMR']}/30-{cl}{R['cve']}/{N}*({rf['PME']}-{rf['PMP']})/30")
+            put("ncg", col, f"={rec}/{N}*{rf['PMR']}/30+MAX({rf['EST0']},-{cl}{R['cve']}/{N}*{rf['PME']}/30)+{cl}{R['cve']}/{N}*{rf['PMP']}/30")
             put("dncg", col, f"=-({cl}{R['ncg']}-{pv}{R['ncg']})")
             put("capex", col, f"=-SUMPRODUCT({INV['v']}*(INT((MIN({T},59.9)-{INV['m']})/{INV['L']})-INT(({TI}-1-{INV['m']})/{INV['L']})))*{M['capex']}")
             put("fcl", col, f"={cl}{R['ebitda']}+{cl}{R['irpj']}+{cl}{R['dncg']}+{cl}{R['capex']}")
@@ -951,7 +954,7 @@ class Aba:
             put("pb", f'=IF(COUNT(${M1}${R["pbs"]}:${UZ}${R["pbs"]})=0,"> 60",MIN(${M1}${R["pbs"]}:${UZ}${R["pbs"]}))')
             put("pbd", f'=IF(COUNT(${M1}${R["pbd"]}:${UZ}${R["pbd"]})=0,"> 60",MIN(${M1}${R["pbd"]}:${UZ}${R["pbd"]}))')
             put("roi", f"=SUM({fl})/{rf['INVT']}")
-            cap = f"(-$C${R['fcl']}-SUM(${M1}${R['capex']}:${A3}${R['capex']})+{a3('ncg')})"
+            cap = f"(-$C${R['fcl']}-{rf['EST0']}-SUM(${M1}${R['capex']}:${A3}${R['capex']})+{a3('ncg')})"
             put("roic", f'=IF({cap}<=0,"n/d",({a3("ebit")}+{a3("irpj")})/{cap})')
             put("fcl5", f"=SUM(${M1}${R['fcl']}:${UZ}${R['fcl']})")
             put("autofin", f'=IF($C${R["fcl"]}=0,"n/d",AVERAGE(${A3}${R["fcl"]}:${A5}${R["fcl"]})/-$C${R["fcl"]})')

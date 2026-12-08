@@ -132,7 +132,7 @@ CASO = dict(
         ("Licenças e pré-operacional", "Abertura, registros no CRM-RO e no CREA-RO, alvará sanitário, projeto e treinamento da equipe", 25000, 0, 0, 0.0, "ESTIMATIVA"),
         ("Marketing de lançamento", "Site, material comercial e encontros com escritórios de contabilidade", 20000, 0, 0, 0.0, "ESTIMATIVA"),
     ],
-    giro=700000, contingencia_pct=0.10, fin_pct=0.0,
+    giro=712000, contingencia_pct=0.10, fin_pct=0.0,
     mvp=dict(valor=300000, texto="Começo enxuto do dossiê (R$ 250 mil a R$ 350 mil): vender programas, eSocial e treinamentos por 9 a 12 meses, com exames em clínica "
                                "parceira e sem reforma. Valida o preço por vida, o ritmo de entrada de contratos e o acordo com o médico do trabalho antes de montar "
                                "a clínica própria."),

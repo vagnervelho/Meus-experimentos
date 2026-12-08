@@ -113,7 +113,7 @@ CASO = dict(
          "ESTIMATIVA: 362 edificações-mês × R$ 94 de diferença entre o parceiro (R$ 150) e o custo próprio (R$ 56)"),
         ("Marketing de lançamento", "Material comercial, site e visitas de prospecção", 15000, 0, 0, 0.0, ""),
     ],
-    giro=660000, contingencia_pct=0.10, fin_pct=0.0,
+    giro=677000, contingencia_pct=0.10, fin_pct=0.0,
     mvp=dict(valor=230000, texto="Escritório sem oficina: o sócio engenheiro, um técnico de segurança, um auxiliar e a recarga com parceiro, por 9 a "
                                "12 meses. Valida o preço do contrato anual, o ritmo de venda (meta de 60 contratos) e o volume de projetos antes de comprar a oficina "
                                "de R$ 200 mil e a segunda picape."),

@@ -28,8 +28,9 @@ INSTRUCOES = [
     ("p", "Custos: variáveis por unidade vendida ou por % da receita; fixos mensais com mês de início; folha com encargos e benefícios; pró-labore de mercado para cada sócio "
           "que trabalha no negócio. EBITDA = receita − tributos − custos variáveis − custos fixos − folha − pró-labore."),
     ("p", "Caixa: fluxo de caixa livre = EBITDA − IRPJ/CSLL (fora do Simples) − variação do capital de giro − investimentos. O capital de giro vem dos prazos de recebimento, "
-          "estoque e pagamento. Os equipamentos são recomprados automaticamente ao fim da vida útil. O saldo de caixa parte do capital de giro e da contingência aportados."),
-    ("p", "Valor residual no ano 5: o maior entre liquidar os ativos (valor de revenda + capital de giro) e vender o negócio por um múltiplo do fluxo de caixa livre do ano 5. "
+          "estoque e pagamento; o estoque nunca fica abaixo do estoque inicial comprado no mês 0 (ele não volta ao caixa enquanto o negócio opera). Os equipamentos são "
+          "recomprados automaticamente ao fim da vida útil. O saldo de caixa parte do capital de giro e da contingência aportados."),
+    ("p", "Valor residual no ano 5: o maior entre liquidar os ativos (valor de revenda dos bens + capital de giro, que já inclui o estoque) e vender o negócio por um múltiplo do fluxo de caixa livre do ano 5. "
           "O múltiplo depende da classe de risco (3,0x na classe 1 até 1,0x na classe 5). O painel mostra também a TIR sem valor residual."),
     ("p", "Taxa de desconto (TMA): juro real do Tesouro IPCA+ mais um prêmio pela classe de risco do negócio (5 a 15 pontos). A classe vem da média das cinco notas de risco "
           "da seção 9 de cada aba. Negócio mais arriscado precisa render mais para ter VPL positivo."),
@@ -47,11 +48,18 @@ INSTRUCOES = [
     ("h", "6. CENÁRIOS E SENSIBILIDADE"),
     ("p", "Cada aba tem três cenários completos (pessimista, base e otimista) que mudam volume, preço, custos variáveis, custos fixos, investimento, atraso no início das "
           "vendas e duração da maturação. Os multiplicadores são próprios de cada negócio e estão justificados na seção 7. O VPL esperado pondera os três (25%, 50% e 25%)."),
+    ("p", "Como ler o cenário pessimista: ele piora tudo ao mesmo tempo e supõe que a empresa segue o plano sem reagir, contratando a mesma equipe com menos "
+          "vendas. Em negócios com margem de 10% a 20%, receita 30% menor sem corte de custos dá prejuízo todos os anos; por isso quase todos os pessimistas "
+          "são negativos. Use esse cenário como teste de sobrevivência e para combinar o gatilho de parada: a exposição máxima de caixa mostra quanto se "
+          "perde se nada for feito. No otimista vale a ressalva inversa: o volume maior é atendido pela mesma equipe."),
     ("p", "O tornado piora uma variável por vez em 10% (ou atrasa 3 meses) e mede a perda de VPL: mostra qual premissa merece mais validação em campo."),
     ("h", "7. RANKING GERAL"),
-    ("p", "Para cada critério o negócio recebe uma nota de 0 a 100 conforme a sua posição entre todos (o melhor recebe 100, o pior 0). A nota geral é a média ponderada pelos "
-          "pesos do Dashboard: TIR base 20%, VPL esperado sobre o investimento 15%, TIR pessimista 15%, payback descontado 10%, caixa acumulado 10%, risco 10%, "
-          "complexidade 5%, escalabilidade 10% e aderência às competências 5%. Os pesos são editáveis."),
+    ("p", "Em cada critério o negócio recebe uma nota de 0 a 1 pela posição relativa entre todos os negócios: (n − posição) ÷ (n − 1). Quem não atinge o "
+          "mínimo do critério recebe zero nele: TIR abaixo do Tesouro IPCA+, VPL esperado negativo, ponto de equilíbrio acima de 100% da receita, sem "
+          "payback em 60 meses ou caixa acumulado negativo. A nota geral é a média ponderada pelos pesos do Dashboard: TIR base 20%, VPL esperado sobre "
+          "o investimento 15%, margem de segurança (ponto de equilíbrio) 15%, payback simples 10%, caixa acumulado 10%, risco 10%, complexidade 5%, "
+          "escalabilidade 10% e aderência às competências 5%. Pesos e mínimos são editáveis. A TIR do cenário pessimista não entra na nota porque ela "
+          "deixa de existir quando o fluxo nunca fica positivo; ela aparece no comparativo e em um ranking próprio."),
     ("h", "8. COMO A PESQUISA FOI FEITA"),
     ("p", "Etapa 1 (pesquisa e triagem): 65 ideias avaliadas em oito dossiês temáticos; cada uma recebeu veredito FORTE, MÉDIO ou FRACO (aba Longlist). Etapa 2: as "
           "aprovadas e algumas referências (gado e imóvel para aluguel) viraram business cases."),

@@ -5,6 +5,7 @@ import importlib
 import warnings
 from openpyxl import load_workbook
 import motor
+import ranking
 from parametros import globais_padrao, PESOS, NP
 from saidas import COLS, TIT, PR0, RANKS, CRIT_COL
 
@@ -28,32 +29,7 @@ def main(arq, mod="casos"):
     falhas, n_cmp = [], 0
     col = {t: 1 + i for i, t in enumerate(TIT)}
 
-    def valor(i, crit):
-        r, kb = refs[i], refs[i]["cen"]["B"]["k"]
-        if crit == "tir":
-            return _num(kb["tir"], -9.0)
-        if crit == "tir_p":
-            return _num(r["cen"]["P"]["k"]["tir"], -9.0)
-        if crit == "pbd":
-            return _num(kb["pbd"], 999.0)
-        if crit == "ivpl":
-            return kb["vpl_esp"] / kb["inv_total"]
-        if crit == "fcl5":
-            return kb["fcl5"]
-        return r["medias"][crit]
-    notas = [0.0] * n
-    soma = sum(p for _k, _r, p, _s in PESOS)
-    for k, _rot, peso, sent in PESOS:
-        vals = [valor(i, k) for i in range(n)]
-        for i in range(n):
-            if sent == "maior":
-                rank = 1 + sum(1 for v in vals if v > vals[i] + 1e-12)
-            else:
-                rank = 1 + sum(1 for v in vals if v < vals[i] - 1e-12)
-            sc = 1.0 if n <= 1 else (n - rank) / (n - 1)
-            notas[i] += peso * sc
-    notas = [100 * x / soma for x in notas]
-    ranks = [1 + sum(1 for v in notas if v > notas[i] + 1e-9) for i in range(n)]
+    notas, ranks = ranking.notas_gerais(refs, g)
 
     def cmp(onde, xv, rv):
         nonlocal n_cmp

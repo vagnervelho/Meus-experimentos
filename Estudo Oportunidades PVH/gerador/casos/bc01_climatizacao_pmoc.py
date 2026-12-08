@@ -101,7 +101,7 @@ CASO = dict(
         ("Licenças e pré-operacional", "Registro no CREA, cadastro no Ibama, treinamentos de segurança, abertura", 20000, 0, 0, 0.0, ""),
         ("Marketing de lançamento", "Material comercial, site e visitas de prospecção", 15000, 0, 0, 0.0, ""),
     ],
-    giro=630000, contingencia_pct=0.10, fin_pct=0.0,
+    giro=646000, contingencia_pct=0.10, fin_pct=0.0,
     mvp=dict(valor=330000, texto="Fase 1 com duas equipes e veículos seminovos, só no cliente privado (clínicas, escolas e condomínios), por 9 a 12 meses. Valida o preço de "
                                "R$ 80 por aparelho, a taxa de renovação e a produtividade de 280 aparelhos por equipe antes de comprar a terceira picape."),
     drivers=[

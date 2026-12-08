@@ -6,10 +6,7 @@ CASO = dict(
     nome="Agência de automação e inteligência artificial para pequenas e médias empresas (50 clientes recorrentes e projetos sob medida)",
     segmento="Tecnologia e serviços profissionais",
     resumo="Implanta atendimento por WhatsApp com inteligência artificial, automação de rotinas e painéis de indicadores para escritórios, clínicas e revendas, "
-           "com taxa de implantação e mensalidade. PLACEHOLDER_RESUMO",
-    indicadores=dict(
-        leitura="PLACEHOLDER_LEITURA",
-    ),
+           "com taxa de implantação e mensalidade.",
     descricao=dict(
         modelo="O cliente paga uma taxa de implantação (R$ 5.000 no caso-base) e uma mensalidade (R$ 1.500) para ter atendimento por WhatsApp com inteligência "
                "artificial (IA) e rotinas automáticas de cobrança, agendamento, documentos e triagem de processos. A agência monta tudo sobre infraestrutura própria "
@@ -170,7 +167,7 @@ CASO = dict(
                "produtos por setor (escritório jurídico e escritório contábil) e instala 3 a 5 pilotos na rede dos sócios. Mês 3: primeiras mensalidades. Mês 4: "
                "primeiro desenvolvedor. Mês 8: vendedor. Mês 10: sucesso do cliente. Mês 14: segundo desenvolvedor, se a base passar de 25 clientes.",
         prazo="Cerca de 90 dias entre a decisão e a primeira mensalidade. Não há licença. O gargalo é vender: chegar a 50 clientes em 20 meses pede cerca de "
-              "3 contratos novos por mês, contando a reposição de quem cancela. PLACEHOLDER_PRAZO",
+              "3 contratos novos por mês, contando a reposição de quem cancela.",
         primeiros_clientes="Começar pelos escritórios de advocacia e de contabilidade que os sócios conhecem: 5 pilotos com implantação a preço de custo em troca de "
                            "caso documentado com números (horas poupadas, tempo de resposta, cobrança recuperada). Depois, palestras e demonstrações na Ordem dos "
                            "Advogados, no conselho de contabilidade e em associações comerciais. Clínicas e revendas agropecuárias ficam para a segunda onda.",

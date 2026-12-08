@@ -104,7 +104,7 @@ CASO = dict(
         ("Licenças e pré-operacional", "Abertura, registro no CREA-RO, licença ambiental municipal, treinamentos e qualificação de soldadores", 18000, 0, 0, 0.0, "ESTIMATIVA"),
         ("Marketing de lançamento", "Portfólio de modelos, site e visitas a produtores, cooperativas e bancos", 12000, 0, 0, 0.0, "ESTIMATIVA"),
     ],
-    giro=430000, contingencia_pct=0.10, fin_pct=0.0,
+    giro=440000, contingencia_pct=0.10, fin_pct=0.0,
     mvp=dict(valor=280000, texto="Oficina de 250 m² com o engenheiro, um soldador, um ajudante e um montador, só para currais, porteiras e coberturas pequenas, com "
                                "munck alugado, por 12 meses. Testa o preço por kg com 10 orçamentos reais e a taxa de fechamento antes de alugar o galpão "
                                "grande e contratar a segunda dupla de solda."),
