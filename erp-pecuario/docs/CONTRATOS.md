@@ -6786,6 +6786,7 @@ Depois dos consertos, as 300 sementes de novo, no código final: «LEVA2».
 
 «AGREGADO»
 
-**npm test** (a última execução): «NPM»
+**npm test** (a última execução, depois de todos os consertos): 1.145 testes, 1.145 passaram, 0 falharam (2.048,5 s); o teste
+aleatório de sementes fixas dentro dele: 46 sementes × 60 passos, 1.773 comandos aceitos, 782 recusados, 0 falhas.
 
-**npm run ui:check**: «UI»
+**npm run ui:check** (a última execução): 267 testes, 267 passaram, 0 falharam (755,9 s).
