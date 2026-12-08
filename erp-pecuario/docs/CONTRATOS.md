@@ -6918,3 +6918,20 @@ a tela do custo por animal na base de demonstração.
   tira mais do oráculo o animal desse rateio. Com isso, o oráculo dos números em D depois do cadastro (`tempo do cadastro: números em D
   iguais depois de categoria.salvar`, a faixa de idade revista pelo gerador) e o do período fechado (`cadastro sem aviso, números do
   fechado iguais`) passam pelo caminho do achado.
+
+### 70.8 Números
+
+- **Teste aleatório, 300 sementes novas × 100 passos** (13700000 a 13700299, 4 processos, com o código final): **300 passaram, 0
+  falharam**; 19.165 comandos aceitos e 8.791 recusados. Pelos caminhos dos achados: 172 rateios por dias com a composição apagada (11
+  deles do escopo CATEGORIA), 287 conferências do custo em D pelos trechos gravados (51 com um rateio repartido entre passagens), 2.391
+  passagens de quem saiu e voltou conferidas com o modelo, 383 dias fora de toda passagem no não alocado do rateio antigo, 98 números em
+  D conferidos iguais depois de `categoria.salvar` e 26 retratos do período fechado iguais depois de `categoria.salvar` sem o aviso.
+- **`npm test`** (com o código final): 1.155 testes, 1.155 passaram, 0 falharam (1.982,0 s, rodado ao lado da leva de sementes); o teste
+  aleatório de sementes fixas dentro dele: 46 sementes × 60 passos, 1.773 aceitos, 782 recusados, 0 falhas.
+- **`npm run ui:check`** (a última execução): estática verde (a página inicial montada com 373 KB de 450 KB; sob demanda, Import 48 KB,
+  Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 89 KB, Events 31 KB e Settings 41 KB, de 150 KB cada) e 276 testes de
+  navegador, 276 passaram, 0 falharam (753,3 s). A execução anterior, rodada ao lado da leva de sementes, teve 275 de 276: o teste
+  "importar sanidade: o produto do cadastro…" (`tests/ui/importacao-manejo.test.js`) leu a seção das linhas antes de a consulta
+  `importacao.linhas` responder ("Buscando as linhas…"), uma corrida do próprio teste que a carga expôs (passa sozinho, também sob a carga).
+  Ele e o da pesagem do mesmo arquivo passaram a esperar o servidor antes de ler as linhas (`A.esperarServidor`, a mesma espera de
+  `tests/ui/pastos-importacao.test.js`); nenhuma asserção mudou.

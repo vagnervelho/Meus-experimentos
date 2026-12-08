@@ -3463,3 +3463,13 @@ Detalhe em `docs/CONTRATOS.md`, seção 70.
 - Nenhuma rota nova de servidor (78), nenhum tipo de evento, coluna nem campo de payload novo; um parâmetro opcional (`entrada`) e uma tela
   do cliente. `docs/fase-0/` não mudou. Nesta retomada, nenhum commit nem push (o `bea21d3`, "salva trabalho em andamento", é o ponto de
   retomada salvo antes dela).
+- Teste aleatório da etapa, com o código final: **300 sementes novas × 100 passos** (13700000 a 13700299, 4 processos): 19.165 aceitos,
+  8.791 recusados, **0 falhas** (os caminhos dos achados exercitados: 172 rateios com a composição apagada, 11 do escopo CATEGORIA; 287
+  conferências do custo em D pelos trechos gravados; 98 números em D iguais depois de `categoria.salvar`).
+- Uma corrida de teste exposta pela carga: `tests/ui/importacao-manejo.test.js` lia a seção das linhas antes de `importacao.linhas`
+  responder; os dois testes do arquivo passaram a esperar o servidor (`A.esperarServidor`, como em `tests/ui/pastos-importacao.test.js`),
+  sem mudar asserção.
+- Executado com o código final (08/12/2026): `npm test` **1.155 testes, 1.155 aprovados, 0 falhas** (1.982,0 s; as 46 sementes fixas × 60
+  passos: 1.773 aceitos, 782 recusados, 0 falhas). `npm run ui:check`: estática verde (página inicial montada com 373 KB de 450 KB; sob
+  demanda, Financial 89 KB de 150 KB) e **276 testes de navegador, 276 aprovados, 0 falhas** (753,3 s). A execução anterior do
+  `ui:check`, ao lado da leva de sementes, teve 275 de 276 (a corrida acima); a registrada aqui é a seguinte.

@@ -50,6 +50,9 @@ for (const largura of [1280, 360]) {
     await page.click('button:has-text("Validar o arquivo")');
     await page.waitForSelector('[data-secao="resultado"]');
     assert.match(await textoTela(page, '[data-secao="resultado"]'), /Linhas no arquivo\s*5\s*Válidas\s*4\s*Com erro\s*0\s*Duplicadas\s*1/);
+    // As linhas chegam numa consulta própria (importacao.linhas): espera o servidor responder antes de ler (sob carga, a seção ainda
+    // dizia "Buscando as linhas…"; a mesma espera de tests/ui/pastos-importacao.test.js).
+    await A.esperarServidor(page);
     const linhas = await textoTela(page, '[data-secao="linhas"]');
     assert.match(linhas, /Momento da pesagem: Rotina/, 'o que o sistema entendeu, em palavras');
     assert.match(linhas, /Como foi pesado: Balança/);
@@ -94,6 +97,7 @@ test('importar sanidade: o produto do cadastro, achado pelo nome da planilha, ap
   await page.click('button:has-text("Validar o arquivo")');
   await page.waitForSelector('[data-secao="resultado"]');
   assert.match(await textoTela(page, '[data-secao="resultado"]'), /Válidas\s*2/);
+  await A.esperarServidor(page);
   const linhas = await textoTela(page, '[data-secao="linhas"]');
   assert.match(linhas, /Procedimento: Vacinação/);
   assert.match(linhas, /Produto do cadastro: Vacina Aftosa/);
