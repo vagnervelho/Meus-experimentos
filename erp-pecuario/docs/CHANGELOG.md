@@ -3461,8 +3461,10 @@ Detalhe em `docs/CONTRATOS.md`, seção 70.
   antes da rodada, o `8271439`; os outros 3 são o roteiro do achado 2 no rateio sem a composição, que o código de antes já fazia certo e
   que o conserto tinha de igualar) e `tests/ui/revisao6.fase4.test.js` (9 de navegador: os 9 falham no `8271439` e passam no final).
 - Nenhuma rota nova de servidor (78), nenhum tipo de evento, coluna nem campo de payload novo; um parâmetro opcional (`entrada`) e uma tela
-  do cliente. `docs/fase-0/` não mudou. Nesta retomada, nenhum commit nem push (o `bea21d3`, "salva trabalho em andamento", é o ponto de
-  retomada salvo antes dela).
+  do cliente. `docs/fase-0/` não mudou. Esta etapa não rodou commit nem push; os commits `bea21d3`, `b9eae64` e
+  `4ec59dd` são os pontos de retomada salvos pelo fluxo de trabalho.
+- O teste aleatório final, rodado sobre a cópia do código de antes da rodada (`8271439`), pega o defeito: das 9 primeiras sementes
+  terminadas (13700000 em diante, 4 processos), 3 falharam no oráculo do custo em D (`CUSTOS:MODELO`); no código final, as 300 passam.
 - Teste aleatório da etapa, com o código final: **300 sementes novas × 100 passos** (13700000 a 13700299, 4 processos): 19.165 aceitos,
   8.791 recusados, **0 falhas** (os caminhos dos achados exercitados: 172 rateios com a composição apagada, 11 do escopo CATEGORIA; 287
   conferências do custo em D pelos trechos gravados; 98 números em D iguais depois de `categoria.salvar`).

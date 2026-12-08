@@ -54,7 +54,7 @@ Cada item deste relatório tem um de quatro estados:
 | Estado | Significado |
 |---|---|
 | `EXECUTADO AQUI` | Rodou neste repositório; o comando e as contagens estão copiados da saída real |
-| `EXECUTADO PELO DONO` | Rodou na conta do dono, com o arquivo de resultado. **Nenhum item está neste estado ainda** |
+| `EXECUTADO PELO DONO` | Rodou na conta do dono, com o arquivo de resultado. Desde 06/12/2026, três itens: o `setup`, o `runDiagnostics` e a base de demonstração (plano DEMO), rodados pela sessão local do dono com a versão da entrega (`7ef1dee`), com os arquivos em `docs/implantacao/resultados/` (seção 3) |
 | `PENDENTE NA CONTA DO DONO` | Só pode ser executado na conta Google do dono; o roteiro está pronto |
 | `NÃO SE APLICA` | Não se aplica a esta fase, com o motivo |
 
@@ -80,6 +80,7 @@ confirmação da seção 6.5 foram executados nesta etapa.
 | Transversal: aceitação, demonstração, jornada e regras | `runAcceptanceTests` com os 4 cenários novos (CT-15, CT-19, FINANCEIRO, PATRIMONIO), o CT-03 inteiro e o CT-13 com os sorteios (27 cenários no total); a base de demonstração com o ano financeiro e as baixas de toda a demonstração (577 comandos, nenhuma recusa nem aviso aceito), conferida pelo servidor no fim (a conciliação em todo fim de mês); a jornada de um ano só pela `api()`; o mapa RN-075 a RN-087 → teste | `TestRunner`, `Caixa` | `acceptance.test.js`, `jornada.fase4.test.js`, `regras.fase4.test.js`, `regras.fase2.test.js`, `regras.fase3.test.js` | `EXECUTADO AQUI` (fakes); na conta: `PENDENTE NA CONTA DO DONO` |
 | Transversal: trava, correção e teste aleatório | Cada fato novo conferido por `AuditService.conferirDominio_` (a mesma função da verificação e da trava); a tabela da correção (CONTRATOS 50.4) de 23 para 32 valores; o teste aleatório com o gerador e o oráculo de cada comando novo, o modelo independente das três visões, a viagem no tempo com os grupos do financeiro (`conc`, `lanc`, `fluxo`, `tit`, `res`, `resD`, `custo`, `custoA`, `custoP`, `pat`) e o oráculo da correção (b1 a b4) com os lançamentos e eventos novos | `AuditService`, `UnitOfWork`, `Correcao`; `tests/apoio-fuzz.js`, `tests/apoio-oraculos.js`, `tests/apoio-sistema.js`, `tests/apoio-eventos.js` | `fase2.fuzz.test.js` (46 sementes fixas), `fase4.fuzz.regressoes.test.js`, `fase2.fuzz.regressoes.test.js`, `fase3.fuzz.regressoes.test.js`, `correcao.contrato.test.js`, `convergencia2.r2.test.js`, `unitofwork.adversarial.test.js` | `EXECUTADO AQUI` |
 | Transversal: três rodadas de revisão | 63 achados (15 altos), todos corrigidos com teste do caminho conferido falhando no código de antes | ver seção 6 | `revisao1.fase4.*`, `revisao2.fase4.*`, `revisao3.fase4.*` (servidor e `ui/`) | `EXECUTADO AQUI` |
+| Transversal: convergência da revisão (rodadas 4 a 6) e a cota da Sheets API | 40 achados (5 altos; a última rodada sem alto): 39 corrigidos com teste do caminho conferido falhando no código de antes e 1 refutado (baixo, de acordo com o desenho). Entre as rodadas 5 e 6, a etapa da cota (CONTRATOS 69), achada na implantação da entrega na conta do dono | seção 6.6; CONTRATOS 67 a 70 | `revisao4.fase4.*`, `revisao5.fase4.*`, `revisao6.fase4.*` (servidor e `ui/`), `cota.test.js`, `cota.orcamento.test.js` | `EXECUTADO AQUI`; a cota na conta real com a versão nova: `PENDENTE NA CONTA DO DONO` |
 
 ## 2. Resultados dos testes executados aqui
 
@@ -272,15 +273,25 @@ Configurações pedidas sob demanda). A soma confere com o total: 212 da Fase 3 
 
 ## 3. O que só o dono pode executar (PENDENTE)
 
-Nada abaixo foi executado. O roteiro está em `docs/GUIA_DE_IMPLANTACAO.md` (seção 11.3 para quem já tem a Fase 3, com o roteiro
-do fechamento do mês). A pasta `docs/implantacao/resultados/` não tem nenhum arquivo de resultado da conta do dono.
+O roteiro está em `docs/GUIA_DE_IMPLANTACAO.md` (seção 11.3 para quem já tem a Fase 3, com o roteiro do fechamento do mês).
+
+**Atualização de 08/12/2026.** Em 06/12/2026, a sessão local do dono implantou a versão da entrega (`7ef1dee`) na conta do dono, num
+projeto de teste do Apps Script, e rodou três itens, com os arquivos em `docs/implantacao/resultados/`:
+- o `setup`: 34 abas, integridade sem erro;
+- o `runDiagnostics`: `ok`, com SP-01 a SP-05 e SP-09 ok; a gravação `SPREADSHEET_APP` divergiu em 4 casos do corpus, e o `setup`
+  ficou com `SHEETS_TYPED`, sem divergência;
+- a base de demonstração (plano DEMO): completa em 88 chamadas, por causa da cota da Sheets API (seção 6.6.4). Terminou com 304
+  cabeças, a integridade sem erro e a conciliação das três visões fechando em 37 fins de mês, conferida pelo servidor.
+
+Isso não conta como conferir as três visões com um mês real: a base é a de demonstração. A versão implantada não tem os consertos das
+rodadas 4 a 6 nem a etapa da cota, e o plano ACEITACAO ainda não rodou. O resto da tabela continua sem execução.
 
 | Item | Como | Evidência a devolver | Estado |
 |---|---|---|---|
 | Itens das Fases 1 a 3 ainda abertos: implantar, `setup`, `runDiagnostics` (SP-01 a SP-10, fuso), a página de concorrência (CT-10 passo 6), o marco zero, as fórmulas de compra e venda com um caso real, PR-06, PR-07, PR-09, PR-10 e PR-11, o modo curral no curral, produtos e protocolos com o veterinário, e ratificar as decisões das fases anteriores | `docs/RELATORIO_FASE1.md`, `RELATORIO_FASE2.md` e `RELATORIO_FASE3.md`, seção 3 | Os arquivos e as respostas de lá | `PENDENTE NA CONTA DO DONO` |
-| Atualizar o código (47 arquivos: entraram `Caixa`, `Conciliacao`, `Custos`, `Fechamento`, `Patrimonio`, `Rateio` e a tela `Financial`) e rodar `setup` | Guia, seção 11.3, passos 1 a 3 | A linha `setup: {...}` do registro (sem aba nem coluna nova; integridade sem erro) | `PENDENTE NA CONTA DO DONO`. O `docs/implantacao/VERSAO.txt`, que a sessão local de implantação segue, ainda aponta o commit `48ac987` (com os consertos das rodadas 1 e 2, sem os da rodada 3); a versão desta entrega (`src/` do `21b6330`) precisa da verificação independente da sessão de nuvem antes de entrar ali. O esquema não muda: as 34 abas e os parâmetros financeiros já vieram na Fase 1 (os campos novos ficam no payload). A verificação passa a conferir os lançamentos avulsos, as baixas, as divisões, o encontro de contas, o maior resto de cada rateio pelas bases gravadas, a composição por dias, a competência de cada lançamento contra a data do evento e as linhas da tabela de preços: numa base em que esses dados foram mexidos à mão, ela dá ERRO sem oferecer o reparo |
+| Atualizar o código (47 arquivos: entraram `Caixa`, `Conciliacao`, `Custos`, `Fechamento`, `Patrimonio`, `Rateio` e a tela `Financial`) e rodar `setup` | Guia, seção 11.3, passos 1 a 3 | A linha `setup: {...}` do registro (sem aba nem coluna nova; integridade sem erro) | Com a versão da entrega: `EXECUTADO PELO DONO` em 06/12/2026 (o `VERSAO.txt` passou a `7ef1dee`; `setup` sem erro, `docs/implantacao/resultados/2026-12-06_1547_setup.json`). Com a versão da convergência (os consertos das rodadas 4 a 6 e a etapa da cota): `PENDENTE NA CONTA DO DONO`; ela precisa da verificação independente da sessão de nuvem antes de entrar no `VERSAO.txt` (seção 6.6.6). O esquema não muda: as 34 abas e os parâmetros financeiros já vieram na Fase 1 (os campos novos ficam no payload). A verificação passa a conferir os lançamentos avulsos, as baixas, as divisões, o encontro de contas, o maior resto de cada rateio pelas bases gravadas, a composição por dias, a competência de cada lançamento contra a data do evento e as linhas da tabela de preços: numa base em que esses dados foram mexidos à mão, ela dá ERRO sem oferecer o reparo |
 | **Abrir as telas sob demanda no app real**: Financeiro, Eventos (Histórico) e Configurações, que nesta fase saíram da página inicial | Guia, seção 11.3, passo 5 | "Abriu" ou a mensagem que apareceu | `PENDENTE NA CONTA DO DONO`. A hipótese NV da Fase 3 vale agora também para o histórico e as configurações, de uso diário: se o quadro do HtmlService não rodar a tela injetada, a contingência (CONTRATOS, seção 37) é voltar `Events` e `Settings` ao `Index` (cabem: a página inicial tem 82 KB livres) |
-| `runAcceptanceTests` com os 27 cenários das Fases 1 a 4, nos planos ACEITACAO e DEMO (nível 2) | Guia, seção 6, até `completo: true` (várias execuções) | Os arquivos `ERP Pecuário — relatório de aceitação <instante>.json` | `PENDENTE NA CONTA DO DONO`. A base de demonstração gravada antes desta fase não segue o plano novo: apague a propriedade `DEMO_SPREADSHEET_ID` antes de rodar o plano DEMO |
+| `runAcceptanceTests` com os 27 cenários das Fases 1 a 4, nos planos ACEITACAO e DEMO (nível 2) | Guia, seção 6, até `completo: true` (várias execuções) | Os arquivos `ERP Pecuário — relatório de aceitação <instante>.json` | ACEITACAO: `PENDENTE NA CONTA DO DONO`. DEMO: `EXECUTADO PELO DONO` em 06/12/2026, com a versão da entrega (`7ef1dee`), completo em 88 chamadas sob a cota (`docs/implantacao/resultados/2026-12-06_2315_runAcceptanceTests.json`). A base de demonstração gravada antes desta fase não segue o plano novo: apague a propriedade `DEMO_SPREADSHEET_ID` antes de rodar o plano DEMO |
 | CT-15 no nível 2 (09, seção 8) | Faz parte do `runAcceptanceTests` | O mesmo relatório | `PENDENTE NA CONTA DO DONO` |
 | **Conferir as três visões com um mês real** (o plano, "O dono faz") | Guia, seção 11.3, "Roteiro do fechamento do mês": escolher um mês já encerrado, lançar o que faltar, dar as baixas pelo extrato, conferir o caixa do mês com o extrato do banco, o resultado com o que você esperava e a conciliação ("caixa, resultado e estoques no custo batem") | Os três números do mês, o extrato e o que não bateu | `PENDENTE NA CONTA DO DONO` |
 | **Definir os preços de referência** (o plano, "O dono faz") | Financeiro → Patrimônio → Tabela de preços (o preço geral por kg e os das categorias, com o início da vigência); depois, se o rebanho inicial não tem valor de abertura, **Aplicar o preço do marco zero** | Os preços escolhidos e a cobertura que aparece ("N de M valoradas") | `PENDENTE NA CONTA DO DONO`. Sem preço, o patrimônio fica "—" com o motivo (nunca R$ 0,00) |
@@ -631,7 +642,9 @@ código de antes (19 de servidor e 4 de navegador): `tests/revisao3.fase4.caixa.
 O fuzz da etapa (300 × 100) deu 0 falhas; uma leva interrompida antes achou um falso positivo do oráculo (13100039), consertado no
 oráculo e fixado.
 
-### 6.5 Balanço: a última rodada terminou sem achado alto? Não
+### 6.5 Balanço das três primeiras rodadas, antes da convergência: a rodada 3 terminou sem achado alto? Não
+
+Este balanço é o da entrega (29/11/2026). A convergência (seção 6.6) fez mais três rodadas depois dele.
 
 | Rodada | Achados | Distintos | ALTA | MÉDIA | BAIXA | Conserto incompleto ou regressão (pelo título) |
 |---|---:|---:|---:|---:|---:|---:|
@@ -640,7 +653,7 @@ oráculo e fixado.
 | 3 (os consertos da 2) | 17 | 16 | 2 | 10 | 5 | 4 (24%) |
 | **Total** | **63** | **57** | **15** | **32** | **16** | |
 
-**A última rodada terminou sem achado alto? Não.** A rodada 3 achou 2 altos: a integridade que não conferia a marca de retida e a
+**A rodada 3, a última da entrega, terminou sem achado alto? Não.** A rodada 3 achou 2 altos: a integridade que não conferia a marca de retida e a
 referência fora dos lançamentos em que o 03b as permite (MOTOR), e a correção incompleta do rateio por dias de quem saiu e voltou,
 que repartia pelos dias recontados em D (REGRESSÕES). Os dois foram corrigidos e têm teste que falha no código de antes. **Nenhuma
 revisão examinou os 17 consertos da rodada 3**: a orquestração previa três rodadas.
@@ -659,9 +672,9 @@ O que os números mostram:
   saída retroativa num mês fechado sem o aviso) foi fechada na rodada 2 (`avisoDoRebanho_`).
 - **O encontro de contas** teve alto só na rodada 1 (achado 4) e médios na 3 (o desconto que deixa o depósito negativo).
 
-**Esta etapa: confirmação com o código final.** O `src/` não mudou nesta etapa (só documentos). Com ele, a leva de confirmação desta etapa: **100 sementes
-novas × 100 passos** (13300000 a 13300099, 2 processos de 50, cada um ao lado de outra execução desta etapa: o `npm test` final e os
-arquivos rodados sozinhos): 6.407 aceitos, 2.947 recusados, **0 falhas**. Pelo `FUZZ_COBERTURA`, foram conferidos: a conciliação em
+**A etapa da documentação (29/11/2026): confirmação com o código da entrega.** O `src/` não mudou naquela etapa (só documentos).
+Com ele, a leva de confirmação: **100 sementes novas × 100 passos** (13300000 a 13300099, 2 processos de 50, cada um ao lado de
+outra execução daquela etapa: o `npm test` final e os arquivos rodados sozinhos): 6.407 aceitos, 2.947 recusados, **0 falhas**. Pelo `FUZZ_COBERTURA`, foram conferidos: a conciliação em
 6.095 passos (62.326 fins de mês pelo modelo das três visões), 26.916 rateios ao centavo, 81.163 animais no patrimônio contra o
 modelo e 23.044 no custo contra as linhas cruas; o caixa numa data passada em 6.093 passos (1.570 com a parcela dividida depois de
 D); 1.409 passagens encerradas iguais depois de um fato posterior a elas; 3.630 correções sem mudança aceitas e conferidas (2.130
@@ -673,6 +686,248 @@ dia fechado, 115 preços com vigência no fechado, 5 mudanças do saldo inicial 
 do fechado iguais; e as recusas esperadas `TIPO_DA_PARCELA_PAGA` (91), `RATEIO_SUBSTITUIDO` (33), `REFERENCIA_RATEIO` (26) e
 `ARRENDAMENTO_FORA_DO_PERIODO` (24). Como nas etapas anteriores, uma leva limpa mostra que os oráculos não acham defeito com este
 código; não mostra que não haja defeito que eles não enxerguem (seção 6.1, "O que esta tabela não mostra").
+
+### 6.6 Convergência da revisão
+
+**Por quê.** A entrega terminou com 2 altos na rodada 3 e os 17 consertos dela sem revisão (seção 6.5). A orquestração passou a
+fazer rodadas extras, cada uma sobre os consertos da anterior e os caminhos que eles tocam, com as mesmas quatro lentes (FINANCEIRO,
+MOTOR, INTERFACE E REGRAS, REGRESSÕES E CORREÇÕES), até uma rodada sem achado ALTO confirmado. Cada achado passou por uma
+verificação independente antes do conserto, que podia refutá-lo ou rebaixar a gravidade. Depois dela, o conserto decidia, achado a
+achado, entre corrigir (com o teste do caminho escrito antes e conferido falhando no código de antes), refutar com o motivo ou adiar.
+
+Rodaram três rodadas extras, a 4, a 5 e a 6. Entre a 5 e a 6, uma etapa fora da revisão mudou código: a cota da Google Sheets API
+(CONTRATOS 69), achada na implantação na conta real em 06/12/2026 (seção 6.6.4). A rodada 6 examinou o código já com ela.
+
+| Rodada | O que examinou | Achados | Distintos | ALTA | MÉDIA | BAIXA | Refutados ou rebaixados pela verificação | Decisão do conserto |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| 4 | os 17 consertos da rodada 3 | 16 | 13 | 2 | 11 | 3 | 0 | 15 corrigidos, 1 refutado (o 14, BAIXA) |
+| 5 | os consertos da rodada 4 | 17 | 11 | 3 | 12 | 2 | 0 | 17 corrigidos |
+| 6 | os consertos da rodada 5 e a etapa da cota | 7 | 6 | 0 | 5 | 2 | 0 | 7 corrigidos |
+| **Total** | | **40** | **30** | **5** | **28** | **7** | **0** | **39 corrigidos, 1 refutado** |
+
+**Os ALTOS refutados ou rebaixados pela verificação independente: nenhum.** Nas três rodadas, a verificação não refutou nem
+rebaixou achado nenhum, alto ou não. Os 5 altos (2 na rodada 4 e 3 na rodada 5, estes o mesmo defeito visto por três lentes) foram
+confirmados e corrigidos. O zero da rodada 6 também não veio de rebaixamento: os revisores não classificaram nenhum achado como
+alto. A única recusa foi do conserto, não da verificação: o achado 14 da rodada 4 (BAIXA), refutado porque o comportamento
+apontado é o que o desenho pede (seção 6.6.2).
+
+#### 6.6.1 Como ler as tabelas
+
+- "Distintos" junta o mesmo defeito visto por lentes diferentes, pela leitura do conserto (os pares estão em cada rodada).
+- "Conserto incompleto ou regressão (pelo título)" conta os achados cujo título cita um conserto da rodada anterior ("[R3 achado
+  2, correção incompleta]", "[R4 incompleto]", "Regressão do conserto do R5 achado 13"). A partir da rodada 4, os revisores passaram a
+  marcar no título o conserto a que o achado se refere. Por isso a parte das rodadas 4 a 6 não se compara de igual para igual com a
+  das rodadas 2 e 3, em que a marca era menos sistemática.
+- Cada achado corrigido tem o teste do caminho em `tests/revisao4.fase4.*`, `tests/revisao5.fase4.*` e `tests/revisao6.fase4.*` (servidor) e
+  em `tests/ui/revisao4.fase4.test.js`, `tests/ui/revisao5.fase4.test.js` e `tests/ui/revisao6.fase4.test.js` (navegador). O
+  detalhe de cada conserto está no CONTRATOS, seções 67 (rodada 4), 68 (rodada 5) e 70 (rodada 6), e no `CHANGELOG`.
+
+#### 6.6.2 Rodada 4 (os consertos da rodada 3)
+
+**16 achados (2 altos, 11 médios e 3 baixos), 13 distintos**: três pares são o mesmo defeito visto por lentes diferentes (5 e 12, 6 e
+8, 9 e 13). O 10 recebeu o mesmo conserto do 4. **15 CORRIGIDOS e 1 REFUTADO** (o 14); nenhum adiado. Pelo título, 13 dos 16 (81%)
+são conserto incompleto ou regressão da rodada 3: 5 citam o achado 7 (o período fechado pelo cadastro) e 3 o achado 2 (o rateio
+por dias de quem saiu e voltou).
+
+| Lente | ALTA | MÉDIA | BAIXA | Total |
+|---|---:|---:|---:|---:|
+| FINANCEIRO | 1 | 2 | 1 | 4 |
+| MOTOR | 1 | 3 | 0 | 4 |
+| INTERFACE E REGRAS | 0 | 4 | 2 | 6 |
+| REGRESSÕES E CORREÇÕES | 0 | 2 | 0 | 2 |
+| **Total** | **2** | **11** | **3** | **16** |
+
+| # | Gravidade | Lente | Achado | Decisão |
+|---:|---|---|---|---|
+| 1 | ALTA | FINANCEIRO | Conserto incompleto da rodada 3, achado 2: estornar a volta ao rebanho, ou corrigi-la para depois do período, jogava o custo dos dias da passagem nova na passagem já vendida e mudava o resultado de uma venda de mês fechado, sem PERIODO_BLOQUEADO | Corrigido: o trecho sem passagem em D é custeio não alocado de D, nunca da passagem encerrada (`Conciliacao.partesDaAlocacao`); a trava pede o aviso pelas passagens encerradas no fechado (`avisoDasPassagens_`) |
+| 2 | ALTA | MOTOR | Conserto incompleto da rodada 3, achado 2: a integridade conferia só a forma e a soma da composição dos dias; os dias passados à mão de um trecho para outro, com a mesma soma, não eram acusados e mudavam o resultado da venda | Corrigido: `Rateio.desatualizado` compara a composição refeita com a gravada (RATEIO_DESATUALIZADO e BASE_RATEIO, com a marca `trechos`). Decisão: não é fonte quebrada, porque não se distingue de um fato posterior legítimo |
+| 3 | MÉDIA | FINANCEIRO | A composição gravada ficava velha sem alerta: o rateio desatualizado só comparava os dias totais de cada animal | Corrigido (a mesma comparação do 2) |
+| 4 | MÉDIA | FINANCEIRO | O conserto da rodada 3, achado 5, pegava o parâmetro de hoje: a margem por arroba de uma venda passada mudava com o rendimento padrão de hoje | Corrigido: a venda guarda a arroba e o rendimento do dia do registro (`VENDA.parametros_arroba`, fato congelado, na tabela da correção) |
+| 5 | MÉDIA | MOTOR | Regressão do conserto da rodada 3, achado 12: o bloco importado com uma pesagem anterior ao marco zero não pedia PERIODO_BLOQUEADO e mudava o patrimônio de meses fechados | Corrigido: o bloco com registro do histórico pede o aviso (fora a transferência); a frase cita a data real do registro |
+| 6 | MÉDIA | MOTOR | Conserto incompleto da rodada 3, achado 7: a categoria nova reclassificava animais em toda data e mudava o patrimônio do fechado sem o aviso | Corrigido: a criação da categoria entra no escopo da trava (`avisoDosParametros_`) |
+| 7 | MÉDIA | MOTOR | Rateio por dias datado dentro do período: numa data antes da volta, a passagem vendida recebia também os dias da passagem seguinte | Corrigido (a regra do 1) |
+| 8 | MÉDIA | INTERFACE | O mesmo do 6 | Corrigido com o 6 |
+| 9 | MÉDIA | INTERFACE | A folha da categoria não tinha justificativa: com o mês fechado, a edição que pede PERIODO_BLOQUEADO não se gravava pela tela | Corrigido: o "Motivo da mudança" na folha da categoria |
+| 10 | MÉDIA | INTERFACE | A margem por arroba de quem saiu em mês fechado mudava com a arroba e o rendimento de hoje, sem aviso | Corrigido com o 4 |
+| 11 | MÉDIA | INTERFACE | O custo por pasto do mês fechado era reclassificado pela posse de hoje: `pasto.salvar` passava um pasto de "arrendados" para "próprios" sem aviso | Corrigido: `avisoDosPastos_` pede o aviso quando muda a posse ou a área de um pasto com custeio no fechado; o motivo na folha do pasto. A posse e a área continuam sem vigência (03a) |
+| 12 | MÉDIA | REGRESSÕES | O mesmo do 5 | Corrigido com o 5 |
+| 13 | MÉDIA | REGRESSÕES | O mesmo do 9 | Corrigido com o 9 |
+| 14 | BAIXA | FINANCEIRO | `RATEIO_SUBSTITUIDO` olhava só os rateios posteriores: um re-rateio datado antes do que ele substitui era aceito | **REFUTADO** pelo conserto: é o re-rateio retroativo que o desenho pede (CONTRATOS 57 e 67.7; CT-13 f, o re-rateio no mesmo dia); a recusa quebrava dois testes do desenho e foi desfeita |
+| 15 | BAIXA | INTERFACE | Os avisos do período fechado pelo cadastro usavam o nome interno do parâmetro e tinham frase truncada | Corrigido: os nomes da tela ("Mudar o saldo inicial do caixa muda…", "Mudar a categoria Boi muda…") |
+| 16 | BAIXA | INTERFACE | As frases das telas não acompanharam os consertos dos achados 5 e 9 da rodada 3 | Corrigido: as notas do fluxo, da margem e do fechamento |
+
+Testes do caminho: `tests/revisao4.fase4.rateio.test.js` (6), `tests/revisao4.fase4.periodo.test.js` (5) e
+`tests/ui/revisao4.fase4.test.js` (5 de navegador, a 1280 e a 360 px), mais as duas sequências do achado 1 em
+`tests/fase4.fuzz.regressoes.test.js`. Pelo registro da rodada, os testes novos falham numa cópia do código de antes (`365b015`). O teste
+aleatório ganhou o modelo pela regra nova, o oráculo da passagem encerrada sem a isenção e o retrato das passagens do fechado.
+Leva da rodada, com o código final: 300 sementes × 100 passos (13410000 a 13410299), 19.319 aceitos, 8.646 recusados, **0 falhas**.
+A leva anterior, interrompida, acusou dois falsos positivos do oráculo novo (sementes 13400008 e 13400194: a política IGNORA do
+aviso), e a primeira versão do retrato do fechado, outro (o pasto novo nas sementes fixas). Os dois foram consertados no oráculo.
+Suíte no fim da rodada: `npm test` 1.103 de 1.103 e `ui:check` 263 de 263.
+
+#### 6.6.3 Rodada 5 (os consertos da rodada 4)
+
+**17 achados (3 altos, 12 médios e 2 baixos), 11 distintos**: os três altos são o mesmo defeito, de três lentes (1, 2 e 3); também
+são iguais o 4, o 7 e o 10; o 5 e o 11; o 8 e o 15. **17 CORRIGIDOS**, nenhum refutado nem adiado. Pelo título, 14 dos 17 (82%) são
+conserto incompleto ou regressão da rodada 4.
+
+| Lente | ALTA | MÉDIA | BAIXA | Total |
+|---|---:|---:|---:|---:|
+| FINANCEIRO | 1 | 3 | 0 | 4 |
+| MOTOR | 1 | 3 | 1 | 5 |
+| INTERFACE E REGRAS | 0 | 4 | 0 | 4 |
+| REGRESSÕES E CORREÇÕES | 1 | 2 | 1 | 4 |
+| **Total** | **3** | **12** | **2** | **17** |
+
+| # | Gravidade | Lente | Achado | Decisão |
+|---:|---|---|---|---|
+| 1 | ALTA | FINANCEIRO | Conserto incompleto da rodada 4 (achados 4 e 10): `VENDA.parametros_arroba`, o fato congelado criado na rodada 4, não tinha checagem na integridade nem na trava. Mexido à mão, mudava a margem por arroba, também a de mês fechado, sem achado, e a correção da venda copiava o valor adulterado | Corrigido: `AuditService.conferirParametrosArroba_` na checagem COPIAS, a mesma `conferirDominio_` da trava. Acusa a chave fora da venda, a forma errada e o valor diferente do de CONFIGURACOES no instante do registro do primeiro da cadeia, pela AUDITORIA (o mesmo instante ordenado pelas operações). A correção que copiaria o valor mexido é recusada (INTEGRIDADE_COPIAS) |
+| 2 | ALTA | MOTOR | O mesmo do 1 | Corrigido com o 1 |
+| 3 | ALTA | REGRESSÕES | O mesmo do 1 | Corrigido com o 1 |
+| 4 | MÉDIA | FINANCEIRO | Conserto incompleto da rodada 4, achado 11: mudar a posse de um pasto sem custeio no mês fechado mudava os animais-dia e o R$ por animal-dia de "próprios" e "arrendados" desse mês sem PERIODO_BLOQUEADO | Corrigido: `avisoDosPastos_` compara o retrato do custo por pasto de cada mês fechado (`retratoDosPastos_`) |
+| 5 | MÉDIA | FINANCEIRO | Conserto incompleto da rodada 4, achados 6 e 8: a categoria nova mudava o patrimônio por categoria do mês fechado sem o aviso quando o total não mudava | Corrigido: `Patrimonio.retratoNaData`; a trava compara os grupos por categoria e por pasto (`patrimonioMudou_`) |
+| 6 | MÉDIA | FINANCEIRO | A transferência retroativa dentro do mês fechado mudava o custo por pasto e o patrimônio por pasto sem o aviso | Corrigido: os números do fechado que a trava compara incluem o custo por pasto e os grupos do patrimônio |
+| 7 | MÉDIA | MOTOR | O mesmo do 4 | Corrigido com o 4 |
+| 8 | MÉDIA | MOTOR | Conserto da rodada 4, achados 1 e 7: a parte da alocação sem passagem aparecia na ficha como "lançamento de passagem anterior", e o detalhe do lançamento listava o valor inteiro do animal | Corrigido: `sem_passagem` no item, no bloco H e no custo do animal, com a nota do sem alocar; no detalhe, `alocado_em_d` e `nao_alocado`, que somam o lançamento |
+| 9 | MÉDIA | MOTOR | Conserto incompleto da rodada 4, achado 1: o rateio por dias sem composição (gravado antes da rodada 3, ou com a composição apagada à mão) ainda dava à passagem vendida o aluguel dos dias depois da saída | Corrigido: sem a composição, os dias que em D não estão em passagem nenhuma ficam sem passagem, limitados aos dias fora de toda passagem. O teste aleatório ganhou o gerador do rateio antigo |
+| 10 | MÉDIA | INTERFACE | O mesmo do 4 | Corrigido com o 4 |
+| 11 | MÉDIA | INTERFACE | O mesmo do 5 | Corrigido com o 5 |
+| 12 | MÉDIA | INTERFACE | Lista dos lançamentos: com o filtro "Competência até", a coluna "Sem alocar aos animais" mostrava o valor naquela data sem dizer a data, e contradizia o detalhe do mesmo lançamento | Corrigido: `alocado_em`; a lista e o detalhe dizem a data |
+| 13 | MÉDIA | INTERFACE | A 1280 px, os valores em dinheiro quebravam no meio do número | Corrigido: a coluna numérica sem quebra de linha; a tabela rola dentro da caixa dela |
+| 14 | MÉDIA | REGRESSÕES | Conserto incompleto da rodada 4: a venda anterior à rodada 4, corrigida "sem mudar nada", gravava a arroba e o rendimento de hoje | Corrigido: sem os parâmetros no original, os do instante do registro do primeiro da cadeia, pela AUDITORIA |
+| 15 | MÉDIA | REGRESSÕES | O mesmo do 8 (a ficha, bloco H) | Corrigido com o 8 |
+| 16 | BAIXA | MOTOR | Conserto incompleto da rodada 4: a compra por arroba continuava conferida com a arroba de hoje, e a correção só da nota fiscal pedia VALOR_DIVERGENTE com uma conta falsa | Corrigido: `Correcao 'COMPRA.parametros_arroba'`, pela AUDITORIA, também com a mudança no mesmo instante do relógio |
+| 17 | BAIXA | REGRESSÕES | Falso "rateio desatualizado" do conserto da rodada 4: trechos que mudam dentro da mesma passagem acendiam o alerta e o BASE_RATEIO | Corrigido: compara os dias de cada passagem (`Conciliacao.diasPorPassagem`) |
+
+Testes do caminho: `tests/revisao5.fase4.arroba.test.js` (9), `tests/revisao5.fase4.periodo.test.js` (4),
+`tests/revisao5.fase4.rateio.test.js` (7) e `tests/ui/revisao5.fase4.test.js` (3 de navegador). Pelo registro da rodada, os 20 de
+Node e os 3 de navegador falham numa cópia do código de antes (`9d658f0`). Levas com o código final: 300 sementes × 100 passos
+(13590000 a 13590299), 19.179 aceitos, 8.736 recusados, **0 falhas**; e, antes das retomadas de 08/12/2026, 300 × 100 (13530000 a
+13530299), 19.058 aceitos, 8.978 recusados, 0 falhas. As levas interrompidas acharam um falso positivo do oráculo (13510151) e **um
+defeito do sistema anterior à rodada** (13520240): a cria de mãe conhecida, sem data de nascimento, cadastrada numa entrada de junho,
+reclassificava a mãe em janeiro fechado sem PERIODO_BLOQUEADO. Foi consertado com o teste do caminho. Suíte no fim da rodada:
+`npm test` 1.123 de 1.123 e `ui:check` 266 de 266.
+
+#### 6.6.4 Entre as rodadas 5 e 6: a cota da Google Sheets API (fora da revisão)
+
+A implantação da entrega (`7ef1dee`) na conta real, em 06/12/2026, pela sessão local do dono (`docs/implantacao/resultados/`), achou
+a causa do `INTERNAL` da base de demonstração: a cota de 60 leituras e 60 gravações por minuto por usuário da Sheets API. A etapa de
+08/12/2026 (CONTRATOS 69) mudou o `Database`, o `UnitOfWork`, a `Api`, o `TestRunner` e o cliente: as leituras por comando caíram
+de 8 a 13 para 3, a recusa de cota passou a ser repetida com espera, e entrou o código QUOTA. A etapa não teve rodada de revisão
+própria. A rodada 6 examinou o código com ela e achou um defeito dela (o achado 6, BAIXA).
+
+A leva da etapa (300 sementes × 100 passos, 13620000 a 13620299, contando as requisições) achou **um defeito do sistema anterior
+à etapa** (13620147): a correção sem mudança da compra que traz de volta um animal histórico, transferido depois, era recusada com
+"animal não encontrado". Também achou duas falhas do próprio oráculo: o teto de leituras da recusa da importação e a margem de
+outra passagem (13620173). Tudo foi consertado com teste, e a leva refeita deu 300 de 300. Suíte no fim da etapa: `npm test` 1.145 de
+1.145 e `ui:check` 267 de 267.
+
+#### 6.6.5 Rodada 6 (os consertos da rodada 5 e a etapa da cota)
+
+**7 achados (nenhum alto, 5 médios e 2 baixos), 6 distintos**: o 3 e o 5 são o mesmo defeito, de duas lentes. **7 CORRIGIDOS**,
+nenhum refutado nem adiado. Pelo título, 5 dos 7 (71%) são conserto incompleto ou regressão da rodada 5; o 6 é da etapa da cota.
+
+| Lente | ALTA | MÉDIA | BAIXA | Total |
+|---|---:|---:|---:|---:|
+| FINANCEIRO | 0 | 1 | 0 | 1 |
+| MOTOR | 0 | 1 | 0 | 1 |
+| INTERFACE E REGRAS | 0 | 2 | 2 | 4 |
+| REGRESSÕES E CORREÇÕES | 0 | 1 | 0 | 1 |
+| **Total** | **0** | **5** | **2** | **7** |
+
+| # | Gravidade | Lente | Achado | Decisão |
+|---:|---|---|---|---|
+| 1 | MÉDIA | FINANCEIRO | Conserto incompleto da rodada 5 (o período fechado e a categoria): com o mês fechado, mudar a faixa de idade de uma categoria mudava o custo e o resultado de um animal que saiu nesse mês, sem PERIODO_BLOQUEADO. Acontecia no rateio por dias antigo, sem composição, do escopo CATEGORIA, que recontava os dias pela categoria de hoje | Corrigido: esse rateio reparte pelos dias de presença no rebanho; a categoria de hoje não entra em conta nenhuma do rateio gravado. O gerador do rateio antigo passou a incluir o escopo CATEGORIA |
+| 2 | MÉDIA | MOTOR | Conserto incompleto da rodada 5, achado 9: no rateio por dias com composição, uma saída lançada depois com data anterior (a morte descoberta depois, a venda corrigida para antes) deixava na passagem encerrada o aluguel dos dias depois da saída; o mesmo rateio sem composição dava outro número | Corrigido: `Conciliacao.diasDoTrecho_`, cada dia do trecho vai para a passagem que o contém em D, e o dia fora de toda passagem fica sem alocar. Com e sem a composição, os mesmos fatos dão o mesmo número; o modelo do teste aleatório reparte dia a dia |
+| 3 | MÉDIA | INTERFACE | Conserto incompleto da rodada 5, achado 8: no detalhe do lançamento, a coluna "Valor do animal" mostrava o valor gravado, não o que está alocado na data; a soma dava o lançamento inteiro, não o "Distribuído" | Corrigido: a coluna "No custo do animal em <data>" (o alocado em D); com parte fora do rebanho, "Pelo rateio" e "Sem alocar (fora do rebanho)" ao lado |
+| 4 | MÉDIA | INTERFACE | "Custo por animal" numa data passada: a nota mandava tocar no animal "para ver cada valor", mas o toque abria a ficha com os números de hoje, sem dizer a data | Corrigido: a tela nova do custo do animal naquela data e naquela passagem, com a ficha a um toque; `financeiro.custosAnimal` aceita `entrada` |
+| 5 | MÉDIA | REGRESSÕES | O mesmo do 3, visto pela ficha do animal | Corrigido com o 3 |
+| 6 | BAIXA | INTERFACE | CONTRATOS 69.5 contra o código (a etapa da cota): as consultas do Financeiro não mostravam "O Google limitou o ritmo; tentando de novo…", e o erro final de uma consulta falava em "não duplica o lançamento" | Corrigido: a faixa da espera nas consultas e na tela sob demanda; a mensagem própria da consulta; a seção 69.5 reescrita |
+| 7 | BAIXA | INTERFACE | Regressão do conserto da rodada 5, achado 13: a coluna numérica sem quebra de linha punha numa linha só as mensagens longas da margem por arroba, e a tabela de custos ficava com 2.424 px | Corrigido: `UI.semValor` (o traço e o motivo embaixo, em linhas); o dinheiro continua numa linha |
+
+Testes do caminho: `tests/revisao6.fase4.rateio.test.js` (10 de Node) e `tests/ui/revisao6.fase4.test.js` (9 de navegador). Pelo
+registro da rodada, 7 dos 10 de Node e os 9 de navegador falham numa cópia do código de antes (`8271439`). Os outros 3 de Node são o
+roteiro do achado 2 no rateio sem composição, que o código de antes já fazia certo e que o conserto tinha de igualar. Leva da rodada,
+com o código final: 300 sementes × 100 passos (13700000 a 13700299), 19.165 aceitos, 8.791 recusados, **0 falhas**. A mesma leva
+sobre o código de antes (`8271439`) falhou em 3 das 9 primeiras sementes terminadas (`CUSTOS:MODELO`): os oráculos novos pegam o
+defeito. Suíte no fim da rodada: `npm test` 1.155 de 1.155 e `ui:check` 276 de 276.
+
+#### 6.6.6 Balanço: a última rodada terminou sem achado ALTO confirmado? Sim — e isso ainda não fecha a fase
+
+| Rodada | Achados | Distintos | ALTA | MÉDIA | BAIXA | Conserto incompleto ou regressão (pelo título) | Refutados ou rebaixados pela verificação |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 (a entrega e as três passadas) | 24 | 20 | 8 | 10 | 6 | — | — |
+| 2 (os consertos da 1) | 22 | 21 | 5 | 12 | 5 | 6 (27%) | — |
+| 3 (os consertos da 2) | 17 | 16 | 2 | 10 | 5 | 4 (24%) | — |
+| 4 (os consertos da 3) | 16 | 13 | 2 | 11 | 3 | 13 (81%) | 0 |
+| 5 (os consertos da 4) | 17 | 11 | 3 | 12 | 2 | 14 (82%) | 0 |
+| 6 (os consertos da 5 e a cota) | 7 | 6 | 0 | 5 | 2 | 5 (71%) | 0 |
+| **Total** | **103** | **87** | **20** | **60** | **23** | | **0 nas rodadas 4 a 6** |
+
+As rodadas 1 a 3 não registraram a verificação à parte; os achados delas foram todos confirmados pelo conserto. Nas seis rodadas, o conserto refutou um achado (o 14 da rodada 4, BAIXA) e não adiou nenhum: 102 corrigidos, cada um com o teste do
+caminho.
+
+**A última rodada terminou sem achado ALTO confirmado? Sim.** A rodada 6 não teve nenhum achado alto, e a verificação independente
+não rebaixou nada para chegar a esse zero. O critério da convergência foi cumprido na terceira rodada extra. Os 7 achados dela (5
+médios e 2 baixos) foram corrigidos, com teste que falha no código de antes.
+
+O que isso não quer dizer:
+1. **Os 7 consertos da rodada 6 não foram revisados.** A orquestração para na primeira rodada sem alto. Nas rodadas 4 a 6, de 71% a
+   82% dos achados eram de consertos da rodada anterior. Pelo histórico, é provável que algum conserto da 6 esteja incompleto. O que
+   ela mudou: a regra dos trechos do rateio por dias (`diasDoTrecho_`), na classe que teve achado nas seis rodadas; o rateio antigo
+   do escopo CATEGORIA; uma tela nova (o custo do animal numa data) com um parâmetro novo de consulta (`entrada`); a espera da cota
+   nas consultas; e o motivo do "—" nas colunas numéricas.
+2. **Uma rodada sem alto é uma amostra.** Os totais foram 24, 22, 17, 16, 17 e 7, e os altos 8, 5, 2, 2, 3 e 0. A queda para 7 é a
+   maior da fase, mas aconteceu uma vez. Na Fase 3, a queda das três primeiras rodadas foi seguida de alta (seção 6.5).
+3. **Os médios da rodada 6 mexiam em dinheiro.** O 1 e o 2 davam o custo e o resultado errados de quem saiu, um deles em mês fechado
+   sem o aviso. Ficaram médios porque exigem o rateio antigo, sem composição, ou uma saída lançada depois com data anterior.
+
+Pela leitura desta etapa, os achados das rodadas extras se distribuem assim:
+
+| Classe | Rodada 4 | Rodada 5 | Rodada 6 |
+|---|---|---|---|
+| O rateio e a passagem do animal numa data (a composição, a parte sem passagem, o rateio antigo) | 4 (1, 3, 7, 14), 1 alto | 4 (8, 9, 15, 17), nenhum alto | 1 (2), nenhum alto |
+| O fato congelado novo sem checagem na integridade e na trava | 1 (2: a composição criada na rodada 3), 1 alto | 3 (1, 2 e 3: a arroba guardada na venda, criada na rodada 4), 3 altos | nenhum |
+| O período fechado: o que a trava compara | 5 (5, 6, 8, 11, 12) | 6 (4, 5, 6, 7, 10, 11) | nenhum |
+| A regra de tempo: o parâmetro ou o cadastro de hoje num número passado | 2 (4, 10) | 2 (14, 16) | 1 (1) |
+| Telas e frases | 4 (9, 13, 15, 16) | 2 (12, 13) | 5 (3, 4, 5, 6, 7) |
+| **Total** | **16** | **17** | **7** |
+
+- **O fato congelado novo é o que deu alto nas rodadas extras.** Cada vez que um conserto criou um fato congelado, a rodada seguinte
+  achou o fato sem checagem na integridade e na trava. A composição dos dias, criada na rodada 3, gerou o alto 2 da rodada 4. A
+  arroba guardada na venda, criada na rodada 4, gerou os altos da rodada 5. É a lição (a) das fases anteriores (fato novo, checagem
+  nova), violada pela própria convergência. As rodadas 5 e 6 não criaram campo de payload novo, e a rodada 6 não teve achado dessa
+  classe. O próximo conserto que criar um fato congelado precisa da checagem na mesma etapa.
+- **O rateio e a passagem numa data teve achado nas seis rodadas**, com alto nas rodadas 1 a 4 e só médios na 5 e na 6. Cada
+  conserto refez a regra única (`alocadasEm`, `partesPorDias`, a composição gravada, a parte sem passagem, os trechos dia a dia), e a
+  rodada seguinte achou um caso que ela não cobria. O conserto da rodada 6 junta os dois caminhos (com e sem composição) num número
+  só, conferido pelo modelo do teste aleatório. Nenhuma revisão o examinou.
+- **O período fechado teve 5 e 6 médios nas rodadas 4 e 5, e nenhum na 6**, depois de a trava passar a comparar os números como a
+  tela os mostra: o custo por pasto, os animais-dia e o patrimônio por categoria e por pasto. O achado 1 da rodada 6 pede o aviso,
+  mas a causa é a regra de tempo: o rateio antigo lia a categoria de hoje.
+- **A rodada 6 foi sobretudo de telas** (5 de 7): dois consertos de tela da rodada 5 incompletos ou com regressão (3/5 e 7), a
+  tela que levava aos números de hoje (4) e a espera da cota, da etapa que não teve revisão (6).
+
+**O teste aleatório e a revisão.** As levas das rodadas extras e da etapa da cota (1.500 sementes contadas: 300 da rodada 4, 600 da
+5, 300 da cota e 300 da 6, mais as levas interrompidas, sem contagem registrada) acharam 2 defeitos do sistema, os dois anteriores
+à rodada em que apareceram (13520240 e 13620147), e 4 falhas do próprio oráculo (13400008 e 13400194, a mesma; 13510151; o teto
+de leituras da recusa da importação; 13620173); as sementes fixas acharam mais uma (o pasto novo no retrato do fechado, rodada 4).
+As três rodadas acharam 40. Como antes, uma leva limpa mostra que os oráculos não acham defeito com o
+código; não mostra que não haja defeito que eles não enxerguem. Cada rodada acrescentou oráculos para o que achou. Na rodada 6, a
+leva rodada sobre o código de antes pegou o defeito do achado 2.
+
+**O que continua em aberto:**
+1. Os 7 consertos da rodada 6, sem revisão (item 1 acima). Se houver mais uma rodada, o foco é a regra dos trechos
+   (`diasDoTrecho_`) e o rateio antigo, a tela do custo do animal numa data e a espera da cota nas consultas.
+2. **A versão implantada na conta do dono é a da entrega** (`7ef1dee`, `docs/implantacao/VERSAO.txt`), sem os consertos das rodadas
+   4 a 6 nem a etapa da cota. A versão desta convergência ainda precisa da verificação independente da sessão de nuvem antes de entrar
+   no `VERSAO.txt`. Por causa da cota, a base de demonstração levou 88 chamadas na conta real (06/12/2026).
+3. Os itens da conta do dono da seção 3: conferir as três visões com um mês real, definir os preços de referência, o
+   `runAcceptanceTests` no plano ACEITACAO (o DEMO terminou na conta real, com a versão da entrega), o tempo no Sheets com o
+   financeiro e a trava, e as telas sob demanda no app real.
+4. As limitações da seção 5 continuam. A posse e a área do pasto, as regras das categorias e os parâmetros continuam sem vigência.
+   Desde as rodadas 4 e 5, mudar algum deles quando muda um número de mês fechado pede PERIODO_BLOQUEADO; num mês aberto, o número
+   de uma data passada ainda muda. A margem por arroba de uma venda deixou de ser exceção: ela usa os parâmetros do dia do registro.
 
 ## 7. Veredito (09, seção 10)
 

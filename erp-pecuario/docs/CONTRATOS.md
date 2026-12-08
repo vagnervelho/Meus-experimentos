@@ -6811,7 +6811,7 @@ aleatório de sementes fixas dentro dele: 46 sementes × 60 passos, 1.773 comand
 ## 70. Conserto da revisão da Fase 4, rodada 6 — `Conciliacao` (`partesPorDias`: o rateio antigo do escopo CATEGORIA pelos dias de presença, `diasDoTrecho_` no lugar de `passagemDoTrecho_`; `diasPorPassagem`; `fatos` sem `categoriaEm`), `Custos` (`consulta` com `entrada`, `doAnimal` com a passagem pedida), `Financial` (o detalhe do lançamento pelo alocado em D, a tela do custo do animal numa data, a margem com o motivo embaixo), `Components` (`UI.semValor`), `Styles` (`.num-motivo`), `Weights` (o GMD do lote com o motivo embaixo), `JavaScript` (`Cliente.consulta` com a espera sem `aoEstado`, `aoEsperar`, `MSG.COTA_CONSULTA`; a faixa `espera-consulta` do `App`); `tests/revisao6.fase4.rateio.test.js`, `tests/ui/revisao6.fase4.test.js`, `tests/apoio-fuzz.js` (`diasDoTrechoModelo`, o escopo CATEGORIA em `escolherLegado` e `partesLegadoModelo`), `tests/revisao4.fase4.rateio.test.js`, `tests/ui/fase4.custos.test.js`, `tests/ui/revisao4.fase4.test.js`, `tests/ui/revisao5.fase4.test.js`
 
 7 achados (nenhum alto; 5 médios e 2 baixos; o 3 e o 5 são o mesmo, de duas lentes): **7 CORRIGIDOS**, nenhum refutado nem adiado.
-Cada um tem o teste do caminho, escrito antes do conserto e conferido numa cópia do código de antes da rodada (o `HEAD` `8271439`, com os
+Cada um tem o teste do caminho, escrito antes do conserto e conferido numa cópia do código de antes da rodada (o commit `8271439`, com os
 testes novos): dos 10 testes de Node de `tests/revisao6.fase4.rateio.test.js`, os 7 dos consertos falham ali (os 3 do achado 2 com a
 composição, o da compra corrigida, os 2 do achado 1 e o do servidor do achado 4); os outros 3 são o mesmo roteiro do achado 2 no rateio
 sem a composição, que o código de antes já fazia certo e que o conserto tinha de igualar (o "mesmo número" com e sem a composição). Os 9
@@ -6918,6 +6918,10 @@ a tela do custo por animal na base de demonstração.
   tira mais do oráculo o animal desse rateio. Com isso, o oráculo dos números em D depois do cadastro (`tempo do cadastro: números em D
   iguais depois de categoria.salvar`, a faixa de idade revista pelo gerador) e o do período fechado (`cadastro sem aviso, números do
   fechado iguais`) passam pelo caminho do achado.
+- **Os oráculos novos pegam o defeito**: o teste aleatório desta etapa (`tests/apoio-fuzz.js` final) rodado sobre a cópia do código de
+  antes da rodada (`8271439`), com as mesmas sementes 13700000 em diante, 4 processos interrompidos depois de 9 sementes terminadas: 3
+  delas falharam no oráculo do custo em D (`CUSTOS:MODELO`, sementes 13700075, 13700150 e 13700226: o servidor de antes punha no animal
+  mais que o modelo dos trechos dia a dia, por exemplo 31.154 contra 24.231 centavos); as mesmas sementes passam no código final.
 
 ### 70.8 Números
 
