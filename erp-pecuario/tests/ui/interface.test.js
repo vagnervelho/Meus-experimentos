@@ -4,7 +4,7 @@
  * google.script.run. Cobre: carga inicial (e a condicional na recarga), navegação (menu só com módulos ativos,
  * barra inferior, folha "Mais", Voltar com google.script.history e sem ele), formulário renderizado do catálogo
  * (condicionais, padrões, "hoje" no fuso da fazenda), NEEDS_CONFIRMATION, erro por animal, rascunho que sobrevive à
- * recarga (no aparelho e no servidor), LOCKED com nova tentativa, sem resposta em 45 s, sem conexão, faixas de base de
+ * recarga (no aparelho e no servidor), LOCKED e QUOTA (o Google limitou o ritmo) com nova tentativa, sem resposta em 45 s, sem conexão, faixas de base de
  * teste e de nova versão, leiaute a 360 e 1280 px (sem rolagem horizontal; alvos ≥ 48 px com 8 px de respiro),
  * foco visível e diálogo acessível, tabela/cartões e gráficos com tabela equivalente.
  * Roda por `npm run ui:check` (não pelo `npm test`, que é só Node).
@@ -386,6 +386,32 @@ test('LOCKED: "Sistema ocupado, tentando de novo (1 de 3)", nova tentativa sozin
   assert.equal(await page.textContent('[role=dialog] [data-acao-principal]'), 'Aguardando…');
   assert.equal(await page.isDisabled('[role=dialog] [data-acao-principal]'), true, 'travado: sem duplo clique');
   s.gas.lock.soltarOutra();
+  await page.waitForSelector('[data-resultado]', { timeout: 15000 });
+  const regs = a.pedidos('evento.registrar');
+  assert.equal(regs.length, 2);
+  assert.equal(regs[0].idempotencyKey, regs[1].idempotencyKey);
+  assert.equal(eventosCom(s, regs[0].idempotencyKey).length, 1);
+  assert.deepEqual(a.estado.erros, []);
+  await a.fechar();
+});
+
+test('QUOTA: "O Google limitou o ritmo; tentando de novo em 10 s (1 de 3)", nova tentativa sozinha com a mesma chave, grava uma vez', async () => {
+  const s = A.sistema();
+  const a = await A.abrir(s, { largura: 1280, hash: 'evento/novo/OUTRA_ENTRADA', relogio: Date.parse('2026-12-08T14:00:00Z') });
+  const { page } = a;
+  await formOutraEntrada(page, [{ brinco: '71', sexo: 'Fêmea', origem: 'Comprado', pasto: 'Pasto A' }, { brinco: '72', sexo: 'Fêmea' }]);
+  // A cota da Sheets API esgotada (nenhuma leitura cabe no minuto): o servidor espera o que pode (até 20 s) e responde
+  // QUOTA, sem gravar nada (a recusa do Google vem antes do efeito).
+  s.gas.cota.ligar({ leituras: 0, janelaMs: 3600000 });
+  await revisarEGravar(page);
+  await page.waitForFunction(() => /O Google limitou o ritmo; tentando de novo em 10 s \(1 de 3\)/.test((document.querySelector('[data-status-envio]') || {}).textContent || ''));
+  assert.equal(await page.isDisabled('[role=dialog] [data-acao-principal]'), true, 'travado: sem duplo clique');
+  assert.equal(a.pedidos('evento.registrar').length, 1);
+  // O Google libera o ritmo (a conferência abaixo também lê a planilha); passados os 10 s, a tela manda de novo sozinha,
+  // com a mesma chave.
+  s.gas.cota.desligar();
+  assert.equal(eventosCom(s, a.pedidos('evento.registrar')[0].idempotencyKey).length, 0, 'a recusa da cota não gravou nada');
+  await page.clock.fastForward(10000);
   await page.waitForSelector('[data-resultado]', { timeout: 15000 });
   const regs = a.pedidos('evento.registrar');
   assert.equal(regs.length, 2);

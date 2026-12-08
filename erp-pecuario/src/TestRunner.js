@@ -134,7 +134,8 @@ var TestRunner = (function () {
    */
   function novoT_(run, opcoes, prazoMs) {
     var chaveBanco = Maintenance.chaveDoAmbiente(run.ambiente);
-    var t = { run: run, estado: run.estado, usuario: run.usuario, injetar: (opcoes && opcoes.injetar) || {}, passos: [] };
+    // tentativas: quantas vezes o último t.api mandou o pedido (mais de 1 quando a cota o recusou e ele foi de novo).
+    var t = { run: run, estado: run.estado, usuario: run.usuario, injetar: (opcoes && opcoes.injetar) || {}, passos: [], tentativas: 0 };
     var defs = Api.rotas();
     /** Espera da cota no meio do cenário (fora do lock): n-ésima espera, ou null quando não cabe mais nesta execução. */
     function esperaDeCota_(n) {
@@ -172,6 +173,7 @@ var TestRunner = (function () {
           dataVersionEsperada: e.versao === undefined ? null : e.versao,
         }, { usuario: run.usuario });
         // QUOTA não é resultado que um cenário confira: espera e vai de novo; sem tempo, o plano pausa (executarPlano_).
+        t.tentativas = n + 1;
         if (!(env && env.ok === false && env.error && env.error.code === 'QUOTA')) return env;
         var espera = repetivel ? esperaDeCota_(n) : null;
         if (espera === null) {
@@ -212,7 +214,27 @@ var TestRunner = (function () {
       lido.fuso = function () { return lerComCota_('leitura do fuso da base de teste', function () { return io.fuso(); }); };
       return lido;
     };
-    t.tabela = function (aba) { return t.io().ler([aba])[aba].registros; };
+    /**
+     * Linhas da aba como estão na planilha, menos os restos de uma tentativa que parou antes da confirmação (a cota no meio
+     * do comando: a nova tentativa, com a mesma chave, grava de novo e a operação anterior fica FALHOU, com as linhas dela
+     * inertes — 02, seção 5.3). Sem tentativa interrompida, é a aba inteira. Lê tudo numa requisição só.
+     */
+    t.tabela = function (aba) {
+      var nomes = [aba].concat(['OPERACOES', 'EVENTOS', 'FINANCEIRO', 'RATEIOS'].filter(function (x) { return x !== aba; }));
+      var lido = t.io().ler(nomes);
+      var opFalhou = {};
+      lido.OPERACOES.registros.forEach(function (o) { if (o.status === 'FALHOU') opFalhou[o.op_id] = true; });
+      if (!Object.keys(opFalhou).length) return lido[aba].registros;
+      var evFalhou = {};
+      lido.EVENTOS.registros.forEach(function (e) { if (opFalhou[e.op_id]) evFalhou[e.event_id] = true; });
+      var finFalhou = {};
+      lido.FINANCEIRO.registros.forEach(function (f) { if (evFalhou[f.event_id]) finFalhou[f.financial_id] = true; });
+      var ratFalhou = {};
+      lido.RATEIOS.registros.forEach(function (r) { if (evFalhou[r.event_id]) ratFalhou[r.rateio_id] = true; });
+      return lido[aba].registros.filter(function (r) {
+        return !(opFalhou[r.op_id] || evFalhou[r.event_id] || (aba === 'ANIMAIS' && evFalhou[r.evento_origem_id]) || finFalhou[r.financial_id] || ratFalhou[r.rateio_id]);
+      });
+    };
     /**
      * Linhas VIGENTES de uma aba, pela regra do Repository: sem as de um comando que parou antes da confirmação (a cota no
      * meio dele: a nova tentativa, com a mesma chave, grava de novo e a anterior fica FALHOU ou ANULADO) nem as anuladas.
@@ -1738,8 +1760,7 @@ var TestRunner = (function () {
           t.ok(e2, 'segunda');
           verificar_(e2.meta.duplicado === true, 'a segunda deveria vir com duplicado');
           igual_(e2.data.event_id, r1.dados.event_id, 'mesmo event_id');
-          // Linha de tentativa que a cota interrompeu antes da confirmação fica FALHOU (não vale); todas as outras contam.
-          igual_(t.tabela('EVENTOS').filter(function (e) { return e.idempotency_key === k1 && e.status !== 'FALHOU'; }).length, 1, 'uma linha em EVENTOS');
+          igual_(t.tabela('EVENTOS').filter(function (e) { return e.idempotency_key === k1; }).length, 1, 'uma linha em EVENTOS');
           igual_(t.vigentes('ANIMAIS').filter(function (a) { return a.brinco === '1001'; }).length, 1, 'um animal 1001');
         });
         t.passo('2', 'K1 com outro conteúdo: IDEMPOTENCY_MISMATCH', function () {
@@ -1834,11 +1855,18 @@ var TestRunner = (function () {
             verificar_(dup.meta.duplicado === true, 'o lote 1 reenviado devolve duplicado');
             t.ok(t.api('importacao.importarBloco', { import_id: id, bloco: 2 }), 'lote 2');
             var fim = t.ok(t.api('importacao.concluir', { import_id: id }), 'concluir');
+            // Cada tentativa que passa do backup e esbarra na cota depois dele deixa o seu (a nova tentativa, com a mesma
+            // chave, faz outro antes de concluir): um backup por tentativa no máximo, e exatamente 1 sem cota no meio.
+            var tentativasConcluir = t.tentativas;
             igual_([fim.importacao.status, fim.criados.animais, fim.criados.ativos], ['IMPORTADO', 7, 7], 'relatório final');
             var ativos = t.ativos();
             verificar_(todos.every(function (b) { return ativos[b]; }), 'os 7 animais ficam ATIVOS');
-            var backups = t.ok(t.api('sistema.estado', {}), 'estado').backups.filter(function (b) { return b.motivo === 'IMPORTACAO'; });
-            igual_(backups.length, 1, 'backup antes de concluir');
+            // Só os desta base: a lista do sistema traz também os das bases de teste anteriores do plano (um cenário que
+            // parou no meio roda de novo numa base nova, e o backup da tentativa interrompida continua no Drive).
+            var banco = t.banco();
+            var backups = t.ok(t.api('sistema.estado', {}), 'estado').backups.filter(function (b) { return b.motivo === 'IMPORTACAO' && b.banco === banco; });
+            if (tentativasConcluir === 1) igual_(backups.length, 1, 'backup antes de concluir');
+            else verificar_(backups.length >= 1 && backups.length <= tentativasConcluir, 'backup antes de concluir: esperado de 1 a ' + tentativasConcluir + ' (um por tentativa); obtido ' + backups.length);
             var linhas = t.ok(t.api('importacao.linhas', { import_id: id, por_pagina: 50 }), 'linhas');
             var l = linhas.itens.filter(function (x) { return x.linha_num === 2; })[0];
             igual_(l.dados_originais, { Brinco: '1210', Sexo: 'F', 'Nasc.': n(2600), 'Mãe': '', Pasto: 'Pasto A' }, 'dados originais = texto do arquivo');
@@ -2979,6 +3007,9 @@ var TestRunner = (function () {
     var inicio = clock.agoraMs();
     var limite = typeof o.limiteMs === 'number' ? o.limiteMs : LIMITE_MS;
     var pausaMs = pausaEntreCenarios_(o);
+    // O limite decide se um cenário COMEÇA; o que já começou pode esperar a cota até 5 min do início (a mesma margem da porta
+    // Cota para o limite de 6 min de uma execução).
+    var prazoCota = inicio + Math.max(limite, Database.COTA.prazoMs);
     var ambiente = plano === 'DEMO' ? 'DEMO' : 'TESTE';
     var etapas = plano === 'DEMO' ? null : CENARIOS;
     var cursor = o.reiniciar ? null : lerCursor_();
@@ -2990,7 +3021,7 @@ var TestRunner = (function () {
     gravarCursor_(run);
     var feitos = 0;
     if (plano === 'DEMO') {
-      var td = novoT_(run, o, inicio + limite);
+      var td = novoT_(run, o, prazoCota);
       if (run.proximo === 0) {
         try {
           prepararDemo_(td);
@@ -3009,7 +3040,7 @@ var TestRunner = (function () {
         if (feitos > 0 && clock.agoraMs() - inicio > limite) {
           return { plano: plano, completo: false, proximo: passos[run.proximo - 1].nome, feitos: run.proximo - 1, total: passos.length, mensagem: 'Pausado perto do limite de tempo. Rode runAcceptanceTests de novo para continuar a base de demonstração.' };
         }
-        if (feitos > 0 && pausaMs > 0) Database.pausa(pausaMs);
+        if (feitos > 0 && pausaMs > 0) pausar_(pausaMs, 'o passo ' + passos[run.proximo - 1].nome);
         try {
           passos[run.proximo - 1].executar(td, gen, memo);
         } catch (e) {
@@ -3033,13 +3064,13 @@ var TestRunner = (function () {
         return { plano: plano, completo: false, proximo: etapas[run.proximo].id, feitos: run.proximo, total: etapas.length, mensagem: 'Pausado perto do limite de tempo. Rode runAcceptanceTests de novo para continuar do cenário ' + etapas[run.proximo].id + '.' };
       }
       var cen = etapas[run.proximo];
-      if (feitos > 0 && pausaMs > 0) Database.pausa(pausaMs);
+      if (feitos > 0 && pausaMs > 0) pausar_(pausaMs, 'o cenário ' + cen.id);
       // O cursor marca o cenário em curso ANTES de ele gravar: se a execução parar no meio (cota, ou o Google a encerrar
       // no limite de 6 min), a próxima o refaz numa base nova (o PREPARO já começa por uma).
       var refazer = run.estado.emCurso === cen.id && cen.id !== 'PREPARO';
       run.estado.emCurso = cen.id;
       gravarCursor_(run);
-      var t = novoT_(run, o, inicio + limite);
+      var t = novoT_(run, o, prazoCota);
       var t0 = clock.agoraMs();
       var res = { id: cen.id, titulo: cen.titulo, situacao: SITUACAO.PASSOU, falha: null, ms: 0, passos: t.passos };
       try {
@@ -3069,6 +3100,11 @@ var TestRunner = (function () {
     relatorio.arquivo = salvarRelatorio_(relatorio, 'aceitação');
     limparCursor_(etapas.length);
     return relatorio;
+  }
+  /** A pausa entre cenários (TEST_PAUSA_MS), com uma linha no registro da execução: o tempo que passou tem motivo. */
+  function pausar_(ms, antes) {
+    console.log('aceitação: pausa de ' + ms + ' ms (TEST_PAUSA_MS) antes d' + antes + '.');
+    Database.pausa(ms);
   }
   /** Resposta da pausa por cota: {completo: false, pausa: 'COTA', proximo, feitos, total, mensagem}; a causa vai para o log. */
   function pausaPorCota_(plano, proximo, feitos, total, e, onde) {

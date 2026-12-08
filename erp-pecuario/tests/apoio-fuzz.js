@@ -6563,8 +6563,11 @@ function executar(sis, k, cmd, antesT, opcoes) {
   // Revisão da Fase 4, rodada 5 (achado 6): o custo por pasto e o patrimônio por pasto e por categoria do fechado antes do registro, da
   // correção, do estorno e da importação (a transferência retroativa dentro do mês fechado).
   const pastosAntes = !o.semGlobal && candidatoAPassagem(cmd) && !cmd.reenvio && !cmd.outraChave && !cmd.dvVelha ? retratoPastosDoFechado(sis, A) : null;
+  // Cota da Sheets API (CONTRATOS, seção 69): as requisições de cada envio, contadas no fake; o orçamento é conferido abaixo.
+  const medidas = [];
+  const medido = (f) => { const m = sis.gas.requisicoes.medir(f); medidas.push(m); return m.valor; };
   try {
-    r = naHora(() => sis.api(cmd.rota, cmd.dados, extra));
+    r = naHora(() => medido(() => sis.api(cmd.rota, cmd.dados, extra)));
   } catch (e) {
     return { falhas: [falha('EXCECAO', String(e && e.stack || e).slice(0, 1500))], r: null };
   }
@@ -6580,13 +6583,14 @@ function executar(sis, k, cmd, antesT, opcoes) {
       const codigos = pedidos;
       // Passada 4: às vezes sem a justificativa do período fechado (a recusa CAMPO_OBRIGATORIO é o esperado).
       const dados = codigos.indexOf('PERIODO_BLOQUEADO') >= 0 && !semJustificativa(cmd) ? Object.assign({}, cmd.dados, { justificativa_aviso: 'Conferido com o pecuarista' }) : cmd.dados;
-      r = naHora(() => sis.api(cmd.rota, dados, Object.assign({}, extra, { avisosAceitos: (cmd.avisos || []).concat(codigos) })));
+      r = naHora(() => medido(() => sis.api(cmd.rota, dados, Object.assign({}, extra, { avisosAceitos: (cmd.avisos || []).concat(codigos) }))));
       depoisT = tabelas(sis);
       if (!r.ok && r.error.code === 'NEEDS_CONFIRMATION') falhas.push(falha('AVISO:REPETIDO', 'aceitos os avisos, o comando pediu confirmação de novo: ' + JSON.stringify(r.error.details.map((d) => d.codigo))));
     }
   }
   const S = estado(depoisT);
   const dv1 = sis.versao();
+  falhas.push(...oraculoCota(sis, cmd, r, medidas));
   marcarTituloMexido(sis, cmd, r, A, S);
   if (!r.ok) {
     if (!conferida) falhas.push(...oraculoRecusa(sis, cmd, r, A, S, dv0, dv1, chave));
@@ -7403,7 +7407,52 @@ function rodar(semente, passos) {
     t = ex.depoisT;
     if (escolherLegado(sis, estado(t), r7, cmd, ex.r)) { log[log.length - 1].legado = true; t = tabelas(sis); }
   }
+  stats.cota = sis.cota || {};
   return { semente, opcoes, comandos: log, falha: null, stats };
+}
+// ------------------------------------------------------------------ cota da Sheets API ----
+/**
+ * Orçamento de requisições por envio (CONTRATOS, seção 69; o de folga zero, comando a comando, é
+ * tests/cota.orcamento.test.js): a Sheets API aceita 60 leituras e 60 gravações por minuto por usuário. Aqui é o TETO por
+ * rota e desfecho, [leituras, gravações] da Sheets API num envio, calibrado em 48 sementes (13610000 a 13610047, 100
+ * passos) e conferido em todo envio do teste aleatório:
+ *  - comando aceito: 3 leituras (a estrutura da planilha, as abas do comando e a releitura sob o lock) e até 6 gravações
+ *    (fases A, B e C da unidade de trabalho; a baixa e o desdobramento de parcela gravam a 6ª);
+ *  - recusa (VALIDATION, CONFLICT, NEEDS_CONFIRMATION...) e reenvio duplicado: 2 leituras e NENHUMA gravação — a recusa
+ *    não toca a planilha;
+ *  - importação e anexo leem antes da unidade de trabalho: o arquivo vai para o Drive depois de conferida a entidade (criar,
+ *    anexo), o bloco relê o arquivo e a importação (validarBloco), e o concluir confere o estado e faz o backup sob o lock
+ *    antes de concluir (6 leituras).
+ * Medido em cada envio no fake (o reenvio do aviso aceito é outro envio, medido à parte) e somado nas estatísticas da semente
+ * (`sis.cota`, por rota e desfecho).
+ */
+const ORCAMENTO_COTA = {
+  padrao: { aceito: [3, 6], recusa: [2, 0] },
+  'importacao.criar': { aceito: [4, 6], recusa: [3, 0] },
+  'importacao.validarBloco': { aceito: [4, 6], recusa: [3, 0] },
+  'importacao.concluir': { aceito: [6, 6], recusa: [3, 0] },
+  'anexo.adicionar': { aceito: [4, 6], recusa: [4, 0] },
+  'anexo.remover': { aceito: [4, 6], recusa: [4, 0] },
+};
+function oraculoCota(sis, cmd, r, medidas) {
+  const desfecho = !r ? 'EXCECAO' : r.ok ? (r.meta && r.meta.duplicado ? 'DUPLICADO' : 'OK') : r.error.code;
+  const chave = cmd.rota + ' ' + desfecho;
+  sis.cota = sis.cota || {};
+  const out = [];
+  const teto = ORCAMENTO_COTA[cmd.rota] || ORCAMENTO_COTA.padrao;
+  medidas.forEach((m, i) => {
+    const c = sis.cota[chave] = sis.cota[chave] || { n: 0, leituras: 0, gravacoes: 0, maxLeituras: 0, maxGravacoes: 0 };
+    c.n += 1; c.leituras += m.leituras; c.gravacoes += m.gravacoes;
+    c.maxLeituras = Math.max(c.maxLeituras, m.leituras); c.maxGravacoes = Math.max(c.maxGravacoes, m.gravacoes);
+    // O desfecho de cada envio: o último é o de `r`; o anterior (o que pediu confirmação), uma recusa.
+    const aceito = i === medidas.length - 1 && desfecho === 'OK';
+    const [maxL, maxG] = aceito ? teto.aceito : teto.recusa;
+    if (desfecho === 'EXCECAO') return;
+    if (m.leituras > maxL || m.gravacoes > maxG) {
+      out.push(falha('COTA:ORCAMENTO', cmd.rota + ' (' + (aceito ? 'aceito' : i === medidas.length - 1 ? desfecho : 'NEEDS_CONFIRMATION') + '): ' + m.leituras + ' leitura(s) e ' + m.gravacoes + ' gravação(ões) da Sheets API num envio; o teto é ' + maxL + ' e ' + maxG + ' (por método: ' + JSON.stringify(m.porMetodo) + ')'));
+    }
+  });
+  return out;
 }
 /** Registro ou correção aceitos (sem o reenvio duplicado), por tipo do registro e subtipo: a cobertura de cada entrada. */
 function contarEvento(stats, cmd, r) {

@@ -1069,6 +1069,9 @@ var Database = (function () {
       try {
         r = corpus(ssId, PRIMITIVAS[i], opcoes && opcoes.abas ? { aba: opcoes.abas[PRIMITIVAS[i]] } : null);
       } catch (e) {
+        // A recusa de cota não diz nada da primitiva: adotar a próxima por causa dela gravaria a base com a forma errada para
+        // sempre (IO_PRIMITIVE). Sobe (QUOTA, já depois das novas tentativas da porta Cota) e o setup roda de novo depois.
+        if (ehCota(e)) throw e;
         r = { primitiva: PRIMITIVAS[i], ok: false, erro: String(e && e.message ? e.message : e) };
       }
       resultados.push(r);

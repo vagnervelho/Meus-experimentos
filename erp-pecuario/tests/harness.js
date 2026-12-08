@@ -739,6 +739,15 @@ function createGas(opts) {
       desligar: () => { cota.ligada = null; },
       /** Esvazia a janela (o tempo passou sem chamadas). */
       esvaziar: () => { cota.aceitas.length = 0; },
+      /**
+       * Outra execução (o Web App aberto, por exemplo) gastou `leituras` e `gravacoes` da Sheets API agora: a janela as conta,
+       * mas a execução seguinte não as vê no próprio ritmo (Database: esperaPara).
+       */
+      ocupar: (o) => {
+        const t = agora();
+        for (let i = 0; i < ((o && o.leituras) || 0); i++) cota.aceitas.push({ servico: 'sheets', metodo: 'outra.execucao', tipo: 'leitura', t });
+        for (let i = 0; i < ((o && o.gravacoes) || 0); i++) cota.aceitas.push({ servico: 'sheets', metodo: 'outra.execucao', tipo: 'gravacao', t });
+      },
       recusas: () => cota.recusas.map((r) => Object.assign({}, r)),
     },
     /**

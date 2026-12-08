@@ -8,7 +8,11 @@
  *  - o código QUOTA chega ao cliente com a mensagem para o dono, o reenvio com a mesma chave grava uma vez só;
  *  - o erro original do batchGet não se perde (lerIntervalos_), registrarFalha_ leva causa, recuperação e o motivo do
  *    ERROS_LOG descartado; Api.contexto distingue cota (QUOTA) de planilha apagada (CONFIG com "restaure um backup");
- *  - o plano ACEITACAO pausa na cota (completo: false) sem FALHOU e sem pular cenário, e a pausa entre cenários.
+ *  - a escolha da forma de gravação e a conferência das posições deixam a recusa de cota subir (não a tomam por falha da
+ *    forma nem da leitura das células);
+ *  - o plano ACEITACAO pausa na cota (completo: false) sem FALHOU e sem pular cenário, e a pausa entre cenários; sob a cota
+ *    simulada da conta real, o ritmo do próprio plano o mantém abaixo do limite, e com outra execução gastando a cota o
+ *    cenário interrompido roda de novo numa base nova.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -168,6 +172,57 @@ test('fake: a cota simulada é uma janela móvel de 60 s; a gravação recusada 
   }
   gas.cota.desligar();
   assert.deepEqual(ler(), [['um'], ['dois'], ['três']]);
+});
+
+test('escolha da forma de gravação sob a cota: a recusa sobe (QUOTA) e NÃO adota a forma seguinte; o setup não grava IO_PRIMITIVE e, livre a cota, escolhe SHEETS_TYPED', () => {
+  const gas = createGas({ order: 'alpha' });
+  const G = gas.G;
+  // Direto: o corpus da SHEETS_TYPED esbarra na cota (nenhuma gravação cabe na janela de 1 h). Antes da correção, o catch
+  // tratava a recusa como reprovação da forma e adotava a SHEETS_RAW (ou a do SpreadsheetApp, que não passa pela cota).
+  const banco = gas.planilhas.criar('Corpus sob cota');
+  gas.cota.ligar({ leituras: 1000, gravacoes: 0, janelaMs: 3600000 });
+  let erro = null;
+  try { gas.exec(() => G.Database.escolherPrimitiva(banco)); } catch (e) { erro = e; }
+  gas.cota.desligar();
+  assert.ok(erro && G.Database.ehCota(erro), 'a recusa de cota sobe: ' + (erro && erro.message));
+  assert.ok(gas.cota.recusas().some((x) => x.tipo === 'gravacao'), 'a recusa veio do corpus (a gravação de teste)');
+  // Pelo setup: a cota esgota nas primeiras leituras; nada de IO_PRIMITIVE gravado (nem a forma errada para sempre).
+  gas.cota.ligar({ leituras: 4, gravacoes: 1000, janelaMs: 3600000 });
+  erro = null;
+  try { gas.exec(() => G.setup()); } catch (e) { erro = e; }
+  gas.cota.desligar();
+  assert.match(String(erro && erro.message), /O Google limitou o ritmo de acesso à planilha; aguarde alguns segundos e tente de novo/);
+  const props = () => Object.fromEntries(gas.props.script._data);
+  assert.equal(props().IO_PRIMITIVE, undefined, 'nenhuma forma de gravação adotada sob a cota');
+  // O dono roda o setup de novo (cota livre): a forma é a SHEETS_TYPED, escolhida pelo corpus inteiro.
+  const r = js(gas.exec(() => G.setup()));
+  assert.equal(r.primitiva.primitiva, 'SHEETS_TYPED');
+  assert.equal(props().IO_PRIMITIVE, 'SHEETS_TYPED');
+  assert.deepEqual(JSON.parse(props().IO_PRIMITIVE_RELATORIO).resultados.map((x) => [x.primitiva, x.ok]), [['SHEETS_TYPED', true]]);
+});
+
+test('conferência das posições sob a cota: a recusa sobe, sem cair para a releitura das abas inteiras (mais leitura justamente sem cota)', () => {
+  const gas = createGas({ order: 'alpha' });
+  const G = gas.G;
+  const banco = gas.planilhas.criar('Banco');
+  const p1 = { pasture_id: 'p-1', property_id: 'prop', nome: 'Pasto 1', posse: 'PROPRIO', status: 'ATIVO', created_at: '2026-12-08T14:00:00.000Z', updated_at: '2026-12-08T14:00:00.000Z' };
+  const out = js(gas.exec(() => {
+    const io = G.Database.abrir(banco, { primitiva: 'SHEETS_TYPED' });
+    io.criarTabelas(['PASTOS']);
+    io.ler(['PASTOS']);
+    const onde = io.anexar({ PASTOS: [p1] });
+    io.flush();
+    gas.cota.ligar({ leituras: 0, janelaMs: 3600000 });
+    try {
+      return { conferido: io.conferirPosicoes([{ tabela: 'PASTOS', linha: onde.PASTOS, id: 'p-1' }]) };
+    } catch (e) {
+      return { cota: G.Database.ehCota(e), mensagem: String(e.message) };
+    } finally {
+      gas.cota.desligar();
+    }
+  }));
+  assert.equal(out.cota, true, JSON.stringify(out));
+  assert.ok(!gas.logs.some((l) => l[0] === 'error' && /relidas inteiras/.test(String(l[1][0]))), 'não tratou a cota como falha da leitura das células');
 });
 
 test('comando sob a cota: a gravação recusada espera e repete sem duplicar nada; o envelope é ok e a integridade fecha', () => {
@@ -331,17 +386,155 @@ test('plano ACEITACAO: a pausa entre cenários (TEST_PAUSA_MS ou pausaMs) espera
   gas.props.script.setProperty('TEST_PAUSA_MS', 'muito');
   assert.throws(() => gas.exec(() => G.TestRunner.runAcceptanceTests({ usuario: USUARIO, plano: 'ACEITACAO' })), /TEST_PAUSA_MS inválido: "muito"\. Use um número inteiro de milissegundos entre 0 e 60000/);
   gas.props.script.setProperty('TEST_PAUSA_MS', '7000');
-  const pausasDe = (ms, desde) => gas.clock.sleeps.slice(desde).filter((x) => x === ms).length;
-  // Limite de 1 ms: o PREPARO roda (o relógio falso não anda), a pausa de 7 s vem antes do 2º cenário, e o limite
-  // estourado (pela própria pausa) para o plano depois dele.
-  let desde = gas.clock.sleeps.length;
+  // Cada pausa entre cenários deixa uma linha no registro e um sono do tamanho pedido (o ritmo da cota também dorme, com
+  // outros tamanhos e sem essa linha).
+  const pausasDe = (ms, desde) => {
+    const linhas = gas.logs.slice(desde).filter((l) => l[0] === 'log' && new RegExp('^aceitação: pausa de ' + ms + ' ms \\(TEST_PAUSA_MS\\) antes do cenário ').test(l[1][0]));
+    return linhas.length;
+  };
+  // Limite de 1 ms: o PREPARO roda, a pausa de 7 s vem antes do 2º cenário, e o limite estourado (pela própria pausa)
+  // para o plano depois dele.
+  let desde = gas.logs.length;
+  const sonos = gas.clock.sleeps.length;
   const r = js(gas.exec(() => G.TestRunner.runAcceptanceTests({ usuario: USUARIO, plano: 'ACEITACAO', limiteMs: 1 })));
   assert.deepEqual([r.completo, r.feitos, pausasDe(7000, desde)], [false, 2, 1]);
+  assert.ok(gas.clock.sleeps.slice(sonos).includes(7000), 'a pausa dormiu 7 s');
   // pausaMs vale sobre TEST_PAUSA_MS: uma pausa de 9 s antes de cada cenário desta chamada, menos o primeiro.
-  desde = gas.clock.sleeps.length;
+  desde = gas.logs.length;
   const r2 = js(gas.exec(() => G.TestRunner.runAcceptanceTests({ usuario: USUARIO, plano: 'ACEITACAO', pausaMs: 9000, limiteMs: 60 * 60 * 1000 })));
   assert.equal(r2.completo, true);
   assert.deepEqual(r2.cenarios.filter((c) => c.situacao === 'FALHOU').map((c) => c.id), []);
   assert.equal(pausasDe(9000, desde), G.TestRunner.CENARIOS.length - 2 - 1);
   assert.equal(pausasDe(7000, desde), 0);
+});
+
+/**
+ * O plano ACEITACAO inteiro sob a cota simulada da conta real (60 leituras e 60 gravações por minuto, janela móvel,
+ * `latenciaMs` por requisição), como o dono o roda: execução LONGA, pausa de 2 s entre cenários e, a cada chamada que não
+ * termina, um minuto de espera antes da próxima. `ocupar`: o que outra execução (o Web App aberto) gasta da cota no começo
+ * de cada chamada. Devolve {rel, chamadas, recusas, pico: {leituras, gravacoes}} (pico: o máximo do próprio plano numa
+ * janela de 60 s).
+ */
+function planoSobACota(ocupar) {
+  const gas = createGas({ order: 'alpha' });
+  const G = gas.G;
+  gas.exec(() => G.setup());
+  gas.cota.ligar({ leituras: 60, gravacoes: 60, janelaMs: 60000, latenciaMs: 150 });
+  const desde = gas.requisicoes.total();
+  const chamadas = [];
+  let rel;
+  do {
+    if (ocupar) gas.cota.ocupar({ leituras: ocupar, gravacoes: ocupar });
+    // Como o runAcceptanceTests do Code.js: execução LONGA (teto de 120 s de espera pela cota).
+    rel = js(gas.exec(() => { G.Database.iniciarExecucao({ perfil: 'LONGA' }); return G.TestRunner.runAcceptanceTests({ usuario: USUARIO, plano: 'ACEITACAO', pausaMs: 2000 }); }));
+    chamadas.push(rel.completo ? 'fim' : rel.proximo + (rel.pausa ? '(cota)' : '(tempo)'));
+    gas.clock.now += 60000; // o dono espera um minuto e roda de novo
+  } while (!rel.completo && chamadas.length < 30);
+  const recusas = gas.cota.recusas();
+  gas.cota.desligar();
+  const doPlano = gas.requisicoes.lista().slice(desde).filter((r) => r.servico === 'sheets');
+  const pico = (tipo) => {
+    const ts = doPlano.filter((r) => r.tipo === tipo).map((r) => r.t).sort((a, b) => a - b);
+    let max = 0;
+    for (let i = 0, j = 0; i < ts.length; i++) {
+      while (ts[i] - ts[j] >= 60000) j++;
+      max = Math.max(max, i - j + 1);
+    }
+    return max;
+  };
+  return { G, rel, chamadas, recusas, pico: { leituras: pico('leitura'), gravacoes: pico('gravacao') } };
+}
+
+test('plano ACEITACAO sob a cota da conta real (60 leituras e 60 gravações por minuto, janela móvel, 150 ms por requisição): o ritmo do próprio plano chega perto do limite sem passar dele; termina sem FALHOU', () => {
+  const { G, rel, chamadas, recusas, pico } = planoSobACota(0);
+  assert.equal(rel.completo, true, chamadas.join(' '));
+  assert.ok(chamadas.length <= 12, 'no máximo 12 execuções de 4 min (o plano tem ~1.700 leituras: ~29 min de cota): ' + chamadas.join(' '));
+  assert.deepEqual(rel.cenarios.filter((c) => c.situacao === 'FALHOU').map((c) => c.id + ': ' + c.falha), []);
+  assert.deepEqual(rel.cenarios.map((c) => c.id), js(G.TestRunner.CENARIOS), 'nenhum cenário pulado');
+  // O ritmo (Database: esperaPara) espera antes de cada pedido até ele caber: sozinho, o plano nunca é recusado, e a
+  // simulação não é folgada (o pico do minuto encosta no limite).
+  assert.deepEqual(recusas.map((r) => r.metodo), [], 'o Google não recusou nada');
+  assert.ok(pico.leituras >= 50 && pico.leituras <= 60, 'pico de leituras num minuto: ' + pico.leituras);
+  assert.ok(pico.gravacoes <= 60, 'pico de gravações num minuto: ' + pico.gravacoes);
+  assert.ok(chamadas.every((c) => !/\(cota\)$/.test(c)), 'nenhuma pausa por cota: ' + chamadas.join(' '));
+  assert.ok(rel.cenarios.every((c) => !c.passos.some((p) => p.passo === 'base-nova')), 'nenhum cenário refeito');
+});
+
+test('plano ACEITACAO sob a cota da conta real com outra execução gastando 40 leituras e 40 gravações no começo de cada chamada: o Google recusa, o cenário interrompido pausa e roda de novo numa base nova; termina sem FALHOU', () => {
+  const { G, rel, chamadas, recusas } = planoSobACota(40);
+  assert.equal(rel.completo, true, chamadas.join(' '));
+  assert.ok(chamadas.length <= 12, 'no máximo 12 execuções: ' + chamadas.join(' '));
+  assert.deepEqual(rel.cenarios.filter((c) => c.situacao === 'FALHOU').map((c) => c.id + ': ' + c.falha), []);
+  assert.deepEqual(rel.cenarios.map((c) => c.id), js(G.TestRunner.CENARIOS), 'nenhum cenário pulado');
+  assert.ok(recusas.length > 0, 'o Google recusou de verdade (a simulação não é folgada)');
+  assert.ok(chamadas.some((c) => /\(cota\)$/.test(c)), 'houve pausa por cota no meio de um cenário: ' + chamadas.join(' '));
+  // Cada cenário que parou no meio rodou de novo do começo numa base nova (passo "base-nova") e passou.
+  const refeitos = rel.cenarios.filter((c) => c.passos.some((p) => p.passo === 'base-nova'));
+  const pausadosNoMeio = chamadas.filter((c) => /\(cota\)$/.test(c)).map((c) => c.replace('(cota)', ''));
+  assert.deepEqual(refeitos.map((c) => c.id), pausadosNoMeio, 'refeito = cenário em que a cota pausou');
+  refeitos.forEach((c) => {
+    assert.equal(c.passos[0].passo, 'base-nova', c.id);
+    assert.match(c.passos[0].detalhe, /base anterior descartada; forma de gravação: SHEETS_TYPED; marco zero \d{4}-\d{2}-\d{2}/);
+    assert.equal(c.situacao, 'PASSOU', c.id);
+  });
+});
+
+test('plano ACEITACAO: outra execução gastou a cota (o Web App aberto): o comando do cenário, recusado sob o lock, espera fora dele e vai de novo com a mesma chave; nada pausa', () => {
+  const gas = createGas({ order: 'alpha' });
+  const G = gas.G;
+  gas.exec(() => G.setup());
+  const props = () => Object.fromEntries(gas.props.script._data);
+  const rodar = () => js(gas.exec(() => { G.Database.iniciarExecucao({ perfil: 'LONGA' }); return G.TestRunner.runAcceptanceTests({ usuario: USUARIO, plano: 'ACEITACAO', limiteMs: -1 }); }));
+  let r = rodar();
+  while (r.proximo !== 'CT-02') r = rodar();
+  // 59 das 60 leituras do minuto já gastas por outra execução: a do contexto passa; a do comando, sob o lock, é recusada
+  // até o teto de 20 s sob o lock (QUOTA), e o plano espera 20 s fora do lock e manda de novo.
+  gas.cota.ligar({ leituras: 60, gravacoes: 60, janelaMs: 60000 });
+  gas.cota.ocupar({ leituras: 59 });
+  const desde = gas.logs.length;
+  r = rodar();
+  gas.cota.desligar();
+  assert.equal(r.pausa, undefined, JSON.stringify(r));
+  assert.equal(r.proximo, 'CT-03');
+  const avisos = gas.logs.slice(desde).filter((l) => l[0] === 'warn').map((l) => String(l[1][0]));
+  assert.ok(avisos.some((t) => /^api pasto\.salvar: o Google limitou o ritmo \(QUOTA\) \[causa: sheets\.spreadsheets\.values\.batchGet: /.test(t)), avisos.join('\n'));
+  assert.ok(avisos.includes('aceitação: o Google limitou o ritmo em pasto.salvar; nova tentativa em 20000 ms, com a mesma chave.'), avisos.join('\n'));
+  const res = Object.keys(props()).filter((k) => k.startsWith('TEST_RESULTADO:')).map((k) => JSON.parse(props()[k])).filter((x) => x.id === 'CT-02')[0];
+  assert.equal(res.situacao, 'PASSOU', res.falha);
+  assert.equal(res.passos.some((p) => p.passo === 'base-nova'), false, 'sem pausa, sem base nova');
+});
+
+test('plano ACEITACAO: execução encerrada no meio de um cenário (o cursor o marca em curso) → a próxima o refaz numa base nova', () => {
+  const gas = createGas({ order: 'alpha' });
+  const G = gas.G;
+  gas.exec(() => G.setup());
+  const props = () => Object.fromEntries(gas.props.script._data);
+  const rodar = (opcoes) => js(gas.exec(() => G.TestRunner.runAcceptanceTests(Object.assign({ usuario: USUARIO, plano: 'ACEITACAO', limiteMs: -1 }, opcoes || {}))));
+  let r = rodar();
+  while (!r.completo && r.proximo !== 'CT-01') r = rodar();
+  assert.equal(r.proximo, 'CT-01');
+  assert.equal(JSON.parse(props().TEST_CURSOR).estado.emCurso, undefined, 'pausa pelo tempo: entre cenários, nada em curso');
+  // A execução seguinte começa o CT-01 e o Google a encerra no meio (6 min): o cursor ficou com o CT-01 em curso, e a base
+  // de teste com o que ele gravou até ali (aqui, uma entrada de animais com a chave do próprio CT-01).
+  const cursor = JSON.parse(props().TEST_CURSOR);
+  cursor.estado.emCurso = 'CT-01';
+  gas.props.script.setProperty('TEST_CURSOR', JSON.stringify(cursor));
+  const sujaId = props().TEST_SPREADSHEET_ID;
+  const k = 'aceite:' + cursor.id + ':ct01-massa';
+  const sujo = js(gas.exec(() => G.Api.tratar({ rota: 'evento.registrar', ambiente: 'TESTE', idempotencyKey: k, dados: { tipo: 'ENTRADA_INICIAL', campos: {}, animais: [{ brinco: '0101', sexo: 'F', origem: 'DESCONHECIDA', pasto_destino_id: cursor.estado.pastos.A }] } }, { usuario: USUARIO })));
+  assert.equal(sujo.ok, true, JSON.stringify(sujo.error));
+  r = rodar();
+  assert.equal(r.proximo, 'CT-02', 'o CT-01 terminou nesta execução');
+  const res = JSON.parse(props()['TEST_RESULTADO:2']);
+  assert.equal(res.id, 'CT-01');
+  assert.equal(res.situacao, 'PASSOU', res.falha);
+  assert.deepEqual([res.passos[0].passo, res.passos[0].situacao], ['base-nova', 'PASSOU']);
+  assert.match(res.passos[0].titulo, /a execução anterior parou no meio deste cenário/);
+  assert.notEqual(props().TEST_SPREADSHEET_ID, sujaId, 'outra base de teste');
+  assert.equal(gas.drive.arquivo(sujaId).trashed, true, 'a base suja foi para a lixeira');
+  assert.equal(JSON.parse(props().TEST_CURSOR).estado.emCurso, undefined, 'terminado o cenário, nada em curso');
+  // O plano vai até o fim.
+  while (!r.completo) r = rodar();
+  assert.deepEqual(r.cenarios.filter((c) => c.situacao === 'FALHOU').map((c) => c.id + ': ' + c.falha), []);
+  assert.deepEqual(r.cenarios.map((c) => c.id), js(G.TestRunner.CENARIOS));
 });
