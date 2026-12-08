@@ -9,13 +9,12 @@ O desenho técnico continua em `docs/fase-0/`; aqui fica só o que o dono decidi
 | 28/11/2026 | Implantar na **conta Google pessoal**, já, numa base de teste | `docs/implantacao/RUNBOOK_SESSAO_LOCAL.md`; versão em `docs/implantacao/VERSAO.txt` |
 | 28/11/2026 | **Opção B**: as funções rodam pelo `clasp run` (projeto no Google Cloud com cliente OAuth "App para computador") | `executionApi` no manifesto; a sessão local do Claude Code no PC do dono envia o código e roda as funções |
 | 07/12/2026 | **Acesso de visitante somente leitura (para o pai do dono), depois da Fase 5** | Ver abaixo |
+| 07/12/2026 | App OAuth publicado ("Em produção", não verificado) | As autorizações deixam de vencer em cerca de 7 dias (notas da sessão local, `docs/implantacao/resultados/`) |
 
 ## Pendentes
 
 - **Correção restrita** (só campos informativos; mudança de produto, animal ou data por estorno e novo lançamento). Sem resposta, vale o
   desenho aprovado na Fase 0.
-- **Publicar o app OAuth** no projeto do Google Cloud (tela de consentimento fora do modo de teste), para as autorizações não vencerem em
-  cerca de 7 dias. Ação do dono.
 
 ## Acesso de visitante somente leitura (depois da Fase 5)
 
