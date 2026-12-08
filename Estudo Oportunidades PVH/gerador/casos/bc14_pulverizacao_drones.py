@@ -5,7 +5,8 @@ CASO = dict(
     cod="BC14", aba="BC14_Pulverizacao_Drones",
     nome="Pulverização agrícola com drones (1 equipe com 2 drones, 17.600 ha por ano)",
     segmento="Serviços ao agronegócio",
-    resumo="Aplicação de defensivos em soja e milho, herbicida em pastagem e semeadura a lanço com dois drones, cobrada por hectare, entre Porto Velho e Ariquemes.",
+    resumo="Aplicação de defensivos em soja e milho, herbicida em pasto e semeadura com dois drones, cobrada por hectare. "
+           "A R$ 45 por hectare não se sustenta: não atrativo sozinho.",
     descricao=dict(
         modelo="O produtor paga por hectare aplicado (R$ 45 no caso-base). A empresa leva ao talhão dois drones de 40 litros, gerador, misturador de calda e uma "
                "equipe de três pessoas, e entrega o relatório da aplicação assinado por agrônomo. A equipe faz cerca de 160 hectares por dia e trabalha 110 dias "
@@ -106,7 +107,7 @@ CASO = dict(
         ("Licenças e pré-operacional", "Cursos de aplicador, registros (Ministério da Agricultura, ANAC, Idaron) e abertura", 15000, 0, 0, 0.0, "Dossiê"),
         ("Marketing de lançamento", "Demonstrações em fazendas e dias de campo", 12000, 0, 0, 0.0, "ESTIMATIVA"),
     ],
-    giro=420000, contingencia_pct=0.10, fin_pct=0.0,
+    giro=435000, contingencia_pct=0.10, fin_pct=0.0,
     mvp=dict(valor=420000, texto="Um drone, um piloto e um auxiliar, com caminhonete usada, durante uma safra. Mede o preço que o produtor aceita e os hectares por dia "
                                "de fato. Se a média ficar abaixo de R$ 42 por hectare ou de 60 ha por dia, não comprar o segundo drone e vender o equipamento."),
     drivers=[
@@ -165,7 +166,9 @@ CASO = dict(
         parcerias="Revendas de defensivos e de sementes de capim, consultores agronômicos, cooperativas de crédito (que conhecem quem planta) e a importadora de drones, "
                   "para assistência técnica e peças.",
         mvp="Um drone, um piloto e um auxiliar por uma safra: R$ 420 mil, dos quais cerca de R$ 250 mil se recuperam vendendo drone e caminhonete. Se o preço médio "
-            "ficar abaixo de R$ 42 por hectare ou a produção abaixo de 60 ha por dia, parar antes do segundo drone.",
+            "ficar abaixo de R$ 42 por hectare ou a produção abaixo de 60 ha por dia, parar antes do segundo drone. Aviso: no caso-base o negócio não se "
+            "sustenta. O caixa da operação madura (cerca de R$ 91 mil por ano) não paga a troca dos dois drones a cada três anos (R$ 113 mil por ano), e "
+            "mesmo a R$ 54 por hectare o retorno fica abaixo do exigido. Só faz sentido como linha de uma empresa maior de serviços agronômicos.",
     ),
     riscos=[
         ("Preço por hectare abaixo de R$ 45 (não há preço local confirmado e a tendência é de queda)",

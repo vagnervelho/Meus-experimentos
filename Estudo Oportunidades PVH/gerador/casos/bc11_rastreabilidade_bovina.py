@@ -41,8 +41,8 @@ CASO = dict(
                  "frigorífico recusa o gado ou o banco nega o crédito. Paga por boleto ou Pix, com atraso na entressafra. Quem está bloqueado tem urgência; quem não "
                  "está resiste a pagar mensalidade.",
         concorrentes="O concorrente principal é gratuito: os Escritórios Verdes da JBS regularizam o fornecedor sem cobrar e a empresa oferece consulta socioambiental por "
-                     "WhatsApp, com Agrotools e Blip. Há ainda a plataforma de reinserção do Imac, de Mato Grosso, e a federação da agricultura (Faperon) com o Senar, "
-                     "canal natural do produtor. Nenhum concorrente local identificado na pesquisa (confirmar em campo). Competir atendendo quem vende a outros "
+                     "WhatsApp, com Agrotools e Blip. Há ainda a plataforma de reinserção do instituto da carne de Mato Grosso (Imac) e a federação da agricultura (Faperon) com o "
+                     "serviço de aprendizagem rural (Senar), canal natural do produtor. Nenhum concorrente local identificado na pesquisa (confirmar em campo). Competir atendendo quem vende a outros "
                      "frigoríficos, quem tem caso complexo e quem quer checar fornecedores antes de comprar bezerro.",
         barreiras="Poucas barreiras formais, o que facilita a entrada de outros. O brinco do PNIB segue padrão oficial e o sistema é o da agência estadual de defesa "
                   "sanitária (Idaron), que publicou em maio de 2026 uma portaria de credenciamento de empresas, de conteúdo não confirmado. A reinserção exige acordo "
@@ -112,7 +112,7 @@ CASO = dict(
         ("Marketing de lançamento", "Dias de campo com sindicatos rurais, material e visitas", 20000, 0, 0, 0.0, "ESTIMATIVA"),
     ],
     giro=390000, contingencia_pct=0.10, fin_pct=0.0,
-    mvp=dict(valor=130000, texto="Um sócio e um analista, sem picape nem equipe de campo, por 9 meses. Vendem diagnósticos e assinaturas com bases públicas e planilha; a "
+    mvp=dict(valor=150000, texto="Um sócio e um analista, sem picape nem equipe de campo, por 9 meses. Vendem diagnósticos e assinaturas com bases públicas e planilha; a "
                                "identificação é feita por técnico autônomo pago por diária. Testa se o pecuarista paga R$ 300 por mês e R$ 8 mil por caso."),
     drivers=[
         ("fazendas", "Fazendas com monitoramento mensal na maturidade", "fazendas", 50, "ESTIMATIVA: 9% dos 560 estabelecimentos com 200 ha ou mais de Porto Velho (Censo Agro 2017)", "int", True),
@@ -131,7 +131,7 @@ CASO = dict(
         ("Identificação individual de bovinos", "animais/mês", "={animais_mes}", "={preco_cabeca}"),
     ],
     cvar=[
-        ("Combustível e diárias de campo da identificação", "vol3", 1.20, 0, "ESTIMATIVA: 2.500 km por mês com diesel a R$ 7,50 e 12 diárias de R$ 130, sobre 3.000 animais"),
+        ("Combustível e diárias de campo da identificação", "vol3", 1.20, 0, "ESTIMATIVA: 2.500 km por mês com gasolina a R$ 7,40 e 12 diárias de R$ 130, sobre 3.000 animais"),
         ("Visita à fazenda, anotação de responsabilidade técnica e taxas por caso", "vol2", 900, 0, "ESTIMATIVA: deslocamento e profissional que assina o mapa"),
         ("Apoio jurídico por caso (sociedade de advogados separada)", "rec2", 0.15, 0, "ESTIMATIVA: a advocacia não pode ficar na mesma empresa"),
         ("Comissão de indicação (sindicatos, lojas agropecuárias, contadores)", "rec", 0.03, 0, "ESTIMATIVA"),
@@ -166,13 +166,14 @@ CASO = dict(
                "Meses 1 e 2: comprar a picape e os leitores, contratar o técnico e fazer dias de campo com sindicatos. Mês 3: primeiros diagnósticos e assinaturas. "
                "Meses 4 a 20: formar a carteira de 50 fazendas. Em 2029: decidir sobre a segunda equipe conforme o calendário do PNIB.",
         prazo="Cerca de 90 dias até a primeira nota fiscal. Nenhuma licença demorada foi confirmada; o credenciamento da Idaron precisa ser verificado. A carteira "
-              "leva 18 meses para encher, porque o produtor só contrata quando sente o bloqueio.",
+              "leva 18 meses para encher, porque o produtor só contrata quando sente o bloqueio. Dos R$ 650 mil do caso, R$ 390 mil cobrem os prejuízos até a "
+              "etapa de 2030.",
         primeiros_clientes="Oferecer consulta gratuita de situação (bloqueado ou não, e por quê) em parceria com o sindicato rural de Porto Velho e com lojas "
                            "agropecuárias, e converter os bloqueados em casos pagos. Procurar recriadores e confinadores que precisam checar fornecedores indiretos. "
                            "Meta: 5 casos e 10 assinaturas nos primeiros seis meses.",
         parcerias="Sindicato rural, Faperon e Senar, escritórios de contabilidade rural, lojas agropecuárias, leiloeiras, frigoríficos de médio porte sem estrutura "
                   "própria de regularização e a sociedade de advogados dos sócios.",
-        mvp="Versão de R$ 130 mil: um sócio e um analista, sem picape nem equipe de campo, por 9 meses. Se nesse prazo não houver 15 assinaturas e 10 casos pagos, "
+        mvp="Versão de R$ 150 mil: um sócio e um analista, sem picape nem equipe de campo, por 9 meses. Se nesse prazo não houver 15 assinaturas e 10 casos pagos, "
             "encerrar ou incorporar o serviço ao escritório de regularização ambiental do grupo. Como negócio isolado, o caso não é atrativo hoje: reavaliar em "
             "2028-2029, quando a etapa de 2030 estiver confirmada.",
     ),
@@ -180,7 +181,7 @@ CASO = dict(
         ("O frigorífico regulariza de graça e o produtor não paga", "Atender quem a JBS não atende: fornecedor indireto, quem vende a frigoríficos menores e casos com "
                                                                      "embargo; cobrar parte do caso no êxito"),
         ("O calendário do PNIB atrasa, como no Pará", "Não contratar a segunda equipe antes de a etapa de 2030 estar confirmada; tratar a identificação como serviço acessório"),
-        ("Preços não confirmados em Rondônia", "Testar preço com 20 pecuaristas antes de abrir; começar pela versão reduzida de R$ 130 mil"),
+        ("Preços não confirmados em Rondônia", "Testar preço com 20 pecuaristas antes de abrir; começar pela versão reduzida de R$ 150 mil"),
         ("A identificação por animal dá margem perto de zero", "Lote mínimo de 300 cabeças por visita, rota com várias fazendas e deslocamento cobrado à parte"),
         ("Plataformas nacionais com escala ocupam o monitoramento", "Vender atendimento local e solução do bloqueio, não software; usar bases públicas e manter o custo baixo"),
         ("Erro em diagnóstico gera responsabilidade", "Mapas assinados por profissional habilitado, contrato redigido pelos advogados e seguro de responsabilidade civil"),

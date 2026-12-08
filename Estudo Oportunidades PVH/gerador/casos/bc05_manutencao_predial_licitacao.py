@@ -124,8 +124,8 @@ CASO = dict(
         ("Marketing de lançamento", "Portfólio técnico, site e visitas a órgãos e a clientes privados", 6000, 0, 0, 0.0, ""),
     ],
     giro=640000, contingencia_pct=0.10, fin_pct=0.0,
-    mvp=dict(valor=300000, texto="Um ano só de obras pequenas (dispensas eletrônicas e clientes privados), com o engenheiro em meio período, o mestre de obras e a "
-                               "picape. Testa se a empresa consegue atestados e se a margem real das obras passa de 8% antes do pró-labore. Só depois disso "
+    mvp=dict(valor=350000, texto="Um ano só de obras pequenas (dispensas eletrônicas e clientes privados), com o engenheiro em meio período, o mestre de obras e a "
+                               "picape: R$ 184 mil de investimento inicial mais o prejuízo do primeiro ano. Testa se a empresa consegue atestados e se a margem real das obras passa de 8% antes do pró-labore. Só depois disso "
                                "assumir contrato com postos, que é onde o giro e o passivo trabalhista crescem."),
     drivers=[
         ("contratos", "Contratos contínuos de manutenção predial na maturidade", "contratos", 2,
@@ -156,9 +156,11 @@ CASO = dict(
     cvar=[
         ("Salário e encargos dos oficiais residentes", "vol1", "={custo_posto}", 0, "Salário médio de R$ 2.225 + 61% de encargos; contratados e dispensados com o contrato"),
         ("Uniformes, ferramentas de mão e equipamentos de proteção por posto", "vol1", 150, 0, "ESTIMATIVA"),
-        ("Materiais e serviços de terceiros dos serviços sob demanda", "rec2", 0.78, 1, "ESTIMATIVA: tabela SINAPI menos o desconto do pregão deixa pouca margem sobre o material"),
-        ("Materiais das obras", "rec3", 0.42, 1, "ESTIMATIVA"),
-        ("Mão de obra empreitada e serviços especializados nas obras", "rec3", 0.20, 0, "ESTIMATIVA: a equipe própria (mestre e servente) é completada por empreiteiros a cada obra"),
+        ("Materiais e serviços de terceiros dos serviços sob demanda", "vol2", "={preco_posto}*{sob_demanda}*0.78", 1,
+         "ESTIMATIVA: 78% do valor faturado no caso-base. A tabela SINAPI menos o desconto do pregão deixa pouca margem sobre o material"),
+        ("Materiais das obras", "vol3", "={ticket_obra}*0.42", 1, "ESTIMATIVA: 42% do valor da obra no caso-base"),
+        ("Mão de obra empreitada e serviços especializados nas obras", "vol3", "={ticket_obra}*0.20", 0,
+         "ESTIMATIVA: 20% do valor da obra. A equipe própria (mestre e servente) é completada por empreiteiros a cada obra"),
         ("Glosas de medição, retrabalho e multas contratuais", "rec", 0.005, 0, "ESTIMATIVA"),
     ],
     fixos=[
@@ -205,7 +207,7 @@ CASO = dict(
         parcerias="Engenheiro com acervo técnico para compor a equipe nos editais; contador com experiência em planilha de custos e retenções de contratos "
                   "públicos; seguradora para as garantias; empreiteiros de confiança para os picos de obra. Alternativa a estudar: comprar uma construtora pequena "
                   "que já tenha atestados.",
-        mvp="Um ano só de obras pequenas, com o engenheiro em meio período, o mestre de obras e a picape: cerca de R$ 300 mil. Se em 12 meses não houver ao menos "
+        mvp="Um ano só de obras pequenas, com o engenheiro em meio período, o mestre de obras e a picape: cerca de R$ 350 mil, contando o prejuízo do período. Se em 12 meses não houver ao menos "
             "R$ 400 mil em obras atestadas e margem de 8% antes do pró-labore, parar antes de assumir contrato com postos.",
     ),
     riscos=[
