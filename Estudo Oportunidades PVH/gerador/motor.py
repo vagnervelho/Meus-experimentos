@@ -314,6 +314,7 @@ def projetar(caso, g, L, m, tma, mult_saida):
         pb=payback(fcl0, R["acum"]), pbd=payback(fcl0, R["acumd"]),
         roi=(sum(fl) / L["inv_total"]), roic=((R["ebit"][A3] - R["irpj"][A3]) / cap_inv if cap_inv > 0 else NAN),
         mes_ebitda=mes_eb, fcl5=sum(R["fcl"]), autofin=(sum(R["fcl"][24:]) / 3 / -fcl0 if fcl0 else NAN),
+        renda_soc=(sum(R["fcl"][24:]) + sum(R["prol"][24:])) / 3,
         hc24=R["hc"][23], hc60=R["hc"][26], vr=vr, tma=tma,
         rec_a=[sum(R["rec"][:12]), sum(R["rec"][12:24])] + R["rec"][24:],
         ebitda_a=[sum(R["ebitda"][:12]), sum(R["ebitda"][12:24])] + R["ebitda"][24:],

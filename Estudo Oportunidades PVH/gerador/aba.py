@@ -48,6 +48,8 @@ KPIS = [  # (chave, rótulo, unidade, formato, só_base, como ler)
     ("roic", "ROIC no ano 3 (EBIT após tributos ÷ capital investido)", "%", "pct", False, "Capital investido = desembolsos até o ano 3 + capital de giro em uso."),
     ("fcl5", "Fluxo de caixa livre acumulado nos anos 1 a 5", "R$", "brl", False, "Antes do desembolso inicial e sem valor residual."),
     ("autofin", "Autofinanciamento (FCL médio dos anos 3-5 ÷ desembolso inicial)", "×", "mult", False, "1,0x = o caixa de um ano paga uma nova unidade igual."),
+    ("renda_soc", "Renda anual dos sócios na maturidade (pró-labore + caixa livre; média dos anos 3 a 5)", "R$/ano", "brl", False,
+     "Visão de quem trabalha no negócio: soma o pró-labore (salário dos sócios que operam) ao caixa livre que pode ser distribuído."),
     ("hc24", "Funcionários no mês 24", "nº", "num", False, ""),
     ("socios_fte", "Sócios dedicados (em tempo integral equivalente)", "nº", "num", True, "Soma das dedicações dos sócios que trabalham no negócio."),
 ]
@@ -902,8 +904,7 @@ class Aba:
 
     # painel -----------------------------------------------------------------------------------
     def _xirr(self, fl, datas):
-        return (f'=IFERROR(XIRR({fl},{datas}),IFERROR(XIRR({fl},{datas},-0.3),IFERROR(XIRR({fl},{datas},-0.6),'
-                f'IFERROR(XIRR({fl},{datas},-0.85),"n/d"))))')
+        return tir_formula(fl, datas)
 
     def painel(self):
         ws, rf = self.ws, self.ref
@@ -954,6 +955,7 @@ class Aba:
             put("roic", f'=IF({cap}<=0,"n/d",({a3("ebit")}+{a3("irpj")})/{cap})')
             put("fcl5", f"=SUM(${M1}${R['fcl']}:${UZ}${R['fcl']})")
             put("autofin", f'=IF($C${R["fcl"]}=0,"n/d",AVERAGE(${A3}${R["fcl"]}:${A5}${R["fcl"]})/-$C${R["fcl"]})')
+            put("renda_soc", f"=(SUM(${A3}${R['fcl']}:${A5}${R['fcl']})-SUM(${A3}${R['prol']}:${A5}${R['prol']}))/3")
             put("hc24", f"=${M24}${R['hc']}")
             if s == "B":
                 put("vpl_esp", f"={G['prob_p']}*$C${K['vpl']}+{G['prob_b']}*$D${K['vpl']}+{G['prob_o']}*$E${K['vpl']}")

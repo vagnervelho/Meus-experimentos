@@ -32,6 +32,7 @@ COLS = [
     ("VPL base (R$)", ("kpi", "vpl", "B"), "brl", 13), ("VPL pessimista (R$)", ("kpi", "vpl", "P"), "brl", 13),
     ("VPL esperado (R$)", ("kpi", "vpl_esp", "B"), "brl", 13), ("ROI 5 anos", ("kpi", "roi", "B"), "pct", 9), ("ROIC ano 3", ("kpi", "roic", "B"), "pct", 9),
     ("Ponto de equilíbrio (% da receita)", ("kpi", "pe_pct", "B"), "pct", 10), ("FCL acumulado 5 anos (R$)", ("kpi", "fcl5", "B"), "brl", 13),
+    ("Renda anual dos sócios, anos 3-5 (R$)", ("kpi", "renda_soc", "B"), "brl", 13),
     ("Funcionários (mês 24)", ("kpi", "hc24", "B"), "num", 9), ("Sócios dedicados", ("kpi", "socios_fte", "B"), "num", 8),
     ("Complexidade (1-5)", ("media", "complexidade"), "num", 9), ("Risco (1-5)", ("media", "risco"), "num", 8),
     ("Escalabilidade (1-5)", ("media", "escalabilidade"), "num", 9), ("Aderência aos sócios (1-5)", ("media", "aderencia"), "num", 9),
@@ -44,6 +45,7 @@ RANKS = [  # (título, coluna do comparativo, sentido, formato)
     ("RANKING GERAL (nota ponderada)", "Nota geral (0-100)", "maior", "num"),
     ("MELHORES RETORNOS (TIR real base)", "TIR real base", "maior", "pct"),
     ("MAIOR GERAÇÃO DE CAIXA (FCL acumulado em 5 anos)", "FCL acumulado 5 anos (R$)", "maior", "brl"),
+    ("MAIOR RENDA PARA OS SÓCIOS (pró-labore + caixa livre, média dos anos 3 a 5)", "Renda anual dos sócios, anos 3-5 (R$)", "maior", "brl"),
     ("MAIS ROBUSTOS (TIR no cenário pessimista)", "TIR pessimista", "maior", "pct"),
     ("MENOR INVESTIMENTO (total planejado)", "Investimento total (R$)", "menor", "brl"),
     ("MENOR COMPLEXIDADE OPERACIONAL", "Complexidade (1-5)", "menor", "num"),
@@ -378,7 +380,7 @@ def build_portfolio(wb, abas):
 
     def xirr(rr):
         fl = f"$C${rr}:${cz}${rr}"
-        return f'=IFERROR(XIRR({fl},{datas}),IFERROR(XIRR({fl},{datas},-0.3),IFERROR(XIRR({fl},{datas},-0.7),"n/d")))'
+        return tir_formula(fl, datas)
     rb, rp, rc = linhas_cons[("B", "fclvr")], linhas_cons[("P", "fclvr")], linhas_cons[("B", "fca")]
     # saldo de caixa conjunto (reserva + caixas iniciais + fluxos do acionista)
     ws.cell(r, 2, "SALDO DE CAIXA CONJUNTO (capital dos sócios menos desembolsos, mais os fluxos do acionista)").font = font(bold=True)
@@ -414,6 +416,7 @@ def build_sinergias(wb, abas):
     ws.column_dimensions["B"].width = 52
     for c in range(3, 13):
         ws.column_dimensions[L(c)].width = 15
+    ws.column_dimensions["B"].width = 70
     por_cod = {a.c["cod"]: (i, a) for i, a in enumerate(abas)}
     grupos = getattr(conteudo, "GRUPOS", []) if conteudo else []
     r = 4
@@ -433,7 +436,7 @@ def build_sinergias(wb, abas):
             ws.row_dimensions[r].height = max(15, 13.2 * (1 + len(g[k]) // 170))
             r += 1
         cab_colunas(ws, r, ["Código", "Negócio", "Investimento total (R$)", "Sócios dedicados", "Funcionários (mês 24)", "EBITDA mensal estabilizado (R$)",
-                            "TIR real base", "VPL esperado (R$)", "Nota geral", "Veredito"], altura=42)
+                            "TIR real base", "VPL esperado (R$)", "Nota geral", "Veredito", "Estrutura fixa + pró-labore no ano 3 (R$/ano)"], altura=42)
         r += 1
         m0 = r
         for cod in g["negocios"]:
@@ -449,12 +452,45 @@ def build_sinergias(wb, abas):
                                           ("EBITDA mensal estabilizado (R$)", "brl"), ("TIR real base", "pct"), ("VPL esperado (R$)", "brl"),
                                           ("Nota geral (0-100)", "num"), ("Veredito", "gen"))):
                 formula(ws.cell(r, 3 + j), f"=Dashboard!${cl(t)}${pr}", fmt)
+            a3, B = L(CANOS[0]), a.blocos["B"]
+            formula(ws.cell(r, 11), f"=-({a.sh}!${a3}${B['fix']}+{a.sh}!${a3}${B['prol']})", "brl")
             r += 1
+        m1 = r - 1
         ws.cell(r, 2, "Total do grupo (soma simples, antes das economias)").font = font(bold=True)
-        for j in (0, 1, 2, 3, 5):
+        for j in (0, 1, 2, 3, 5, 8):
             c = L(3 + j)
-            formula(ws.cell(r, 3 + j), f"=SUM({c}{m0}:{c}{r - 1})", "brl" if j in (0, 3, 5) else "num", True, F_TOT)
-        r += 3
+            formula(ws.cell(r, 3 + j), f"=SUM({c}{m0}:{c}{m1})", "brl" if j in (0, 3, 5, 8) else "num", True, F_TOT)
+        rt = r
+        r += 2
+        # ---- economia de estrutura compartilhada (estimativa com premissa editável)
+        ws.cell(r, 2, "ECONOMIA DE ESTRUTURA COMPARTILHADA (estimativa)").font = font(bold=True)
+        r += 1
+        linhas = [
+            ("Parcela da estrutura fixa e do pró-labore evitada do segundo negócio em diante (premissa editável)", g.get("pct_sinergia", 0.20), "pct",
+             "PREMISSA: aluguel, contabilidade, sistemas, veículo de apoio, gestão e venda deixam de ser duplicados. Não há medição local; teste entre 10% e 30%."),
+            ("Estrutura do maior negócio do grupo, mantida inteira (R$/ano)", f"=MAX($K${m0}:$K${m1})", "brl", ""),
+            ("Economia anual estimada (R$/ano)", None, "brl", "Parcela × (estrutura total do grupo − estrutura do maior negócio)."),
+            ("EBITDA anual do grupo no ano 3, soma simples (R$/ano)", f"=$F${rt}*12", "brl", "Cada negócio já paga pró-labore de mercado aos sócios que trabalham nele."),
+            ("EBITDA anual do grupo com a economia (R$/ano)", None, "brl", ""),
+            ("Investimento conjunto, soma simples (R$)", f"=$C${rt}", "brl", "A soma simples superestima: os vales de caixa não coincidem e parte da estrutura é uma só. Use a aba Portfolio para o caixa conjunto."),
+            ("Cabe no capital dos sócios?", None, "gen", ""),
+        ]
+        pos = {}
+        for i, (rot, f, fmt, obs) in enumerate(linhas):
+            rr = r + i
+            pos[i] = rr
+            ws.cell(rr, 2, rot).font = font()
+            if i == 0:
+                entrada(ws.cell(rr, 3), f, "pct", True)
+            elif f is not None:
+                formula(ws.cell(rr, 3), f, fmt)
+            if obs:
+                y = ws.cell(rr, 4, obs)
+                y.font = font(GRAY, italic=True, size=9)
+        formula(ws.cell(pos[2], 3), f"=$C${pos[0]}*($K${rt}-$C${pos[1]})", "brl", True, F_OUT)
+        formula(ws.cell(pos[4], 3), f"=$C${pos[3]}+$C${pos[2]}", "brl", True, F_OUT)
+        formula(ws.cell(pos[6], 3), f'=IF($C${pos[5]}<={G["capital"]},"Sim","Não: implantar em fases ou financiar")', "gen", True)
+        r += len(linhas) + 2
     return ws
 
 

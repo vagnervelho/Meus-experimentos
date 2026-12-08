@@ -108,3 +108,19 @@ def cab_colunas(ws, r, rotulos, cols=None, altura=None):
         x.alignment = alin("center", "center", True)
     if altura:
         ws.row_dimensions[r].height = altura
+
+
+def tir_formula(fl, datas, igual=True):
+    """Fórmula robusta de TIR (XIRR com datas).
+
+    O XIRR pode não convergir ou, no Excel, devolver um valor espúrio perto de zero quando a TIR é muito negativa.
+    Por isso a fórmula tenta quatro chutes e só aceita o resultado que (a) é maior que −95% e (b) de fato zera o valor
+    presente do fluxo (resíduo menor que 0,05% da soma dos fluxos em módulo). Sem resultado válido, mostra "n/d".
+    """
+    d0 = datas.split(":")[0]
+
+    def cand(g):
+        x = f"XIRR({fl},{datas}{g})"
+        return (f"IF(AND({x}>-0.95,ABS(SUMPRODUCT({fl}/(1+{x})^(({datas}-{d0})/365)))<=0.0005*SUMPRODUCT(ABS({fl}))),{x},NA())")
+    f = f'IFERROR({cand("")},IFERROR({cand(",-0.3")},IFERROR({cand(",-0.6")},IFERROR({cand(",-0.85")},"n/d"))))'
+    return ("=" if igual else "") + f
