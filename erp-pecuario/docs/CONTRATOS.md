@@ -6481,10 +6481,21 @@ patrimônio) e exige uma linha só, sem rolagem horizontal da página.
   Conferido contra o código sem o conserto do achado 9 (a parte sem passagem zerada), com o `apoio-fuzz.js` final: falha na semente
   13540001 (passo 33, `CUSTOS:MODELO`: o servidor dava à passagem do animal vendido R$ 90,33 de custeio, na classe "outros", dos dias
   em que ele não estava em passagem nenhuma, e o modelo, zero) em 8 sementes × 100 passos.
-- **A leva da etapa** (o código final): **300 sementes novas × 100 passos** (13530000 a 13530299; 4 processos de 75): 19.058 aceitos,
-  8.978 recusados, **0 falhas**. Duas levas anteriores foram interrompidas e refeitas com sementes novas depois de cada conserto: a de
+- **A leva final da etapa** (o código final, depois das retomadas de 08/12/2026: a frase da margem, a ordem das operações e o trecho da
+  trilha, e as duas sondas da arroba mexida): **300 sementes novas × 100 passos** (13590000 a 13590299; 4 processos de 75, 58 min):
+  19.179 aceitos, 8.736 recusados, **0 falhas**. Nela: a arroba guardada conferida em 439 vendas registradas e 98 correções de venda (os
+  do primeiro registro); a venda mexida à mão 438 vezes (169 no valor, 150 em texto, 119 no rendimento; a margem conferida 17 vezes) e a
+  aba CONFIGURACOES mexida à mão 222 vezes, sem achado na venda certa; o retrato dos pastos e dos grupos do patrimônio do fechado tirado
+  18.006 vezes, iguais depois de 5.039 comandos aceitos sem o aviso (2.792 registros, 1.022 correções, 881 estornos, 198 desfazeres e
+  146 blocos) e mudados com o aviso 831 vezes (31 com o aviso ignorado pela política); o cadastro sem aviso com os números do fechado
+  iguais 1.083 vezes (301 pelo `config.salvar`, 152 pelo `pasto.salvar`, 61 pelo `animal.editar`, 21 pelo `categoria.salvar`); o rateio
+  desatualizado conferido com o modelo 17.254 vezes (69 pelos mesmos dias em outras passagens); o rateio antigo (a composição apagada)
+  174 vezes, com 441 conferências dos dias fora de toda passagem no não alocado e 14 dos dias que faltam dentro das passagens; a passagem
+  encerrada igual depois de um fato posterior 3.945 vezes (804 delas fora, com rateio sem a composição).
+- **A leva anterior** (o código antes das retomadas de 08/12/2026): **300 sementes novas × 100 passos** (13530000 a 13530299; 4 processos
+  de 75): 19.058 aceitos, 8.978 recusados, **0 falhas**. Duas levas anteriores foram interrompidas e refeitas com sementes novas depois de cada conserto: a de
   13510000 (a semente 13510151, falso positivo do oráculo da recusa esperada) e a de 13520000 (a semente 13520240, o defeito da cria de mãe
-  conhecida); as duas sementes passam com o código final. Na leva final: o retrato dos pastos e dos grupos do patrimônio do fechado
+  conhecida); as duas sementes passam com o código final. Nessa leva: o retrato dos pastos e dos grupos do patrimônio do fechado
   tirado 18.837 vezes; iguais depois de 5.302 comandos de registro, correção, estorno, bloco e desfazer aceitos sem o aviso (3.015
   registros, 993 correções, 920 estornos, 221 desfazeres e 153 blocos) e mudados com o aviso 862 vezes (39 com o aviso ignorado pela
   política); o cadastro sem aviso com os números do fechado iguais 1.083 vezes (298 pelo `config.salvar`, 153 pelo `pasto.salvar`, 50 pelo

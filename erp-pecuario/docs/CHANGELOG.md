@@ -3356,6 +3356,8 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
   trava" (`tests/revisao4.fase4.rateio.test.js`) e o do mesmo instante da venda (mais estrito).
 - Nenhuma rota nova (78), nenhum tipo de evento, coluna nem campo de payload novo; campos novos de resposta (`alocado_em`, `alocado_em_d`,
   `nao_alocado` da alocação, `sem_passagem`). `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
-- Teste aleatório da etapa, com o código final: **300 sementes novas × 100 passos** (13530000 a 13530299, 4 processos): 19.058 aceitos,
-  8.978 recusados, **0 falhas** (os números de cada oráculo na seção 68.7 do CONTRATOS). As levas anteriores, interrompidas, acharam a
-  semente 13510151 (falso positivo do oráculo) e a 13520240 (o defeito da cria de mãe conhecida), consertadas.
+- Teste aleatório da etapa, com o código final: **300 sementes novas × 100 passos** (13590000 a 13590299, 4 processos, 58 min): 19.179
+  aceitos, 8.736 recusados, **0 falhas** (os números de cada oráculo na seção 68.7 do CONTRATOS), com as sondas novas da arroba mexida à
+  mão na venda (438 vezes) e na aba CONFIGURACOES (222 vezes), cada uma conferida falhando no código de antes do conserto dela. A leva
+  anterior (13530000 a 13530299, com o código antes das retomadas de 08/12/2026): 19.058 aceitos, 8.978 recusados, 0 falhas. As levas
+  interrompidas acharam a semente 13510151 (falso positivo do oráculo) e a 13520240 (o defeito da cria de mãe conhecida), consertadas.
