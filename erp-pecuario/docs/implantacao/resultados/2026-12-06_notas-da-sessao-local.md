@@ -154,7 +154,8 @@ Nesta sessão, a prévia local (o harness, que não simula cota) também rodou o
 
 ## Pendências
 
-- **Validade da autorização.** A tela de consentimento está em modo de teste. Nesse modo o Google costuma vencer os tokens de atualização em cerca de 7 dias. Falta decidir o modo de publicação do app OAuth. Não verificado aqui.
+- **Validade da autorização.** Resolvida em 07/12/2026. Ao abrir Público-alvo, o Google mandou o dono completar primeiro a página Branding. Depois o dono publicou o app OAuth, que passou de "Em teste" para "Em produção" e fica como não verificado, o que basta para uso pessoal. O login `erp-run` foi renovado às 17:32 UTC. Às 17:33 UTC, um `run` de uma função que não existe voltou `FUNCTION_NOT_FOUND`, sem erro de autorização: o `scripts.run` aceita a credencial nova, e nada foi executado. Daqui não dá para ver que ela não vence mais; confira depois de 14/12/2026. Se nesses dias o site ou um gatilho pedir autorização de novo, autorize: pode ser uma autorização antiga, do modo de teste, vencendo.
+- **`list-deployments` com o `erp-run`.** Volta "Request had insufficient authentication scopes", porque o login com `--use-project-scopes` só traz os escopos do sistema. Para listar ou mudar publicações, use o login padrão do clasp.
 - **Base de demonstração.** Concluída na conta real (`2026-12-06_2315_runAcceptanceTests.json`). O dono vê em `/exec?ambiente=DEMO`.
 - **Plano de aceitação.** Ainda não rodou. Antes, o dono precisa voltar `TEST_PLAN` para `ACEITACAO` ou apagar essa propriedade do script (Configurações do projeto > Propriedades do script). Com o limite de 60 leituras por minuto por usuário, convém esperar as sugestões (a) e (c); veja a (g).
 - **A página de concorrência** fica com o dono, no navegador.
