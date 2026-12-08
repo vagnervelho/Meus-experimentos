@@ -97,6 +97,34 @@ test('coerção: célula Geral reinterpreta o texto gravado por setValues (corpu
   assert.equal(formatDateLikeJava(data, 'America/Porto_Velho', 'yyyy-MM-dd'), '2026-11-13');
 });
 
+test('coerção: o corpus diz caso a caso o que a conta real confirmou (SP-01 de 06/12/2026), sem esconder divergência', () => {
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'implantacao', 'resultados', '2026-12-06_1550_runDiagnostics.json'), 'utf8'));
+  const itens = real.response.itens.filter((i) => i.medidas && i.medidas.coercao_geral);
+  assert.equal(itens.length, 1, 'um SP-01 com coercao_geral no resultado da conta real');
+  const medido = itens[0].medidas.coercao_geral;
+  assert.equal(medido.locale, corpus.locale);
+  const porEntrada = new Map(medido.casos.map((c) => [c.entrada, c.geral]));
+  assert.deepEqual(corpus.casos.map((c) => c.entrada).sort(), [...porEntrada.keys()].sort(), 'as mesmas entradas do diagnóstico da conta real');
+  let confirmados = 0;
+  for (const caso of corpus.casos) {
+    const veio = porEntrada.get(caso.entrada);
+    assert.equal(typeof caso.confirmado_na_conta_real, 'boolean', 'entrada ' + JSON.stringify(caso.entrada) + ': marcada');
+    if (caso.confirmado_na_conta_real) {
+      confirmados += 1;
+      assert.deepEqual(caso.geral, veio, 'entrada ' + JSON.stringify(caso.entrada) + ': confirmada = igual ao que a conta real devolveu');
+      assert.equal(caso.conta_real, undefined, 'confirmada não traz conta_real');
+    } else {
+      assert.notDeepEqual(caso.geral, veio, 'entrada ' + JSON.stringify(caso.entrada) + ': não confirmada só quando diverge');
+      assert.deepEqual(caso.conta_real, veio, 'entrada ' + JSON.stringify(caso.entrada) + ': conta_real registra o que veio');
+      assert.ok(typeof caso.divergencia === 'string' && caso.divergencia.length > 40, 'entrada ' + JSON.stringify(caso.entrada) + ': a divergência explicada');
+    }
+  }
+  assert.equal(corpus.confirmados, confirmados, 'a contagem do topo');
+  assert.equal(corpus.confirmado_na_conta_real, confirmados === corpus.casos.length, 'o corpus só é confirmado inteiro quando todos os casos são');
+  assert.equal(corpus.casos.length, 19);
+  assert.equal(confirmados, 16, '16 de 19: as três datas e horas aguardam o próximo SP-01');
+});
+
 test('coerção: com formato de texto (@) aplicado ANTES, o texto volta idêntico; aplicado depois, não conserta', () => {
   const { gas, aba } = cenario();
   const entradas = corpus.casos.map((c) => c.entrada);

@@ -260,6 +260,8 @@ test('manifesto: escopos de menor privilégio, Web App só do dono, serviços av
   ]);
   assert.equal(manifest.webapp.access, 'MYSELF');
   assert.equal(manifest.webapp.executeAs, 'USER_DEPLOYING');
+  // API executável (clasp run na sessão local): só o dono chama as funções do editor.
+  assert.deepEqual(manifest.executionApi, { access: 'MYSELF' });
   assert.equal(manifest.runtimeVersion, 'V8');
   assert.equal(manifest.timeZone, 'America/Porto_Velho');
   assert.deepEqual(manifest.dependencies.enabledAdvancedServices.map((s) => [s.userSymbol, s.serviceId, s.version]).sort(), [['Drive', 'drive', 'v3'], ['Sheets', 'sheets', 'v4']]);
@@ -308,6 +310,9 @@ test('gas:push: aceita o manifesto do projeto, recusa o padrão do clasp e escop
   assert.match(com((m) => m.oauthScopes.push('https://www.googleapis.com/auth/drive.readonly')), /escopo fora do desenho: drive\.readonly/);
   assert.match(com((m) => { m.oauthScopes = m.oauthScopes.filter((s) => !/spreadsheets/.test(s)); }), /sem o escopo spreadsheets/);
   assert.match(com((m) => { m.webapp.access = 'ANYONE'; }), /Somente eu/);
+  assert.match(com((m) => { m.executionApi.access = 'ANYONE'; }), /API executável \(clasp run\) não restrita a "Somente eu"/);
+  assert.match(com((m) => { delete m.executionApi; }), /API executável/);
+  assert.doesNotMatch(com((m) => { m.executionApi.access = 'ANYONE'; }), /Web App/, 'a API executável é conferida à parte do Web App');
   assert.match(com((m) => { m.webapp.executeAs = 'USER_ACCESSING'; }), /executa como você/);
   assert.match(com((m) => { m.runtimeVersion = 'DEPRECATED_ES5'; }), /V8/);
   assert.match(com((m) => { m.dependencies.enabledAdvancedServices = m.dependencies.enabledAdvancedServices.filter((s) => s.serviceId !== 'drive'); }), /sem o serviço avançado drive/);
@@ -441,5 +446,6 @@ test('Api: versão = package.json; includes da lista branca = telas do desenho (
 
 test('manifesto do Web App: só executeAs e access; exceções no log do Google', () => {
   assert.deepEqual(Object.keys(manifest.webapp).sort(), ['access', 'executeAs']);
+  assert.deepEqual(Object.keys(manifest.executionApi), ['access']);
   assert.equal(manifest.exceptionLogging, 'STACKDRIVER');
 });

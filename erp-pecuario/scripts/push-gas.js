@@ -73,6 +73,8 @@ function checkManifest(m) {
   if (!m || !m.timeZone) problems.push('sem fuso horário');
   if (!m || !m.webapp || m.webapp.access !== 'MYSELF') problems.push('Web App não restrito a "Somente eu"');
   if (!m || !m.webapp || m.webapp.executeAs !== 'USER_DEPLOYING') problems.push('Web App não executa como você');
+  // `clasp run` (sessão local, RUNBOOK_SESSAO_LOCAL) chama as funções do editor pela API executável: só o dono.
+  if (!m || !m.executionApi || m.executionApi.access !== 'MYSELF') problems.push('API executável (clasp run) não restrita a "Somente eu"');
   if (!m || m.runtimeVersion !== 'V8') problems.push('runtime diferente de V8');
   return problems;
 }

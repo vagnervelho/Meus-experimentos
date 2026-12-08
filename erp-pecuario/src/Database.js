@@ -253,7 +253,8 @@ var Database = (function () {
   // Espera entre tentativas: 2 s, 4 s, 8 s, 16 s, 16 s... + variação de até 1 s. Tetos da espera ACUMULADA: 20 s numa
   // execução web, 120 s numa longa (editor, gatilho); 20 s enquanto a execução segura o lock de script (quem espera o
   // lock espera 25 s: UnitOfWork.ESPERA_COMANDO_MS); e nunca além de 5 min desde o início (o limite é 6 min).
-  var COTA = Object.freeze({ primeiraMs: 2000, maximaMs: 16000, variacaoMs: 1000, minimaMs: 1000, tetoWebMs: 20000, tetoLongoMs: 120000, tetoSobLockMs: 20000, prazoMs: 300000 });
+  // Limite por minuto (leituras e, à parte, gravações da Sheets API) e a janela, para o ritmo (`esperaPara`).
+  var COTA = Object.freeze({ primeiraMs: 2000, maximaMs: 16000, variacaoMs: 1000, minimaMs: 1000, tetoWebMs: 20000, tetoLongoMs: 120000, tetoSobLockMs: 20000, prazoMs: 300000, porMinuto: 60, janelaMs: 60000 });
   var MSG_COTA = 'O Google limitou o ritmo de acesso à planilha; aguarde alguns segundos e tente de novo. Reenviar o mesmo formulário não duplica o lançamento.';
   var RE_COTA = /quota exceeded|rate ?limit ?exceeded|user ?rate ?limit|too many requests|resource_exhausted/i;
   var execucao_ = null; // a cota da execução corrente: o Apps Script recarrega os globais a cada execução
@@ -275,7 +276,10 @@ var Database = (function () {
    * Porta Cota de uma execução. o: {perfil: WEB | LONGA, tetoMs, agoraMs(), dormir(ms), variacao() → [0, 1)} — relógio,
    * espera e variação injetáveis; sem `variacao`, ela sai do relógio (determinística no harness, que tem relógio falso).
    * chamar(rotulo, fn): roda fn e repete só a recusa de cota. sobLock(bool): a porta Lock avisa quando obtém e solta o
-   * lock. estatisticas(): {perfil, tetoMs, recusas, esperaMs, esperaSobLockMs, esgotada, ultima}.
+   * lock. estatisticas(): {perfil, tetoMs, recusas, esperaMs, esperaSobLockMs, esgotada, ultima}. esperaPara({leituras,
+   * gravacoes}): quanto esperar (ms) para um trecho que vai pedir até tantas leituras e gravações caber no limite por minuto,
+   * contando as chamadas à Sheets API que ESTA execução fez na última janela — o ritmo de quem pode esperar antes de pegar o
+   * lock (o plano de aceitação), em vez de ser recusado sob ele. Não vê as outras execuções: a recusa continua possível.
    */
   function cota(opcoes) {
     var o = opcoes || {};
@@ -285,12 +289,32 @@ var Database = (function () {
     var teto = typeof o.tetoMs === 'number' ? o.tetoMs : perfil === 'LONGA' ? COTA.tetoLongoMs : COTA.tetoWebMs;
     var inicio = agoraMs();
     var est = { perfil: perfil, tetoMs: teto, recusas: 0, esperaMs: 0, esperaSobLockMs: 0, comLock: false, esgotada: false, ultima: null };
+    var feitas = { leituras: [], gravacoes: [] }; // instantes das chamadas à Sheets API desta execução (tentativas recusadas inclusive)
+    function anotar_(rotulo) {
+      if (rotulo.indexOf('sheets.') !== 0) return;
+      var lista = /\.(get|batchGet)$/.test(rotulo) ? feitas.leituras : feitas.gravacoes;
+      var t = agoraMs();
+      lista.push(t);
+      while (lista.length && lista[0] <= t - COTA.janelaMs) lista.shift();
+    }
+    function esperaPara(pedido) {
+      var p = pedido || {};
+      var agora = agoraMs();
+      var ate = agora;
+      ['leituras', 'gravacoes'].forEach(function (k) {
+        var naJanela = feitas[k].filter(function (t) { return t > agora - COTA.janelaMs; });
+        var excesso = naJanela.length + Math.min(p[k] || 0, COTA.porMinuto) - COTA.porMinuto;
+        if (excesso > 0) ate = Math.max(ate, naJanela[excesso - 1] + COTA.janelaMs + 1);
+      });
+      return ate - agora;
+    }
     function variacao_(n) {
       if (o.variacao) return o.variacao();
       return (((agoraMs() % 9973) * 7919 + n * 104729) % 1000) / 1000;
     }
     function chamar(rotulo, fn) {
       for (var n = 1; ; n++) {
+        anotar_(rotulo);
         try {
           return fn();
         } catch (e) {
@@ -314,6 +338,7 @@ var Database = (function () {
     }
     return {
       chamar: chamar,
+      esperaPara: esperaPara,
       sobLock: function (tem) {
         if (!!tem === est.comLock) return; // tryLock de quem já tem o lock: o trecho sob o lock continua o mesmo
         est.comLock = !!tem;
@@ -1133,23 +1158,35 @@ var Database = (function () {
   }
 
   // ------------------------------------------------------------------ diagnóstico (runDiagnostics) ----
-  /** Classifica o que uma célula de formato Geral devolveu, na forma de tests/fixtures/coercao.json. */
-  function classificarCelula_(valor, formula, fuso) {
-    var v = valor;
-    if (ehData_(v)) {
-      var dia = Utilities.formatDate(v, fuso, 'yyyy-MM-dd');
-      if (dia === '1899-12-30') return { tipo: formula ? 'formula' : 'hora', valor: Utilities.formatDate(v, fuso, 'HH:mm:ss') };
-      return { tipo: formula ? 'formula' : 'data', valor: dia };
+  /** Serial da planilha (dias desde 30/12/1899, data e hora de parede) → 'HH:mm:ss' da fração do dia. Sem fuso. */
+  function serialParaHora_(serial) {
+    var seg = Math.round((serial - Math.floor(serial)) * 86400) % 86400;
+    return dois_(Math.floor(seg / 3600)) + ':' + dois_(Math.floor((seg % 3600) / 60)) + ':' + dois_(seg % 60);
+  }
+  /**
+   * Classifica o que uma célula de formato Geral devolveu, na forma de tests/fixtures/coercao.json. `serial`: o valor
+   * pela Sheets API (UNFORMATTED_VALUE, datas como SERIAL_NUMBER); `comoTexto`: o mesmo com datas em FORMATTED_STRING
+   * (só a célula de data ou hora vira texto); `formula`: a fórmula, se houver. Data e hora saem do serial, que é data de
+   * parede: nenhum fuso entra na conta (o diagnóstico de 06/12/2026 formatava o Date do getValues() com o fuso da planilha
+   * e devolveu as datas um dia antes e 12:30 como 04:30:00 — deslocamento de 8 h do próprio diagnóstico, não do Sheets).
+   */
+  function classificarCelula_(serial, comoTexto, formula) {
+    var dataHora = typeof serial === 'number' && typeof comoTexto === 'string';
+    if (dataHora) {
+      var dias = Math.floor(serial);
+      if (dias === 0) return { tipo: vazio_(formula) ? 'hora' : 'formula', valor: serialParaHora_(serial) };
+      return { tipo: vazio_(formula) ? 'data' : 'formula', valor: serialParaData_(serial) };
     }
-    if (!vazio_(formula)) return { tipo: 'formula', valor: v };
-    if (typeof v === 'number') return { tipo: 'numero', valor: v };
-    if (typeof v === 'boolean') return { tipo: 'booleano', valor: v };
-    return { tipo: 'texto', valor: v === null || v === undefined ? '' : String(v) };
+    if (!vazio_(formula)) return { tipo: 'formula', valor: serial };
+    if (typeof serial === 'number') return { tipo: 'numero', valor: serial };
+    if (typeof serial === 'boolean') return { tipo: 'booleano', valor: serial };
+    return { tipo: 'texto', valor: serial === null || serial === undefined ? '' : String(serial) };
   }
   /**
    * SP-01 (parte "Geral"): grava o corpus por setValues em células de formato Geral de uma aba nova da planilha
-   * `banco` (temporária), em pt_BR, e relê. Devolve {locale, casos: [{entrada, geral: {tipo, valor}}]} — o formato de
-   * tests/fixtures/coercao.json, para comparar a hipótese do fake com a conta real. Nunca use no banco de dados.
+   * `banco` (temporária), em pt_BR, e relê pela Sheets API — o valor (datas como serial) e o tipo (datas como texto do
+   * formato) — e as fórmulas pelo SpreadsheetApp. Devolve {locale, casos: [{entrada, geral: {tipo, valor}}]} — o formato
+   * de tests/fixtures/coercao.json, para comparar a hipótese do fake com a conta real. Nunca use no banco de dados.
    */
   function diagnosticoCoercao(banco, entradas) {
     var lista = entradas || CORPUS;
@@ -1159,12 +1196,21 @@ var Database = (function () {
     var faixa = aba.getRange(1, 1, lista.length, 1);
     faixa.setValues(lista.map(function (e) { return [e]; }));
     SpreadsheetApp.flush();
-    var valores = faixa.getValues();
     var formulas = faixa.getFormulas();
-    var fuso = ss.getSpreadsheetTimeZone();
+    var intervalo = 'DIAG_GERAL!A1:A' + lista.length;
+    var c = cotaDaExecucao();
+    var ler = function (dataHora) {
+      var r = c.chamar('sheets.spreadsheets.values.get', function () {
+        return Sheets.Spreadsheets.Values.get(banco, intervalo, { valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: dataHora, majorDimension: 'ROWS' });
+      });
+      return r.values || [];
+    };
+    var seriais = ler('SERIAL_NUMBER');
+    var textos = ler('FORMATTED_STRING');
+    var celula = function (m, i) { return m[i] && m[i].length ? m[i][0] : ''; };
     return {
       locale: ss.getSpreadsheetLocale(),
-      casos: lista.map(function (e, i) { return { entrada: e, geral: classificarCelula_(valores[i][0], formulas[i][0], fuso) }; }),
+      casos: lista.map(function (e, i) { return { entrada: e, geral: classificarCelula_(celula(seriais, i), celula(textos, i), formulas[i][0]) }; }),
     };
   }
   /**

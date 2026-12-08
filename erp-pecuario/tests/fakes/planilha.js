@@ -78,7 +78,8 @@ function avaliarFormula(expr) {
 /**
  * Coerção de uma célula de formato "Geral" quando o texto entra como digitado (setValues sem formato de texto,
  * USER_ENTERED, ou o dono editando à mão). Devolve o valor interno. A tabela esperada está em
- * tests/fixtures/coercao.json e é HIPÓTESE até o diagnóstico na conta real (SP-01) devolver o mesmo corpus.
+ * tests/fixtures/coercao.json; cada caso diz se a conta real já o confirmou (SP-01 de 06/12/2026: 16 de 19; as três
+ * datas e horas seguem como hipótese até o diagnóstico corrigido rodar de novo).
  */
 function coagirEntrada(texto, locale) {
   const br = locale === 'pt_BR';
@@ -101,8 +102,8 @@ function coagirEntrada(texto, locale) {
   }
   m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(t);
   if (m && +m[1] < 24 && +m[2] < 60 && (m[3] === undefined || +m[3] < 60)) return { data: fracaoHora(m[1], m[2], m[3]) };
-  // Sinal na frente do que não é número: a planilha tenta ler como fórmula.
-  if (/^[+-]/.test(t)) return { formula: s, valor: avaliarFormula(t) };
+  // Sinal na frente do que não é número ('+55 69 99999-0000', '-10 kg'): texto, como a conta real mostrou (SP-01,
+  // 06/12/2026). A hipótese anterior (fórmula com #ERROR!) foi refutada.
   return s;
 }
 function fracaoHora(h, mi, se) {
@@ -796,11 +797,21 @@ function criarMundoPlanilhas(amb) {
     const c1 = p.c1 === null ? p.aba.maxColunas - 1 : Math.min(p.c1, p.aba.maxColunas - 1);
     return nomeA1(p.aba.nome) + '!' + letraColuna(p.c0) + (p.r0 + 1) + ':' + letraColuna(Math.max(c1, p.c0)) + (Math.max(r1, p.r0) + 1);
   }
-  function lerValores(ss, a1, render) {
+  /**
+   * dataHora = dateTimeRenderOption (padrão da API: SERIAL_NUMBER). Com FORMATTED_STRING, a célula de data ou hora sai
+   * como o texto do formato dela (o da exibição), e só ela: número continua número. Ignorado em FORMATTED_VALUE.
+   */
+  function lerValores(ss, a1, render, dataHora) {
     const p = parseA1(ss, a1);
     const r1 = p.r1 === null ? p.aba.maxLinhas - 1 : Math.min(p.r1, p.aba.maxLinhas - 1);
     const c1 = p.c1 === null ? p.aba.maxColunas - 1 : Math.min(p.c1, p.aba.maxColunas - 1);
-    const conv = render === 'UNFORMATTED_VALUE' ? paraNaoFormatado : render === 'FORMULA' ? (cel) => paraFormula(cel) || paraNaoFormatado(cel) : (cel) => paraExibicao(ss, cel);
+    if (dataHora !== undefined && dataHora !== 'SERIAL_NUMBER' && dataHora !== 'FORMATTED_STRING') throw erroApi('Invalid value at \'date_time_render_option\' (' + dataHora + ')');
+    const ehDataHora = (cel) => {
+      const v = cel && cel.v && typeof cel.v === 'object' && 'formula' in cel.v ? cel.v.valor : cel && cel.v;
+      return !!v && typeof v === 'object' && 'data' in v;
+    };
+    const naoFormatado = dataHora === 'FORMATTED_STRING' ? (cel) => (ehDataHora(cel) ? paraExibicao(ss, cel) : paraNaoFormatado(cel)) : paraNaoFormatado;
+    const conv = render === 'UNFORMATTED_VALUE' ? naoFormatado : render === 'FORMULA' ? (cel) => paraFormula(cel) || naoFormatado(cel) : (cel) => paraExibicao(ss, cel);
     const linhas = [];
     for (let r = p.r0; r <= r1; r++) {
       const l = [];
@@ -887,12 +898,13 @@ function criarMundoPlanilhas(amb) {
           const ss = planilhaApi(spreadsheetId);
           const o = optionalArgs || {};
           const ranges = o.ranges === undefined ? [] : Array.isArray(o.ranges) ? o.ranges : [o.ranges];
-          return amb.paraContexto({ spreadsheetId: ss.id, valueRanges: ranges.map((r) => lerValores(ss, r, o.valueRenderOption || 'FORMATTED_VALUE')) });
+          return amb.paraContexto({ spreadsheetId: ss.id, valueRanges: ranges.map((r) => lerValores(ss, r, o.valueRenderOption || 'FORMATTED_VALUE', o.dateTimeRenderOption)) });
         }),
         get: (spreadsheetId, range, optionalArgs) => semPendentes(() => {
           amb.requisicao('sheets', 'spreadsheets.values.get', 'leitura');
           const ss = planilhaApi(spreadsheetId);
-          return amb.paraContexto(lerValores(ss, range, (optionalArgs || {}).valueRenderOption || 'FORMATTED_VALUE'));
+          const o = optionalArgs || {};
+          return amb.paraContexto(lerValores(ss, range, o.valueRenderOption || 'FORMATTED_VALUE', o.dateTimeRenderOption));
         }),
         batchUpdate: (resource, spreadsheetId) => {
           amb.requisicao('sheets', 'spreadsheets.values.batchUpdate', 'gravacao');

@@ -5,7 +5,12 @@
  * TEST_SPREADSHEET_ID), roda nela o setup e os cenários de aceitação das Fases 1 a 4 com os serviços reais — sempre pela
  * Api, com `ambiente: 'TESTE'` —, grava o relatório em JSON na pasta Testes e nunca toca a base real (SPREADSHEET_ID e a
  * versão dela são conferidos no fim). É retomável: perto de 4 minutos para, guarda o cursor e continua na chamada
- * seguinte. Os MESMOS cenários rodam no Node (tests/acceptance.test.js), sobre os fakes do harness. O que só se prova
+ * seguinte. Cota do Google (QUOTA, depois das novas tentativas da porta Cota): a consulta e o comando com chave esperam
+ * fora do lock e vão de novo (20, 40 e 60 s, enquanto couber no limite de tempo); sem tempo, o plano pausa. O cenário em
+ * curso não vira FALHOU nem é pulado: a chamada seguinte o roda de novo do começo numa base de teste NOVA (a anterior tem
+ * o que a tentativa interrompida gravou, e as conferências do cenário são sobre a base de antes dele); o mesmo vale para a
+ * execução que o Google encerrou no meio de um cenário (o cursor marca o cenário em curso). TEST_PAUSA_MS (ou
+ * opcoes.pausaMs) espaça os cenários para caber no limite por minuto. Os MESMOS cenários rodam no Node (tests/acceptance.test.js), sobre os fakes do harness. O que só se prova
  * com duas execuções reais (lock disputado) entra por `opcoes.injetar` no Node e fica para a página de concorrência
  * na conta do dono.
  * Com TEST_PLAN = DEMO, gera a base de demonstração (a composição de 09, seção 7: 304 ativos e três anos de eventos, com
@@ -17,7 +22,16 @@ var TestRunner = (function () {
   var PROP_CURSOR = 'TEST_CURSOR';
   var PROP_RESULTADO = 'TEST_RESULTADO:';
   var PROP_PLANO = 'TEST_PLAN';
+  var PROP_PAUSA = 'TEST_PAUSA_MS';
+  var PAUSA_MAX_MS = 60000;
   var LIMITE_MS = 240000;
+  // Cota no meio de um cenário: novas tentativas da mesma consulta ou do mesmo comando (mesma chave), fora do lock, como o
+  // cliente faz (Cliente.ESPERAS_COTA); a janela da cota é de 1 minuto (12-fatos-de-plataforma, F-14).
+  var ESPERAS_COTA_MS = [20000, 40000, 60000];
+  // Ritmo: o que cada pedido pode gastar da cota por minuto (o orçamento de tests/cota.orcamento.test.js: comando com até 3
+  // leituras e 6 gravações, consulta com até 2 leituras; o setup, 19 e 10). Antes de cada um, o plano espera FORA do lock
+  // até ele caber, pelas contas desta execução (Database: esperaPara), em vez de ser recusado sob o lock.
+  var RITMO = Object.freeze({ CONSULTA: { leituras: 3, gravacoes: 0 }, COMANDO: { leituras: 3, gravacoes: 6 }, MANUTENCAO: { leituras: 20, gravacoes: 12 }, LEITURA: { leituras: 2, gravacoes: 0 } });
   var VERSAO_CURSOR = 1;
   var SITUACAO = Object.freeze({ PASSOU: 'PASSOU', FALHOU: 'FALHOU', NAO_SE_APLICA: 'NAO_SE_APLICA', PENDENTE: 'PENDENTE_NA_CONTA_DO_DONO' });
   var CENARIOS_RESULTADO_MAX = 8000;
@@ -36,6 +50,23 @@ var TestRunner = (function () {
   }
   function verificar_(condicao, mensagem) {
     if (!condicao) throw falha_(mensagem);
+  }
+  /** O Google limitou o ritmo (QUOTA da Api ou recusa de cota que subiu de uma leitura direta): o plano pausa. */
+  function ehCota_(e) {
+    return Database.ehCota(e);
+  }
+  /**
+   * Pausa entre cenários (e entre passos da demonstração): opcoes.pausaMs ou a Script Property TEST_PAUSA_MS; padrão 0.
+   * Inteiro de 0 a 60000 ms; outro valor é recusado (VALIDATION) antes de o plano começar.
+   */
+  function pausaEntreCenarios_(opcoes) {
+    var bruto = opcoes && opcoes.pausaMs !== undefined && opcoes.pausaMs !== null ? opcoes.pausaMs : props_().ler()[PROP_PAUSA];
+    if (vazio_(bruto)) return 0;
+    var n = Number(bruto);
+    if (!isFinite(n) || Math.floor(n) !== n || n < 0 || n > PAUSA_MAX_MS) {
+      throw Validation.erro('VALIDATION', PROP_PAUSA + ' inválido: "' + bruto + '". Use um número inteiro de milissegundos entre 0 e ' + PAUSA_MAX_MS + ' (por exemplo, 5000).');
+    }
+    return n;
   }
   function curto_(v, n) {
     var s = typeof v === 'string' ? v : JSON.stringify(v);
@@ -97,16 +128,60 @@ var TestRunner = (function () {
   }
 
   // ------------------------------------------------------------------ contexto de teste ----
-  /** O que cada cenário usa: a Api com o ambiente do plano, a base de teste crua e o registro dos passos. */
-  function novoT_(run, opcoes) {
+  /**
+   * O que cada cenário usa: a Api com o ambiente do plano, a base de teste crua e o registro dos passos. prazoMs: até
+   * quando (relógio do Database) a espera por cota cabe nesta execução.
+   */
+  function novoT_(run, opcoes, prazoMs) {
     var chaveBanco = Maintenance.chaveDoAmbiente(run.ambiente);
     var t = { run: run, estado: run.estado, usuario: run.usuario, injetar: (opcoes && opcoes.injetar) || {}, passos: [] };
+    var defs = Api.rotas();
+    /** Espera da cota no meio do cenário (fora do lock): n-ésima espera, ou null quando não cabe mais nesta execução. */
+    function esperaDeCota_(n) {
+      var espera = ESPERAS_COTA_MS[n];
+      return espera !== undefined && Database.clock().agoraMs() + espera <= prazoMs ? espera : null;
+    }
+    /** Espera (fora do lock) até o pedido caber no limite por minuto, se couber no prazo; senão segue (e a cota decide). */
+    function ritmo_(pedido) {
+      var espera = Database.cotaDaExecucao().esperaPara(pedido);
+      if (espera > 0 && Database.clock().agoraMs() + espera <= prazoMs) Database.pausa(espera);
+    }
+    /** Leitura direta da base (a conferência do cenário): repetir é seguro; a cota espera como na Api. */
+    function lerComCota_(rotulo, fn) {
+      for (var n = 0; ; n++) {
+        ritmo_(RITMO.LEITURA);
+        try {
+          return fn();
+        } catch (e) {
+          var espera = ehCota_(e) ? esperaDeCota_(n) : null;
+          if (espera === null) throw e;
+          console.warn('aceitação: o Google limitou o ritmo em ' + rotulo + '; nova tentativa em ' + espera + ' ms.');
+          Database.pausa(espera);
+        }
+      }
+    }
     t.api = function (rota, dados, extra) {
       var e = extra || {};
-      return Api.tratar({
-        rota: rota, dados: dados || {}, ambiente: run.ambiente, idempotencyKey: e.chave || null, avisosAceitos: e.avisos || [],
-        dataVersionEsperada: e.versao === undefined ? null : e.versao,
-      }, { usuario: run.usuario });
+      var def = defs[rota];
+      // Repetir é seguro na consulta e no comando com chave (o reenvio volta como duplicado, nunca grava duas vezes).
+      var repetivel = !!def && (def.tipo === 'CONSULTA' || (def.tipo === 'COMANDO' && !vazio_(e.chave)));
+      for (var n = 0; ; n++) {
+        ritmo_(def && RITMO[def.tipo] ? RITMO[def.tipo] : RITMO.MANUTENCAO);
+        var env = Api.tratar({
+          rota: rota, dados: dados || {}, ambiente: run.ambiente, idempotencyKey: e.chave || null, avisosAceitos: e.avisos || [],
+          dataVersionEsperada: e.versao === undefined ? null : e.versao,
+        }, { usuario: run.usuario });
+        // QUOTA não é resultado que um cenário confira: espera e vai de novo; sem tempo, o plano pausa (executarPlano_).
+        if (!(env && env.ok === false && env.error && env.error.code === 'QUOTA')) return env;
+        var espera = repetivel ? esperaDeCota_(n) : null;
+        if (espera === null) {
+          var q = Validation.erro('QUOTA', env.error.message);
+          q.causa = rota + (n ? ' (depois de ' + n + ' nova(s) tentativa(s))' : '');
+          throw q;
+        }
+        console.warn('aceitação: o Google limitou o ritmo em ' + rota + '; nova tentativa em ' + espera + ' ms' + (e.chave ? ', com a mesma chave' : '') + '.');
+        Database.pausa(espera);
+      }
     };
     t.ok = function (env, onde) {
       verificar_(env && env.ok === true, onde + ': esperava sucesso; veio ' + (env && env.error ? env.error.code + ' — ' + env.error.message + (env.error.details && env.error.details.length ? ' ' + curto_(env.error.details[0].mensagem, 120) : '') : curto_(env)));
@@ -117,6 +192,11 @@ var TestRunner = (function () {
       return env.error;
     };
     t.chave = function (nome) { return 'aceite:' + run.id + ':' + nome; };
+    /** Maintenance.setup no ritmo da cota (o setup segura o lock do começo ao fim). */
+    t.setup = function (o) {
+      ritmo_(RITMO.MANUTENCAO);
+      return Maintenance.setup(o);
+    };
     t.cmd = function (rota, dados, nome, extra) {
       return t.ok(t.api(rota, dados, Object.assign({ chave: t.chave(nome) }, extra || {})), nome);
     };
@@ -124,9 +204,24 @@ var TestRunner = (function () {
     t.io = function (tabelas) {
       var p = props_().ler();
       var b = p[chaveBanco];
-      return Database.abrir(b, { primitiva: Maintenance.primitivaDoBanco(p, b), tabelas: tabelas });
+      var io = Database.abrir(b, { primitiva: Maintenance.primitivaDoBanco(p, b), tabelas: tabelas });
+      // As leituras esperam a cota; a gravação direta (a edição manual do CT-20) segue como é.
+      var lido = Object.create(io);
+      lido.ler = function (nomes) { return lerComCota_('leitura direta da base de teste', function () { return io.ler(nomes); }); };
+      lido.lerCabecalhos = function (nomes) { return lerComCota_('leitura dos cabeçalhos da base de teste', function () { return io.lerCabecalhos(nomes); }); };
+      lido.fuso = function () { return lerComCota_('leitura do fuso da base de teste', function () { return io.fuso(); }); };
+      return lido;
     };
     t.tabela = function (aba) { return t.io().ler([aba])[aba].registros; };
+    /**
+     * Linhas VIGENTES de uma aba, pela regra do Repository: sem as de um comando que parou antes da confirmação (a cota no
+     * meio dele: a nova tentativa, com a mesma chave, grava de novo e a anterior fica FALHOU ou ANULADO) nem as anuladas.
+     */
+    t.vigentes = function (aba) {
+      var rep = Repository.abrir({ io: t.io() });
+      rep.carregar([aba]);
+      return rep.vigentes(aba);
+    };
     t.retrato = function () {
       var nomes = Schema.nomesTabelas();
       var lido = t.io().ler(nomes);
@@ -154,7 +249,7 @@ var TestRunner = (function () {
         var detalhe = fn();
         t.passos.push({ passo: id, titulo: titulo, situacao: SITUACAO.PASSOU, detalhe: vazio_(detalhe) ? null : curto_(String(detalhe), 200) });
       } catch (e) {
-        t.passos.push({ passo: id, titulo: titulo, situacao: SITUACAO.FALHOU, detalhe: curto_(texto_(e), 300) });
+        if (!ehCota_(e)) t.passos.push({ passo: id, titulo: titulo, situacao: SITUACAO.FALHOU, detalhe: curto_(texto_(e), 300) });
         throw e;
       }
     };
@@ -285,6 +380,44 @@ var TestRunner = (function () {
   }
   var FORMATO_CSV = { delimitador: ';', codificacao: 'UTF-8', formato_data: 'dd/MM/yyyy', decimal: ',' };
 
+  // ------------------------------------------------------------------ base de teste ----
+  // O PREPARO monta a base; um cenário que parou no meio (cota do Google, limite de tempo) roda de novo numa base nova,
+  // montada do mesmo jeito: os cenários só dependem do que o PREPARO deixa (pastos e parceiros próprios de cada um).
+  /** A base de teste anterior vai para a lixeira, com as propriedades dela. */
+  function descartarBaseDeTeste_() {
+    var antiga = props_().ler().TEST_SPREADSHEET_ID;
+    if (vazio_(antiga)) return 'não havia base de teste';
+    FileService.porta().lixeira(antiga);
+    [Maintenance.chaveDoAmbiente('TESTE'), UnitOfWork.chaveVersao(antiga), UnitOfWork.chaveMarcador(antiga), 'IO_PRIMITIVE:' + antiga, 'INTEGRIDADE:' + antiga].forEach(function (k) { props_().remover(k); });
+    return 'base anterior descartada';
+  }
+  /**
+   * setup numa base de teste vazia (CT-11, passo 1). `acumular`: a lista de bancos do plano ganha a nova em vez de
+   * recomeçar (a limpeza do fim leva também os backups das bases anteriores deste plano).
+   */
+  function criarBaseDeTeste_(t, acumular) {
+    var rel = t.setup({ usuario: t.usuario, ambiente: 'TESTE' });
+    verificar_(rel.banco_criado === true, 'o setup deveria criar a base de teste');
+    verificar_(rel.banco !== t.estado.producao.banco, 'a base de teste não pode ser a base real');
+    t.estado.bancos = acumular ? (t.estado.bancos || []).concat([rel.banco]) : [rel.banco];
+    t.estado.setup1 = { abas: rel.abas.criadas.length, contas: rel.sementes.PLANO_CONTAS, gatilhos: rel.gatilhos.total, primitiva: rel.primitiva.primitiva, integridade: rel.integridade.ok };
+    return 'forma de gravação: ' + rel.primitiva.primitiva;
+  }
+  /** Propriedade, pastos A, B (P-B) e C (inativo) e o marco zero (365 dias antes de hoje), pela Api. */
+  function cadastroMinimo_(t) {
+    var d0 = Utils.somaDias(t.hoje(), -365);
+    var prop = t.cmd('propriedade.salvar', { campos: { nome: 'Fazenda do Teste de Aceitação', status: 'ATIVO' } }, 'prop');
+    var a = t.cmd('pasto.salvar', { campos: { property_id: prop.property_id, nome: 'Pasto A', posse: 'PROPRIO', status: 'ATIVO' } }, 'pasto-a');
+    var b = t.cmd('pasto.salvar', { campos: { property_id: prop.property_id, nome: 'Pasto B', identificacao: 'P-B', posse: 'PROPRIO', status: 'ATIVO' } }, 'pasto-b');
+    var c = t.cmd('pasto.salvar', { campos: { property_id: prop.property_id, nome: 'Pasto C', posse: 'PROPRIO', status: 'ATIVO' } }, 'pasto-c');
+    t.cmd('pasto.salvar', { pasture_id: c.pasture_id, campos: { status: 'INATIVO' } }, 'pasto-c-inativo');
+    t.cmd('config.salvar', { valores: { data_marco_zero: d0, propriedade_padrao_id: prop.property_id } }, 'config');
+    t.estado.prop = prop.property_id;
+    t.estado.pastos = { A: a.pasture_id, B: b.pasture_id, C: c.pasture_id };
+    t.estado.d0 = d0;
+    return 'marco zero ' + d0;
+  }
+
   // ------------------------------------------------------------------ cenários de aceitação (Fases 1 a 4) ----
   /**
    * Cada CT roda só com o que as fases entregues trazem (09, seção 8, "cenário que usa peça de fase posterior"); a
@@ -294,41 +427,15 @@ var TestRunner = (function () {
     {
       id: 'PREPARO', titulo: 'Base de teste nova pelo setup (Drive API) e cadastro mínimo pela Api',
       executar: function (t) {
-        var p = props_().ler();
         t.passo('1', 'Retrato da base real (para conferir no fim que nada mudou)', function () {
+          var p = props_().ler();
           var prod = p.SPREADSHEET_ID || null;
           t.estado.producao = { banco: prod, versao: prod ? p[UnitOfWork.chaveVersao(prod)] || null : null, marcador: prod ? !vazio_(p[UnitOfWork.chaveMarcador(prod)]) : false, primitiva: p.IO_PRIMITIVE || null, relatorio: p.IO_PRIMITIVE_RELATORIO ? p.IO_PRIMITIVE_RELATORIO.length : 0 };
           return prod ? 'base real registrada' : 'ainda não há base real (setup não rodou)';
         });
-        t.passo('2', 'Base de teste anterior para a lixeira; propriedades dela apagadas', function () {
-          var antiga = p.TEST_SPREADSHEET_ID;
-          if (vazio_(antiga)) return 'não havia base de teste';
-          FileService.porta().lixeira(antiga);
-          [Maintenance.chaveDoAmbiente('TESTE'), UnitOfWork.chaveVersao(antiga), UnitOfWork.chaveMarcador(antiga), 'IO_PRIMITIVE:' + antiga, 'INTEGRIDADE:' + antiga].forEach(function (k) { props_().remover(k); });
-          return 'base anterior descartada';
-        });
-        t.passo('3', 'setup na base de teste (CT-11, passo 1: banco vazio)', function () {
-          var rel = Maintenance.setup({ usuario: t.usuario, ambiente: 'TESTE' });
-          verificar_(rel.banco_criado === true, 'o setup deveria criar a base de teste');
-          verificar_(rel.banco !== t.estado.producao.banco, 'a base de teste não pode ser a base real');
-          t.estado.bancos = [rel.banco];
-          t.estado.setup1 = { abas: rel.abas.criadas.length, contas: rel.sementes.PLANO_CONTAS, gatilhos: rel.gatilhos.total, primitiva: rel.primitiva.primitiva, integridade: rel.integridade.ok };
-          return 'forma de gravação: ' + rel.primitiva.primitiva;
-        });
-        t.passo('4', 'Propriedade, pastos A, B (P-B) e C (inativo), marco zero', function () {
-          var hoje = t.hoje();
-          var d0 = Utils.somaDias(hoje, -365);
-          var prop = t.cmd('propriedade.salvar', { campos: { nome: 'Fazenda do Teste de Aceitação', status: 'ATIVO' } }, 'prop');
-          var a = t.cmd('pasto.salvar', { campos: { property_id: prop.property_id, nome: 'Pasto A', posse: 'PROPRIO', status: 'ATIVO' } }, 'pasto-a');
-          var b = t.cmd('pasto.salvar', { campos: { property_id: prop.property_id, nome: 'Pasto B', identificacao: 'P-B', posse: 'PROPRIO', status: 'ATIVO' } }, 'pasto-b');
-          var c = t.cmd('pasto.salvar', { campos: { property_id: prop.property_id, nome: 'Pasto C', posse: 'PROPRIO', status: 'ATIVO' } }, 'pasto-c');
-          t.cmd('pasto.salvar', { pasture_id: c.pasture_id, campos: { status: 'INATIVO' } }, 'pasto-c-inativo');
-          t.cmd('config.salvar', { valores: { data_marco_zero: d0, propriedade_padrao_id: prop.property_id } }, 'config');
-          t.estado.prop = prop.property_id;
-          t.estado.pastos = { A: a.pasture_id, B: b.pasture_id, C: c.pasture_id };
-          t.estado.d0 = d0;
-          return 'marco zero ' + d0;
-        });
+        t.passo('2', 'Base de teste anterior para a lixeira; propriedades dela apagadas', function () { return descartarBaseDeTeste_(); });
+        t.passo('3', 'setup na base de teste (CT-11, passo 1: banco vazio)', function () { return criarBaseDeTeste_(t, false); });
+        t.passo('4', 'Propriedade, pastos A, B (P-B) e C (inativo), marco zero', function () { return cadastroMinimo_(t); });
       },
     },
     {
@@ -896,7 +1003,7 @@ var TestRunner = (function () {
         });
         t.passo('desfechos', 'Os desfechos da estação (07, seção 8.3): aborto de uma das duas prenhas sem parto, morte de uma cria e a desmama das outras 29 → desmama 30 ÷ 40 = 75,0%, mortalidade até a desmama 1 ÷ 31 = 3,2%, perda gestacional 1 ÷ 32 = 3,1% (parcial: a outra prenha ainda na janela)', function () {
           t.cmd('evento.registrar', repro('ABORTO', t.dia(250), [{ animal_id: vacas[30], idade_gestacional_dias: 150 }]), 'rep-aborto');
-          var crias = t.tabela('ANIMAIS').filter(function (a) { return vacas.indexOf(a.mae_id) >= 0 && a.data_nascimento === t.dia(300); });
+          var crias = t.vigentes('ANIMAIS').filter(function (a) { return vacas.indexOf(a.mae_id) >= 0 && a.data_nascimento === t.dia(300); });
           igual_(crias.length, 31, 'as 31 crias da estação');
           var morta = crias.filter(function (a) { return a.mae_id === vacas[2]; })[0];
           t.cmd('evento.registrar', { tipo: 'MORTE', campos: { event_date: t.dia(330), causa: 'PREDADOR' }, animais: [{ animal_id: morta.animal_id }] }, 'rep-morte-cria');
@@ -1277,7 +1384,7 @@ var TestRunner = (function () {
           igual_(sub.animais.map(function (a) { return a.codigo_interno; }).sort(), orig.animais.map(function (a) { return a.codigo_interno; }).sort(), 'mesmos codigo_interno');
           igual_(t.evento(orig.event_id).status, 'ESTORNADO', 'original');
           igual_(t.evento(loc.event_id).status, 'CONFIRMADO', 'a correção de localização segue valendo');
-          var animais = t.tabela('ANIMAIS').filter(function (a) { return ['1801', '1812', '1803', '1802'].indexOf(a.brinco) >= 0; });
+          var animais = t.vigentes('ANIMAIS').filter(function (a) { return ['1801', '1812', '1803', '1802'].indexOf(a.brinco) >= 0; });
           igual_(animais.map(function (a) { return a.brinco; }).sort(), ['1801', '1803', '1812'], 'três linhas, brinco trocado');
           verificar_(animais.every(function (a) { return a.evento_origem_id === sub.event_id && a.pasto_atual_id === t.estado.pastos.B; }), 'origem no substituto e pasto da correção posterior');
         });
@@ -1631,8 +1738,9 @@ var TestRunner = (function () {
           t.ok(e2, 'segunda');
           verificar_(e2.meta.duplicado === true, 'a segunda deveria vir com duplicado');
           igual_(e2.data.event_id, r1.dados.event_id, 'mesmo event_id');
-          igual_(t.tabela('EVENTOS').filter(function (e) { return e.idempotency_key === k1; }).length, 1, 'uma linha em EVENTOS');
-          igual_(t.tabela('ANIMAIS').filter(function (a) { return a.brinco === '1001'; }).length, 1, 'um animal 1001');
+          // Linha de tentativa que a cota interrompeu antes da confirmação fica FALHOU (não vale); todas as outras contam.
+          igual_(t.tabela('EVENTOS').filter(function (e) { return e.idempotency_key === k1 && e.status !== 'FALHOU'; }).length, 1, 'uma linha em EVENTOS');
+          igual_(t.vigentes('ANIMAIS').filter(function (a) { return a.brinco === '1001'; }).length, 1, 'um animal 1001');
         });
         t.passo('2', 'K1 com outro conteúdo: IDEMPOTENCY_MISMATCH', function () {
           t.erro(t.api('evento.registrar', outra_(d1, [bicho_(t, { brinco: '1002' })]), { chave: k1 }), 'IDEMPOTENCY_MISMATCH', 'K1 com outro conteúdo');
@@ -1895,7 +2003,7 @@ var TestRunner = (function () {
           gatilhos = Maintenance.listarGatilhos().length;
         });
         t.passo('3', 'setup de novo: mesmas abas, linhas e gatilhos; 400 mantido; Garrote não recriada; backup antes', function () {
-          var rel = Maintenance.setup({ usuario: t.usuario, ambiente: 'TESTE' });
+          var rel = t.setup({ usuario: t.usuario, ambiente: 'TESTE' });
           igual_([rel.banco_criado, rel.banco === t.banco(), rel.abas.criadas.length], [false, true, 0], 'mesmo banco, nenhuma aba nova');
           igual_(rel.sementes, { CONFIGURACOES: 0, LISTAS: 0, PLANO_CONTAS: 0, CATEGORIAS: 0 }, 'nenhuma semente reinserida');
           igual_(t.contagens(), antes, 'mesmas contagens de linhas');
@@ -1908,7 +2016,7 @@ var TestRunner = (function () {
           var base = Schema.tabela('PESAGENS');
           var nova = { nome: base.nome, pk: base.pk, colunas: base.colunas.concat([{ nome: 'aceite_coluna_fase_seguinte', tipo: 'DEC1' }]) };
           var antesP = JSON.stringify(t.tabela('PESAGENS'));
-          var rel = Maintenance.setup({ usuario: t.usuario, ambiente: 'TESTE', tabelas: { PESAGENS: nova } });
+          var rel = t.setup({ usuario: t.usuario, ambiente: 'TESTE', tabelas: { PESAGENS: nova } });
           igual_(rel.abas.colunas_acrescentadas, { PESAGENS: ['aceite_coluna_fase_seguinte'] }, 'coluna acrescentada');
           var cab = t.io().lerCabecalhos(['PESAGENS']).PESAGENS;
           igual_(cab[cab.length - 1], 'aceite_coluna_fase_seguinte', 'no fim do cabeçalho');
@@ -2870,6 +2978,7 @@ var TestRunner = (function () {
     var clock = Database.clock();
     var inicio = clock.agoraMs();
     var limite = typeof o.limiteMs === 'number' ? o.limiteMs : LIMITE_MS;
+    var pausaMs = pausaEntreCenarios_(o);
     var ambiente = plano === 'DEMO' ? 'DEMO' : 'TESTE';
     var etapas = plano === 'DEMO' ? null : CENARIOS;
     var cursor = o.reiniciar ? null : lerCursor_();
@@ -2881,9 +2990,14 @@ var TestRunner = (function () {
     gravarCursor_(run);
     var feitos = 0;
     if (plano === 'DEMO') {
-      var td = novoT_(run, o);
+      var td = novoT_(run, o, inicio + limite);
       if (run.proximo === 0) {
-        prepararDemo_(td);
+        try {
+          prepararDemo_(td);
+        } catch (e) {
+          if (!ehCota_(e)) throw e;
+          return pausaPorCota_(plano, 'preparo', 0, null, e, 'a base de demonstração');
+        }
         run.proximo = 1;
         gravarCursor_(run);
       }
@@ -2895,9 +3009,12 @@ var TestRunner = (function () {
         if (feitos > 0 && clock.agoraMs() - inicio > limite) {
           return { plano: plano, completo: false, proximo: passos[run.proximo - 1].nome, feitos: run.proximo - 1, total: passos.length, mensagem: 'Pausado perto do limite de tempo. Rode runAcceptanceTests de novo para continuar a base de demonstração.' };
         }
+        if (feitos > 0 && pausaMs > 0) Database.pausa(pausaMs);
         try {
           passos[run.proximo - 1].executar(td, gen, memo);
         } catch (e) {
+          // Cota: o passo roda de novo na próxima chamada (as chaves seed:<n> devolvem o mesmo resultado).
+          if (ehCota_(e)) return pausaPorCota_(plano, passos[run.proximo - 1].nome, run.proximo - 1, passos.length, e, 'a base de demonstração');
           // Comando rejeitado derruba o seed (09, seção 7): o cursor fica no passo, para corrigir e rodar de novo.
           console.error('demonstração ' + passos[run.proximo - 1].nome + ': ' + texto_(e));
           return { plano: plano, completo: false, ok: false, proximo: passos[run.proximo - 1].nome, falha: curto_(texto_(e), 400), mensagem: 'A base de demonstração parou num comando recusado. Veja a falha; rode runAcceptanceTests de novo para retomar deste passo.' };
@@ -2916,18 +3033,32 @@ var TestRunner = (function () {
         return { plano: plano, completo: false, proximo: etapas[run.proximo].id, feitos: run.proximo, total: etapas.length, mensagem: 'Pausado perto do limite de tempo. Rode runAcceptanceTests de novo para continuar do cenário ' + etapas[run.proximo].id + '.' };
       }
       var cen = etapas[run.proximo];
-      var t = novoT_(run, o);
+      if (feitos > 0 && pausaMs > 0) Database.pausa(pausaMs);
+      // O cursor marca o cenário em curso ANTES de ele gravar: se a execução parar no meio (cota, ou o Google a encerrar
+      // no limite de 6 min), a próxima o refaz numa base nova (o PREPARO já começa por uma).
+      var refazer = run.estado.emCurso === cen.id && cen.id !== 'PREPARO';
+      run.estado.emCurso = cen.id;
+      gravarCursor_(run);
+      var t = novoT_(run, o, inicio + limite);
       var t0 = clock.agoraMs();
       var res = { id: cen.id, titulo: cen.titulo, situacao: SITUACAO.PASSOU, falha: null, ms: 0, passos: t.passos };
       try {
+        if (refazer) {
+          t.passo('base-nova', 'Base de teste nova: a execução anterior parou no meio deste cenário (cota do Google ou limite de tempo), e ele roda de novo do começo, sem o que a tentativa interrompida gravou', function () {
+            return [descartarBaseDeTeste_(), criarBaseDeTeste_(t, true), cadastroMinimo_(t)].join('; ');
+          });
+        }
         cen.executar(t);
       } catch (e) {
+        // Cota esgotada: nem FALHOU nem pulado — o cursor fica neste cenário (em curso), que roda de novo na próxima chamada.
+        if (ehCota_(e)) return pausaPorCota_(plano, cen.id, run.proximo, etapas.length, e, 'do cenário ' + cen.id);
         res.situacao = SITUACAO.FALHOU;
         res.falha = curto_((e && e.name === 'FalhaDeAceitacao' ? '' : 'Erro inesperado: ') + texto_(e), 400);
         console.error('aceitação ' + cen.id + ': ' + texto_(e) + (e && e.stack ? '\n' + String(e.stack).split('\n').slice(0, 5).join('\n') : ''));
       }
       res.ms = clock.agoraMs() - t0;
       gravarResultado_(run.proximo, res);
+      delete run.estado.emCurso;
       run.proximo += 1;
       feitos += 1;
       if (cen.id === 'PREPARO' && res.situacao === SITUACAO.FALHOU) run.proximo = etapas.length;
@@ -2939,6 +3070,14 @@ var TestRunner = (function () {
     limparCursor_(etapas.length);
     return relatorio;
   }
+  /** Resposta da pausa por cota: {completo: false, pausa: 'COTA', proximo, feitos, total, mensagem}; a causa vai para o log. */
+  function pausaPorCota_(plano, proximo, feitos, total, e, onde) {
+    console.warn('aceitação: pausa por cota do Google em ' + proximo + ': ' + texto_(e) + (e && e.causa ? ' [' + texto_(e.causa) + ']' : ''));
+    return {
+      plano: plano, completo: false, pausa: 'COTA', proximo: proximo, feitos: feitos, total: total,
+      mensagem: 'O Google limitou o ritmo de acesso à planilha (cota por minuto). Nada falhou nem foi pulado: aguarde um minuto e rode runAcceptanceTests de novo para continuar ' + (onde.indexOf('do cenário') === 0 ? onde : 'de ' + onde + ' (' + proximo + ')') + (onde.indexOf('do cenário') === 0 && proximo !== 'PREPARO' ? ', que roda de novo do começo numa base de teste nova' : '') + '. Se repetir, aumente TEST_PAUSA_MS nas propriedades do script (por exemplo, 5000).',
+    };
+  }
   function salvarRelatorio_(rel, rotulo) {
     var nome = 'ERP Pecuário — relatório de ' + rotulo + ' ' + rel.terminado_em + '.json';
     var g = FileService.porta().guardarArquivo({ nome: nome, mimeType: 'application/json', texto: JSON.stringify(rel, null, 2), pasta: 'testes', appProperties: { erp_tipo: 'RELATORIO_TESTES' } });
@@ -2947,8 +3086,9 @@ var TestRunner = (function () {
 
   /**
    * Testes de aceitação (nível 2). opcoes: {usuario (obrigatório), plano ('ACEITACAO' | 'DEMO'; padrão TEST_PLAN ou
-   * ACEITACAO), limiteMs (padrão 4 min), reiniciar, injetar: {ocuparLock, liberarLock} (só no Node)}. Devolve o
-   * relatório (completo) ou {completo: false, proximo, mensagem} quando pausou pelo tempo.
+   * ACEITACAO), limiteMs (padrão 4 min), pausaMs (entre cenários; padrão TEST_PAUSA_MS ou 0), reiniciar, injetar:
+   * {ocuparLock, liberarLock} (só no Node)}. Devolve o relatório (completo) ou {completo: false, proximo, mensagem}
+   * quando pausou pelo tempo, ou {completo: false, pausa: 'COTA', proximo, mensagem} quando o Google limitou o ritmo.
    */
   function runAcceptanceTests(opcoes) {
     var o = opcoes || {};
@@ -3150,6 +3290,7 @@ var TestRunner = (function () {
   return {
     SITUACAO: SITUACAO,
     LIMITE_MS: LIMITE_MS,
+    PROP_PAUSA: PROP_PAUSA,
     CENARIOS: CENARIOS.map(function (c) { return c.id; }),
     runAcceptanceTests: runAcceptanceTests,
     runDiagnostics: runDiagnostics,

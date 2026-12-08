@@ -338,9 +338,9 @@ var TelaReproducao = (function () {
   }
   /**
    * A recusa do servidor (a data futura, o limite, o acesso) não é falta de sinal (§20, regra 9): a tela diz o porquê e o caminho,
-   * e a linha não fica à espera de um sinal que não resolve. Sem resposta, transporte, ocupado ou falha interna: tentar de novo.
+   * e a linha não fica à espera de um sinal que não resolve. Sem resposta, transporte, ocupado, cota do Google ou falha interna: tentar de novo.
    */
-  function recusou(e) { return !!e && !!e.code && ['SEM_RESPOSTA', 'TRANSPORTE', 'LOCKED', 'INTERNAL'].indexOf(e.code) < 0; }
+  function recusou(e) { return !!e && !!e.code && ['SEM_RESPOSTA', 'TRANSPORTE', 'LOCKED', 'QUOTA', 'INTERNAL'].indexOf(e.code) < 0; }
   var CAMINHO_RECUSA = ' Se a data do diagnóstico estiver errada, toque em "Mudar data, método ou estação".';
   var SEM_RESPOSTA_LINHA = 'Sem resposta do servidor na hora: o brinco é conferido por ele quando houver sinal (toque em "Conferir os brincos pendentes no servidor").';
   function novaSessao() {
@@ -503,7 +503,7 @@ var TelaReproducao = (function () {
           c.erroGeral = semLinha || gerais.length ? (gerais.length ? gerais.map(function (d) { return d.mensagem; }).join(' ') : e.message) : null;
           soltarBloco(c, b.chave);
         }
-      } else if (e.code === 'TRANSPORTE' || e.code === 'SEM_RESPOSTA' || e.code === 'LOCKED') {
+      } else if (e.code === 'TRANSPORTE' || e.code === 'SEM_RESPOSTA' || e.code === 'LOCKED' || e.code === 'QUOTA') {
         b.estado = 'SEM_SINAL';
         b.mensagem = e.message;
         linhas.forEach(function (l) { l.estado = 'SEM_SINAL'; });

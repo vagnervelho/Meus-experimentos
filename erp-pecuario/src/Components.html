@@ -79,7 +79,7 @@ var UI = (function () {
   }
   var TITULOS_ERRO = {
     VALIDATION: 'Confira os dados', NEEDS_CONFIRMATION: 'Confira os avisos', CONFLICT: 'Os dados mudaram', IDEMPOTENCY_MISMATCH: 'Este formulário já foi gravado',
-    LOCKED: 'Sistema ocupado', DENIED: 'Acesso não confirmado', NOT_FOUND: 'Não encontrado', CONFIG: 'O sistema precisa de um ajuste',
+    LOCKED: 'Sistema ocupado', QUOTA: 'O Google limitou o ritmo', DENIED: 'Acesso não confirmado', NOT_FOUND: 'Não encontrado', CONFIG: 'O sistema precisa de um ajuste',
     INTERNAL: 'Algo deu errado', TRANSPORTE: 'Sem conexão', SEM_RESPOSTA: 'Sem resposta do servidor', NOVA_VERSAO: 'Nova versão do app',
   };
   /**
@@ -1171,7 +1171,7 @@ var Cadastro = (function () {
       Util.limpar(o.status);
       var r;
       try {
-        r = await Cliente.comando(o.rota, dados, { chave: chave, avisosAceitos: aceitos, aoEstado: function (e) { if (e.estado === 'OCUPADO') { Util.limpar(o.status); o.status.appendChild(UI.nota('Sistema ocupado, tentando de novo (' + e.tentativa + ' de ' + e.de + ')…', 'aviso')); } } });
+        r = await Cliente.comando(o.rota, dados, { chave: chave, avisosAceitos: aceitos, aoEstado: function (e) { var txt = Cliente.textoEspera(e); if (txt) { Util.limpar(o.status); o.status.appendChild(UI.nota(txt, 'aviso')); } } });
       } catch (e) {
         destravar(o.rotuloBotao);
         Util.limpar(o.status);
@@ -2962,7 +2962,7 @@ var Registro = (function () {
       principal.disabled = true;
       try {
         var acao = s.tipo === 'ESTORNO' ? 'estornar' : s.corrige ? 'corrigir' : 'registrar';
-        var r = await Cliente.consulta('evento.simular', { acao: acao, dados: s.dados }, { aoEstado: function (e) { if (e.estado === 'OCUPADO') { Util.limpar(corpo); corpo.appendChild(UI.carregando('Sistema ocupado, tentando de novo (' + e.tentativa + ' de ' + e.de + ')…')); } } });
+        var r = await Cliente.consulta('evento.simular', { acao: acao, dados: s.dados }, { aoEstado: function (e) { var txt = Cliente.textoEspera(e); if (txt) { Util.limpar(corpo); corpo.appendChild(UI.carregando(txt)); } } });
         if (!folha.aberta) return;
         s.simulacao = r.data;
         s.dvEsperada = r.meta.dataVersion;
@@ -3049,7 +3049,7 @@ var Registro = (function () {
     }
     o.aoEstado = function (e) {
       if (e.estado === 'ENVIANDO') { UI.definirTexto(botao, 'Enviando…'); status_(status, ''); }
-      else if (e.estado === 'OCUPADO') { UI.definirTexto(botao, 'Aguardando…'); status_(status, 'Sistema ocupado, tentando de novo (' + e.tentativa + ' de ' + e.de + ')…', 'aviso'); }
+      else if (e.estado === 'OCUPADO' || e.estado === 'COTA') { UI.definirTexto(botao, 'Aguardando…'); status_(status, Cliente.textoEspera(e), 'aviso'); }
       else if (e.estado === 'VERIFICANDO') { UI.definirTexto(botao, 'Verificando…'); status_(status, 'Verificando se gravou…', 'info'); }
     };
     try {
@@ -3084,6 +3084,10 @@ var Registro = (function () {
     } else if (e.code === 'LOCKED') {
       editar();
       status.appendChild(UI.estadoErro({ code: 'LOCKED', message: 'O sistema continua ocupado com outra gravação. Nada foi gravado; tente de novo em instantes.' }, { acao: { texto: 'Tentar de novo', aoClicar: function () { enviar(s, botao, status); } } }));
+    } else if (e.code === 'QUOTA') {
+      // O Google limitou o ritmo no meio do envio: pode ter gravado ou não. O formulário fica como enviado (a mesma chave):
+      // o reenvio devolve o que foi gravado ou grava uma vez só.
+      status.appendChild(UI.estadoErro({ code: 'QUOTA', message: 'O Google limitou o ritmo de acesso à planilha. Aguarde alguns segundos e toque em "Enviar de novo": o lançamento não é duplicado.' }, { acao: { texto: 'Enviar de novo', aoClicar: function () { enviar(s, botao, status); } } }));
     } else if (e.code === 'TRANSPORTE' || e.code === 'SEM_RESPOSTA') {
       var acao = e.repetida ? App.acaoRecarregar('Entrar de novo') : { texto: e.code === 'SEM_RESPOSTA' ? 'Verificar agora' : 'Enviar de novo', aoClicar: function () { enviar(s, botao, status); } };
       status.appendChild(UI.estadoErro(e, { acao: acao }));
