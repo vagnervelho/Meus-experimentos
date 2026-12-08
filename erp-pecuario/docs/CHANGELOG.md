@@ -3362,3 +3362,9 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
   mão na venda (438 vezes) e na aba CONFIGURACOES (222 vezes), cada uma conferida falhando no código de antes do conserto dela. A leva
   anterior (13530000 a 13530299, com o código antes das retomadas de 08/12/2026): 19.058 aceitos, 8.978 recusados, 0 falhas. As levas
   interrompidas acharam a semente 13510151 (falso positivo do oráculo) e a 13520240 (o defeito da cria de mãe conhecida), consertadas.
+- Executado com o código final (08/12/2026): `npm test` **1.123 testes, 1.123 aprovados, 0 falhas** (1.359,9 s; as 46 sementes fixas × 60
+  passos: 1.773 aceitos, 782 recusados, 0 falhas). `npm run ui:check`: estática verde (página inicial montada com 371 KB de 450 KB; sob
+  demanda, Import 48 KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 84 KB, Events 31 KB e Settings 41 KB, de 150 KB cada)
+  e **266 testes de navegador, 266 aprovados, 0 falhas** (748,2 s). A primeira execução do `ui:check` acusou 2 falhas: o teste do rateio
+  pela tela (1280 e 360 px) esperava "Distribuído R$ 900,00", e o detalhe passou a dizer a data (achado 12); a expectativa foi mudada de
+  propósito, e a execução seguinte, a registrada aqui, ficou verde.

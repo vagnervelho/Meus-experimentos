@@ -51,7 +51,7 @@ var UnitOfWork = (function () {
     return { versao: isFinite(v) ? v : 0, marcador: vazio_(m) ? null : m };
   }
   function novoEstado_(ctx, cmd) {
-    return { ctx: ctx, cmd: cmd, repo: Repository.abrir(ctx), versao: 0, agora: ctx.clock.agora(), opId: null, fase: 'INICIO' };
+    return { ctx: ctx, cmd: cmd, repo: Repository.abrir(ctx), versao: 0, agora: ctx.clock.agora(), opId: null, fase: 'INICIO', aConferir: [] };
   }
   function leiturasDasProjecoes_(ctx) {
     return (ctx.projecoes && ctx.projecoes.reads) || [];
@@ -132,11 +132,21 @@ var UnitOfWork = (function () {
       });
     });
   }
+  /**
+   * Grava ERROS_LOG sem deixar sumir o motivo de não ter gravado (achado da conta real, 06/12/2026: com a cota esgotada, a
+   * linha da falha se perdia sem aviso): o que foi descartado vai para o log de execuções, com o motivo. Devolve o retorno
+   * de descarregarErros.
+   */
+  function descarregarOuAvisar_(ctx, contexto) {
+    var r = descarregarErros(ctx);
+    if (r.descartados) console.error((contexto || 'UnitOfWork') + ': ' + r.descartados + ' registro(s) de ERROS_LOG não foram gravados: ' + r.motivo);
+    return r;
+  }
   /** Solta o lock no fim da unidade. Se a unidade já falhou, o erro dela prevalece sobre o da liberação. */
   function liberar_(ctx, houveFalha) {
     ctx.unidadeAtiva = false;
     try {
-      descarregarErros(ctx);
+      descarregarOuAvisar_(ctx, 'UnitOfWork');
       ctx.lock.soltar();
     } catch (e) {
       if (!houveFalha) throw e;
@@ -149,12 +159,31 @@ var UnitOfWork = (function () {
     var tabelas = est.repo.carregadas();
     est.ctx.io.esquecer();
     est.repo = Repository.abrir(est.ctx);
+    est.aConferir = [];
     est.repo.carregar(tabelas);
+  }
+  /**
+   * Conferência adiada (anexar_ com `adiar`): antes da primeira gravação POR ÍNDICE numa linha anexada assim, confere numa
+   * leitura a posição suposta de todas as pendentes; não conferiu → relê as abas. Devolve true se releu (as escritas mudam).
+   */
+  function conferirAdiadas_(est, escritas) {
+    var pend = est.aConferir;
+    if (!pend.length) return false;
+    var toca = escritas.some(function (w) { return pend.some(function (x) { return x.tabela === w.tabela && x.ids[w.id]; }); });
+    if (!toca) return false;
+    est.aConferir = [];
+    if (est.ctx.io.conferirPosicoes(pend.map(function (x) { return { tabela: x.tabela, linha: x.linha, id: x.id }; }))) return false;
+    recarregar_(est);
+    return true;
   }
   /** Grava só as células que mudam e espelha na memória. Devolve quantas células gravou. */
   function gravar_(est, atualizacoes) {
     var escritas = est.repo.resolver(atualizacoes);
     if (!escritas.length) return 0;
+    if (conferirAdiadas_(est, escritas)) {
+      escritas = est.repo.resolver(atualizacoes);
+      if (!escritas.length) return 0;
+    }
     var n = est.ctx.io.atualizar(escritas);
     escritas.forEach(function (w) { est.repo.alterar(w.tabela, w.id, w.campos); });
     return n;
@@ -162,8 +191,12 @@ var UnitOfWork = (function () {
   /**
    * Anexa o lote e espelha na memória as tabelas já carregadas. A posição das linhas novas é CONFERIDA na
    * planilha (uma leitura); se não conferir, relê as abas inteiras em vez de confiar na posição suposta.
+   * `adiar` (fase C e recuperação, cota da Sheets API): a conferência fica para a primeira gravação por índice numa dessas
+   * linhas (gravar_). A posição só serve a essa gravação, e anexar nunca muda a posição das linhas que já existiam (o append
+   * vai depois da última linha com dado); sem gravação nelas, a posição suposta não é usada e a leitura não acontece. A
+   * fase A não adia: a fase B grava a célula de commit pelo índice logo em seguida.
    */
-  function anexar_(est, lote, descarregar) {
+  function anexar_(est, lote, descarregar, adiar) {
     var io = est.ctx.io;
     var tabelas = Object.keys(lote).filter(function (t) { return lote[t] && lote[t].length; });
     if (!tabelas.length) return;
@@ -172,6 +205,15 @@ var UnitOfWork = (function () {
     var conferir = tabelas.filter(function (t) { return est.repo.carregada(t); }).map(function (t) {
       return { tabela: t, linha: onde[t], id: lote[t][0][Schema.pk(t)] };
     });
+    if (adiar && conferir.every(function (c) { return typeof c.linha === 'number'; })) {
+      conferir.forEach(function (c) {
+        var ids = {};
+        lote[c.tabela].forEach(function (r) { ids[r[Schema.pk(c.tabela)]] = true; });
+        est.repo.incluir(c.tabela, lote[c.tabela], c.linha);
+        est.aConferir.push({ tabela: c.tabela, linha: c.linha, id: c.id, ids: ids });
+      });
+      return;
+    }
     if (io.conferirPosicoes(conferir)) conferir.forEach(function (c) { est.repo.incluir(c.tabela, lote[c.tabela], c.linha); });
     else recarregar_(est);
   }
@@ -203,7 +245,7 @@ var UnitOfWork = (function () {
       r.semAlvo.forEach(function (s) {
         anotarErro(ctx, { contexto: 'auditoria', codigo: 'AUDITORIA_SEM_ALVO', mensagem: s.entidade + ' ' + s.entity_id + ': ' + s.motivo, op_id: a.op.op_id });
       });
-      anexar_(est, r.criar, false);
+      anexar_(est, r.criar, false, true);
       gravar_(est, r.atualizar);
     });
     var derivados = statusDosEventos_(est, o.agora);
@@ -232,6 +274,7 @@ var UnitOfWork = (function () {
     var p = estadoProps_(ctx);
     est.versao = p.versao;
     est.repo = Repository.abrir(ctx);
+    est.aConferir = [];
     est.repo.carregar(['OPERACOES']);
     var orfas = est.repo.operacoesOrfas().map(function (op) { return { op_id: op.op_id, status: op.status, comando: op.comando }; });
     var resumo = { recuperou: false, marcador: !!p.marcador, falharam: [], refeitas: [], dataVersion: p.versao };
@@ -289,7 +332,7 @@ var UnitOfWork = (function () {
         { entidade: 'OPERACOES', entity_id: id, acao: 'RECUPERACAO', valor_novo: 'fase C reexecutada' },
       ]));
     });
-    anexar_(est, lote, false);
+    anexar_(est, lote, false, true);
     io.flush();
     gravar_(est, resumo.refeitas.map(function (id) { return { tabela: 'OPERACOES', id: id, campos: { aplicada_em: agora } }; }));
     io.flush();
@@ -300,19 +343,27 @@ var UnitOfWork = (function () {
     resumo.dataVersion = est.versao;
     return resumo;
   }
-  /** Abertura de toda unidade que tem o lock: lê propriedades e abas e, havendo marcador ou órfã, recupera antes. */
-  function abrirSobLock_(est, tabelas) {
+  /**
+   * Abertura de toda unidade que tem o lock: lê propriedades e abas e, havendo marcador ou órfã, recupera antes.
+   * `antecipar` ({abas, cabecalhos}): o que o comando talvez leia depois (a trava, as projeções, o cabeçalho de AUDITORIA)
+   * vem na MESMA requisição da carga (Database, `antecipar`); com o lock na mão, nada muda entre as duas leituras.
+   */
+  function abrirSobLock_(est, tabelas, antecipar) {
     var ctx = est.ctx;
     var lista = ['OPERACOES'].concat(tabelas || []);
     ctx.io.esquecer();
     var p = estadoProps_(ctx);
     est.versao = p.versao;
     est.repo = Repository.abrir(ctx);
+    est.aConferir = [];
+    if (antecipar) ctx.io.antecipar(antecipar);
     est.repo.carregar(lista);
     if (!p.marcador && !est.repo.operacoesOrfas().length) return;
     recuperar_(est, {});
     ctx.io.esquecer();
     est.repo = Repository.abrir(ctx);
+    est.aConferir = [];
+    if (antecipar) ctx.io.antecipar(antecipar);
     est.repo.carregar(lista);
   }
 
@@ -474,7 +525,11 @@ var UnitOfWork = (function () {
    * outra chave, e duplicaria o lançamento.
    */
   function falha_(erro, erroDaRecuperacao, incerta) {
-    if (Validation.ehAppError(erro)) return erro;
+    if (Validation.ehAppError(erro)) {
+      // QUOTA e os demais AppError chegam como vieram; o erro da recuperação não se perde (vai para o log da Api).
+      if (erroDaRecuperacao && erro.recuperacao === undefined) erro.recuperacao = String(erroDaRecuperacao.message || erroDaRecuperacao);
+      return erro;
+    }
     var e = Validation.erro('INTERNAL', incerta ? MSG_INCERTA : MSG_FALHA);
     e.causa = String(erro && erro.message ? erro.message : erro);
     if (erroDaRecuperacao) e.recuperacao = String(erroDaRecuperacao.message || erroDaRecuperacao);
@@ -560,7 +615,11 @@ var UnitOfWork = (function () {
     var cmd = est.cmd;
     var io = ctx.io;
     var hash = Utils.payloadHash(cmd.rota, cmd.dados, ctx.hash);
-    abrirSobLock_(est, cmd.permiteDuranteImportacao ? cmd.reads : cmd.reads.concat(['IMPORTACOES']));
+    // Junção de leituras (cota da Sheets API): a carga já traz as abas da trava e das projeções (que o comando novo lê depois
+    // do tratador) e os cabeçalhos de AUDITORIA e ERROS_LOG (onde ele anexa sem ler a aba): uma requisição em vez de até três.
+    abrirSobLock_(est, cmd.permiteDuranteImportacao ? cmd.reads : cmd.reads.concat(['IMPORTACOES']), {
+      abas: AuditService.leiturasTrava().concat(leiturasDasProjecoes_(ctx)), cabecalhos: ['AUDITORIA', 'ERROS_LOG'],
+    });
 
     // Idempotência: a autoridade é OPERACOES (no máximo uma CONFIRMADA por chave).
     var confirmada = est.repo.cruPor('OPERACOES', 'idempotency_key', cmd.chave).filter(function (op) { return op.status === 'CONFIRMADA'; })[0];
@@ -668,7 +727,7 @@ var UnitOfWork = (function () {
       try {
         return simular_(ctx, cmd);
       } finally {
-        descarregarErros(ctx);
+        descarregarOuAvisar_(ctx, 'UnitOfWork.simular');
       }
     }
     if (cmd.modo !== 'EXECUTAR') throw interno_('Modo de comando desconhecido: ' + cmd.modo + '.');
@@ -784,7 +843,7 @@ var UnitOfWork = (function () {
     try {
       return lerValidado_(ctx, cmd, cmd.reads, function (est) { return q.tratador(novoTx_(est, false)); });
     } finally {
-      descarregarErros(ctx); // ERROS_LOG: a única escrita que uma consulta pode causar (06, seção 6)
+      descarregarOuAvisar_(ctx, 'UnitOfWork.read'); // ERROS_LOG: a única escrita que uma consulta pode causar (06, seção 6)
     }
   }
 
@@ -814,7 +873,7 @@ var UnitOfWork = (function () {
       try {
         recuperar_(est, {});
         ops = est.repo.cruPor('OPERACOES', 'idempotency_key', String(chave));
-        descarregarErros(ctx); // com o lock ainda na mão: a trilha anotada pela recuperação (ex.: AUDITORIA_SEM_ALVO) não se perde
+        descarregarOuAvisar_(ctx, 'UnitOfWork.status'); // com o lock ainda na mão: a trilha anotada pela recuperação (ex.: AUDITORIA_SEM_ALVO) não se perde
       } finally {
         ctx.lock.soltar();
       }

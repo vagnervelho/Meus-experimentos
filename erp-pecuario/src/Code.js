@@ -7,6 +7,10 @@
  *  - api: a única porta de negócio (todas as rotas; devolve sempre o envelope, nunca lança);
  *  - setup, runAcceptanceTests, runDiagnostics, verifyIntegrity: o dono roda no editor do Apps Script;
  *  - trgManutencaoDiaria, trgIntegridadeSemanal: gatilhos de tempo (reconhecidos pelo triggerUid).
+ *
+ * Cada uma começa uma execução do Apps Script: logo depois da guarda, abre a cota da execução
+ * (Database.iniciarExecucao), com o teto de espera por cota do Google do perfil: WEB (a página e a api) ou LONGA
+ * (editor e gatilhos).
  */
 
 /** Guarda de dono: {usuario} ou, com `semLancar`, {usuario: null, erro} em vez de lançar DENIED. */
@@ -26,17 +30,20 @@ function include_(nome) {
 
 function doGet(e) {
   var guarda = assertOwner_(null, true);
+  Database.iniciarExecucao({ perfil: 'WEB' });
   if (guarda.erro) return Api.paginaNegada(guarda.erro);
   return Api.pagina(e);
 }
 
 function api(pedido) {
   var guarda = assertOwner_(null, true);
+  Database.iniciarExecucao({ perfil: 'WEB' });
   return Api.tratar(pedido, guarda);
 }
 
 function setup() {
   var guarda = assertOwner_();
+  Database.iniciarExecucao({ perfil: 'LONGA' });
   return Api.executarNoEditor('setup', function () {
     return Maintenance.setup({ usuario: guarda.usuario, fuso: Session.getScriptTimeZone() });
   });
@@ -44,6 +51,7 @@ function setup() {
 
 function runAcceptanceTests() {
   var guarda = assertOwner_();
+  Database.iniciarExecucao({ perfil: 'LONGA' });
   return Api.executarNoEditor('runAcceptanceTests', function () {
     return TestRunner.runAcceptanceTests({ usuario: guarda.usuario });
   });
@@ -51,6 +59,7 @@ function runAcceptanceTests() {
 
 function runDiagnostics() {
   var guarda = assertOwner_();
+  Database.iniciarExecucao({ perfil: 'LONGA' });
   return Api.executarNoEditor('runDiagnostics', function () {
     return TestRunner.runDiagnostics({ usuario: guarda.usuario });
   });
@@ -58,6 +67,7 @@ function runDiagnostics() {
 
 function verifyIntegrity() {
   var guarda = assertOwner_();
+  Database.iniciarExecucao({ perfil: 'LONGA' });
   return Api.executarNoEditor('verifyIntegrity', function () {
     return AuditService.verificarIntegridade(Api.contexto({ usuario: guarda.usuario })).dados;
   });
@@ -65,6 +75,7 @@ function verifyIntegrity() {
 
 function trgManutencaoDiaria(e) {
   var guarda = assertOwner_(e);
+  Database.iniciarExecucao({ perfil: 'LONGA' });
   return Api.executarNoEditor('trgManutencaoDiaria', function () {
     return Maintenance.manutencaoDiaria(Api.contexto({ usuario: guarda.usuario }));
   });
@@ -72,6 +83,7 @@ function trgManutencaoDiaria(e) {
 
 function trgIntegridadeSemanal(e) {
   var guarda = assertOwner_(e);
+  Database.iniciarExecucao({ perfil: 'LONGA' });
   return Api.executarNoEditor('trgIntegridadeSemanal', function () {
     return Maintenance.integridadeSemanal(Api.contexto({ usuario: guarda.usuario }));
   });

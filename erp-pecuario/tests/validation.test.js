@@ -29,9 +29,11 @@ test('AppError: código, mensagem e details[] no formato de 01 seção 3.3', () 
   assert.deepEqual(plano(V.detalhe(null)), { codigo: null, animal_id: null, brinco: null, campo: null, mensagem: null, conflito: null });
 });
 
-test('AppError: os nove códigos da API e nenhum outro', () => {
+test('AppError: os dez códigos da API (QUOTA, o da cota do Google, distinto de CONFIG e INTERNAL) e nenhum outro', () => {
   assert.deepEqual(plano(V.CODIGOS).sort(), plano(S.VOCABULARIOS.CODIGO_ERRO).sort());
-  for (const c of ['VALIDATION', 'CONFLICT', 'NEEDS_CONFIRMATION', 'IDEMPOTENCY_MISMATCH', 'LOCKED', 'DENIED', 'NOT_FOUND', 'CONFIG', 'INTERNAL']) assert.equal(V.erro(c, 'm').code, c);
+  assert.equal(V.CODIGOS.length, 10);
+  for (const c of ['VALIDATION', 'CONFLICT', 'NEEDS_CONFIRMATION', 'IDEMPOTENCY_MISMATCH', 'LOCKED', 'DENIED', 'NOT_FOUND', 'CONFIG', 'QUOTA', 'INTERNAL']) assert.equal(V.erro(c, 'm').code, c);
+  assert.deepEqual(plano(V.serializarErro(V.erro('QUOTA', 'aguarde'))), { code: 'QUOTA', message: 'aguarde', details: [] }, 'QUOTA chega ao cliente como QUOTA, não como INTERNAL');
   assert.throws(() => V.erro('ERRO_QUALQUER', 'm'), /código desconhecido/);
   assert.throws(() => V.erro(undefined, 'm'), /código desconhecido/);
 });

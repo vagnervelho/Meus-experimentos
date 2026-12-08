@@ -239,62 +239,216 @@ var Database = (function () {
     });
   }
 
+  // ------------------------------------------------------------------ cota das APIs do Google ----
+  /**
+   * Nova tentativa SÓ para a recusa de cota (429, "Quota exceeded", "Rate Limit Exceeded", "User rate limit") das chamadas
+   * aos serviços avançados Sheets e Drive. A Sheets API aceita 60 leituras e 60 gravações por minuto por usuário, numa janela
+   * móvel, e o console não deixa subir esse limite (docs/fase-0/12-fatos-de-plataforma.md, F-14). A recusa chega antes de
+   * qualquer efeito (a requisição não foi aplicada), por isso repetir é seguro, gravação inclusive. Espera exponencial (2, 4,
+   * 8 e 16 s, mais uma variação de até 1 s; nenhuma passa de 16 s, menos que os 25 s que outro comando espera pelo lock)
+   * dentro de um teto POR EXECUÇÃO: 20 s no Web App (a resposta chega antes do prazo de 45 s do cliente) e 120 s no editor,
+   * no gatilho e no clasp run, nunca além de 5 min do início (o limite de uma execução é 6 min). Esgotado o teto: QUOTA, com a
+   * causa. Qualquer outro erro sobe na hora, sem nova tentativa.
+   */
+  // Espera entre tentativas: 2 s, 4 s, 8 s, 16 s, 16 s... + variação de até 1 s. Tetos da espera ACUMULADA: 20 s numa
+  // execução web, 120 s numa longa (editor, gatilho); 20 s enquanto a execução segura o lock de script (quem espera o
+  // lock espera 25 s: UnitOfWork.ESPERA_COMANDO_MS); e nunca além de 5 min desde o início (o limite é 6 min).
+  var COTA = Object.freeze({ primeiraMs: 2000, maximaMs: 16000, variacaoMs: 1000, minimaMs: 1000, tetoWebMs: 20000, tetoLongoMs: 120000, tetoSobLockMs: 20000, prazoMs: 300000 });
+  var MSG_COTA = 'O Google limitou o ritmo de acesso à planilha; aguarde alguns segundos e tente de novo. Reenviar o mesmo formulário não duplica o lançamento.';
+  var RE_COTA = /quota exceeded|rate ?limit ?exceeded|user ?rate ?limit|too many requests|resource_exhausted/i;
+  var execucao_ = null; // a cota da execução corrente: o Apps Script recarrega os globais a cada execução
+
+  function texto_(e) {
+    return String(e && e.message ? e.message : e);
+  }
+  /** true para a recusa de cota de um serviço do Google, ainda bruta (antes de virar QUOTA). */
+  function recusaDeCota(e) {
+    if (!e || Validation.ehAppError(e)) return false;
+    var d = e.details || {};
+    return d.code === 429 || RE_COTA.test(String(d.message || '')) || RE_COTA.test(texto_(e));
+  }
+  /** true para a recusa de cota, bruta ou já convertida em QUOTA (teto da execução esgotado). */
+  function ehCota(e) {
+    return !!e && ((Validation.ehAppError(e) && e.code === 'QUOTA') || recusaDeCota(e));
+  }
+  /**
+   * Porta Cota de uma execução. o: {perfil: WEB | LONGA, tetoMs, agoraMs(), dormir(ms), variacao() → [0, 1)} — relógio,
+   * espera e variação injetáveis; sem `variacao`, ela sai do relógio (determinística no harness, que tem relógio falso).
+   * chamar(rotulo, fn): roda fn e repete só a recusa de cota. sobLock(bool): a porta Lock avisa quando obtém e solta o
+   * lock. estatisticas(): {perfil, tetoMs, recusas, esperaMs, esperaSobLockMs, esgotada, ultima}.
+   */
+  function cota(opcoes) {
+    var o = opcoes || {};
+    var agoraMs = o.agoraMs || clock().agoraMs;
+    var dormir = o.dormir || function (ms) { Utilities.sleep(ms); };
+    var perfil = o.perfil === 'LONGA' ? 'LONGA' : 'WEB';
+    var teto = typeof o.tetoMs === 'number' ? o.tetoMs : perfil === 'LONGA' ? COTA.tetoLongoMs : COTA.tetoWebMs;
+    var inicio = agoraMs();
+    var est = { perfil: perfil, tetoMs: teto, recusas: 0, esperaMs: 0, esperaSobLockMs: 0, comLock: false, esgotada: false, ultima: null };
+    function variacao_(n) {
+      if (o.variacao) return o.variacao();
+      return (((agoraMs() % 9973) * 7919 + n * 104729) % 1000) / 1000;
+    }
+    function chamar(rotulo, fn) {
+      for (var n = 1; ; n++) {
+        try {
+          return fn();
+        } catch (e) {
+          if (!recusaDeCota(e)) throw e;
+          est.recusas += 1;
+          est.ultima = rotulo + ': ' + texto_(e).slice(0, 300);
+          var resta = Math.min(teto - est.esperaMs, inicio + COTA.prazoMs - agoraMs(), est.comLock ? COTA.tetoSobLockMs - est.esperaSobLockMs : Infinity);
+          var espera = Math.min(Math.min(COTA.maximaMs, COTA.primeiraMs * Math.pow(2, n - 1)) + Math.floor(variacao_(n) * COTA.variacaoMs), resta);
+          if (espera < COTA.minimaMs) {
+            est.esgotada = true;
+            var q = Validation.erro('QUOTA', MSG_COTA);
+            q.causa = est.ultima;
+            throw q;
+          }
+          console.warn('Cota do Google: ' + rotulo + ' recusada (' + n + 'ª vez); nova tentativa em ' + espera + ' ms (espera acumulada ' + est.esperaMs + ' de ' + teto + ' ms).');
+          dormir(espera);
+          est.esperaMs += espera;
+          if (est.comLock) est.esperaSobLockMs += espera;
+        }
+      }
+    }
+    return {
+      chamar: chamar,
+      sobLock: function (tem) {
+        if (!!tem === est.comLock) return; // tryLock de quem já tem o lock: o trecho sob o lock continua o mesmo
+        est.comLock = !!tem;
+        est.esperaSobLockMs = 0;
+      },
+      estatisticas: function () { return { perfil: est.perfil, tetoMs: est.tetoMs, recusas: est.recusas, esperaMs: est.esperaMs, esperaSobLockMs: est.esperaSobLockMs, esgotada: est.esgotada, ultima: est.ultima }; },
+    };
+  }
+  /** Começa uma execução (Code.js, antes de tudo): cota nova com o teto do perfil (WEB ou LONGA). Devolve a cota. */
+  function iniciarExecucao(opcoes) {
+    execucao_ = cota(opcoes);
+    return execucao_;
+  }
+  /** A cota da execução corrente; criada no primeiro uso, com o perfil WEB (o teto menor), se ninguém a iniciou. */
+  function cotaDaExecucao() {
+    if (!execucao_) execucao_ = cota({ perfil: 'WEB' });
+    return execucao_;
+  }
+  /** Pausa da execução (o plano de aceitação entre cenários): o relógio anda; nenhum serviço é chamado. */
+  function pausa(ms) {
+    if (typeof ms === 'number' && ms > 0) Utilities.sleep(Math.floor(ms));
+  }
+
   // ------------------------------------------------------------------ primitivas: Sheets API ----
-  /** SHEETS_TYPED (tipada = true) e SHEETS_RAW: leitura por Values.batchGet; gravação imediata, sem buffer. */
-  function primitivaApi_(ssId, tipada) {
+  /**
+   * SHEETS_TYPED (tipada = true) e SHEETS_RAW: leitura por Values.batchGet; gravação imediata, sem buffer. Toda chamada passa
+   * pela porta Cota (`api_`). A ESTRUTURA (título, fuso, localidade e o sheetId de cada aba) é lida uma vez por porta e
+   * guardada: ela só muda quando o próprio código cria, renomeia ou apaga abas (criarAbas e definirPropriedades a renovam;
+   * quem mexe por fora chama esquecerEstrutura). A GRADE (linhas e colunas) nunca vem dessa memória: outra execução a cresce.
+   */
+  function primitivaApi_(ssId, tipada, api_) {
+    var estrutura = null;
     function meta() {
-      var r = Sheets.Spreadsheets.get(ssId, { fields: 'properties(title,locale,timeZone),sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))' });
+      var r = api_('sheets.spreadsheets.get', function () {
+        return Sheets.Spreadsheets.get(ssId, { fields: 'properties(title,locale,timeZone),sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))' });
+      });
       var abas = {};
+      var ids = {};
       (r.sheets || []).forEach(function (s) {
         var p = s.properties;
         abas[p.title] = { sheetId: p.sheetId, linhas: p.gridProperties.rowCount, colunas: p.gridProperties.columnCount };
+        ids[p.title] = { sheetId: p.sheetId };
       });
+      estrutura = { titulo: r.properties.title, fuso: r.properties.timeZone, locale: r.properties.locale, abas: ids };
       return { titulo: r.properties.title, fuso: r.properties.timeZone, locale: r.properties.locale, abas: abas };
     }
+    function estrutura_() {
+      if (!estrutura) meta();
+      return estrutura;
+    }
+    /** sheetId das abas pela estrutura guardada; aba que não está nela → relê uma vez (outra execução pode tê-la criado). */
     function ids_(nomes) {
-      var m = meta();
+      var m = estrutura_();
+      if (nomes.some(function (n) { return !m.abas[n]; })) {
+        meta();
+        m = estrutura;
+      }
       nomes.forEach(function (n) { if (!m.abas[n]) throw semAba_(n); });
       return m;
     }
-    function lerIntervalos_(nomes, sufixo) {
-      if (!nomes.length) return {};
+    /** itens: [{nome, sufixo}] → [matriz], na mesma ordem, em UMA requisição. */
+    function lerIntervalos_(itens) {
+      if (!itens.length) return [];
       var r;
       try {
-        r = Sheets.Spreadsheets.Values.batchGet(ssId, {
-          ranges: nomes.map(function (n) { return nomeA1_(n) + sufixo; }),
-          valueRenderOption: 'UNFORMATTED_VALUE',
-          dateTimeRenderOption: 'SERIAL_NUMBER',
-          majorDimension: 'ROWS',
+        r = api_('sheets.spreadsheets.values.batchGet', function () {
+          return Sheets.Spreadsheets.Values.batchGet(ssId, {
+            ranges: itens.map(function (it) { return nomeA1_(it.nome) + it.sufixo; }),
+            valueRenderOption: 'UNFORMATTED_VALUE',
+            dateTimeRenderOption: 'SERIAL_NUMBER',
+            majorDimension: 'ROWS',
+          });
         });
       } catch (e) {
-        ids_(nomes); // aba ausente vira CONFIG com instrução; qualquer outra falha sobe como veio
-        throw e;
+        throw falhaDeLeitura_(e, itens.map(function (it) { return it.nome; }));
       }
-      var out = {};
-      nomes.forEach(function (n, i) { out[n] = (r.valueRanges[i] && r.valueRanges[i].values) || []; });
-      return out;
+      return itens.map(function (_, i) { return (r.valueRanges[i] && r.valueRanges[i].values) || []; });
+    }
+    /**
+     * O erro da leitura sobe COMO VEIO (achado da conta real, 06/12/2026: o spreadsheets.get que este ponto fazia depois de
+     * qualquer falha gastava mais uma leitura justamente com a cota esgotada e escondia o erro do batchGet). Só o intervalo
+     * que o Google não reconhece ("Unable to parse range") vira CONFIG com a aba que falta: pela estrutura guardada, sem
+     * requisição, ou, se ela tem todas as abas, por UMA releitura da estrutura; se essa releitura falhar, sobe o erro
+     * original, com o da releitura em `recuperacao`.
+     */
+    function falhaDeLeitura_(e, nomes) {
+      if (ehCota(e) || !/parse range/i.test(texto_(e))) return e;
+      if (estrutura) {
+        var falta = nomes.filter(function (n) { return !estrutura.abas[n]; })[0];
+        if (falta) return semAba_(falta);
+      }
+      try {
+        meta();
+      } catch (e2) {
+        e.recuperacao = texto_(e2);
+        return e;
+      }
+      var ausente = nomes.filter(function (n) { return !estrutura.abas[n]; })[0];
+      return ausente ? semAba_(ausente) : e;
     }
     function valores_(dados) {
-      Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: dados }, ssId);
+      api_('sheets.spreadsheets.values.batchUpdate', function () { return Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: dados }, ssId); });
     }
     function pedidos_(requests) {
-      return Sheets.Spreadsheets.batchUpdate({ requests: requests }, ssId);
+      return api_('sheets.spreadsheets.batchUpdate', function () { return Sheets.Spreadsheets.batchUpdate({ requests: requests }, ssId); });
     }
     return {
+      /** Estrutura e grade lidas agora (a grade não é guardada). */
       meta: meta,
-      fuso: function () { return meta().fuso; },
-      lerMatrizes: function (nomes) { return lerIntervalos_(nomes, ''); },
+      /** Título, fuso, localidade e {aba: {sheetId}}: a guardada, lida no primeiro uso. */
+      estrutura: estrutura_,
+      esquecerEstrutura: function () { estrutura = null; },
+      fuso: function () { return estrutura_().fuso; },
+      /** nomes (abas inteiras) e cabecalhos (só a linha 1) → {matrizes: {ABA: matriz}, cabecalhos: {ABA: linha 1}}, numa requisição. */
+      lerMatrizes: function (nomes, cabecalhos) {
+        var cabs = cabecalhos || [];
+        var lidas = lerIntervalos_(nomes.map(function (n) { return { nome: n, sufixo: '' }; }).concat(cabs.map(function (n) { return { nome: n, sufixo: '!1:1' }; })));
+        var out = { matrizes: {}, cabecalhos: {} };
+        nomes.forEach(function (n, i) { out.matrizes[n] = lidas[i]; });
+        cabs.forEach(function (n, i) { out.cabecalhos[n] = lidas[nomes.length + i][0] || []; });
+        return out;
+      },
       lerCabecalhos: function (nomes) {
-        var m = lerIntervalos_(nomes, '!1:1');
+        var lidas = lerIntervalos_(nomes.map(function (n) { return { nome: n, sufixo: '!1:1' }; }));
         var out = {};
-        nomes.forEach(function (n) { out[n] = m[n][0] || []; });
+        nomes.forEach(function (n, i) { out[n] = lidas[i][0] || []; });
         return out;
       },
       /** celulas: [{aba, linha, coluna (base 0)}] → valores, na mesma ordem, em UMA requisição. */
       lerCelulas: function (celulas) {
-        var r = Sheets.Spreadsheets.Values.batchGet(ssId, {
-          ranges: celulas.map(function (c) { return intervalo_(c.aba, c.linha, c.coluna, 1, 1); }),
-          valueRenderOption: 'UNFORMATTED_VALUE',
+        var r = api_('sheets.spreadsheets.values.batchGet', function () {
+          return Sheets.Spreadsheets.Values.batchGet(ssId, {
+            ranges: celulas.map(function (c) { return intervalo_(c.aba, c.linha, c.coluna, 1, 1); }),
+            valueRenderOption: 'UNFORMATTED_VALUE',
+          });
         });
         return celulas.map(function (_, i) {
           var v = r.valueRanges[i] && r.valueRanges[i].values;
@@ -303,16 +457,19 @@ var Database = (function () {
       },
       /** blocos: [{aba, valores, texto, ultima}] → {ABA: primeira linha gravada, ou null se não dá para saber}. */
       anexar: function (blocos) {
-        var m = ids_(blocos.map(function (b) { return b.aba; }));
         var onde = {};
         if (tipada) {
+          var e = ids_(blocos.map(function (b) { return b.aba; }));
           pedidos_(blocos.map(function (b) {
             onde[b.aba] = b.ultima === null || b.ultima === undefined ? null : b.ultima + 1;
-            return { appendCells: { sheetId: m.abas[b.aba].sheetId, rows: linhasTipadas_(b.valores, b.texto), fields: CAMPOS_CELULA } };
+            return { appendCells: { sheetId: e.abas[b.aba].sheetId, rows: linhasTipadas_(b.valores, b.texto), fields: CAMPOS_CELULA } };
           }));
           return onde;
         }
-        // RAW não cresce a grade sozinho: acrescenta as linhas ao FIM da grade e grava nelas (nunca sobre dado).
+        // RAW não cresce a grade sozinho: acrescenta as linhas ao FIM da grade e grava nelas (nunca sobre dado). A grade
+        // vem de leitura nova: a guardada pode ter ficado para trás (outra execução anexou depois dela).
+        var m = meta();
+        blocos.forEach(function (b) { if (!m.abas[b.aba]) throw semAba_(b.aba); });
         pedidos_(blocos.map(function (b) {
           onde[b.aba] = m.abas[b.aba].linhas + 1;
           return { appendDimension: { sheetId: m.abas[b.aba].sheetId, dimension: 'ROWS', length: b.valores.length } };
@@ -354,6 +511,8 @@ var Database = (function () {
             fields: CAMPOS_CELULA,
           } });
         });
+        // A estrutura guardada deixa de valer já no pedido: abas novas (mesmo se a resposta se perder).
+        estrutura = null;
         if (tipada) {
           pedidos_(criar.concat(cabecalhos));
           return;
@@ -361,9 +520,10 @@ var Database = (function () {
         pedidos_(criar);
         valores_(abas.map(function (a) { return { range: intervalo_(a.nome, 1, 0, 1, a.cabecalho.length), majorDimension: 'ROWS', values: [a.cabecalho] }; }));
       },
-      /** Grava `nomes` na linha 1 a partir da coluna `inicio` (base 0), crescendo a grade se faltar coluna. */
+      /** Grava `nomes` na linha 1 a partir da coluna `inicio` (base 0), crescendo a grade se faltar coluna (grade lida agora). */
       acrescentarColunas: function (aba, inicio, nomes) {
-        var m = ids_([aba]);
+        var m = meta();
+        if (!m.abas[aba]) throw semAba_(aba);
         var falta = inicio + nomes.length - m.abas[aba].colunas;
         var cresce = falta > 0 ? [{ appendDimension: { sheetId: m.abas[aba].sheetId, dimension: 'COLUMNS', length: falta } }] : [];
         if (tipada) {
@@ -382,7 +542,9 @@ var Database = (function () {
         var campos = [];
         if (p.fuso) { props.timeZone = p.fuso; campos.push('timeZone'); }
         if (p.locale) { props.locale = p.locale; campos.push('locale'); }
-        if (campos.length) pedidos_([{ updateSpreadsheetProperties: { properties: props, fields: campos.join(',') } }]);
+        if (!campos.length) return;
+        estrutura = null; // fuso e localidade mudam: a próxima leitura da estrutura é nova
+        pedidos_([{ updateSpreadsheetProperties: { properties: props, fields: campos.join(',') } }]);
       },
       flush: function () { /* a Sheets API grava na hora: não há buffer a descarregar */ },
     };
@@ -406,31 +568,36 @@ var Database = (function () {
       rg.setNumberFormats(formatos);
       rg.setValues(valores);
     }
+    function meta_() {
+      var abas = {};
+      planilha().getSheets().forEach(function (sh) {
+        abas[sh.getName()] = { sheetId: sh.getSheetId(), linhas: sh.getMaxRows(), colunas: sh.getMaxColumns() };
+      });
+      return { titulo: planilha().getName(), fuso: planilha().getSpreadsheetTimeZone(), locale: planilha().getSpreadsheetLocale(), abas: abas };
+    }
+    function cabecalhos_(nomes) {
+      var out = {};
+      nomes.forEach(function (n) {
+        var sh = aba_(n);
+        out[n] = sh.getLastColumn() < 1 ? [] : sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+      });
+      return out;
+    }
+    // SpreadsheetApp não gasta a cota da Sheets API: aqui não há estrutura guardada nem leitura a juntar.
     return {
-      meta: function () {
-        var abas = {};
-        planilha().getSheets().forEach(function (sh) {
-          abas[sh.getName()] = { sheetId: sh.getSheetId(), linhas: sh.getMaxRows(), colunas: sh.getMaxColumns() };
-        });
-        return { titulo: planilha().getName(), fuso: planilha().getSpreadsheetTimeZone(), locale: planilha().getSpreadsheetLocale(), abas: abas };
-      },
+      meta: meta_,
+      estrutura: meta_,
+      esquecerEstrutura: function () { ss = null; },
       fuso: function () { return planilha().getSpreadsheetTimeZone(); },
-      lerMatrizes: function (nomes) {
-        var out = {};
+      lerMatrizes: function (nomes, cabecalhos) {
+        var out = { matrizes: {}, cabecalhos: cabecalhos_(cabecalhos || []) };
         nomes.forEach(function (n) {
           var sh = aba_(n);
-          out[n] = sh.getLastRow() < 1 ? [] : sh.getDataRange().getValues();
+          out.matrizes[n] = sh.getLastRow() < 1 ? [] : sh.getDataRange().getValues();
         });
         return out;
       },
-      lerCabecalhos: function (nomes) {
-        var out = {};
-        nomes.forEach(function (n) {
-          var sh = aba_(n);
-          out[n] = sh.getLastColumn() < 1 ? [] : sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-        });
-        return out;
-      },
+      lerCabecalhos: cabecalhos_,
       lerCelulas: function (celulas) {
         return celulas.map(function (c) {
           var sh = aba_(c.aba);
@@ -492,10 +659,18 @@ var Database = (function () {
     if (typeof ssId !== 'string' || ssId === '') throw Validation.erro('CONFIG', 'O sistema ainda não tem planilha configurada. Execute a configuração inicial (setup).');
     if (PRIMITIVAS.indexOf(primitiva) < 0) throw Validation.erro('CONFIG', 'Forma de gravação desconhecida (IO_PRIMITIVE): ' + primitiva + '.');
     var extras = o.tabelas || {};
-    var p = primitiva === 'SPREADSHEET_APP' ? primitivaApp_(ssId) : primitivaApi_(ssId, primitiva === 'SHEETS_TYPED');
+    var cotaPropria = o.cota || null;
+    function api_(rotulo, fn) {
+      return (cotaPropria || cotaDaExecucao()).chamar(rotulo, fn);
+    }
+    var p = primitiva === 'SPREADSHEET_APP' ? primitivaApp_(ssId) : primitivaApi_(ssId, primitiva === 'SHEETS_TYPED', api_);
     var cabecalhos = {}; // aba → cabeçalho lido (válido enquanto a execução segura o lock ou só lê)
     var ultimas = {}; // aba → última linha com dado conhecida
     var fusoLido = null;
+    // Leitura antecipada (junção de leituras do mesmo comando): abas inteiras e cabeçalhos pedidos por `antecipar` vão na
+    // PRÓXIMA leitura (`ler`), na mesma requisição. A matriz antecipada vale até esta porta gravar na aba ou esquecer().
+    var antecipadas = {};
+    var pedidas = { abas: [], cabecalhos: [] };
 
     function definicao(nome) {
       return Object.prototype.hasOwnProperty.call(extras, nome) ? extras[nome] : Schema.tabela(nome);
@@ -517,7 +692,7 @@ var Database = (function () {
     }
     /** Posição de cada coluna da definição no cabeçalho real: o mapeamento é por NOME, nunca por posição. */
     function posicoes_(nome) {
-      if (!cabecalhos[nome]) guardarCabecalho_(nome, p.lerCabecalhos([nome])[nome]);
+      if (!cabecalhos[nome]) guardarCabecalho_(nome, antecipadas[nome] ? antecipadas[nome][0] : p.lerCabecalhos([nome])[nome]);
       var pos = {};
       cabecalhos[nome].forEach(function (c, i) { if (c !== '' && pos[c] === undefined) pos[c] = i; });
       return pos;
@@ -554,12 +729,41 @@ var Database = (function () {
       ultimas[nome] = matriz.length;
       return { cabecalho: cabecalhos[nome].slice(), registros: registros, linhas: linhas, ultimaLinha: matriz.length, alertas: alertas };
     }
+    /**
+     * Pede que a próxima leitura (`ler`) traga também estas abas inteiras e estes cabeçalhos, na mesma requisição.
+     * o: {abas, cabecalhos}. Aba que a planilha não tem (pela estrutura) fica de fora: quem precisar dela recebe o CONFIG
+     * na hora de ler, como antes. A matriz antecipada só vira registro quando alguém a lê (as leituras declaradas valem).
+     */
+    function antecipar(opcoesAntecipar) {
+      var a = opcoesAntecipar || {};
+      pedidas.abas = Utils.unicos(pedidas.abas.concat(a.abas || []));
+      pedidas.cabecalhos = Utils.unicos(pedidas.cabecalhos.concat(a.cabecalhos || []));
+    }
     /** Lê várias abas de uma vez: {ABA: {cabecalho, registros, linhas, ultimaLinha, alertas}}. */
     function ler(nomes) {
       var unicos = Utils.unicos(nomes || []);
-      var matrizes = p.lerMatrizes(unicos);
+      var faltam = unicos.filter(function (n) { return !antecipadas[n]; });
+      var junto = { abas: [], cabecalhos: [] };
+      if (pedidas.abas.length || pedidas.cabecalhos.length) {
+        var existem = p.estrutura().abas;
+        junto.abas = pedidas.abas.filter(function (n) { return existem[n] && unicos.indexOf(n) < 0 && !antecipadas[n]; });
+        junto.cabecalhos = pedidas.cabecalhos.filter(function (n) { return existem[n] && !cabecalhos[n] && unicos.indexOf(n) < 0 && junto.abas.indexOf(n) < 0 && !antecipadas[n]; });
+        pedidas = { abas: [], cabecalhos: [] };
+      }
+      var matrizes = {};
+      unicos.forEach(function (n) { if (antecipadas[n]) matrizes[n] = antecipadas[n]; });
+      if (faltam.length || junto.abas.length || junto.cabecalhos.length) {
+        var lido = p.lerMatrizes(faltam.concat(junto.abas), junto.cabecalhos);
+        faltam.forEach(function (n) { matrizes[n] = lido.matrizes[n]; });
+        junto.abas.forEach(function (n) { antecipadas[n] = lido.matrizes[n]; });
+        // Cabeçalho antecipado vazio não é erro aqui: quem anexar na aba recebe o CONFIG, como antes.
+        junto.cabecalhos.forEach(function (n) { if (aparar_(lido.cabecalhos[n] || []).length) guardarCabecalho_(n, lido.cabecalhos[n]); });
+      }
       var out = {};
-      unicos.forEach(function (n) { out[n] = decodificarTabela_(n, matrizes[n]); });
+      unicos.forEach(function (n) {
+        delete antecipadas[n];
+        out[n] = decodificarTabela_(n, matrizes[n]);
+      });
       return out;
     }
     function linhaCodificada_(nome, pos, registro) {
@@ -600,6 +804,7 @@ var Database = (function () {
         });
       });
       if (!blocos.length) return {};
+      blocos.forEach(function (b) { delete antecipadas[b.aba]; });
       var onde = p.anexar(blocos);
       blocos.forEach(function (b) {
         if (onde[b.aba] === null || onde[b.aba] === undefined) delete ultimas[b.aba];
@@ -645,6 +850,7 @@ var Database = (function () {
         }
         blocos.push(abertos[k] = { aba: fx.aba, linha: fx.linha, coluna: fx.coluna, valores: [fx.valores], texto: fx.texto });
       });
+      blocos.forEach(function (b) { delete antecipadas[b.aba]; });
       p.gravar(blocos);
       return lista.length;
     }
@@ -677,7 +883,7 @@ var Database = (function () {
     }
     /** Cabeçalho real de cada aba ({ABA: [...]}; null para aba que não existe). Serve ao setup e à integridade. */
     function lerCabecalhos(nomes) {
-      var existentes = p.meta().abas;
+      var existentes = p.estrutura().abas;
       var lista = Utils.unicos(nomes || []);
       var lidos = p.lerCabecalhos(lista.filter(function (n) { return !!existentes[n]; }));
       var out = {};
@@ -705,7 +911,9 @@ var Database = (function () {
       try {
         lidos = p.lerCelulas(celulas);
       } catch (e) {
-        console.error('Database.conferirPosicoes: leitura das células falhou; as abas serão relidas inteiras: ' + String(e && e.message ? e.message : e));
+        // A cota esgotada sobe: reler as abas inteiras gastaria mais leitura justamente sem cota (QUOTA, retentável).
+        if (ehCota(e)) throw e;
+        console.error('Database.conferirPosicoes: leitura das células falhou; as abas serão relidas inteiras: ' + texto_(e));
         return false;
       }
       return lista.every(function (it, k) { return lidos[k] === it.id; });
@@ -721,9 +929,11 @@ var Database = (function () {
       banco: ssId,
       primitiva: primitiva,
       definicao: definicao,
-      meta: function () { return p.meta(); },
+      /** Título, fuso, localidade e {aba: {sheetId}} da planilha: lidos uma vez por porta (a estrutura guardada). */
+      meta: function () { return p.estrutura(); },
       fuso: fuso,
       ler: ler,
+      antecipar: antecipar,
       lerCabecalhos: lerCabecalhos,
       anexar: anexar,
       atualizar: atualizar,
@@ -732,8 +942,13 @@ var Database = (function () {
       acrescentarColunas: acrescentarColunas,
       definirPropriedades: function (props) { p.definirPropriedades(props || {}); fusoLido = null; },
       flush: function () { p.flush(); },
-      /** Esquece cabeçalhos e posições memorizados: obrigatório depois de escrita que falhou ou de outra execução. */
-      esquecer: function () { cabecalhos = {}; ultimas = {}; fusoLido = null; },
+      /**
+       * Esquece cabeçalhos, posições e leituras antecipadas: obrigatório depois de escrita que falhou ou de outra execução.
+       * A estrutura (sheetId, fuso) fica: só muda quando o código mexe nas abas (esquecerEstrutura).
+       */
+      esquecer: function () { cabecalhos = {}; ultimas = {}; fusoLido = null; antecipadas = {}; pedidas = { abas: [], cabecalhos: [] }; },
+      /** A planilha ganhou, perdeu ou renomeou aba por fora desta porta (SpreadsheetApp no setup): relê a estrutura no próximo uso. */
+      esquecerEstrutura: function () { p.esquecerEstrutura(); fusoLido = null; },
       normalizar: normalizar,
       normalizarValor: function (tabela, coluna, valor) { return normalizarValor_(coluna_(tabela, coluna), valor); },
       paraTexto: function (tabela, coluna, valor) { return paraTexto(coluna_(tabela, coluna), valor); },
@@ -845,9 +1060,17 @@ var Database = (function () {
       if (!l) l = LockService.getScriptLock();
       return l;
     }
+    // A cota da execução sabe quando o lock está seguro: a espera por cota sob o lock tem teto próprio (COTA.tetoSobLockMs).
     return {
-      tentar: function (ms) { return obter().tryLock(Math.max(0, ms || 0)); },
-      soltar: function () { obter().releaseLock(); },
+      tentar: function (ms) {
+        var obteve = obter().tryLock(Math.max(0, ms || 0));
+        if (obteve) cotaDaExecucao().sobLock(true);
+        return obteve;
+      },
+      soltar: function () {
+        obter().releaseLock();
+        cotaDaExecucao().sobLock(false);
+      },
       tem: function () { return obter().hasLock(); },
     };
   }
@@ -888,13 +1111,13 @@ var Database = (function () {
   }
   /**
    * Monta o contexto de execução com as portas reais (docs/CONTRATOS.md, "Portas e contexto de execução").
-   * opcoes: {banco, primitiva, usuario, fuso, files, session, projecoes}.
+   * opcoes: {banco, primitiva, usuario, fuso, files, session, projecoes, cota (padrão: a da execução)}.
    */
   function contexto(opcoes) {
     var o = opcoes || {};
     return {
       banco: o.banco,
-      io: abrir(o.banco, { primitiva: o.primitiva }),
+      io: abrir(o.banco, { primitiva: o.primitiva, cota: o.cota }),
       lock: lock(),
       clock: clock(),
       idGen: idGen(),
@@ -950,21 +1173,24 @@ var Database = (function () {
    * a requisição falhou e A1 continua "inicial". Devolve {atomico, recusou, lido, erro}.
    */
   function diagnosticoAtomicidade(banco) {
-    var r = Sheets.Spreadsheets.batchUpdate({ requests: [{ addSheet: { properties: { title: 'DIAG_ATOMICO', gridProperties: { rowCount: 2, columnCount: 2 } } } }] }, banco);
+    var c = cotaDaExecucao();
+    var pedido = function (requests) { return c.chamar('sheets.spreadsheets.batchUpdate', function () { return Sheets.Spreadsheets.batchUpdate({ requests: requests }, banco); }); };
+    var r = pedido([{ addSheet: { properties: { title: 'DIAG_ATOMICO', gridProperties: { rowCount: 2, columnCount: 2 } } } }]);
     var sheetId = r.replies[0].addSheet.properties.sheetId;
     var escrever = function (id, texto) {
       return { updateCells: { start: { sheetId: id, rowIndex: 0, columnIndex: 0 }, rows: [{ values: [{ userEnteredValue: { stringValue: texto } }] }], fields: 'userEnteredValue' } };
     };
-    Sheets.Spreadsheets.batchUpdate({ requests: [escrever(sheetId, 'inicial')] }, banco);
+    pedido([escrever(sheetId, 'inicial')]);
     var recusou = false;
     var erro = null;
     try {
-      Sheets.Spreadsheets.batchUpdate({ requests: [escrever(sheetId, 'alterado'), escrever(sheetId + 7919, 'invalido')] }, banco);
+      pedido([escrever(sheetId, 'alterado'), escrever(sheetId + 7919, 'invalido')]);
     } catch (e) {
+      if (ehCota(e)) throw e; // cota esgotada não é a recusa do pedido inválido que o diagnóstico procura
       recusou = true;
       erro = String(e && e.message ? e.message : e).slice(0, 200);
     }
-    var lido = Sheets.Spreadsheets.Values.get(banco, 'DIAG_ATOMICO!A1', { valueRenderOption: 'UNFORMATTED_VALUE' });
+    var lido = c.chamar('sheets.spreadsheets.values.get', function () { return Sheets.Spreadsheets.Values.get(banco, 'DIAG_ATOMICO!A1', { valueRenderOption: 'UNFORMATTED_VALUE' }); });
     var valor = lido.values && lido.values[0] ? lido.values[0][0] : '';
     return { atomico: recusou && valor === 'inicial', recusou: recusou, lido: valor, erro: erro };
   }
@@ -992,6 +1218,14 @@ var Database = (function () {
     hash: hash,
     props: props,
     contexto: contexto,
+    cota: cota,
+    iniciarExecucao: iniciarExecucao,
+    cotaDaExecucao: cotaDaExecucao,
+    recusaDeCota: recusaDeCota,
+    ehCota: ehCota,
+    pausa: pausa,
+    COTA: COTA,
+    MSG_COTA: MSG_COTA,
     diagnosticoCoercao: diagnosticoCoercao,
     diagnosticoAtomicidade: diagnosticoAtomicidade,
     diagnosticoFuso: diagnosticoFuso,

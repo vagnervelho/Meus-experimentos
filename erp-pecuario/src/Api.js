@@ -241,8 +241,10 @@ var Api = (function () {
   /**
    * Contexto de execução de um pedido: banco do ambiente (PRODUCAO = SPREADSHEET_ID; TESTE e DEMO = TEST_/DEMO_
    * SPREADSHEET_ID), forma de gravação do banco, portas reais (Maintenance.contexto) e o fuso de "hoje" = o fuso da
-   * planilha-banco, que o setup e o config.salvar mantêm igual a CONFIGURACOES.fuso (a integridade confere).
-   * o: {ambiente, usuario, props}. Erros: CONFIG (sem banco; planilha inacessível), VALIDATION (ambiente).
+   * planilha-banco, que o setup e o config.salvar mantêm igual a CONFIGURACOES.fuso (a integridade confere). O fuso
+   * sai da estrutura da planilha que a porta guarda (uma leitura por execução, reaproveitada pelas gravações).
+   * o: {ambiente, usuario, props}. Erros: QUOTA (o Google limitou o ritmo: retentável), CONFIG (sem banco; planilha
+   * apagada ou sem permissão; planilha que não respondeu), VALIDATION (ambiente).
    */
   function contexto(opcoes) {
     var o = opcoes || {};
@@ -251,14 +253,32 @@ var Api = (function () {
     try {
       ctx.fuso = ctx.io.fuso();
     } catch (e) {
+      if (Database.ehCota(e)) throw comoCota_(e);
       if (Validation.ehAppError(e)) throw e;
-      console.error('Api.contexto: planilha-banco inacessível: ' + texto_(e));
-      var cfg = Validation.erro('CONFIG', 'Não foi possível abrir a planilha-banco' + (ambiente === 'PRODUCAO' ? '' : ' da base de teste') + '. Se ela foi apagada ou está na lixeira, restaure um backup pelo sistema; senão, tente de novo em instantes.');
+      var sumiu = planilhaSumiu_(e);
+      console.error('Api.contexto: planilha-banco inacessível (' + (sumiu ? 'apagada ou sem permissão' : 'sem resposta') + '): ' + texto_(e));
+      var qual = 'a planilha-banco' + (ambiente === 'PRODUCAO' ? '' : ' da base de teste');
+      var cfg = Validation.erro('CONFIG', sumiu
+        ? 'Não foi possível abrir ' + qual + ': ela foi apagada, está na lixeira ou perdeu a permissão. Tire-a da lixeira do Drive ou restaure um backup pelo sistema.'
+        : 'Não foi possível abrir ' + qual + ' agora: o Google não respondeu. Tente de novo em instantes; se continuar, confira no Drive se ela existe e, se foi apagada, restaure um backup pelo sistema.');
       cfg.causa = texto_(e);
       throw cfg;
     }
     ctx.session = { usuario: o.usuario, ambiente: ambiente, base_de_teste: ambiente !== 'PRODUCAO' };
     return ctx;
+  }
+  /** A planilha não existe mais para o dono: 404 (apagada), 403 (sem permissão) ou a mensagem do serviço que diz isso. */
+  function planilhaSumiu_(e) {
+    var d = (e && e.details) || {};
+    if (d.code === 404 || d.code === 403) return true;
+    return /not found|não encontrad|permission|permissão|trash|lixeira|deleted|apagad/i.test(texto_(e) + ' ' + String(d.message || ''));
+  }
+  /** Recusa de cota do Google → QUOTA (retentável pelo cliente com a mesma chave), com a recusa original em `causa`. */
+  function comoCota_(e) {
+    if (Validation.ehAppError(e)) return e;
+    var q = Validation.erro('QUOTA', Database.MSG_COTA);
+    q.causa = texto_(e);
+    return q;
   }
   function ambienteInfo_(ambiente) {
     var teste = ambiente !== 'PRODUCAO';
@@ -292,17 +312,36 @@ var Api = (function () {
   function plano_(v) {
     return v === undefined ? null : JSON.parse(JSON.stringify(v));
   }
-  /** Exceção inesperada (ou INTERNAL): detalhe no log de execuções e em ERROS_LOG, nunca para o cliente. */
+  /**
+   * Exceção inesperada (ou INTERNAL): detalhe no log de execuções e em ERROS_LOG, nunca para o cliente — com a causa
+   * original e o erro da recuperação, quando o erro os traz. QUOTA vai só para o log de execuções (aviso): gravar em
+   * ERROS_LOG gastaria mais uma requisição da cota que acabou de faltar. ERROS_LOG que não pôde ser gravado também vai
+   * para o log, com o motivo (o lock ocupado ou a falha da gravação).
+   */
   function registrarFalha_(ctx, rota, e, erro) {
+    var onde = 'api ' + (rota || '?');
+    if (Validation.ehAppError(e) && e.code === 'QUOTA') {
+      console.warn(onde + ': o Google limitou o ritmo (QUOTA)' + extrasDoErro_(e));
+      return;
+    }
     if (Validation.ehAppError(e) && e.code !== 'INTERNAL') return;
-    console.error('api ' + (rota || '?') + ': ' + texto_(e) + (e && e.stack ? '\n' + String(e.stack).split('\n').slice(0, 6).join('\n') : ''));
+    var detalhe = texto_(e) + extrasDoErro_(e);
+    console.error(onde + ': ' + detalhe + (e && e.stack ? '\n' + String(e.stack).split('\n').slice(0, 6).join('\n') : ''));
     if (!ctx) return;
     try {
-      UnitOfWork.anotarErro(ctx, { contexto: 'api:' + (rota || '?'), codigo: 'API_' + erro.code, mensagem: texto_(e), erro: e });
-      UnitOfWork.descarregarErros(ctx);
+      UnitOfWork.anotarErro(ctx, { contexto: 'api:' + (rota || '?'), codigo: 'API_' + erro.code, mensagem: detalhe, erro: e });
+      var d = UnitOfWork.descarregarErros(ctx);
+      if (d && d.descartados) console.error(onde + ': ' + d.descartados + ' registro(s) não foram gravados em ERROS_LOG (motivo: ' + d.motivo + ').');
     } catch (falha) {
-      console.error('api ' + (rota || '?') + ': não foi possível gravar em ERROS_LOG: ' + texto_(falha));
+      console.error(onde + ': não foi possível gravar em ERROS_LOG: ' + texto_(falha));
     }
+  }
+  /** " [causa: ...; recuperação: ...]" quando o erro traz a falha original e a da recuperação; senão, vazio. */
+  function extrasDoErro_(e) {
+    var partes = [];
+    if (e && e.causa !== undefined && e.causa !== null && e.causa !== '') partes.push('causa: ' + texto_(e.causa));
+    if (e && e.recuperacao !== undefined && e.recuperacao !== null && e.recuperacao !== '') partes.push('recuperação: ' + texto_(e.recuperacao));
+    return partes.length ? ' [' + partes.join('; ') + ']' : '';
   }
   function versaoDe_(ctx) {
     try {
@@ -344,7 +383,9 @@ var Api = (function () {
         if (r.recuperada) meta.recuperada = true;
       }
       env = { ok: true, data: r.dados === undefined ? null : r.dados, meta: meta };
-    } catch (e) {
+    } catch (e0) {
+      // Recusa de cota que chegou crua (fora da porta Cota) também é QUOTA, não INTERNAL.
+      var e = Database.recusaDeCota(e0) ? comoCota_(e0) : e0;
       var erro = Validation.serializarErro(e);
       registrarFalha_(ctx, rota, e, erro);
       if (ctx) meta.dataVersion = versaoDe_(ctx);
@@ -715,7 +756,7 @@ var Api = (function () {
       console.log(nome + ': ' + JSON.stringify(r).slice(0, 4000));
       return r;
     } catch (e) {
-      console.error(nome + ': ' + texto_(e) + (e && e.relatorio ? ' ' + JSON.stringify(e.relatorio).slice(0, 2000) : ''));
+      console.error(nome + ': ' + texto_(e) + extrasDoErro_(e) + (e && e.relatorio ? ' ' + JSON.stringify(e.relatorio).slice(0, 2000) : ''));
       throw e;
     }
   }

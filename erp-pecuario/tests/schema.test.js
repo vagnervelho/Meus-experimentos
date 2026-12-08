@@ -124,7 +124,7 @@ test('enums fechados: valores do catálogo e recortes por coluna', () => {
   assert.deepEqual(plano(S.coluna('PROTOCOLOS_SANITARIOS', 'tipo_procedimento').valores), ['VACINA', 'VERMIFUGO', 'MEDICAMENTO', 'TRATAMENTO', 'EXAME']);
   assert.equal(S.coluna('SANIDADE', 'tipo_procedimento').valores, null);
   // Vocabulários que não são coluna.
-  assert.deepEqual(plano(S.VOCABULARIOS.CODIGO_ERRO), ['VALIDATION', 'NEEDS_CONFIRMATION', 'CONFLICT', 'IDEMPOTENCY_MISMATCH', 'LOCKED', 'DENIED', 'NOT_FOUND', 'CONFIG', 'INTERNAL']);
+  assert.deepEqual(plano(S.VOCABULARIOS.CODIGO_ERRO), ['VALIDATION', 'NEEDS_CONFIRMATION', 'CONFLICT', 'IDEMPOTENCY_MISMATCH', 'LOCKED', 'DENIED', 'NOT_FOUND', 'CONFIG', 'QUOTA', 'INTERNAL']);
   assert.deepEqual(plano(S.VOCABULARIOS.POLITICA_AVISO), ['BLOQUEIA', 'AVISA', 'IGNORA']);
 });
 

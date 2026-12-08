@@ -675,7 +675,7 @@ PESAGEM aparece no desenho-base como "individual, coletiva ou por lote", em min�
 
 | Vocabulário | Valores | Onde aparece |
 |---|---|---|
-| Código de erro da API | VALIDATION, NEEDS_CONFIRMATION, CONFLICT, IDEMPOTENCY_MISMATCH, LOCKED, DENIED, NOT_FOUND, CONFIG, INTERNAL | Envelope de resposta; `ERROS_LOG.codigo` |
+| Código de erro da API | VALIDATION, NEEDS_CONFIRMATION, CONFLICT, IDEMPOTENCY_MISMATCH, LOCKED, DENIED, NOT_FOUND, CONFIG, QUOTA, INTERNAL | Envelope de resposta; `ERROS_LOG.codigo` |
 | Motivo de indicador nulo | DADOS_INSUFICIENTES, ANTERIOR_AO_MARCO_ZERO, FILTRO_NAO_APLICAVEL, SEM_VALOR_DE_REFERENCIA | Resposta `{valor: null, motivo, n}` (P9) |
 | Política de aviso | BLOQUEIA, AVISA, IGNORA | Valores do mapa `avisos_politica` |
 | Código de aviso | CARENCIA_ATIVA, POSSIVEL_DUPLICIDADE, BRINCO_PARECIDO, LOTACAO_ACIMA_DA_CAPACIDADE, PESO_IMPLAUSIVEL, IDADE_REPRODUTIVA, PERIODO_BLOQUEADO, entre outros | Chaves do mapa `avisos_politica`; a lista completa fica em `05-regras-de-negocio.md` |

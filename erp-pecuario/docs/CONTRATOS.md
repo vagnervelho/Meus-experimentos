@@ -6493,6 +6493,9 @@ patrimônio) e exige uma linha só, sem rolagem horizontal da página.
   desatualizado conferido com o modelo 17.254 vezes (69 pelos mesmos dias em outras passagens); o rateio antigo (a composição apagada)
   174 vezes, com 441 conferências dos dias fora de toda passagem no não alocado e 14 dos dias que faltam dentro das passagens; a passagem
   encerrada igual depois de um fato posterior 3.945 vezes (804 delas fora, com rateio sem a composição).
+- **A suíte com o código final** (08/12/2026): `npm test` 1.123 testes, 1.123 aprovados, 0 falhas (as 46 sementes fixas × 60 passos: 1.773
+  aceitos, 782 recusados, 0 falhas); `npm run ui:check` com a estática verde (página inicial montada com 371 KB de 450 KB) e 266 testes de
+  navegador, 266 aprovados, 0 falhas.
 - **A leva anterior** (o código antes das retomadas de 08/12/2026): **300 sementes novas × 100 passos** (13530000 a 13530299; 4 processos
   de 75): 19.058 aceitos, 8.978 recusados, **0 falhas**. Duas levas anteriores foram interrompidas e refeitas com sementes novas depois de cada conserto: a de
   13510000 (a semente 13510151, falso positivo do oráculo da recusa esperada) e a de 13520000 (a semente 13520240, o defeito da cria de mãe

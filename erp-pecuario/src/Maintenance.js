@@ -565,6 +565,8 @@ var Maintenance = (function () {
       var acrescentadas = {};
       Object.keys(colunas).forEach(function (t) { if (colunas[t].length) acrescentadas[t] = colunas[t]; });
       rel.abas = { criadas: criadas, colunas_acrescentadas: acrescentadas, removidas: rel.banco_criado ? removerAbaPadrao_(banco, nomes) : [] };
+      // A aba padrão saiu por fora da porta (SpreadsheetApp): a estrutura guardada (sheetId de cada aba) é relida.
+      if (rel.abas.removidas.length) io.esquecerEstrutura();
       io.flush();
 
       var ctx = Database.contexto({ banco: banco, primitiva: escolha.primitiva, usuario: o.usuario, fuso: fusoSessao, files: files, projecoes: Timeline.porta() });

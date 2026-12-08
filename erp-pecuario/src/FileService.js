@@ -53,6 +53,13 @@ var FileService = (function () {
   function literal_(s) {
     return "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
   }
+  /**
+   * Toda chamada ao Drive passa pela cota da execução (Database.cotaDaExecucao): a recusa de cota (429, "User rate
+   * limit exceeded") espera e repete; o Google recusa antes de aplicar, então repetir não duplica nada.
+   */
+  function drive_(rotulo, fn) {
+    return Database.cotaDaExecucao().chamar('drive.' + rotulo, fn);
+  }
   function semDrive_(e, acao) {
     var erro = Validation.erro('CONFIG', 'O sistema não conseguiu ' + acao + ' no Google Drive. Se isso se repetir, autorize o acesso completo ao Drive (escopo "drive") conforme o guia de implantação.');
     erro.causa = texto_(e);
@@ -70,7 +77,7 @@ var FileService = (function () {
     function obter(fileId) {
       if (vazio_(fileId)) return null;
       try {
-        return Drive.Files.get(fileId, { fields: CAMPOS_ARQUIVO });
+        return drive_('files.get', function () { return Drive.Files.get(fileId, { fields: CAMPOS_ARQUIVO }); });
       } catch (e) {
         if (naoEncontrado_(e)) return null;
         throw e;
@@ -82,12 +89,12 @@ var FileService = (function () {
     }
     function acharPasta_(nome, paiId) {
       var q = 'name = ' + literal_(nome) + ' and mimeType = ' + literal_(MIME_PASTA) + ' and trashed = false and ' + literal_(paiId) + ' in parents';
-      var r = Drive.Files.list({ q: q, orderBy: 'createdTime', pageSize: 10, fields: CAMPOS_LISTA });
+      var r = drive_('files.list', function () { return Drive.Files.list({ q: q, orderBy: 'createdTime', pageSize: 10, fields: CAMPOS_LISTA }); });
       var f = (r.files || [])[0];
       return f ? f.id : null;
     }
     function criarPasta_(nome, paiId) {
-      return Drive.Files.create({ name: nome, mimeType: MIME_PASTA, parents: [paiId], appProperties: { erp_tipo: 'PASTA' } }).id;
+      return drive_('files.create', function () { return Drive.Files.create({ name: nome, mimeType: MIME_PASTA, parents: [paiId], appProperties: { erp_tipo: 'PASTA' } }); }).id;
     }
     /**
      * Garante as cinco pastas (reencontra pelo ID guardado, depois pelo nome; senão cria). Devolve
@@ -135,7 +142,8 @@ var FileService = (function () {
     }
     /** Planilha nova pelo Drive v3 (nunca SpreadsheetApp.create). pasta: raiz | testes | ... Devolve o id. */
     function criarPlanilha(nome, pasta, appProperties) {
-      return Drive.Files.create({ name: nome, mimeType: MIME_PLANILHA, parents: [pastaId_(pasta)], appProperties: appProperties || {} }).id;
+      var pai = pastaId_(pasta);
+      return drive_('files.create', function () { return Drive.Files.create({ name: nome, mimeType: MIME_PLANILHA, parents: [pai], appProperties: appProperties || {} }); }).id;
     }
     /** Cópia pelo Drive v3. o: {nome, pasta, appProperties, descricao}. Devolve {id, name, createdTime, appProperties}. */
     function copiar(fileId, o) {
@@ -143,13 +151,13 @@ var FileService = (function () {
       var r = { name: op.nome, parents: [pastaId_(op.pasta)] };
       if (op.appProperties) r.appProperties = op.appProperties;
       if (!vazio_(op.descricao)) r.description = op.descricao;
-      var f = Drive.Files.copy(r, fileId, { fields: CAMPOS_ARQUIVO });
+      var f = drive_('files.copy', function () { return Drive.Files.copy(r, fileId, { fields: CAMPOS_ARQUIVO }); });
       return { id: f.id, name: f.name, createdTime: f.createdTime, appProperties: f.appProperties || {} };
     }
     /** Manda para a lixeira do Drive (recuperável pelo dono por 30 dias). Arquivo que já não existe: false. */
     function lixeira(fileId) {
       try {
-        Drive.Files.update({ trashed: true }, fileId);
+        drive_('files.update', function () { return Drive.Files.update({ trashed: true }, fileId); });
         return true;
       } catch (e) {
         if (naoEncontrado_(e)) return false;
@@ -173,7 +181,7 @@ var FileService = (function () {
       for (var guarda = 0; guarda < 1000; guarda++) {
         var args = { q: partes.join(' and '), orderBy: 'createdTime', pageSize: 200, fields: CAMPOS_LISTA };
         if (token) args.pageToken = token;
-        var r = Drive.Files.list(args);
+        var r = drive_('files.list', function () { return Drive.Files.list(args); });
         (r.files || []).forEach(function (x) {
           out.push({ id: x.id, name: x.name, mimeType: x.mimeType, createdTime: x.createdTime, modifiedTime: x.modifiedTime, appProperties: x.appProperties || {}, size: vazio_(x.size) ? null : Number(x.size) });
         });
@@ -196,7 +204,8 @@ var FileService = (function () {
     function guardarArquivo(a) {
       var bytes = typeof a.texto === 'string' ? Utilities.newBlob(a.texto, a.mimeType, a.nome).getBytes() : bytesDeBase64_(a.base64, 'arquivo');
       var blob = Utilities.newBlob(bytes, a.mimeType, a.nome);
-      var f = Drive.Files.create({ name: a.nome, mimeType: a.mimeType, parents: [pastaId_(a.pasta)], appProperties: a.appProperties || {} }, blob, { fields: 'id' });
+      var pai = pastaId_(a.pasta);
+      var f = drive_('files.create', function () { return Drive.Files.create({ name: a.nome, mimeType: a.mimeType, parents: [pai], appProperties: a.appProperties || {} }, blob, { fields: 'id' }); });
       return { id: f.id, tamanho: bytes.length };
     }
     /**
@@ -226,8 +235,19 @@ var FileService = (function () {
      * do alcance do app → NOT_FOUND; outra falha do Drive → INTERNAL com a causa.
      */
     function lerBytes(fileId) {
-      var resp = UrlFetchApp.fetch(URL_ARQUIVOS + encodeURIComponent(fileId) + '?alt=media', {
-        method: 'get', headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true,
+      var resp = drive_('files.get(alt=media)', function () {
+        var r = UrlFetchApp.fetch(URL_ARQUIVOS + encodeURIComponent(fileId) + '?alt=media', {
+          method: 'get', headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true,
+        });
+        // Recusa de cota (429, ou 403 "userRateLimitExceeded") vira exceção, para a cota esperar e repetir.
+        var c = r.getResponseCode();
+        if (c === 429 || c === 403) {
+          var corpo = r.getContentText().slice(0, 300);
+          var recusa = new Error('Drive (alt=media) respondeu ' + c + ': ' + corpo);
+          recusa.details = { code: c, message: corpo };
+          if (Database.recusaDeCota(recusa)) throw recusa;
+        }
+        return r;
       });
       var codigo = resp.getResponseCode();
       if (codigo === 404) throw Validation.erro('NOT_FOUND', 'O arquivo não foi encontrado no Google Drive (pode ter sido apagado).');
@@ -260,6 +280,8 @@ var FileService = (function () {
           passos.push({ passo: nome, ok: true, erro: null });
           return r;
         } catch (e) {
+          // Cota do Google esgotada não é defeito do Drive: a sonda para e o erro sobe (QUOTA, retentável).
+          if (Database.ehCota(e)) throw e;
           passos.push({ passo: nome, ok: false, erro: texto_(e).slice(0, 300) });
           return null;
         }

@@ -9,7 +9,7 @@
 var Validation = (function () {
   'use strict';
 
-  var CODIGOS = Object.freeze(['VALIDATION', 'CONFLICT', 'NEEDS_CONFIRMATION', 'IDEMPOTENCY_MISMATCH', 'LOCKED', 'DENIED', 'NOT_FOUND', 'CONFIG', 'INTERNAL']);
+  var CODIGOS = Object.freeze(['VALIDATION', 'CONFLICT', 'NEEDS_CONFIRMATION', 'IDEMPOTENCY_MISMATCH', 'LOCKED', 'DENIED', 'NOT_FOUND', 'CONFIG', 'QUOTA', 'INTERNAL']);
   var TETO_CELULA = 40000;
   var RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   var MENSAGEM_INTERNA = 'Não foi possível concluir. Tente de novo; se o problema continuar, veja a tela Sistema.';
@@ -42,8 +42,9 @@ var Validation = (function () {
     };
   }
   /**
-   * Erro de aplicação. `code` é um dos nove códigos da API; `message` é escrita para o pecuarista e pode ser
-   * exibida; `details` segue 01, seção 3.3. Código desconhecido é erro de programação.
+   * Erro de aplicação. `code` é um dos dez códigos da API (QUOTA: o Google limitou o ritmo das requisições; nada a corrigir,
+   * repetir com a mesma chave); `message` é escrita para o pecuarista e pode ser exibida; `details` segue 01, seção 3.3.
+   * Código desconhecido é erro de programação.
    */
   function AppError(code, message, details) {
     if (!(this instanceof AppError)) return new AppError(code, message, details);

@@ -837,6 +837,7 @@ function criarMundoPlanilhas(amb) {
   const Sheets = {
     Spreadsheets: amb.servico({
       get: (spreadsheetId) => semPendentes(() => {
+        amb.requisicao('sheets', 'spreadsheets.get', 'leitura');
         const ss = planilhaApi(spreadsheetId);
         return amb.paraContexto({
           spreadsheetId: ss.id,
@@ -846,6 +847,7 @@ function criarMundoPlanilhas(amb) {
         });
       }),
       batchUpdate: (resource, spreadsheetId) => {
+        amb.requisicao('sheets', 'spreadsheets.batchUpdate', 'gravacao');
         const ss = planilhaApi(spreadsheetId);
         const reqs = resource && resource.requests;
         if (!Array.isArray(reqs) || !reqs.length) throw erroApi('Must specify at least one request.');
@@ -881,16 +883,19 @@ function criarMundoPlanilhas(amb) {
       },
       Values: amb.servico({
         batchGet: (spreadsheetId, optionalArgs) => semPendentes(() => {
+          amb.requisicao('sheets', 'spreadsheets.values.batchGet', 'leitura');
           const ss = planilhaApi(spreadsheetId);
           const o = optionalArgs || {};
           const ranges = o.ranges === undefined ? [] : Array.isArray(o.ranges) ? o.ranges : [o.ranges];
           return amb.paraContexto({ spreadsheetId: ss.id, valueRanges: ranges.map((r) => lerValores(ss, r, o.valueRenderOption || 'FORMATTED_VALUE')) });
         }),
         get: (spreadsheetId, range, optionalArgs) => semPendentes(() => {
+          amb.requisicao('sheets', 'spreadsheets.values.get', 'leitura');
           const ss = planilhaApi(spreadsheetId);
           return amb.paraContexto(lerValores(ss, range, (optionalArgs || {}).valueRenderOption || 'FORMATTED_VALUE'));
         }),
         batchUpdate: (resource, spreadsheetId) => {
+          amb.requisicao('sheets', 'spreadsheets.values.batchUpdate', 'gravacao');
           const ss = planilhaApi(spreadsheetId);
           const r = resource || {};
           if (r.valueInputOption !== 'RAW' && r.valueInputOption !== 'USER_ENTERED') throw erroApi("'valueInputOption' is required but not specified");

@@ -144,6 +144,7 @@ function criarDrive(amb, mundo) {
   // ---------------------------------------------------------------- Drive.Files ----
   const Files = amb.servico({
     create: (resource, mediaData, optionalArgs) => {
+      amb.requisicao('drive', 'files.create', 'gravacao');
       const r = resource || {};
       const o = optionalArgs || {};
       if (typeof r.name !== 'string' || r.name === '') throw erroApi(400, 'Invalid value for field name.', 'create');
@@ -160,6 +161,7 @@ function criarDrive(amb, mundo) {
       return amb.paraContexto(recurso(f, o.fields));
     },
     copy: (resource, fileId, optionalArgs) => {
+      amb.requisicao('drive', 'files.copy', 'gravacao');
       const origem = exigir(fileId, 'copy');
       if (origem.mimeType === MIME_PASTA) throw erroApi(403, 'This file cannot be copied by the user.', 'copy');
       const r = resource || {};
@@ -175,6 +177,7 @@ function criarDrive(amb, mundo) {
       return amb.paraContexto(recurso(f, (optionalArgs || {}).fields));
     },
     update: (resource, fileId, mediaData, optionalArgs) => {
+      amb.requisicao('drive', 'files.update', 'gravacao');
       const f = exigir(fileId, 'update');
       const r = resource || {};
       const o = optionalArgs || {};
@@ -194,6 +197,7 @@ function criarDrive(amb, mundo) {
       return amb.paraContexto(recurso(f, o.fields));
     },
     get: (fileId, optionalArgs) => {
+      amb.requisicao('drive', 'files.get', 'leitura');
       const f = exigir(fileId, 'get');
       const o = optionalArgs || {};
       registrar('get', { id: f.id, alt: o.alt });
@@ -204,6 +208,7 @@ function criarDrive(amb, mundo) {
       return amb.paraContexto(recurso(f, o.fields));
     },
     list: (optionalArgs) => {
+      amb.requisicao('drive', 'files.list', 'leitura');
       const o = optionalArgs || {};
       const filtro = compilarConsulta(o.q);
       let lista = Array.from(arquivos.values()).filter((f) => f.doApp && f.id !== RAIZ && filtro(f));
@@ -234,12 +239,14 @@ function criarDrive(amb, mundo) {
     },
     /** Pelos tipos, export() do serviço avançado devolve void: o conteúdo exportado só sai pela rota REST. */
     export: (fileId, mimeType) => {
+      amb.requisicao('drive', 'files.export', 'leitura');
       const f = exigir(fileId, 'export');
       const r = exportar(f, mimeType);
       if (r.erro) throw erroApi(r.erro[0], r.erro[1], 'export');
       registrar('export', { id: f.id, mimeType });
     },
     remove: (fileId) => {
+      amb.requisicao('drive', 'files.remove', 'gravacao');
       const f = exigir(fileId, 'delete');
       if (f.id === RAIZ) throw erroApi(403, 'The user does not have sufficient permissions for this file.', 'delete');
       arquivos.delete(f.id);
@@ -253,6 +260,12 @@ function criarDrive(amb, mundo) {
   function rest(req) {
     const m = /^https:\/\/www\.googleapis\.com\/drive\/v3\/files\/([^/?]+)(\/export)?(?:\?(.*))?$/.exec(req.url);
     if (!m) return null;
+    try {
+      amb.requisicao('drive', m[2] ? 'rest.export' : 'rest.get', 'leitura');
+    } catch (e) {
+      if (e && e.details && e.details.code) return { code: e.details.code, body: { error: { code: e.details.code, message: e.details.message } } };
+      throw e;
+    }
     const params = {};
     (m[3] || '').split('&').filter(Boolean).forEach((kv) => { const i = kv.indexOf('='); params[decodeURIComponent(i < 0 ? kv : kv.slice(0, i))] = i < 0 ? '' : decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); });
     const erro = (code, message) => ({ code, body: { error: { code, message } } });

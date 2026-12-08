@@ -413,6 +413,57 @@ function createGas(opts) {
       matar({ chegam: regra.chegam });
     },
   };
+  // ------------------------------------------------------- requisições às APIs e cota simulada ----
+  // Cada chamada aos serviços avançados Sheets e Drive (e à rota REST do Drive pelo UrlFetchApp) passa por aqui antes
+  // de qualquer efeito: é o que a cota do Google conta (docs/fase-0/12-fatos-de-plataforma.md, F-14). SpreadsheetApp não
+  // entra: a cota dele é outra. A cota simulada é uma janela MÓVEL sobre o relógio falso (a forma que explica as
+  // falhas vistas na conta real, notas de 06/12/2026); a recusa vem antes do efeito, como no Google (429 = nada feito).
+  const requisicoes = [];
+  const cota = { ligada: null, aceitas: [], recusas: [] };
+  function erroDeCota(servico, metodo, tipo) {
+    let msg;
+    let codigo;
+    if (servico === 'sheets') {
+      const metrica = tipo === 'leitura' ? 'Read requests' : 'Write requests';
+      msg = "Quota exceeded for quota metric '" + metrica + "' and limit '" + metrica + " per minute per user' of service 'sheets.googleapis.com' for consumer 'project_number:000000000000'.";
+      codigo = 429;
+    } else {
+      msg = 'User rate limit exceeded.';
+      codigo = 403;
+    }
+    const e = ctxErro('GoogleJsonResponseException: API call to ' + servico + '.' + metodo + ' failed with error: ' + msg);
+    e.details = { code: codigo, message: msg };
+    return e;
+  }
+  /** Conta a requisição; com a cota ligada, recusa (lança 429/403 de cota) a que passaria do limite na janela. */
+  amb.requisicao = (servico, metodo, tipo) => {
+    const c = cota.ligada;
+    if (c && c.latenciaMs && clock.fake) clock.now += c.latenciaMs;
+    const t = agora();
+    if (c && c.servicos.indexOf(servico) >= 0) {
+      const limite = tipo === 'leitura' ? c.leituras : c.gravacoes;
+      const desde = t - c.janelaMs;
+      const naJanela = (r) => r.servico === servico && r.tipo === tipo && r.t > desde;
+      const usadas = cota.aceitas.filter(naJanela).length + (c.contaRecusadas ? cota.recusas.filter(naJanela).length : 0);
+      if (typeof limite === 'number' && usadas >= limite) {
+        cota.recusas.push({ servico, metodo, tipo, t, exec: atual.id });
+        throw erroDeCota(servico, metodo, tipo);
+      }
+      cota.aceitas.push({ servico, metodo, tipo, t });
+    }
+    requisicoes.push({ servico, metodo, tipo, t, exec: atual.id });
+  };
+  function resumir(lista) {
+    const r = { leituras: 0, gravacoes: 0, drive: { leituras: 0, gravacoes: 0 }, porMetodo: {} };
+    lista.forEach((x) => {
+      const alvo = x.servico === 'sheets' ? r : r.drive;
+      if (x.tipo === 'leitura') alvo.leituras += 1; else alvo.gravacoes += 1;
+      const k = x.servico + '.' + x.metodo;
+      r.porMetodo[k] = (r.porMetodo[k] || 0) + 1;
+    });
+    return r;
+  }
+
   amb.paraContexto = vm.runInContext(
     '(function conv(v, ehData) {' +
     "  if (v === null || typeof v !== 'object') return v;" +
@@ -503,10 +554,12 @@ function createGas(opts) {
   function tentar(fn, opcoes) {
     const op = opcoes || {};
     let pai = atual;
+    const topo = pai.ambiente;
     // Código do teste fora de exec é uma execução que TERMINA quando a próxima começa (descarrega e solta o lock).
     if (pai.ambiente) { encerrar(pai, 'todas'); pai = novaExecucao(true); } else mundo.suspender(pai);
     const exec = novaExecucao(false);
     atual = exec;
+    if (topo) recomecarCota();
     let ok = true;
     let valor;
     let erro;
@@ -539,6 +592,15 @@ function createGas(opts) {
     if (!atual.ambiente) throw new Error('harness: fimDaExecucao() só vale fora de gas.exec()');
     encerrar(atual, 'todas');
     atual = novaExecucao(true);
+    recomecarCota();
+  }
+  /**
+   * O Apps Script recarrega os globais a cada execução; o contexto do harness dura o teste inteiro. O único estado de
+   * módulo que depende disso é a cota da execução (Database): cada execução de topo recomeça com a cota WEB, que o
+   * ponto de entrada (Code.js) troca pela do seu perfil. Execução aninhada (gancho) segue com a cota da que a contém.
+   */
+  function recomecarCota() {
+    vm.runInContext("if (typeof Database === 'object' && Database && typeof Database.iniciarExecucao === 'function') Database.iniciarExecucao({ perfil: 'WEB' });", ctx);
   }
 
   // ------------------------------------------------------- globais do contexto ----
@@ -642,6 +704,43 @@ function createGas(opts) {
       criar: (nome, pais) => drive.Drive.Files.create({ name: nome || 'Planilha de teste', mimeType: drive.apoio.MIME_PLANILHA, parents: pais }).id,
     }),
     drive: drive.apoio,
+    /**
+     * Medidor de requisições às APIs (Sheets e Drive avançados, REST do Drive). `leituras`/`gravacoes` são as da Sheets
+     * API (as que têm o limite de 60 por minuto por usuário); as do Drive vêm à parte. `medir(fn)` roda fn e devolve
+     * {leituras, gravacoes, drive: {leituras, gravacoes}, porMetodo, valor} só do que fn fez.
+     */
+    requisicoes: {
+      lista: () => requisicoes.map((r) => Object.assign({}, r)),
+      total: () => requisicoes.length,
+      zerar: () => { requisicoes.length = 0; },
+      resumo: (desde) => resumir(requisicoes.slice(desde || 0)),
+      medir: (fn) => {
+        const ini = requisicoes.length;
+        const valor = fn();
+        return Object.assign(resumir(requisicoes.slice(ini)), { valor });
+      },
+    },
+    /**
+     * Cota simulada (desligada por padrão). ligar({leituras, gravacoes, janelaMs, servicos, contaRecusadas, latenciaMs}):
+     * janela móvel de `janelaMs` (padrão 60 000) no relógio falso; `servicos` padrão ['sheets'] ('drive' recusa com
+     * 403 "User rate limit exceeded."); `contaRecusadas` (padrão false) faz a recusa também ocupar a janela;
+     * `latenciaMs` avança o relógio a cada requisição (o tempo de rede). Toda recusa lança ANTES de qualquer efeito.
+     */
+    cota: {
+      ligar: (opcoes) => {
+        const c = opcoes || {};
+        cota.ligada = {
+          leituras: c.leituras === undefined ? 60 : c.leituras, gravacoes: c.gravacoes === undefined ? 60 : c.gravacoes,
+          janelaMs: c.janelaMs || 60000, servicos: c.servicos || ['sheets'], contaRecusadas: !!c.contaRecusadas, latenciaMs: c.latenciaMs || 0,
+        };
+        cota.aceitas.length = 0;
+        cota.recusas.length = 0;
+      },
+      desligar: () => { cota.ligada = null; },
+      /** Esvazia a janela (o tempo passou sem chamadas). */
+      esvaziar: () => { cota.aceitas.length = 0; },
+      recusas: () => cota.recusas.map((r) => Object.assign({}, r)),
+    },
     /**
      * O estado que dura entre execuções (planilhas, Drive, propriedades, o contador dos ids e o relógio), para um teste
      * fazer comandos de ensaio e voltar ao estado de antes (o oráculo da correção do teste aleatório, CONTRATOS, seção 50).
