@@ -3306,12 +3306,16 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
 - **A arroba guardada na venda, conferida** (achados 1, 2 e 3, ALTO; 68.1): `VENDA.parametros_arroba` entra na checagem COPIAS da
   integridade e da trava (a mesma `conferirDominio_`), lida pela correção: a chave fora da venda, a forma errada (texto, arroba ≤ 0,
   rendimento fora de 0 a 100) e o valor diferente do de CONFIGURACOES no instante do registro do primeiro da cadeia, pela trilha da
-  AUDITORIA (`Config.valoresNoInstante`, `Config.parametrosArrobaNoInstante`; o mesmo instante aceita o valor de antes e o de depois).
-  Mexida à mão, a arroba da venda é acusada e a correção que a copiaria para o substituto é recusada. `evento.corrigir` passou a ler a
-  AUDITORIA.
+  AUDITORIA (`Config.valoresNoInstante`, `Config.parametrosArrobaNoInstante`: o trecho da trilha em que o instante cai; a mudança no
+  mesmo instante, pela ordem das operações em OPERACOES; a aba mexida à mão fora da trilha, sem data, deixa valer o valor da trilha e o
+  da aba, sem acusar a venda certa). Mexida à mão, a arroba da venda é acusada e a correção que a copiaria para o substituto é recusada;
+  guardada fora da forma, a margem fica sem valor com o motivo da edição à mão (não a frase da venda antiga nem "sem o peso").
+  `evento.corrigir` passou a ler a AUDITORIA.
 - **A venda antiga e a compra por arroba** (achados 14 e 16; 68.2): a correção da venda gravada antes de guardar os parâmetros grava os do
   instante do registro (não os de hoje); a correção da compra por arroba confere a negociação com a arroba do instante do registro
-  (`Correcao 'COMPRA.parametros_arroba'`), sem o VALOR_DIVERGENTE falso. A compra não guarda os parâmetros (o payload do 03b, 15.1, fica).
+  (`Correcao 'COMPRA.parametros_arroba'`), sem o VALOR_DIVERGENTE falso — também com a arroba mudada pelo comando seguinte no mesmo
+  instante do relógio (o roteiro do revisor, consertado na última retomada). A compra não guarda os parâmetros (o payload do 03b, 15.1,
+  fica).
 - **O período fechado como a tela o mostra** (achados 4 a 7, 10 e 11; 68.3): a trava compara também os animais-dia e o R$ por animal-dia de
   cada pasto e de cada posse (`retratoDosPastos_`) e o patrimônio por categoria e por pasto (`Patrimonio.retratoNaData`): a posse de um
   pasto sem custeio mas com bois no mês fechado, a categoria nova com o preço geral e a transferência retroativa dentro do mês fechado
@@ -3343,8 +3347,13 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
   limite do achado 9 escritos na retomada: 7) e `tests/ui/revisao5.fase4.test.js` (3 de navegador). Conferido de novo na retomada, com o
   código final: os 17 testes de Node e os 3 de navegador passam, e numa cópia do `9d658f0` os 17 e os 3 falham. Na retomada, o teste "com
   junho fechado, o mesmo estorno da volta" ficou mais estrito (aceitava o aviso ou o estorno sem ele; agora exige o estorno sem o aviso e
-  a venda de junho com os 9 dias: no código de antes ele falha pelo PERIODO_BLOQUEADO do defeito). Expectativas mudadas de propósito: a
-  tabela B com 34 valores, 20 COPIA (`tests/correcao.contrato.test.js`) e "achado 1, a trava" (`tests/revisao4.fase4.rateio.test.js`).
+  a venda de junho com os 9 dias: no código de antes ele falha pelo PERIODO_BLOQUEADO do defeito). Nas retomadas finais (08/12/2026),
+  três testes de Node entraram em `tests/revisao5.fase4.arroba.test.js` ("a frase da margem", "o roteiro do revisor" do achado 16 e "o
+  parâmetro mexido à mão em CONFIGURACOES"), e o do mesmo instante ficou mais estrito (o valor de depois, dado pelo comando seguinte no
+  mesmo instante, passou a ser acusado; a correção da venda antiga grava o de antes); cada um falha no código de antes do conserto dele.
+  Com o código final, os 20 testes de Node da rodada (9 da arroba, 4 do período e 7 do rateio) falham todos numa cópia do `9d658f0` e
+  passam aqui. Expectativas mudadas de propósito: a tabela B com 34 valores, 20 COPIA (`tests/correcao.contrato.test.js`), "achado 1, a
+  trava" (`tests/revisao4.fase4.rateio.test.js`) e o do mesmo instante da venda (mais estrito).
 - Nenhuma rota nova (78), nenhum tipo de evento, coluna nem campo de payload novo; campos novos de resposta (`alocado_em`, `alocado_em_d`,
   `nao_alocado` da alocação, `sem_passagem`). `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
 - Teste aleatório da etapa, com o código final: **300 sementes novas × 100 passos** (13530000 a 13530299, 4 processos): 19.058 aceitos,

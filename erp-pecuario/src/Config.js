@@ -122,12 +122,17 @@ var Config = (function () {
   }
   /**
    * Os valores tipados que o parâmetro `chave` tinha no instante `instante` (ISO UTC), pela trilha da AUDITORIA de CONFIGURACOES (revisão
-   * da Fase 4, rodada 5, achados 1 a 3 e 14): o valor de hoje (a linha, ou o padrão do código sem ela) desfeito, da mudança mais recente
-   * para a mais antiga, até o instante — o valor de antes da primeira mudança depois dele (a linha criada depois: o padrão). Uma mudança
-   * no MESMO instante (dois comandos no mesmo milissegundo) não tem ordem conhecida pela planilha: valem o de antes dela, o de depois e
-   * os do meio. [valor] (normalmente um só), na ordem do tempo; null sem a AUDITORIA lida. O texto que não converte fica de fora.
+   * da Fase 4, rodada 5, achados 1 a 3, 14 e 16): o trecho da trilha em que o instante cai, entre a última mudança antes dele e a
+   * primeira depois. O valor é o que a mudança de antes deixou (sem ela, o padrão do código: a semente) e o que a de depois encontrou
+   * (`valor_anterior`; a linha criada: o padrão; sem ela, o valor de hoje da aba). Na trilha íntegra os dois são o mesmo; diferentes, a
+   * aba foi mexida à mão nesse trecho (fora da trilha, sem data) e valem os dois. Uma mudança no MESMO instante (dois comandos no mesmo
+   * milissegundo — o relógio parado dos testes, ou o mesmo milissegundo real) é ordenada pela ordem das operações (`opId`, a do
+   * registro, e a de cada linha da trilha, na ordem de OPERACOES na planilha: os comandos passam um a um pela trava, e cada um anexa a
+   * sua linha ao começar): a de uma operação anterior à do registro é "antes", a de uma posterior, "depois". Sem essa ordem (sem `opId`,
+   * sem OPERACOES lida, ou uma das operações fora dela), valem também os do meio. [valor] (normalmente um só), na ordem do tempo — o
+   * último é o que valia logo depois do instante; null sem a AUDITORIA lida. O texto que não converte fica de fora.
    */
-  function valoresNoInstante(repo, chave, instante) {
+  function valoresNoInstante(repo, chave, instante, opId) {
     var s = semente_(chave);
     if (!s) throw interno_('Parâmetro desconhecido: ' + chave + '.');
     if (!repo || !repo.carregada('AUDITORIA')) return null;
@@ -138,13 +143,19 @@ var Config = (function () {
       .sort(function (a, b) { return a.l.timestamp < b.l.timestamp ? -1 : a.l.timestamp > b.l.timestamp ? 1 : a.i - b.i; })
       .map(function (x) { return x.l; });
     var antesDe = function (l) { return l.acao === 'CRIAR' ? s.padrao : l.valor_anterior; };
+    var antes = trilha.filter(function (l) { return l.timestamp < instante; });
     var depois = trilha.filter(function (l) { return l.timestamp > instante; });
     var mesmo = trilha.filter(function (l) { return l.timestamp === instante; });
-    var textos = [];
-    if (mesmo.length) {
-      textos.push(antesDe(mesmo[0]));
-      mesmo.forEach(function (l) { textos.push(l.valor_novo); });
+    var ordem = mesmo.length && !vazio_(opId) ? ordemDasOperacoes_(repo) : null;
+    if (ordem && ordem[opId] !== undefined && mesmo.every(function (l) { return ordem[l.op_id] !== undefined && ordem[l.op_id] !== ordem[opId]; })) {
+      // Revisão da Fase 4, rodada 5, achado 16: a ordem das operações desfaz o empate do instante.
+      antes = antes.concat(mesmo.filter(function (l) { return ordem[l.op_id] < ordem[opId]; }));
+      depois = mesmo.filter(function (l) { return ordem[l.op_id] > ordem[opId]; }).concat(depois);
+      mesmo = [];
     }
+    // O que a mudança de antes deixou e o que a de depois encontrou (rodada 5: a aba mexida à mão no trecho deixa os dois diferentes).
+    var textos = [antes.length ? antes[antes.length - 1].valor_novo : s.padrao];
+    mesmo.forEach(function (l) { textos.push(antesDe(l)); textos.push(l.valor_novo); });
     textos.push(depois.length ? antesDe(depois[0]) : atual);
     var out = [];
     var vistos = {};
@@ -154,6 +165,13 @@ var Config = (function () {
       var k = JSON.stringify(v);
       if (!vistos[k]) { vistos[k] = true; out.push(v); }
     });
+    return out;
+  }
+  /** {op_id: posição} das operações na ordem da planilha (a ordem em que passaram pela trava); null sem OPERACOES lida. */
+  function ordemDasOperacoes_(repo) {
+    if (!repo.carregada('OPERACOES')) return null;
+    var out = {};
+    repo.vigentes('OPERACOES').forEach(function (op, i) { if (!vazio_(op.op_id) && !(op.op_id in out)) out[op.op_id] = i; });
     return out;
   }
   /**
@@ -176,12 +194,12 @@ var Config = (function () {
     return r === null || r === undefined || (typeof r === 'number' && r > 0 && r < 100);
   }
   /**
-   * Os `parametros_arroba` possíveis no instante (pela trilha: `valoresNoInstante`), na ordem do tempo — o último é o que valia logo
-   * depois do instante. null sem a AUDITORIA lida.
+   * Os `parametros_arroba` possíveis no instante do registro feito pela operação `opId` (pela trilha: `valoresNoInstante`), na ordem do
+   * tempo — o último é o que valia logo depois do instante. null sem a AUDITORIA lida.
    */
-  function parametrosArrobaNoInstante(repo, instante) {
-    var arrobas = valoresNoInstante(repo, 'arroba_kg', instante);
-    var rends = valoresNoInstante(repo, 'rendimento_carcaca_padrao_pct', instante);
+  function parametrosArrobaNoInstante(repo, instante, opId) {
+    var arrobas = valoresNoInstante(repo, 'arroba_kg', instante, opId);
+    var rends = valoresNoInstante(repo, 'rendimento_carcaca_padrao_pct', instante, opId);
     if (arrobas === null || rends === null) return null;
     var out = [];
     var vistos = {};

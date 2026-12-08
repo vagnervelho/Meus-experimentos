@@ -8378,6 +8378,27 @@ function oraculoArrobaMexida(sis, A, S) {
     }
     const depois = acusa();
     if (depois && depois.length) out.push(falha('ARROBA:MEXIDA_VOLTOU', 'a venda ' + e.event_id + ' com a célula de volta: ' + depois.map((a) => a.mensagem).join(' | ')));
+    // A arroba mexida à mão na aba CONFIGURACOES, fora da trilha (na metade das vendas, pela paridade da soma): nenhuma venda é acusada —
+    // a de antes da edição guarda o valor da trilha, e a edição sem data vale para o trecho dela (Config.valoresNoInstante).
+    if (soma % 2 === 0) {
+      const mc = sis.gas.planilhas.matriz(banco, 'CONFIGURACOES');
+      const ic = mc[0].indexOf('chave');
+      const iv = mc[0].indexOf('valor');
+      const j = mc.findIndex((l, n) => n > 0 && l[ic] === 'arroba_kg');
+      if (j > 0 && iv >= 0) {
+        const cruC = mc[j][iv];
+        const n0 = Number(String(cruC).replace(',', '.'));
+        sis.gas.planilhas.gravar(banco, 'CONFIGURACOES', j + 1, iv + 1, [[String((n0 > 0 ? n0 : 15) + 1)]]);
+        try {
+          contar('arroba mexida à mão na aba CONFIGURACOES');
+          const r = sis.api('sistema.integridade', {});
+          const ach = r.ok ? r.data.achados.filter((a) => a.checagem === 'COPIAS' && a.severidade === 'ERRO' && /arroba e o rendimento|guarda a arroba/.test(a.mensagem)) : [];
+          if (ach.length) out.push(falha('ARROBA:CONFIG_MEXIDA', 'a arroba da aba CONFIGURACOES mexida à mão (' + JSON.stringify(cruC) + ' → ' + ((n0 > 0 ? n0 : 15) + 1) + '): a verificação acusa a venda certa: ' + ach.map((a) => a.mensagem).join(' | ').slice(0, 500)));
+        } finally {
+          sis.gas.planilhas.gravar(banco, 'CONFIGURACOES', j + 1, iv + 1, [[cruC]]);
+        }
+      }
+    }
   });
   return out;
 }

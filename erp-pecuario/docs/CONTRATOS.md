@@ -6283,7 +6283,7 @@ Uma primeira versão do conserto (a recusa) foi escrita e desfeita: quebrava ess
   iguais 1.051 vezes (276 pelo `config.salvar`, 163 pelo `pasto.salvar`, 64 pelo `animal.editar`, 43 pelo `categoria.salvar`). As 46
   sementes fixas × 60 passos (no `npm test`): 1.773 aceitos, 782 recusados, 0 falhas.
 
-## 68. Conserto da revisão da Fase 4, rodada 5 — `Config` (`valoresNoInstante`, `normalizarParametrosArroba`, `formaParametrosArroba`, `parametrosArrobaNoInstante`), `Correcao` (`primeiroDaCadeia`, `VENDA.parametros_arroba` sem os parâmetros no original, `COMPRA.parametros_arroba`), `EventService` (`parametrosArroba_` da venda e da compra; a correção lê a AUDITORIA), `AuditService` (`conferirParametrosArroba_`, `retratoDosPastos_`, `avisoDosPastos_` pelo retrato, `numerosDoFechado_` com o custo por pasto e os grupos do patrimônio, `patrimonioMudou_`), `Patrimonio` (`retratoNaData`), `Conciliacao` (`partesPorDias` sem a composição com a parte sem passagem, limitada aos dias fora de toda passagem: `diasDasPassagens_`, `somarPeloMaiorResto_`; `diasPorPassagem`; `semRecontar` saiu), `Rateio` (`desatualizado` pelos dias de cada passagem), `Custos` (`sem_passagem` no item, `anteriores` sem ela, `sem_passagem` no bloco H e no custo do animal; `arrobasNaVenda` com `parametrosQuebrados`), `FinancialService` (`alocado_em`, o alocado de cada animal no detalhe), `Styles` (`td.num` sem quebra), `Financial`, `Animals`; `tests/revisao5.fase4.arroba.test.js`, `tests/revisao5.fase4.periodo.test.js`, `tests/revisao5.fase4.rateio.test.js`, `tests/ui/revisao5.fase4.test.js`, `tests/apoio-fuzz.js` (`escolherLegado`, `apagarComposicao`, `partesLegadoModelo`, `animaisDoLegado`, `oraculoArrobaMexida`), `tests/correcao.contrato.test.js`, `tests/revisao4.fase4.rateio.test.js`
+## 68. Conserto da revisão da Fase 4, rodada 5 — `Config` (`valoresNoInstante` pelo trecho da trilha e pela ordem das operações, `normalizarParametrosArroba`, `formaParametrosArroba`, `parametrosArrobaNoInstante`), `Correcao` (`primeiroDaCadeia`, `VENDA.parametros_arroba` sem os parâmetros no original, `COMPRA.parametros_arroba`), `EventService` (`parametrosArroba_` da venda e da compra; a correção lê a AUDITORIA), `AuditService` (`conferirParametrosArroba_`, `retratoDosPastos_`, `avisoDosPastos_` pelo retrato, `numerosDoFechado_` com o custo por pasto e os grupos do patrimônio, `patrimonioMudou_`), `Patrimonio` (`retratoNaData`), `Conciliacao` (`partesPorDias` sem a composição com a parte sem passagem, limitada aos dias fora de toda passagem: `diasDasPassagens_`, `somarPeloMaiorResto_`; `diasPorPassagem`; `semRecontar` saiu), `Rateio` (`desatualizado` pelos dias de cada passagem), `Custos` (`sem_passagem` no item, `anteriores` sem ela, `sem_passagem` no bloco H e no custo do animal; `arrobasNaVenda` com `parametrosQuebrados`), `FinancialService` (`alocado_em`, o alocado de cada animal no detalhe), `Styles` (`td.num` sem quebra), `Financial`, `Animals`; `tests/revisao5.fase4.arroba.test.js`, `tests/revisao5.fase4.periodo.test.js`, `tests/revisao5.fase4.rateio.test.js`, `tests/ui/revisao5.fase4.test.js`, `tests/apoio-fuzz.js` (`escolherLegado`, `apagarComposicao`, `partesLegadoModelo`, `animaisDoLegado`, `oraculoArrobaMexida` com a aba CONFIGURACOES mexida), `tests/correcao.contrato.test.js`, `tests/revisao4.fase4.rateio.test.js`
 
 17 achados (3 altos — o mesmo, de três lentes —, 12 médios e 2 baixos; pares iguais de lentes diferentes: 1, 2 e 3; 4, 7 e 10; 5 e 11;
 8 e 15): 17 CORRIGIDOS. Cada um tem o teste do caminho, escrito antes do conserto e conferido falhando numa cópia do código de antes (o
@@ -6303,7 +6303,15 @@ no código final), os roteiros dos revisores rodados contra o código final (a a
 categoria e a transferência com PERIODO_BLOQUEADO) e um resto dos achados 1 a 3 consertado: a margem com a arroba guardada fora da forma
 ainda dava a frase da venda antiga ou "sem o peso" (seção 68.1), com o teste do caminho escrito antes (o 18º de Node, "a frase da
 margem", em `tests/revisao5.fase4.arroba.test.js`; falha no código de antes do conserto) e a sonda da arroba mexida no teste aleatório
-(seção 68.7). Nenhuma rota nova (78), nenhum
+(seção 68.7). Na última retomada (08/12/2026), os roteiros dos revisores rodados de novo contra o código final acharam um resto do
+achado 16: o roteiro do revisor (a compra e a mudança da arroba no mesmo instante do relógio parado dos testes) ainda pedia o
+VALOR_DIVERGENTE, porque o mesmo instante aceitava o valor de antes e o de depois e a correção usava o último; e, lendo a regra, um falso
+achado dos achados 1 a 3: a arroba mexida à mão na aba CONFIGURACOES (fora da trilha) fazia a verificação acusar a venda certa e a trava
+recusar a correção dela. Os dois foram consertados em `Config.valoresNoInstante` (seção 68.1, "O valor"), com os testes do caminho escritos
+antes (o "mesmo instante" de `tests/revisao5.fase4.arroba.test.js` ficou mais estrito, e entraram "o roteiro do revisor" do achado 16 e
+"o parâmetro mexido à mão em CONFIGURACOES": falham no código de antes do conserto e passam no final) e a sonda da aba CONFIGURACOES
+mexida no teste aleatório (seção 68.7). Os 20 testes de Node da rodada (9 da arroba, 4 do período e 7 do rateio) falham todos numa cópia
+do `9d658f0` e passam no código final. Nenhuma rota nova (78), nenhum
 tipo de evento, coluna nem campo de payload novo. Um valor novo na tabela B (`COMPRA.parametros_arroba`, COPIA: 34 valores, 20 COPIA,
 8 DERIVADO e 6 REGRA). Dois campos novos de resposta: `alocado_em` (a lista e o lançamento de `financeiro.lancamentos` e
 `financeiro.lancamento`) e, no detalhe, `alocado_em_d` e `nao_alocado` de cada alocação; `sem_passagem` no item de alocação do animal e
@@ -6327,11 +6335,19 @@ fonte quebrada lida pela correção (`lidaPelaCorrecao`: a trava recusa a corre�
   animal na venda" com o peso de 450 kg. Sem o peso na linha, "sem o peso" continua o motivo, com a arroba boa ou não.
 - **O valor**: com a AUDITORIA lida (a verificação inteira; a correção, que passou a lê-la), os parâmetros guardados são os de
   CONFIGURACOES no instante do registro do primeiro da cadeia de correções (`Correcao.primeiroDaCadeia`, pelas linhas cruas), pela trilha
-  da AUDITORIA (`Config.parametrosArrobaNoInstante`: o valor de hoje desfeito, da mudança mais recente para a mais antiga, até o
-  instante; a linha criada depois vale o padrão do código; uma mudança no mesmo instante do registro — dois comandos no mesmo
-  milissegundo — aceita o valor de antes, os do meio e o de depois). Senão: "guarda a arroba de 30 kg e o rendimento padrão de 50%, e os
-  parâmetros no dia do registro (20/11/2027) eram 15 kg e 50% (mexido à mão)". Sem a trilha (a trava de um comando que não lê a
-  AUDITORIA), o substituto confere com o registro que ele corrige.
+  da AUDITORIA (`Config.parametrosArrobaNoInstante(repo, instante, opId)`, com o `created_at` e o `op_id` do primeiro da cadeia). A regra
+  (`Config.valoresNoInstante`) é a do trecho da trilha em que o instante cai, entre a última mudança antes dele e a primeira depois: o valor
+  é o que a mudança de antes deixou (sem ela, o padrão do código, a semente) e o que a de depois encontrou (`valor_anterior`; a linha
+  criada vale o padrão; sem mudança depois, o valor de hoje da aba). Na trilha íntegra os dois são o mesmo. Diferentes, a aba foi mexida à
+  mão nesse trecho, fora da trilha e sem data, e valem os dois: a venda de antes da edição guarda o da trilha, a de depois, o da aba
+  (antes, só o de depois valia, e a verificação acusava a venda certa — o falso achado consertado na última retomada da etapa). Uma
+  mudança no MESMO instante do registro (o relógio parado dos testes, ou o mesmo milissegundo) é ordenada pela ordem das operações: a do
+  registro e a de cada linha da trilha na ordem de OPERACOES na planilha (os comandos passam um a um pela trava, e cada um anexa a sua
+  linha ao começar; OPERACOES é lida por todo comando). A mudança de uma operação posterior à do registro é "depois" e não vale para ele
+  (antes, o mesmo instante aceitava o valor de antes e o de depois, e a correção usava o de depois — o resto do achado 16). Sem essa ordem
+  (uma das operações fora de OPERACOES), valem o de antes, os do meio e o de depois. Fora disso: "guarda a arroba de 30 kg e o rendimento
+  padrão de 50%, e os parâmetros no dia do registro (20/11/2027) eram 15 kg e 50% (mexido à mão)". Sem a trilha (a trava de um comando
+  que não lê a AUDITORIA), o substituto confere com o registro que ele corrige.
 - **A falta da chave** é a venda gravada antes da rodada 4: não é achado (a margem fica sem valor, com o motivo, e a correção sem mudança
   grava os parâmetros do instante do registro: 68.2). A chave apagada à mão de uma venda nova cai no mesmo caso: nenhum número sai errado.
 - **O custo**: `evento.corrigir` (e `evento.simular` da correção) lê a AUDITORIA, também para a trava; o registro novo não precisa (os
@@ -6344,8 +6360,9 @@ fonte quebrada lida pela correção (`lidaPelaCorrecao`: a trava recusa a corre�
   o que valia logo depois do instante) — nunca os de hoje. A margem de junho fechado com a arroba mudada em julho fica a do dia da venda.
 - **A compra por arroba** (achado 16): a conferência da negociação da correção usa a arroba do instante do registro da compra
   (`Correcao 'COMPRA.parametros_arroba'`, COPIA, pela AUDITORIA); a compra não guarda os parâmetros (nada os lê depois: o payload da compra
-  continua o do 03b, seção 15.1). A correção só da nota fiscal depois de a arroba mudar não pede mais VALOR_DIVERGENTE com uma conta falsa;
-  a compra nova confere com a arroba de hoje.
+  continua o do 03b, seção 15.1). A correção só da nota fiscal depois de a arroba mudar não pede mais VALOR_DIVERGENTE com uma conta falsa,
+  também com a mudança no mesmo instante do registro, feita pelo comando seguinte (o roteiro do revisor, no relógio parado dos testes: a
+  ordem das operações decide, seção 68.1); a compra nova confere com a arroba de hoje.
 - `Config.normalizarParametrosArroba` é a regra única da gravação e da conferência (a arroba sem valor válido vale 15 kg; o rendimento
   fora de 0 a 100 fica vazio).
 
@@ -6441,6 +6458,17 @@ patrimônio) e exige uma linha só, sem rolagem horizontal da página.
   (`PERIODO:PASTOS_SEM_AVISO`; com a política IGNORA, contado) e no retrato do fechado do cadastro (`PERIODO:CADASTRO_SEM_AVISO`); no
   `oraculoPeriodo`, a posse e a área do pasto e a cria de mãe conhecida justificam o aviso; o rateio desatualizado do modelo pelos dias de
   cada passagem.
+- **A arroba mexida à mão** (achados 1 a 3, nas retomadas finais; `oraculoArrobaMexida`): logo depois de toda venda que passa a valer no
+  passo (o registro ou a conclusão da importação), a sonda muda na planilha o `parametros_arroba` dela — o valor (a arroba dobrada) ou a
+  forma (a arroba em texto, o rendimento 0), pela soma dos códigos do `event_id` —, confere que a verificação acusa a venda (COPIAS, ERRO;
+  `ARROBA:MEXIDA_SEM_ACHADO`) e que, com a forma errada, a margem por arroba do animal vendido com o peso na venda fica sem valor com o
+  motivo da edição à mão (`ARROBA:MEXIDA_MARGEM`), e devolve a célula (a verificação de novo sem o achado: `ARROBA:MEXIDA_VOLTOU`). Na
+  metade das vendas (pela paridade da mesma soma), muda também a arroba da aba CONFIGURACOES à mão, fora da trilha (mais 1 kg), e confere
+  que nenhuma venda é acusada (`ARROBA:CONFIG_MEXIDA`), devolvendo a célula. Conferidas contra o código de antes de cada conserto: a sonda
+  da venda falha no `9d658f0` (as 6 sementes de 13569000 a 13569005: 5 com `ARROBA:MEXIDA_SEM_ACHADO`; a 13569001, antes, com o
+  `PERIODO:PASTOS_SEM_AVISO` da transferência retroativa do achado 6) e sem o conserto da frase da margem
+  (`ARROBA:MEXIDA_MARGEM`, semente 13569003); a da aba CONFIGURACOES falha no código de antes do conserto do trecho da trilha (4 das
+  mesmas 6 sementes, `ARROBA:CONFIG_MEXIDA`: "… eram 16 kg e 50% (mexido à mão)" para a venda certa de 15 kg) e passa no final.
 - **O rateio antigo no gerador** (achado 9, na retomada): num gerador à parte (`r7`, a semente com outra máscara: as sequências das
   sementes anteriores não mudam), logo depois de um rateio por dias aceito (o registro ou a correção; fora o escopo CATEGORIA, cuja conta
   o modelo não sabe), em 30% das vezes a composição sai do payload na planilha (`apagarComposicao`, a edição à mão que a integridade

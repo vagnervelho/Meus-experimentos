@@ -2120,9 +2120,10 @@ var AuditService = (function () {
     var porId = function (id) { return vazio_(id) ? null : cru ? cru.cruPorId('EVENTOS', id) : repo.porId('EVENTOS', id); };
     var comTrilha = repo.carregada('AUDITORIA') && repo.carregada('CONFIGURACOES');
     var memo = {};
-    var doInstante = function (instante) {
-      if (!(instante in memo)) memo[instante] = Config.parametrosArrobaNoInstante(repo, instante);
-      return memo[instante];
+    var doInstante = function (instante, opId) {
+      var chave = instante + '|' + (opId || '');
+      if (!(chave in memo)) memo[chave] = Config.parametrosArrobaNoInstante(repo, instante, opId);
+      return memo[chave];
     };
     var pjDe = function (ev) { return ev && ev.payload_json && typeof ev.payload_json === 'object' ? ev.payload_json : null; };
     eventos.forEach(function (ev) {
@@ -2138,7 +2139,7 @@ var AuditService = (function () {
       var k = JSON.stringify(gravado);
       if (comTrilha) {
         var raiz = Correcao.primeiroDaCadeia(porId, ev);
-        var possiveis = raiz && !vazio_(raiz.created_at) ? doInstante(raiz.created_at) : null;
+        var possiveis = raiz && !vazio_(raiz.created_at) ? doInstante(raiz.created_at, raiz.op_id) : null;
         if (possiveis && possiveis.length && !possiveis.some(function (p) { return JSON.stringify(p) === k; })) {
           var certo = possiveis[possiveis.length - 1];
           achado('VALOR', 'guarda ' + textoDosParametros_(gravado) + ', e os parâmetros no dia do registro (' + br_(diaNoFuso_(tx, raiz.created_at) || String(raiz.created_at).slice(0, 10)) + ') eram ' + textoDosParametros_(certo).replace(/^a arroba de /, '').replace(' e o rendimento padrão de ', ' e ').replace(' e o rendimento padrão sem valor', ' e o rendimento sem valor') + ' (mexido à mão).');

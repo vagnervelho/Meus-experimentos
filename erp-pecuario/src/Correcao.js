@@ -448,7 +448,7 @@ var Correcao = (function () {
     if (x && typeof x === 'object' && typeof x.arroba_kg === 'number') return { v: { arroba_kg: x.arroba_kg, rendimento_padrao_pct: typeof x.rendimento_padrao_pct === 'number' ? x.rendimento_padrao_pct : null } };
     var porId = function (id) { return c.cru ? c.cru.cruPorId('EVENTOS', id) : c.repo.porId('EVENTOS', id); };
     var raiz = primeiroDaCadeia(porId, c.original);
-    var possiveis = raiz && !vazio_(raiz.created_at) ? Config.parametrosArrobaNoInstante(c.repo, raiz.created_at) : null;
+    var possiveis = raiz && !vazio_(raiz.created_at) ? Config.parametrosArrobaNoInstante(c.repo, raiz.created_at, raiz.op_id) : null;
     return possiveis && possiveis.length ? { v: possiveis[possiveis.length - 1], reconstruido: true } : null;
   }
   /** As linhas do original por tabela; o rateio dele lido cru (um re-rateio posterior o deixa de valer, e ele continua sendo dele). */

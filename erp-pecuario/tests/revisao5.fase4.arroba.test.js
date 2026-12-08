@@ -159,16 +159,61 @@ test('achado 14: a venda gravada antes de guardar os parâmetros, corrigida sem 
   assert.deepEqual(payload(s, outro).parametros_arroba, { arroba_kg: 15, rendimento_padrao_pct: 50 });
 });
 
-test('achado 14: o parâmetro mudado no mesmo instante da venda (o mesmo comando-relógio) aceita o valor de antes e o de depois; o mudado depois, só o do registro', () => {
-  const { s, v2 } = vendas();
-  // A mudança no mesmo instante do registro da venda (12/06, 15h): os dois valores valem para a verificação.
+test('achado 14: o parâmetro mudado no mesmo instante da venda (o mesmo relógio), mas depois dela, não vale para ela: a ordem das operações decide — a verificação acusa o valor de depois, e a correção da venda antiga sem mudança grava o de antes', () => {
+  const { s, v1, v2 } = vendas();
+  // A mudança no mesmo instante do registro das vendas (12/06, 15h), pelo comando seguinte (OPERACOES, na ordem da planilha).
   s.ok('config.salvar', { valores: { arroba_kg: '16' }, justificativa: 'Mesmo instante' }, FECHADO);
+  assert.equal(s.tabela('EVENTOS').find((e) => e.event_id === v2).created_at, s.tabela('AUDITORIA').filter((l) => l.entidade === 'CONFIGURACOES' && l.entity_id === 'arroba_kg').pop().timestamp, 'o mesmo instante');
   const pj = payload(s, v2);
+  assert.deepEqual(pj.parametros_arroba, { arroba_kg: 15, rendimento_padrao_pct: 50 });
+  assert.deepEqual(errosCopias(s), []);
   pj.parametros_arroba.arroba_kg = 16;
   gravarPayload(s, v2, pj);
-  assert.deepEqual(errosCopias(s), [], 'no mesmo instante, a ordem dos dois comandos não se sabe pela planilha');
+  const erros = errosCopias(s);
+  assert.equal(erros.length, 1, 'a arroba de 16 kg veio depois da venda, no mesmo instante');
+  assert.match(erros[0], /guarda a arroba de 16 kg e o rendimento padrão de 50%, e os parâmetros no dia do registro \(12\/06\/2027\) eram 15 kg e 50%/);
   pj.parametros_arroba.arroba_kg = 17;
   gravarPayload(s, v2, pj);
+  assert.equal(errosCopias(s).length, 1);
+  pj.parametros_arroba.arroba_kg = 15;
+  gravarPayload(s, v2, pj);
+  assert.deepEqual(errosCopias(s), []);
+  // A venda antiga (sem os parâmetros) do mesmo instante, corrigida sem mudança no dia seguinte: os de antes da mudança.
+  const pj1 = payload(s, v1);
+  delete pj1.parametros_arroba;
+  gravarPayload(s, v1, pj1);
+  s.hoje('2027-06-13');
+  const novo = s.ok('evento.corrigir', { event_id: v1, justificativa: 'Calcular a margem', mudanca: { campos: {} } }, FECHADO).event_id;
+  assert.deepEqual(payload(s, novo).parametros_arroba, { arroba_kg: 15, rendimento_padrao_pct: 50 }, 'os do registro, não os do comando seguinte no mesmo instante');
+});
+
+test('achados 1 a 3 (o parâmetro mexido à mão em CONFIGURACOES, fora da trilha): a venda certa não é acusada nem tem a correção recusada — antes da edição, a arroba da trilha; depois, a da aba', () => {
+  const { s, v2 } = vendas();
+  s.hoje('2027-06-20');
+  // O dono muda a arroba direto na planilha (sem config.salvar: nenhuma linha de AUDITORIA).
+  s.editar('CONFIGURACOES', 'arroba_kg', 'valor', '16');
+  assert.deepEqual(errosCopias(s), [], 'a venda de 12/06 guarda a arroba da trilha (15 kg), que valia antes da edição sem data');
+  const comp = s.tabela('PARCEIROS').find((p) => p.nome === 'Comp').partner_id;
+  const g = { brinco: 'M9', sexo: 'M', castrado: true, reprodutor: false, idade_meses: 20, valor_individual: 300000 };
+  const forn = s.tabela('PARCEIROS').find((p) => p.nome === 'Forn').partner_id;
+  const cp = s.ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2027-06-20', partner_id: forn, pasto_destino_id: S.PASTOS.A, modalidade: 'CABECA', valor_animais: 300000 }, animais: [g], parcelas: [{ data_vencimento: '2027-06-20' }] });
+  const v3 = s.ok('evento.registrar', { tipo: 'VENDA', campos: { event_date: '2027-06-20', partner_id: comp, finalidade: 'ABATE', modalidade: 'ARROBA', base_peso: 'CARCACA', preco_unitario: 30000, valor_bruto: 540000 }, animais: [{ animal_id: cp.animais[0].animal_id, peso_carcaca_kg: 288 }], parcelas: [{ data_vencimento: '2027-06-20' }] }).event_id;
+  assert.deepEqual(payload(s, v3).parametros_arroba, { arroba_kg: 16, rendimento_padrao_pct: 50 }, 'a venda nova guarda a arroba da aba');
+  assert.deepEqual(errosCopias(s), []);
+  s.hoje('2027-06-25');
+  const n2 = s.ok('evento.corrigir', { event_id: v2, justificativa: 'Só a GTA', mudanca: { campos: { gta_numero: 'GTA-1' } } }, FECHADO).event_id;
+  assert.deepEqual(payload(s, n2).parametros_arroba, { arroba_kg: 15, rendimento_padrao_pct: 50 });
+  const n3 = s.ok('evento.corrigir', { event_id: v3, justificativa: 'Só a GTA', mudanca: { campos: { gta_numero: 'GTA-2' } } }, FECHADO).event_id;
+  assert.deepEqual(payload(s, n3).parametros_arroba, { arroba_kg: 16, rendimento_padrao_pct: 50 });
+  // A arroba mudada depois pela tela (16 → 17, com a trilha): a edição sem data fica entre o começo e essa mudança — as duas vendas
+  // continuam certas, e a venda de depois guarda 17.
+  s.hoje('2027-06-28');
+  s.ok('config.salvar', { valores: { arroba_kg: '17' }, justificativa: 'Novo padrão' }, FECHADO);
+  assert.deepEqual(errosCopias(s), []);
+  // A venda mexida à mão para um valor que nunca valeu continua acusada.
+  const pj = payload(s, n2);
+  pj.parametros_arroba.arroba_kg = 30;
+  gravarPayload(s, n2, pj);
   assert.equal(errosCopias(s).length, 1);
 });
 
@@ -193,4 +238,17 @@ test('achado 16: a correção só da nota fiscal da compra por arroba confere a 
   const nova = s.api('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2027-03-08', partner_id: forn, pasto_destino_id: S.PASTOS.A, modalidade: 'ARROBA', base_peso: 'VIVO', rendimento_carcaca_pct: 50, rendimento_tipo: 'NEGOCIADO', preco_unitario: 30000, valor_animais: 800000 }, animais: [g('C3'), g('C4')], parcelas: [{ data_vencimento: '2027-03-08' }] }, []);
   assert.equal(nova.ok, false);
   assert.ok((nova.error.details || []).some((d) => d.codigo === 'VALOR_DIVERGENTE' && /R\$ 7\.500,00/.test(d.mensagem)), JSON.stringify(nova.error).slice(0, 600));
+});
+
+test('achado 16 (o roteiro do revisor): a arroba mudada logo depois da compra, no mesmo instante do relógio, não vale para ela (a ordem das operações decide): a correção só da nota fiscal confere com 15 kg, sem VALOR_DIVERGENTE', () => {
+  const s = C.montar('2027-03-01');
+  const forn = s.ok('parceiro.salvar', { campos: { nome: 'Forn', tipos: 'FORNECEDOR' } }).partner_id;
+  const g = (b) => ({ brinco: b, sexo: 'M', castrado: true, reprodutor: false, idade_meses: 20, peso: 400 });
+  const cp = s.ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2027-03-01', partner_id: forn, pasto_destino_id: S.PASTOS.A, modalidade: 'ARROBA', base_peso: 'VIVO', rendimento_carcaca_pct: 50, rendimento_tipo: 'NEGOCIADO', preco_unitario: 30000, valor_animais: 800000 }, animais: [g('C1'), g('C2')], parcelas: [{ data_vencimento: '2027-03-01' }] }, []);
+  // O mesmo instante (01/03, 15h): o dono muda a arroba no comando seguinte.
+  s.ok('config.salvar', { valores: { arroba_kg: '16' }, justificativa: 'Novo padrão' });
+  s.hoje('2027-03-05');
+  const r = s.api('evento.corrigir', { event_id: cp.event_id, justificativa: 'Nota fiscal', mudanca: { campos: { nota_fiscal: 'NF-1' } } }, []);
+  assert.equal(r.ok, true, 'sem aviso novo: ' + String(JSON.stringify(r.error)).slice(0, 600));
+  C.semErro(s, 'a correção da compra');
 });
