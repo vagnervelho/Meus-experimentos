@@ -471,6 +471,42 @@ const CASOS = [
       });
     },
   },
+  {
+    // Semente 13620147 da leva da etapa da cota (CORRECAO:B1:RECUSA:COMPRA, no sistema; já acontecia no código de antes da etapa): o
+    // animal HISTORICO (lá, comprado numa importação com data antes do marco zero; aqui, nascido antes dele) volta ao rebanho por uma
+    // compra e depois é transferido. A correção sem mudança da compra era recusada com "animal não encontrado": sem o original, a
+    // projeção do animal tem só a linha histórica e a transferência, sem entrada nenhuma desde o marco zero, e sai ANULADO. Na correção
+    // de uma volta, a situação sem o original não decide (RN-045); a linha do tempo final, com o substituto, decide — e a correção para
+    // depois da transferência continua recusada por ela.
+    nome: 'compra de volta do animal HISTORICO com a transferência depois: a correção sem mudança é aceita; para depois da transferência, FORA_DO_REBANHO',
+    comandos: [
+      passo(0, 'evento.registrar', { tipo: 'NASCIMENTO', campos: { event_date: '2025-12-29', pasto_destino_id: '@p:D', tipo_parto: 'NORMAL' }, animais: [{ animal_id: '@b:3' }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'M', brinco: '210' }] }),
+      passo(1, 'evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2026-04-20', partner_id: '@f:fornecedor', valor_animais: 250000, pasto_destino_id: '@p:A', modalidade: 'CABECA', preco_unitario: 250000 }, animais: [{ animal_id: '@0.a0' }], parcelas: [{ data_vencimento: '2026-05-20' }] }),
+      passo(2, 'evento.registrar', { tipo: 'TRANSFERENCIA', campos: { event_date: '2026-06-21', pasto_origem_id: '@p:A', pasto_destino_id: '@p:B' }, animais: [{ animal_id: '@0.a0' }] }),
+    ],
+    esperado: { 0: 'OK', 1: 'OK', 2: 'OK' },
+    depois: (sis) => {
+      const id = sis.uuid.get('@0.a0');
+      const animal = () => F.tabelas(sis).ANIMAIS.find((a) => a.animal_id === id);
+      const ext = (c) => ({ idempotencyKey: 'volta-historico-' + c, avisosAceitos: AVISOS });
+      const eid = sis.uuid.get('@1.e0');
+      const ob = sis.api('evento.obter', { event_id: eid });
+      assert.equal(ob.ok, true, JSON.stringify(ob.error));
+      const dados = Object.assign(JSON.parse(JSON.stringify(ob.data.correcao)), { event_id: eid, justificativa: 'Conferido de novo' });
+      delete dados.criados;
+      const c = sis.api('evento.corrigir', dados, ext('sem-mudanca'));
+      assert.equal(c.ok, true, JSON.stringify(c.error));
+      const a = animal();
+      assert.deepEqual([a.situacao_cadastral, a.pasto_atual_id, a.data_entrada, a.custo_aquisicao], ['ATIVO', sis.uuid.get('@p:B'), '2026-04-20', 250000]);
+      assert.deepEqual(F.oraculoGlobal(sis, F.estado(F.tabelas(sis)), []).map((f) => f.assinatura + ': ' + f.mensagem), [], 'integridade, projeção e as três visões depois da correção');
+      // A linha do tempo final ainda decide: a compra para depois da transferência deixaria a transferência fora do rebanho.
+      const tarde = Object.assign({}, dados, { event_id: c.data.event_id, campos: Object.assign({}, dados.campos, { event_date: '2026-07-01' }), parcelas: [{ data_vencimento: '2026-07-31' }] });
+      const r = sis.api('evento.corrigir', tarde, ext('depois-da-transferencia'));
+      assert.equal(r.ok, false, 'a compra para depois da transferência');
+      assert.deepEqual(r.error.details.map((d) => [d.codigo, d.conflito && d.conflito.event_id]), [['FORA_DO_REBANHO', sis.uuid.get('@2.e0')]]);
+      assert.equal(animal().situacao_cadastral, 'ATIVO');
+    },
+  },
 ];
 
 CASOS.forEach((caso) => {

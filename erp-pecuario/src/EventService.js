@@ -670,7 +670,13 @@ var EventService = (function () {
     apontarExistente_(m, it);
     camposDoItem_(m, it, defs, Object.keys(d).reduce(function (o, k) { if (aceitos.indexOf(k) >= 0) o[k] = d[k]; return o; }, {}));
     outros.forEach(function (k) { erroItem_(m, it, k, 'CAMPO_NAO_SE_APLICA', 'na volta de um animal já cadastrado não se informa "' + k + '": corrija o cadastro por "Corrigir dados do animal".'); });
-    var e = existente_(m, d.animal_id);
+    // Na correção de uma volta, a situação de hoje sem o original não diz nada (a morte ou a venda posterior viram a
+    // "última saída"; o movimento posterior de um animal que só o original pôs de volta, como a transferência do animal
+    // HISTORICO recomprado, o deixa ANULADO): a linha do tempo final, com o substituto no lugar do original, decide
+    // (RN-045). Por isso, na correção, o animal do original só não vale se não existe ou ficou PENDENTE.
+    var doOriginal = !!ctxEv.original && !!m.afetados[d.animal_id];
+    var e = doOriginal ? estado_(m, d.animal_id) : existente_(m, d.animal_id);
+    if (e && e.situacao_cadastral === 'PENDENTE') e = null;
     it.animal_id = d.animal_id;
     it.publico = true;
     if (!e) { erroItem_(m, it, 'animal_id', 'NAO_ENCONTRADO', 'animal não encontrado.'); return; }
@@ -679,9 +685,6 @@ var EventService = (function () {
     // Compra histórica (antes do marco zero) de animal já cadastrado: registro informativo, validado só contra o
     // nascimento e a chegada declarada (04, seção 6); a situação de hoje não conta.
     var hist = ctxEv.ev.pre_marco_zero === true;
-    // Na correção de uma volta, a situação de hoje sem o original não diz nada (a morte ou a venda posterior viram a
-    // "última saída"): a linha do tempo final, com o substituto no lugar do original, decide (RN-045).
-    var doOriginal = !!ctxEv.original && !!m.afetados[d.animal_id];
     if (e.situacao_cadastral === 'ATIVO' && !hist && !doOriginal) { erroItem_(m, it, 'animal_id', 'JA_NO_REBANHO', 'o animal já está no rebanho.'); return; }
     if (e.situacao_cadastral === 'MORTO' && !hist && !doOriginal) { erroItem_(m, it, 'animal_id', 'ANIMAL_MORTO', 'o animal morreu em ' + br_(e.data_saida) + ' e não pode voltar ao rebanho.'); return; }
     if (e.situacao_cadastral === 'EXTERNO') { erroItem_(m, it, 'animal_id', 'ANIMAL_EXTERNO', 'animal de referência (touro de sêmen, progenitor de outra fazenda) não entra no rebanho: ele é só um cadastro de referência. Se ele chegou à fazenda, lance a entrada como animal novo.'); return; }
