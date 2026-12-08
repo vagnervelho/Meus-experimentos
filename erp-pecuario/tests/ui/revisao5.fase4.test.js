@@ -21,7 +21,8 @@ test('achado 13, a 1280 px na base de demonstração: nenhuma célula de dinheir
   try {
     const quebradas = [];
     let total = 0;
-    for (const r of ['financeiro/lancamentos', 'financeiro/titulos', 'financeiro/fluxo', 'financeiro/resultado', 'financeiro/custos/pastos', 'financeiro/fechamento', 'financeiro/patrimonio']) {
+    // Revisão da Fase 4, rodada 6, achado 7: também o custo por animal (a coluna da margem com o motivo do servidor).
+    for (const r of ['financeiro/lancamentos', 'financeiro/titulos', 'financeiro/fluxo', 'financeiro/resultado', 'financeiro/custos', 'financeiro/custos/pastos', 'financeiro/fechamento', 'financeiro/patrimonio']) {
       await A.ir(a.page, r, null);
       await A.esperarServidor(a.page);
       await a.page.waitForTimeout(300);

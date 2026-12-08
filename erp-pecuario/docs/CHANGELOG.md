@@ -3428,3 +3428,38 @@ exceeded". Detalhe em `docs/CONTRATOS.md`, seção 69.
   testes, 1.145 passaram, 0 falharam (2.048,5 s; o teste aleatório de sementes fixas: 46 × 60 passos, 1.773 aceitos, 782 recusados, 0
   falhas). `npm run ui:check`: 267 testes, 267 passaram, 0 falharam (755,9 s). O primeiro `npm test` depois dos consertos (1.145 testes,
   1.144 passaram) pegou o teste do fake que ainda esperava a hipótese refutada da coerção; a execução registrada aqui é a seguinte.
+
+## 08/12/2026 — Fase 4, conserto da revisão, rodada 6 (convergência)
+
+7 achados (nenhum alto, 5 médios e 2 baixos; o 3 e o 5 são o mesmo, de duas lentes): **7 CORRIGIDOS**, nenhum refutado nem adiado.
+Detalhe em `docs/CONTRATOS.md`, seção 70.
+
+- **O rateio antigo do escopo CATEGORIA** (achado 1; 70.1): o rateio por dias sem a composição contava os dias pela categoria de hoje (as
+  faixas de idade não têm data de início), e mudar a faixa mudava o custo e o resultado de quem saiu num mês fechado sem o aviso. Agora
+  ele conta os dias de presença no rebanho; a categoria de hoje não entra em conta nenhuma do rateio gravado.
+- **Cada dia de um trecho da composição na passagem que o tem em D** (achado 2; 70.2): a morte descoberta depois e a venda corrigida
+  para antes deixavam na passagem encerrada o aluguel dos dias depois da saída quando o rateio tinha a composição; agora esses dias ficam
+  sem alocar, como no rateio sem a composição — os mesmos fatos dão o mesmo número com e sem ela. Expectativa mudada de propósito:
+  `tests/revisao4.fase4.rateio.test.js`, "achado 3: as duas datas corrigidas…" (os dias 20 a 22/07, fora do rebanho em D, sem alocar).
+- **O detalhe do lançamento** (achados 3 e 5; 70.3): a coluna do valor de cada animal é "No custo do animal em <data>" (o alocado em D,
+  que soma o "Distribuído"); com parte fora do rebanho, "Pelo rateio" e "Sem alocar (fora do rebanho)" ao lado. A frase da rodada 5 ("o
+  detalhe do lançamento mostra, por animal, o alocado hoje e o sem alocar") passou a ser verdade na tela.
+- **O custo do animal numa data** (achado 4; 70.4): na lista "Custo por animal" numa data passada, o toque abre o custo do animal naquela
+  data e naquela passagem (tela nova `financeiro/custos/animal/<id>/<data>/<entrada>`, os números da linha e os lançamentos com o
+  critério), com a ficha (valores de hoje) a um toque; `financeiro.custosAnimal` com `animal_id` aceita `entrada` (a passagem pedida).
+  Expectativas mudadas de propósito: `tests/ui/fase4.custos.test.js` e `tests/ui/revisao4.fase4.test.js` (o toque leva ao custo na data,
+  e dali à ficha).
+- **A espera da cota nas consultas** (achado 6; 70.5): as telas de consulta e o carregamento da tela sob demanda mostram "O Google limitou
+  o ritmo; tentando de novo em 10 s (1 de 3)…" numa faixa do sistema enquanto esperam; esgotadas as tentativas, a mensagem é a da consulta
+  ("… é só uma consulta, nada foi gravado."), sem falar em formulário. CONTRATOS 69.5 corrigido.
+- **O motivo do "—" na coluna numérica** (achado 7; 70.6): `UI.semValor` põe a frase do servidor embaixo do traço, quebrando em linhas; a
+  margem por arroba (custo por animal) e o GMD do lote (Pesagens) não esticam mais a tabela; o valor em dinheiro continua numa linha só.
+  O teste de largura da rodada 5 passou a medir também o custo por animal.
+- **O teste aleatório** (70.7): o modelo reparte os trechos da composição dia a dia (`diasDoTrechoModelo`); o gerador do rateio antigo
+  passou a incluir o escopo CATEGORIA, e os oráculos do cadastro (números em D e período fechado) passam pelo caminho do achado 1.
+- Testes novos, cada um escrito antes do conserto: `tests/revisao6.fase4.rateio.test.js` (10 de Node: 7 falham numa cópia do código de
+  antes da rodada, o `8271439`; os outros 3 são o roteiro do achado 2 no rateio sem a composição, que o código de antes já fazia certo e
+  que o conserto tinha de igualar) e `tests/ui/revisao6.fase4.test.js` (9 de navegador: os 9 falham no `8271439` e passam no final).
+- Nenhuma rota nova de servidor (78), nenhum tipo de evento, coluna nem campo de payload novo; um parâmetro opcional (`entrada`) e uma tela
+  do cliente. `docs/fase-0/` não mudou. Nesta retomada, nenhum commit nem push (o `bea21d3`, "salva trabalho em andamento", é o ponto de
+  retomada salvo antes dela).

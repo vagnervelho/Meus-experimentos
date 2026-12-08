@@ -4756,11 +4756,11 @@ bloco H usava "competência ≥ a entrada atual": o arrendamento de junho (compe
 | `alocacoesEm(fx, D, so?)` | `{animal_id: [{l, r, a, passagem}]}`: as alocações dos lançamentos com competência até D (os do histórico também) pelo rateio que vale em D, cada uma com a passagem (`passagemNaLista`) |
 | `contas(p, itens, D, venda)` | As contas de uma passagem em D: `aquisicao` (Σ AQUISICAO_ANIMAIS; sem alocação, 0 no nascido e `null` — desconhecido, nunca zero — nos demais), `aquisicao_origem` (a regra da projeção: NEGOCIADO, NAO_SE_APLICA, ABERTURA_INFORMADA/ESTIMADA pelo lançamento do próprio rebanho inicial, DESCONHECIDO), `sanitario`, `alimentacao` (inclui a manutenção e o arrendamento de pasto), `reproducao`, `outros`, `adicionais` (reprodução + outros), `custeio`, `custo_acumulado` (aquisição + custeio; null sem aquisição), `receitas` (RECEITA_VENDA_ANIMAIS + OUTRA_RECEITA), `despesas_venda`, `por_natureza`, `dias` ([entrada, saída) com a saída até D; aberta, o dia D conta), `fechada`, `custo_diario` ({valor = custeio ÷ dias, em centavos, metade para longe do zero; motivo}), `resultado` ({valor, motivo, mensagem?}: só com a passagem fechada em D e o custo de aquisição conhecido — receita − despesas de venda − aquisição − custeio; o morto, −custo acumulado), `margem_arroba` ({valor = resultado ÷ arrobas, arrobas (2 casas), estimado, base, motivo, mensagem?}: só com a passagem fechada em D e o peso do animal na venda; sem carcaça e sem rendimento na venda, as arrobas pelo peso vivo da linha × `rendimento_carcaca_padrao_pct`, estimadas, base `VIVO_PADRAO` — seção 66.4; sem peso, DADOS_INSUFICIENTES com a frase) |
 | `arrobasNaVenda(repo, p, arrobaKg)` | As arrobas do animal na venda que fechou a passagem: o peso de carcaça da linha ÷ `arroba_kg` (CARCACA, apurado) ou o peso vivo da linha × o rendimento da venda ÷ `arroba_kg` (VIVO, estimado salvo o rendimento APURADO); sem peso na linha, null |
-| `doAnimal(fx, id, D, venda)` | `{passagem, contas, lancamentos (todas as alocações do animal até D, com `passagem_atual`, a conta, a classe, o critério, a base, o rateio que vale e a data dele), anteriores}` |
+| `doAnimal(fx, id, D, venda, alocs?, passagem?)` | `{passagem, contas, lancamentos (todas as alocações do animal até D, com `passagem_atual`, a conta, a classe, o critério, a base, o rateio que vale e a data dele), anteriores, sem_passagem}`; `passagem` (uma de `passagens(fx, id, D)`) no lugar da de D: as contas e o `passagem_atual` são os dela (seção 70.4) |
 | `blocoFicha(tx, L, animal)` | O bloco H (hoje): a mesma conta, com os campos de antes (seção 26) e `classes`, `dias`, `custo_diario`, `margem_arroba`, `saida`, `historica` |
 | `listaAnimais(tx, L, fx, D, de, filtros)` | Uma linha por passagem aberta em D ou fechada em [de, D] (o animal que saiu e voltou tem uma linha por passagem), do marco zero em diante: `{chave (animal + dia da entrada: estável na correção), animal_id, codigo_interno, brinco, sexo, categoria, pasture_id, pasto_nome, property_id, situacao (NO_REBANHO, VENDIDO, MORTO, DESCARTADO, BAIXADO_AJUSTE), data_referencia, entrada {data, tipo}, saida {data, tipo} | null, …as contas}` — o brinco, a categoria e o pasto do animal na data de referência (D aberta; o dia da saída fechada: o pasto de antes da saída). `totais` (cada coluna; o resultado só das linhas que o têm; `aquisicao` e `custo_acumulado` como indicadores `{valor (null — DADOS_INSUFICIENTES — sem nenhuma linha com custo de aquisição conhecido), motivo, n, sem, parcial, mensagem}`, o custo acumulado com a `aquisicao` e o `custeio` que ele soma, só das linhas com aquisição: seção 64.5; `parciais`: quem saiu sem custo de aquisição), `custeio_nao_alocado` do período, `parcial` ("Parcial: N cabeças saíram sem custo de aquisição conhecido", 07, seção 6). D antes do marco zero → `motivo` ANTERIOR_AO_MARCO_ZERO; sem marco zero → DADOS_INSUFICIENTES; `de` antes do marco zero começa nele (`antes_do_marco_zero`) |
 | `listaPastos(tx, L, fx, de, ate)` | Por pasto (os com custo ou animal no período e os ativos): `{pasture_id, nome, identificacao, property_id, status, posse, arrendador_id, arrendador_nome, area_hectares, custo (a parte da competência no período dos lançamentos de CUSTEIO com o pasto, 07, 1.1), alocado e nao_alocado (o que não foi alocado pelo rateio que vale em `ate`, na mesma competência do lançamento: alocado + não alocado = custo, sem criar nem perder centavo), animais_dia (07, 3.3: [entrada, saída), `Timeline.diasPermanencia`), custo_ha {valor, motivo}, custo_animal_dia {valor, motivo}, contas [{conta_id, codigo, nome, valor}], lancamentos [{financial_id, event_id, descricao, conta_nome, data_competencia, competencia_inicio, competencia_fim, valor_lancamento, valor_periodo, alocado_periodo, nao_alocado_periodo, alocado_lancamento, criterio, rateio_data}]}`; `por_posse` (PROPRIO, ARRENDADO: pastos, custo, alocado, não alocado, animais-dia, custo por animal-dia), `total`, `custeio_sem_pasto` (o custeio do período sem pasto) e `animais_dia_total` |
-| `consulta(dados)` / `custosAnimal(ctx, dados)` | A rota. dados: `{visao? (ANIMAIS — padrão — \| PASTOS), animal_id?, data? (D; padrão hoje), de? (padrão 1º de janeiro do ano de D), situacao? (TODOS — padrão —, NO_REBANHO, SAIRAM), sexo?, pasture_id?, property_id?, category_id?, busca? (brinco ou código)}`. Com `animal_id`: `{visao: 'ANIMAL', data, animal_id, codigo_interno, historica, animal (a linha da passagem em D) \| null, motivo, mensagem, lancamentos, anteriores}`. Recusas: data inválida → `FORMATO_INVALIDO`; futura → `DATA_FUTURA`; `de` depois de D → `PERIODO_INVERTIDO`; visão, situação ou sexo fora da lista → `VALOR_FORA_DA_LISTA`; animal (ou de fora do rebanho), pasto, propriedade ou categoria inexistente → `NOT_FOUND` |
+| `consulta(dados)` / `custosAnimal(ctx, dados)` | A rota. dados: `{visao? (ANIMAIS — padrão — \| PASTOS), animal_id?, entrada? (com `animal_id`: o dia em que começou a passagem pedida — a linha da lista de uma passagem fechada de quem voltou; padrão, a passagem em D; seção 70.4), data? (D; padrão hoje), de? (padrão 1º de janeiro do ano de D), situacao? (TODOS — padrão —, NO_REBANHO, SAIRAM), sexo?, pasture_id?, property_id?, category_id?, busca? (brinco ou código)}`. Com `animal_id`: `{visao: 'ANIMAL', data, animal_id, codigo_interno, historica, animal (a linha da passagem em D, ou da pedida em `entrada`: a mesma da lista) \| null, motivo, mensagem, lancamentos, anteriores, sem_passagem}`. Recusas: data ou `entrada` inválida → `FORMATO_INVALIDO`; `entrada` sem passagem que começou nela até D → `NOT_FOUND`; futura → `DATA_FUTURA`; `de` depois de D → `PERIODO_INVERTIDO`; visão, situação ou sexo fora da lista → `VALOR_FORA_DA_LISTA`; animal (ou de fora do rebanho), pasto, propriedade ou categoria inexistente → `NOT_FOUND` |
 
 O custo por pasto são os lançamentos de custeio com o pasto (o relatório 15: "FINANCEIRO com `pasture_id`, alocações"; a manutenção,
 o arrendamento), por inteiro para o seu pasto (desenho-base 16.10); o custo que chega aos animais por rateio é o do custo por animal.
@@ -4804,7 +4804,8 @@ do resultado), os estoques no custo (rebanho e insumos), a **conciliação linha
 e a identidade acumulada termo a termo) e, no mês, o que o compõe (os lançamentos e os animais, com o link). **Custos**
 (`financeiro/custos` e `financeiro/custos/pastos`): por animal (a data, o início do período, a situação, o pasto, a categoria, o
 sexo e a busca; os totais, o custeio não alocado, o parcial; a tabela com a aquisição, o sanitário, a alimentação, os adicionais, o
-acumulado, o custeio por dia, a receita, as despesas de venda, o resultado e a margem por arroba, com o link para a ficha) e por
+acumulado, o custeio por dia, a receita, as despesas de venda, o resultado e a margem por arroba; o toque no animal abre o custo dele
+na data e na passagem da linha, `financeiro/custos/animal/<id>/<data>/<entrada>`, com a ficha a um toque: seção 70.4) e por
 pasto (de, até; os totais por posse e o custeio sem pasto; a tabela com a posse e o arrendador, a área, o custo, o alocado, o sem
 alocar, os animais-dia, o R$/ha e o R$/animal-dia; os lançamentos dos pastos com o link para o detalhe, onde se rateia de novo). O
 **bloco H** da ficha mostra as classes do custeio, os dias e o custeio por dia e a margem por arroba, e leva ao custo de todos. Todo
@@ -6149,16 +6150,16 @@ A regra única das partes de uma alocação entre as passagens do animal em D (o
 das três visões, `Conciliacao.alocadasEm`: o custeio não alocado, o demonstrativo, o custo por pasto, o sanitário e a lista dos
 lançamentos numa data):
 
-- **O rateio por dias com a composição** (`partesPorDias`): cada trecho gravado vai para a passagem em D em que começou
-  (`passagemDoTrecho_`); o trecho que começa antes da primeira passagem (a entrada corrigida para depois dele) vai para a primeira; o que
-  começa num intervalo entre passagens vai para a passagem seguinte que começa dentro dos dias dele (a volta corrigida alguns dias para
-  depois) e, sem ela, fica **sem passagem** (`passagem` null): é custeio não alocado de D, como a alocação de quem não tinha passagem em
+- **O rateio por dias com a composição** (`partesPorDias`): na rodada 4, cada trecho gravado ia inteiro para a passagem em D em que
+  começou (`passagemDoTrecho_`); desde a rodada 6 (seção 70.2, `diasDoTrecho_`), cada **dia** de cada trecho vai para a passagem que o tem
+  em D, e o dia fora de toda passagem em D (antes da primeira entrada; depois de uma saída e antes da próxima entrada) fica **sem
+  passagem** (`passagem` null): é custeio não alocado de D, como a alocação de quem não tinha passagem em
   D (seção 64, achado 8). Antes, ia para a passagem de `passagemNaLista` — a vendida —, e o estorno da volta, a volta corrigida para
   depois do período ou a volta que em D ainda não aconteceu (o rateio datado dentro do período) davam à passagem encerrada o aluguel de
   dias em que o animal não estava na fazenda e mudavam o resultado de uma venda de mês fechado sem o aviso. Com uma passagem só, o
   mesmo (antes, a alocação inteira ia para ela). O repartir pelo maior resto põe a parte sem passagem num balde à parte (por último no
   desempate), sem criar nem perder centavo. O rateio gravado antes da composição continua com os dias recontados em D (a regra da
-  rodada 2).
+  rodada 2; no escopo CATEGORIA, desde a rodada 6, os dias de presença no rebanho: seção 70.1).
 - **A alocação de um dia só** (a data-base do rateio, a competência do lançamento): não vai para a passagem que se fechou em D antes do
   dia de referência (`encerradaAntesDaReferencia_`: a venda corrigida para antes da data-base em que o animal foi contado; o registro do
   próprio dia da saída, como a aplicação no dia da venda, é da passagem que se fecha); é custeio não alocado de D até que um fato a ponha numa passagem (a volta que cobre o dia). Fora a passagem do registro de negócio do
@@ -6398,7 +6399,9 @@ patrimônio, não só os totais:
   custeio não alocado do Financeiro."; a frase das passagens anteriores só aparece com elas.
 - **O detalhe do lançamento** (achado 8): cada alocação traz `alocado_em_d` (a parte dela alocada hoje, por `Conciliacao.alocadasEm`, a
   regra das três visões) e `nao_alocado`; a soma de `alocado_em_d` é o `alocado` do lançamento e a de `nao_alocado` mais o que nenhum animal
-  recebeu é o `nao_alocado`. A tabela "Valor por animal" ganha a coluna "Sem alocar (fora do rebanho)" quando há essa parte.
+  recebeu é o `nao_alocado`. A tabela "Valor por animal" ganha a coluna "Sem alocar (fora do rebanho)" quando há essa parte; desde a
+  rodada 6 (seção 70.3), a coluna do valor de cada animal é o `alocado_em_d` ("No custo do animal em <data>", que soma o "Distribuído"), e
+  o gravado pelo rateio fica ao lado ("Pelo rateio") quando há a parte fora do rebanho.
 - **O rateio por dias sem a composição** (achado 9; gravado antes da rodada 3, ou com a composição apagada à mão, que a integridade aceita):
   os dias recontados em D (a regra da rodada 2) repartem a alocação entre as passagens, e os dias da base gravada que faltam nessa conta
   (a volta estornada: os dias depois da saída que em D não estão em passagem nenhuma) ficam sem passagem, como na composição. Com uma
@@ -6434,7 +6437,8 @@ patrimônio, não só os totais:
 `.tabela td.num` não quebra a linha (`white-space: nowrap; overflow-wrap: normal`): o valor em dinheiro nunca parte no meio nem separa o
 sinal do valor; sem largura, a tabela rola dentro da caixa dela (`.tabela-rolagem`), a página não. O teste de navegador mede, a 1280 px na
 base de demonstração, cada célula de dinheiro das telas do Financeiro (lançamentos, títulos, fluxo, resultado, custo por pasto, fechamento,
-patrimônio) e exige uma linha só, sem rolagem horizontal da página.
+patrimônio e, desde a rodada 6, o custo por animal) e exige uma linha só, sem rolagem horizontal da página. O motivo do "—" de uma célula
+numérica (a frase do servidor) quebra em linhas embaixo do traço (`UI.semValor`, seção 70.6).
 
 ### 68.7 O que o teste aleatório achou com os oráculos novos — `AuditService.primeiroDiaDoComando_`, `tests/apoio-fuzz.js`
 
@@ -6661,12 +6665,20 @@ formulário não duplica o lançamento." A recusa de cota que chega crua fora da
   permissão → `CONFIG` "…foi apagada, está na lixeira ou perdeu a permissão. Tire-a da lixeira do Drive ou restaure um backup pelo
   sistema."; outra falha → `CONFIG` "…o Google não respondeu. Tente de novo em instantes…", com a causa no log.
 - **O cliente repete como no LOCKED, com a mesma chave** (`JavaScript.html`, `Cliente.ESPERAS_COTA` = 10, 20 e 30 s; a janela da cota
-  é de um minuto): o comando e a consulta mostram "O Google limitou o ritmo; tentando de novo em 10 s (1 de 3)…" (`Cliente.textoEspera`,
-  estado `COTA` do `aoEstado`), o botão fica desabilitado, e a espera da cota não gasta as tentativas do LOCKED. Esgotadas, `ErroApi
-  QUOTA` com `esgotado`, título "O Google limitou o ritmo" (`Components`), e o formulário fica como enviado: "Enviar de novo" não
-  duplica. A fila do curral (`Weights`, `Reproduction`) trata `QUOTA` como o LOCKED: tenta de novo, não é recusa.
+  é de um minuto): o comando mostra "O Google limitou o ritmo; tentando de novo em 10 s (1 de 3)…" (`Cliente.textoEspera`, estado
+  `COTA` do `aoEstado`), o botão fica desabilitado, e a espera da cota não gasta as tentativas do LOCKED. Esgotadas, `ErroApi QUOTA` com
+  `esgotado`, título "O Google limitou o ritmo" (`Components`), e o formulário fica como enviado: "Enviar de novo" não duplica. A fila do
+  curral (`Weights`, `Reproduction`) trata `QUOTA` como o LOCKED: tenta de novo, não é recusa.
+- **A consulta** (revisão da Fase 4, rodada 6, achado 6; seção 70.5): a que passa `aoEstado` (o carregamento inicial, `Store.carregar`, e
+  o `evento.simular`) mostra a espera no lugar dela; a que não passa (as telas de consulta, como as do Financeiro, e o carregamento da
+  tela sob demanda, `Modulos.carregar`) mostra o mesmo texto numa faixa do sistema (`Cliente.configurar({aoEsperar})`, a faixa
+  `espera-consulta` do `App`), que sai quando a consulta termina, com resposta ou erro; o LOCKED também. Esgotadas as tentativas, a
+  mensagem é a da consulta (`Cliente` `MSG.COTA_CONSULTA`): "O Google limitou o ritmo de acesso à planilha e as novas tentativas não
+  bastaram. Aguarde um minuto e tente de novo: é só uma consulta, nada foi gravado." (não fala em formulário nem em lançamento).
 - Teste de navegador (`tests/ui/interface.test.js`): a cota ligada no fake, o texto "(1 de 3)" na tela, um pedido só; livre a cota, a
-  nova tentativa sozinha com a MESMA chave grava uma vez.
+  nova tentativa sozinha com a MESMA chave grava uma vez. A consulta (`tests/ui/revisao6.fase4.test.js`, achado 6): o "(1 de 3)", "(2 de
+  3)" e "(3 de 3)" na faixa durante a espera de uma tela do Financeiro, quatro pedidos, a mensagem da consulta no fim e a faixa fora;
+  a tela sob demanda aberta sob a cota abre sozinha quando o Google libera.
 
 ### 69.6 O plano ACEITACAO sob a cota (sugestão g)
 
@@ -6795,3 +6807,114 @@ máximo 3 leituras e 6 gravações. Os que terminaram recusados, duplicados ou c
 aleatório de sementes fixas dentro dele: 46 sementes × 60 passos, 1.773 comandos aceitos, 782 recusados, 0 falhas.
 
 **npm run ui:check** (a última execução): 267 testes, 267 passaram, 0 falharam (755,9 s).
+
+## 70. Conserto da revisão da Fase 4, rodada 6 — `Conciliacao` (`partesPorDias`: o rateio antigo do escopo CATEGORIA pelos dias de presença, `diasDoTrecho_` no lugar de `passagemDoTrecho_`; `diasPorPassagem`; `fatos` sem `categoriaEm`), `Custos` (`consulta` com `entrada`, `doAnimal` com a passagem pedida), `Financial` (o detalhe do lançamento pelo alocado em D, a tela do custo do animal numa data, a margem com o motivo embaixo), `Components` (`UI.semValor`), `Styles` (`.num-motivo`), `Weights` (o GMD do lote com o motivo embaixo), `JavaScript` (`Cliente.consulta` com a espera sem `aoEstado`, `aoEsperar`, `MSG.COTA_CONSULTA`; a faixa `espera-consulta` do `App`); `tests/revisao6.fase4.rateio.test.js`, `tests/ui/revisao6.fase4.test.js`, `tests/apoio-fuzz.js` (`diasDoTrechoModelo`, o escopo CATEGORIA em `escolherLegado` e `partesLegadoModelo`), `tests/revisao4.fase4.rateio.test.js`, `tests/ui/fase4.custos.test.js`, `tests/ui/revisao4.fase4.test.js`, `tests/ui/revisao5.fase4.test.js`
+
+7 achados (nenhum alto; 5 médios e 2 baixos; o 3 e o 5 são o mesmo, de duas lentes): **7 CORRIGIDOS**, nenhum refutado nem adiado.
+Cada um tem o teste do caminho, escrito antes do conserto e conferido numa cópia do código de antes da rodada (o `HEAD` `8271439`, com os
+testes novos): dos 10 testes de Node de `tests/revisao6.fase4.rateio.test.js`, os 7 dos consertos falham ali (os 3 do achado 2 com a
+composição, o da compra corrigida, os 2 do achado 1 e o do servidor do achado 4); os outros 3 são o mesmo roteiro do achado 2 no rateio
+sem a composição, que o código de antes já fazia certo e que o conserto tinha de igualar (o "mesmo número" com e sem a composição). Os 9
+testes de navegador de `tests/ui/revisao6.fase4.test.js` falham todos no código de antes e passam no final. Nenhuma rota nova de servidor
+(78), nenhum tipo de evento, coluna nem campo de payload novo; um parâmetro opcional novo em `financeiro.custosAnimal` (`entrada`, com
+`animal_id`) e uma tela nova do cliente (`financeiro/custos/animal/:id/:data?/:entrada?`, no módulo sob demanda do Financeiro).
+
+### 70.1 O rateio antigo do escopo CATEGORIA não lê a categoria de hoje (achado 1) — `Conciliacao.partesPorDias`
+
+O rateio por dias gravado sem a composição (antes da rodada 3, ou com ela apagada à mão: seção 68.4) recontava em D os dias de cada
+passagem no escopo; no escopo CATEGORIA, pela categoria do animal em cada dia (`fx.categoriaEm`), que sai das faixas de idade do cadastro
+de hoje — cadastro sem data de início. Mudar a faixa do Garrote mudava, sem o aviso, o custo e o resultado de quem saiu num mês fechado
+(A1, vendido em 16/04: o custeio de R$ 100,00 para R$ 60,00, o resultado de R$ 900,00 para R$ 940,00, o custeio não alocado de abril de 0
+para R$ 40,00). **Conserto** (a regra de tempo (b)(2): o fato gravado não muda com o cadastro posterior): no escopo CATEGORIA, o rateio sem
+a composição conta os dias de presença do animal no rebanho em cada passagem, como o REBANHO; a base gravada (os dias na categoria) se
+reparte entre as passagens por eles, e os dias que faltam seguem a regra da seção 68.4. A categoria de hoje não entra em conta nenhuma
+do rateio gravado: `categoria.salvar` não muda número nenhum, de mês fechado ou aberto, e não precisa do aviso. `Conciliacao.fatos` deixou
+de levar `categoriaEm`. Decisão: o revisor sugeriu também comparar, em `avisoDosParametros_`, o custo de quem saiu no fechado; com o
+conserto não há número que mude, e o aviso pediria confirmação para uma mudança que não acontece. Sem a composição não se sabe em que
+dias da passagem o animal estava na categoria: quando ele mudou de categoria dentro do período, os dias de presença são a melhor
+estimativa do peso de cada passagem (a composição, seção 66, é o que resolve).
+
+Testes: "achado 1: com abril fechado, mudar a faixa de idade do Garrote não muda o custo nem o resultado de A1 …" (o roteiro do revisor:
+a categoria é aceita sem o aviso e os números de 02/05 e de 30/04 ficam iguais) e "achado 1 (a regra de tempo, mês aberto) …" (A1 vendido
+e de volta: a parte de cada passagem — 9 e 11 dias — antes e depois da faixa nova).
+
+### 70.2 Cada dia de um trecho da composição na passagem que o tem em D (achado 2) — `Conciliacao.diasDoTrecho_`, `diasPorPassagem`
+
+O rateio por dias com a composição mandava o trecho gravado inteiro para a passagem em que ele começou (`passagemDoTrecho_`, seção 67.1):
+um trecho que começa dentro da passagem e passa da saída lançada depois (a morte descoberta depois, a venda corrigida para antes)
+deixava na passagem encerrada o aluguel dos dias depois da saída, e o rateio sem a composição dava outro número (A1 morto em 10/06 com o
+arrendamento de junho rateado em 01/07: R$ 300,00 e resultado de −R$ 3.300,00 com a composição; R$ 90,00 e −R$ 3.090,00 sem ela).
+**Conserto** (`diasDoTrecho_`): cada dia de cada trecho vai para a passagem que o tem em D (da entrada à véspera da saída que em D já
+aconteceu; a passagem sem saída até D, aberta); o dia fora de toda passagem — antes da primeira entrada (a compra corrigida para depois),
+entre uma saída e a próxima entrada (a morte ou a venda lançada ou corrigida para antes, a volta estornada ou corrigida para depois) —
+fica sem passagem (custeio não alocado de D, nunca da passagem encerrada); os dias dentro da passagem seguinte vão para ela. É a regra
+que o rateio sem a composição já aplicava (seção 68.4): os mesmos fatos dão o mesmo custo, o mesmo resultado do animal e o mesmo
+alocado e não alocado, com e sem a composição. O rateio desatualizado compara os dias de cada passagem pela mesma regra
+(`diasPorPassagem`). Um fato lançado depois do rateio continua deixando-o desatualizado (BASE_RATEIO); só um rateio novo reparte de
+outro jeito a base gravada.
+
+Testes (`tests/revisao6.fase4.rateio.test.js`, com e sem a composição, exigindo os mesmos números): a morte retroativa (A1 com R$ 90,00,
+resultado de −R$ 3.090,00; o lançamento e o Pasto B de junho com R$ 390,00 alocados e R$ 210,00 sem alocar), a venda corrigida de 20/06
+para 10/06 (R$ 90,00 e R$ 100,00 sem alocar; resultado de R$ 910,00), a venda e a volta lançadas depois do rateio (9 dias na vendida, 10
+sem alocar, 11 na volta) e a compra corrigida para 05/06 (os 4 dias antes da entrada sem alocar). **Expectativa mudada de propósito**
+(`tests/revisao4.fase4.rateio.test.js`, "achado 3: as duas datas corrigidas…"): o trecho gravado de 20/07 ia inteiro para a volta corrigida
+para 23/07 (R$ 178,54); agora os dias 20 a 22/07, em que em D A1 não estava no rebanho, ficam sem alocar (R$ 44,64) e a volta fica com os
+9 dias desde 23/07 (R$ 133,90); a alocação de A1 confere o gravado (R$ 312,44), o alocado em D (R$ 267,80) e o sem alocar.
+
+### 70.3 O detalhe do lançamento pelo alocado em D (achados 3 e 5) — `Financial` (o detalhe do lançamento)
+
+A coluna "Valor do animal" da tabela "Valor por animal" mostrava a alocação gravada pelo rateio, que somava o lançamento inteiro e não o
+"Distribuído" da mesma tela (R$ 312,44 de A1, quando no custo dele estavam R$ 133,90). Agora a coluna é **"No custo do animal em <data>"**
+(`alocado_em_d`, do servidor: a parte que está no custo do animal na data do "Distribuído"), que soma o "Distribuído". Quando parte de
+uma alocação gravada está fora do rebanho, aparecem ao lado **"Pelo rateio"** (o gravado) e **"Sem alocar (fora do rebanho)"**: pelo
+rateio = no custo + sem alocar. Sem essa parte, só a coluna do custo (igual ao gravado). O texto do CHANGELOG da rodada 5 ("o alocado hoje
+e o sem alocar, que somam o lançamento") passou a ser o que a tela mostra. Testes de navegador (1280 e 360 px): a soma da coluna é o
+distribuído, A1 com R$ 133,90, R$ 312,44 pelo rateio e R$ 178,54 sem alocar; sem a parte fora, uma coluna só.
+
+### 70.4 O custo do animal numa data (achado 4) — `Custos.consulta` (`entrada`), `Financial` (`montarCustoAnimal`)
+
+Na lista "Custo por animal" numa data passada, o toque no animal abria a ficha, que mostra os números de hoje sem dizer a data. Agora o
+toque abre **o custo do animal na mesma data e na mesma passagem da linha** (`financeiro/custos/animal/<id>/<data>/<entrada>`, tela do
+módulo sob demanda do Financeiro): "Custo de <brinco> em <data>", a situação, a entrada e a saída, o pasto, a categoria, os dias, as
+classes do custo, o custo acumulado, o custeio por dia, a receita, as despesas de venda, o resultado e a margem — os números da linha —,
+os lançamentos com o critério de divisão (os de outra passagem marcados "outra passagem"; a parte sem passagem, "sem alocar") e o link
+"Abrir a ficha do animal (valores de hoje)". A nota da lista diz "… o critério de divisão em <data>". O servidor: `financeiro.custosAnimal`
+com `animal_id` aceita `entrada` (o dia em que começou a passagem pedida), para a linha de uma passagem fechada de quem saiu e voltou (a
+lista tem uma linha por passagem); sem ela, a passagem em D, como antes. `entrada` inválida → VALIDATION `FORMATO_INVALIDO` (campo
+`entrada`); sem passagem que começou nela até D → `NOT_FOUND` ("O animal não tem, até <D>, uma passagem pela fazenda que começou em
+<entrada>…"). A resposta traz a linha da passagem pedida (igual à da lista) e `passagem_atual` marca as alocações dela. Testes: o do
+servidor em `tests/revisao6.fase4.rateio.test.js` (cada linha da lista em duas datas = a resposta com `entrada`; as recusas) e os de
+navegador (a 1280 e a 360 px, A2 em 31/07 com alimentação R$ 0,00 e o custo acumulado da linha; a passagem fechada de A1 com a venda em
+10/06 e o resultado de R$ 1.000,00). Expectativas mudadas de propósito: `tests/ui/fase4.custos.test.js` e `tests/ui/revisao4.fase4.test.js`
+tocavam o animal e esperavam a ficha; agora esperam o custo na data e seguem para a ficha pelo link dela.
+
+### 70.5 A espera da cota nas consultas (achado 6) — `JavaScript` (`Cliente.consulta`, `App`)
+
+As consultas sem `aoEstado` (as telas do Financeiro e as demais de consulta, e o carregamento da tela sob demanda) esperavam a cota sem
+dizer nada, e no fim mostravam a mensagem do comando ("Reenviar o mesmo formulário não duplica o lançamento"). Agora a espera (a da
+cota e a do LOCKED) aparece numa faixa do sistema pelo `aoEsperar` do `Cliente.configurar` (o `App` liga a faixa `espera-consulta`), com
+o texto de `Cliente.textoEspera`, e sai quando a consulta termina; esgotadas as tentativas, a mensagem é a da consulta (seção 69.5). A
+seção 69.5 passou a descrever o código. Testes de navegador: a lista de títulos sob a cota (o "(1 de 3)" na faixa, depois "(2 de 3)" e "(3
+de 3)", 4 pedidos, o erro QUOTA com "Aguarde um minuto e tente de novo" sem "formulário" nem "lançamento", a faixa fora, e "Tentar de novo"
+traz a tela com a cota livre) e o fluxo de caixa aberto do início sob a cota (abre sozinho quando o Google libera).
+
+### 70.6 O motivo do "—" numa célula numérica (achado 7) — `UI.semValor`, `Styles` (`.num-motivo`)
+
+O conserto da rodada 5 (seção 68.6) deixou toda `.tabela td.num` sem quebra de linha; a coluna "Margem por @" mostra, sem valor, a frase do
+servidor (até cerca de 190 letras), e a tabela de custos esticava até a frase caber numa linha (a coluna com 1.239 px no teste). Agora a
+célula sem valor é `UI.semValor(motivo)`: o "—" numa linha e o motivo embaixo, em letra menor (`.num-motivo`: bloco, com quebra, de 12 a 18
+em), e o texto da célula continua "— (motivo)". O valor em dinheiro continua sem quebra. Usado na margem por arroba (custo por animal) e
+no GMD do lote (Pesagens), as duas colunas numéricas com frase do servidor; as outras mostram rótulos curtos ("— (sem valor)", "(estimado)").
+Testes de navegador: "achado 7, a 1280 px" (a frase inteira na célula, a coluna da margem com até 300 px, nenhuma coluna com mais de 300 px,
+nenhum valor em dinheiro quebrado, sem rolagem da página) e o da rodada 5 (`tests/ui/revisao5.fase4.test.js`), que passou a medir também
+a tela do custo por animal na base de demonstração.
+
+### 70.7 O teste aleatório
+
+- **O modelo dos trechos** (`diasDoTrechoModelo`, no lugar de `passagemDoTrechoModelo`): o custo por passagem em D, o não alocado em D e o
+  rateio desatualizado do modelo das linhas cruas repartem cada trecho da composição dia a dia, como o servidor (achado 2).
+- **O rateio antigo do escopo CATEGORIA** (achado 1): `escolherLegado` também apaga a composição do rateio por dias do escopo CATEGORIA
+  (antes ficava de fora, e nenhum teste passava pelo caminho do achado), e `partesLegadoModelo` conta os dias de presença; o modelo não
+  tira mais do oráculo o animal desse rateio. Com isso, o oráculo dos números em D depois do cadastro (`tempo do cadastro: números em D
+  iguais depois de categoria.salvar`, a faixa de idade revista pelo gerador) e o do período fechado (`cadastro sem aviso, números do
+  fechado iguais`) passam pelo caminho do achado.

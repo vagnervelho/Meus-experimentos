@@ -115,7 +115,13 @@ for (const largura of [1280, 360]) {
       await page.waitForSelector('[data-chave^="' + id + '|"]');
       const linha = (await page.$eval('[data-chave^="' + id + '|"]', (el) => el.textContent)).replace(/\s+/g, ' ');
       assert.match(linha, /Sem o peso do animal na venda, a margem por arroba não é calculada\./, 'a lista mostra o motivo');
-      await page.click('[data-chave^="' + id + '|"] a[data-rota^="animal/"]');
+      // O toque no animal abre o custo dele na data da lista (revisão da Fase 4, rodada 6, achado 4; antes abria a ficha), com o mesmo
+      // motivo; a ficha fica a um toque.
+      await page.click('[data-chave^="' + id + '|"] a[data-rota^="financeiro/custos/animal/"]');
+      await page.waitForSelector('[data-custo-animal] [data-dado="custo-animal-contas"], [data-custo-animal] [data-secao="custo-animal-contas"]');
+      const custo = (await page.$eval('[data-custo-animal]', (el) => el.textContent)).replace(/\s+/g, ' ');
+      assert.match(custo, /Margem por @\s*— \(Sem o peso do animal na venda, a margem por arroba não é calculada\.\)/, 'o custo do animal mostra o motivo');
+      await page.click('[data-custo-animal] a[data-rota="animal/' + id + '/financeiro"]');
       await page.waitForSelector('[data-bloco-financeiro]');
       const ficha = (await page.$eval('[data-bloco-financeiro]', (el) => el.textContent)).replace(/\s+/g, ' ');
       assert.match(ficha, /Margem por arroba\s*— \(Sem o peso do animal na venda, a margem por arroba não é calculada\.\)/, 'a ficha mostra a linha com o motivo');

@@ -31,7 +31,8 @@ var TelaPesagens = (function () {
   }
   function kg(v) { return v === null || v === undefined ? '—' : Fmt.peso(v); }
   function gmdTexto(v) { return v === null || v === undefined ? '—' : Fmt.numero(v, 3) + ' kg/dia'; }
-  function semValor(ind) { return '— (' + ((ind && ind.explicacao) || Fmt.rotulo('MOTIVO', (ind && ind.motivo) || 'DADOS_INSUFICIENTES')) + ')'; }
+  // Na coluna numérica, o "—" com o porquê do servidor embaixo, quebrando em linhas (UI.semValor; revisão da Fase 4, rodada 6, achado 7).
+  function semValor(ind) { return UI.semValor((ind && ind.explicacao) || Fmt.rotulo('MOTIVO', (ind && ind.motivo) || 'DADOS_INSUFICIENTES')); }
   function linkEvento(id, texto) { var r = 'evento/' + id; return h('a', { class: 'botao botao-texto', href: Roteador.href(r), dataset: { rota: r } }, texto); }
   function linkAnimal(id, texto) { var r = 'animal/' + id + '/peso'; return h('a', { class: 'botao botao-texto', href: Roteador.href(r), dataset: { rota: r } }, texto); }
   function nomeDe(id) { var a = Store.animal(id); return a ? Store.rotuloAnimal(a) : 'animal'; }

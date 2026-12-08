@@ -597,6 +597,14 @@ var UI = (function () {
     if (ind.valor === null || ind.valor === undefined) return { texto: '—', motivo: Fmt.rotulo('MOTIVO', ind.motivo || 'DADOS_INSUFICIENTES') + (typeof ind.n === 'number' ? ' (n = ' + ind.n + ')' : '') };
     return { texto: f(ind.valor) + (ind.estimado ? ' (estimado)' : ''), motivo: null };
   }
+  /**
+   * Célula numérica sem valor, com o motivo do servidor (revisão da Fase 4, rodada 6, achado 7): o "—" e, embaixo, o motivo em letra
+   * menor, que quebra em linhas numa coluna estreita. A célula numérica não quebra o valor (`td.num`, rodada 5, achado 13); a frase do
+   * servidor, que pode passar de 150 letras, não estica a tabela até caber numa linha só. O texto da célula é "— (motivo)", como antes.
+   */
+  function semValor(motivo) {
+    return h('span', null, h('span', { class: 'num-valor', text: '—' }), motivo ? ' ' : null, motivo ? h('span', { class: 'num-motivo', text: '(' + motivo + ')' }) : null);
+  }
   /** Cartão de indicador: rótulo, valor e nota ("em 14/11", motivo do "—"). */
   function indicador(rotulo, valor, nota, dado) {
     return h('div', { class: 'indicador', role: 'listitem', dataset: { indicador: dado || null } }, h('div', { class: 'indicador-rotulo', text: rotulo }), h('div', { class: 'indicador-valor', text: valor }), nota ? h('div', { class: 'indicador-nota', text: nota }) : null);
@@ -616,7 +624,7 @@ var UI = (function () {
   return {
     icone: icone, botao: botao, travar: travar, definirTexto: definirTexto, faixa: faixa, nota: nota, aviso: aviso, carregando: carregando, vazio: vazio,
     estadoErro: estadoErro, problema: problema, folha: folha, fecharTudo: fecharTudo, confirmar: confirmar, buscaBrinco: buscaBrinco, tabela: tabela, grafico: grafico, curvaPeso: curvaPeso, escalaGrafico: escalaGrafico,
-    comparar: comparar_, TITULOS_ERRO: TITULOS_ERRO, abas: abas, valorInd: valorInd, indicador: indicador, pares: pares, secao: secao,
+    comparar: comparar_, TITULOS_ERRO: TITULOS_ERRO, abas: abas, valorInd: valorInd, semValor: semValor, indicador: indicador, pares: pares, secao: secao,
   };
 })();
 

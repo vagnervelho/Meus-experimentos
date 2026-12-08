@@ -875,7 +875,8 @@ var TelaFinanceiro = (function () {
             { id: 'receitas', rotulo: 'Receita', num: true, formatar: function (x) { return Fmt.dinheiro(x.receitas); } },
             { id: 'despesas_venda', rotulo: 'Despesas de venda', num: true, formatar: function (x) { return Fmt.dinheiro(x.despesas_venda); } },
             { id: 'resultado', rotulo: 'Resultado', num: true, valor: function (x) { return x.resultado.valor; }, formatar: function (x) { return x.resultado.valor === null ? '—' : Fmt.dinheiro(x.resultado.valor); } },
-            { id: 'margem', rotulo: 'Margem por @', num: true, valor: function (x) { return x.margem_arroba.valor; }, formatar: function (x) { return x.margem_arroba.valor === null ? '—' + (x.margem_arroba.mensagem ? ' (' + x.margem_arroba.mensagem + ')' : '') : Fmt.dinheiro(x.margem_arroba.valor) + (x.margem_arroba.estimado ? ' (estimada)' : ''); } },
+            // Sem margem, o "—" com o motivo do servidor embaixo, quebrando em linhas (UI.semValor; revisão da Fase 4, rodada 6, achado 7).
+            { id: 'margem', rotulo: 'Margem por @', num: true, valor: function (x) { return x.margem_arroba.valor; }, formatar: function (x) { return x.margem_arroba.valor === null ? UI.semValor(x.margem_arroba.mensagem) : Fmt.dinheiro(x.margem_arroba.valor) + (x.margem_arroba.estimado ? ' (estimada)' : ''); } },
           ], vazio: { texto: 'Nenhum animal com esses filtros.' },
         }).el);
       } catch (e) {

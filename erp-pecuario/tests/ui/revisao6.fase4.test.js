@@ -265,3 +265,85 @@ test('achado 6: a tela sob demanda aberta sob a cota (a primeira consulta dela) 
     await a.fechar();
   }
 });
+
+// ------------------------------------------------------------------ achado 7 ----
+/**
+ * M1 vendido por kg vivo (a margem tem valor), M2 vendido por cabeça sem o peso ("Sem o peso do animal na venda…") e M3 por kg vivo na
+ * venda antiga, sem a arroba guardada ("A venda foi registrada antes de o sistema guardar…", a frase mais longa do servidor, cerca de 150
+ * letras): as frases do servidor na coluna "Margem por @" da lista "Custo por animal", em 12/06/2027.
+ */
+function margens() {
+  const s = A.sistema();
+  const ok = (rota, dados, chave) => { const r = s.api({ rota, idempotencyKey: chave, dados, avisosAceitos: ['POSSIVEL_DUPLICIDADE'] }); assert.equal(r.ok, true, rota + ': ' + JSON.stringify(r.error)); return r.data; };
+  s.gas.clock.now = Date.parse('2027-03-01T15:00:00.000Z');
+  ok('config.salvar', { valores: { rendimento_carcaca_padrao_pct: '50', arroba_kg: '15' }, justificativa: 'Padrão' }, 'cfg');
+  const forn = ok('parceiro.salvar', { campos: { nome: 'Forn', tipos: 'FORNECEDOR' } }, 'pf').partner_id;
+  const comp = ok('parceiro.salvar', { campos: { nome: 'Comp', tipos: 'COMPRADOR' } }, 'pc').partner_id;
+  const g = (b) => ({ brinco: b, sexo: 'M', castrado: true, reprodutor: false, idade_meses: 20, valor_individual: 300000 });
+  const cp = ok('evento.registrar', { tipo: 'COMPRA', campos: { event_date: '2027-03-01', partner_id: forn, pasto_destino_id: S.PASTOS.A, modalidade: 'CABECA', valor_animais: 900000 }, animais: [g('M1'), g('M2'), g('M3')], parcelas: [{ data_vencimento: '2027-03-01' }] }, 'cp');
+  const id = Object.fromEntries(cp.animais.map((x) => [x.brinco, x.animal_id]));
+  s.gas.clock.now = Date.parse('2027-06-12T15:00:00.000Z');
+  ok('evento.registrar', { tipo: 'VENDA', campos: { event_date: '2027-06-12', partner_id: comp, finalidade: 'ABATE', modalidade: 'KG_VIVO', preco_unitario: 1200, valor_bruto: 540000 }, animais: [{ animal_id: id.M1, peso: 450 }], parcelas: [{ data_vencimento: '2027-06-12' }] }, 'v1');
+  ok('evento.registrar', { tipo: 'VENDA', campos: { event_date: '2027-06-12', partner_id: comp, finalidade: 'ABATE', modalidade: 'CABECA', preco_unitario: 400000, valor_bruto: 400000 }, animais: [{ animal_id: id.M2 }], parcelas: [{ data_vencimento: '2027-06-12' }] }, 'v2');
+  const v3 = ok('evento.registrar', { tipo: 'VENDA', campos: { event_date: '2027-06-12', partner_id: comp, finalidade: 'ABATE', modalidade: 'KG_VIVO', preco_unitario: 1200, valor_bruto: 540000 }, animais: [{ animal_id: id.M3, peso: 450 }], parcelas: [{ data_vencimento: '2027-06-12' }] }, 'v3').event_id;
+  // A venda antiga (gravada antes de a venda guardar a arroba e o rendimento: revisão da Fase 4, rodada 5, achado 14).
+  const ev = s.tabela('EVENTOS').find((e) => e.event_id === v3);
+  const pj = typeof ev.payload_json === 'string' ? JSON.parse(ev.payload_json) : JSON.parse(JSON.stringify(ev.payload_json));
+  delete pj.parametros_arroba;
+  s.editar('EVENTOS', v3, 'payload_json', JSON.stringify(pj));
+  const lista = s.api({ rota: 'financeiro.custosAnimal', dados: {} }).data.itens;
+  const msg = (b) => lista.find((x) => x.brinco === b).margem_arroba.mensagem;
+  assert.match(msg('M2'), /^Sem o peso do animal na venda/);
+  assert.match(msg('M3'), /^A venda foi registrada antes de o sistema guardar a arroba/);
+  assert.ok(msg('M3').length > 140, 'a frase longa do servidor');
+  return { s, id, msg };
+}
+
+test('achado 7, a 1280 px: em "Custo por animal", a frase do servidor na coluna "Margem por @" quebra em linhas dentro de uma coluna estreita (a tabela não estica até a frase caber numa linha); o valor em dinheiro de toda célula continua numa linha só', async () => {
+  const { s, id, msg } = margens();
+  const a = await A.abrir(s, { largura: 1280, hash: 'financeiro/custos' });
+  const page = a.page;
+  try {
+    await A.esperarTela(page, 'Financeiro');
+    await A.esperarServidor(page);
+    await page.waitForSelector('[data-tabela="custos-animais"] [data-chave^="' + id.M3 + '|"]');
+    const m = await page.evaluate(() => {
+      const raiz = document.querySelector('[data-tabela="custos-animais"]');
+      const tabela = raiz.querySelector('table');
+      const ths = Array.from(tabela.querySelectorAll('thead th')).map((th) => th.textContent.replace(/\s+/g, ' ').trim());
+      const im = ths.findIndex((t) => /^Margem por @/.test(t));
+      const linhas = Array.from(tabela.querySelectorAll('tbody tr')).map((tr) => {
+        const td = tr.children[im];
+        return { chave: tr.getAttribute('data-chave'), texto: td.textContent.replace(/\s+/g, ' ').trim(), largura: Math.round(td.getBoundingClientRect().width) };
+      });
+      // O valor em dinheiro numa linha só (revisão da Fase 4, rodada 5, achado 13): o texto de cada célula numérica até o fim do valor.
+      const quebradas = [];
+      tabela.querySelectorAll('td.num').forEach((td) => {
+        const alvo = td.querySelector('.num-valor') || td;
+        if (!/R\$/.test(alvo.textContent)) return;
+        const range = document.createRange();
+        range.selectNodeContents(alvo);
+        const n = new Set(Array.from(range.getClientRects()).filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
+        if (n > 1) quebradas.push(alvo.textContent);
+      });
+      const colunas = Array.from(tabela.querySelectorAll('thead th')).map((th) => [th.textContent.replace(/\s*[↕▲▼]\s*$/, '').trim(), Math.round(th.getBoundingClientRect().width)]);
+      return { im, linhas, colunas, quebradas, rolagem: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+    });
+    assert.ok(m.im >= 0, 'a coluna "Margem por @"');
+    const l3 = m.linhas.find((l) => l.chave.startsWith(id.M3 + '|'));
+    const l2 = m.linhas.find((l) => l.chave.startsWith(id.M2 + '|'));
+    const l1 = m.linhas.find((l) => l.chave.startsWith(id.M1 + '|'));
+    assert.ok(l3.texto.includes(msg('M3')), 'a frase inteira na célula: ' + l3.texto);
+    assert.ok(l2.texto.includes(msg('M2')), 'a frase inteira na célula: ' + l2.texto);
+    assert.match(l1.texto, /^R\$ /, 'M1 com a margem em dinheiro');
+    assert.ok(l3.largura <= 300, 'a coluna da margem com ' + l3.largura + ' px (a frase de ' + msg('M3').length + ' letras numa linha só a esticava)');
+    // Nenhuma coluna esticada por uma frase: a tabela tem a largura das colunas de valor (a rolagem é dentro da caixa dela).
+    const largas = m.colunas.filter((c) => c[1] > 300);
+    assert.deepEqual(largas, [], 'colunas com mais de 300 px');
+    assert.deepEqual(m.quebradas, [], 'valores em dinheiro quebrados');
+    assert.equal(m.rolagem, false, 'a página não rola na horizontal');
+    assert.deepEqual(a.estado.erros, []);
+  } finally {
+    await a.fechar();
+  }
+});
