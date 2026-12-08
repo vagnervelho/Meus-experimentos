@@ -6782,9 +6782,14 @@ execuções; fechar o app). 7. `projectId` no `.clasp.json` para o `tail-logs`. 
   tipo (`tests/database.test.js`), que ainda esperava a fórmula com erro no telefone e no peso negativo com o sinal na frente — a
   hipótese que a conta real refutou (69.8). Ele passou a conferir que os dois ficam texto, como na conta real.
 
-Depois dos consertos, as 300 sementes de novo, no código final: «LEVA2».
+Depois dos consertos, as 300 sementes de novo, no código final: **300 passaram, 0 falharam**.
 
-«AGREGADO»
+**As requisições contadas nessas 300 sementes** (todo envio pela `api()`, com o oráculo `COTA:ORCAMENTO` em cada um): 30.786 envios,
+82.236 leituras e 79.311 gravações da Sheets API. Os envios dos comandos que terminaram aceitos (21.568, contando o primeiro envio
+dos que pediram confirmação, que é uma recusa de 2 leituras e nenhuma gravação): no máximo 6 leituras e 6 gravações
+(`importacao.concluir`); nos comandos comuns (fora da importação e dos anexos), 19.676 envios, 55.618 leituras (2,83 por envio) e no
+máximo 3 leituras e 6 gravações. Os que terminaram recusados, duplicados ou com a chave reusada: 9.218 envios, 18.589 leituras,
+**0 gravações**, no máximo 4 leituras (a recusa da importação e do anexo; nos comandos comuns, 9.066 envios e no máximo 2).
 
 **npm test** (a última execução, depois de todos os consertos): 1.145 testes, 1.145 passaram, 0 falharam (2.048,5 s); o teste
 aleatório de sementes fixas dentro dele: 46 sementes × 60 passos, 1.773 comandos aceitos, 782 recusados, 0 falhas.

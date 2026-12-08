@@ -3368,3 +3368,63 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
   e **266 testes de navegador, 266 aprovados, 0 falhas** (748,2 s). A primeira execução do `ui:check` acusou 2 falhas: o teste do rateio
   pela tela (1280 e 360 px) esperava "Distribuído R$ 900,00", e o detalhe passou a dizer a data (achado 12); a expectativa foi mudada de
   propósito, e a execução seguinte, a registrada aqui, ficou verde.
+
+
+## 08/12/2026 — Plataforma: cota da Google Sheets API (60 leituras e 60 gravações por minuto por usuário)
+
+A implantação na conta real (06/12/2026, `docs/implantacao/resultados/2026-12-06_notas-da-sessao-local.md`) achou a causa do
+`INTERNAL` da base de demonstração: a cota da Sheets API. O limite que vale é "Read requests per minute per user" = 60 (e 60
+gravações), numa janela móvel de ~60 s; o console não deixa subir, e o limite do projeto é 300. O excesso volta com HTTP 429 "Quota
+exceeded". Detalhe em `docs/CONTRATOS.md`, seção 69.
+
+- **Medido e travado** (69.1): o harness conta toda requisição aos serviços avançados (Sheets e, à parte, Drive) por serviço e método;
+  `tests/cota.orcamento.test.js` compara cada passo com o orçamento com folga ZERO (subir ou descer falha). Leituras por comando novo:
+  **de 8 a 13 para 3** (propriedade 11 → 3; parceiro 10 → 3; pasto e configuração 11 → 3; evento registrar e corrigir 9 → 3; estorno 8
+  → 3; baixa de parcela 11 → 3; setup 27 → 19); consulta, duplicado e recusa continuam com 2, sem gravação; gravações iguais (4 a 6). O
+  plano DEMO inteiro: 6.083 → 2.349 leituras. **Cabem 20 comandos novos por minuto pelas leituras** (eram 5 a 7) e 10 a 15 pelas
+  gravações; 30 consultas por minuto; cerca de 12 ciclos de comando e atualização da tela por minuto.
+- **O cache da estrutura e a junção de leituras** (69.2): a estrutura da planilha (título, fuso, `sheetId` das abas) é lida uma vez por
+  porta e renovada por quem muda as abas (`criarAbas`, `definirPropriedades`, `esquecerEstrutura` no setup); a grade nunca é guardada; o
+  fuso do "hoje" sai dela; a carga sob o lock leva junto as abas da trava e das projeções e os cabeçalhos de AUDITORIA e ERROS_LOG; a
+  conferência das posições é adiada na fase C e na recuperação até a primeira gravação por índice. Cada decisão, com o porquê, em 69.2.
+- **Nova tentativa só para a cota** (69.3): a porta `cota` repete só a recusa de cota (429, "Quota exceeded", "Rate Limit Exceeded",
+  "User rate limit"; no Drive, 403 `userRateLimitExceeded`) em toda chamada Sheets e Drive (`batchGet`, `get`, `batchUpdate`, `append`,
+  `values.update`, `files.*`), com espera exponencial de 2, 4, 8 e 16 s e variação determinística (relógio, espera e variação
+  injetáveis), num teto por execução: 20 s no Web App, 120 s no editor e nos gatilhos, 20 s enquanto segura o lock, nunca além de 5 min
+  do início. Outro erro sobe na hora. O Google (e o fake) recusa antes de aplicar: a gravação recusada não chega à planilha (teste). O
+  fake ganhou a cota simulada, uma janela móvel no relógio falso.
+- **Achado desta etapa**: `escolherPrimitiva` adotava a forma de gravação seguinte quando a cota recusava a sondagem (a base ficaria com
+  `IO_PRIMITIVE` errada para sempre) e `conferirPosicoes` caía para reler as abas inteiras sob a cota. Os dois deixam a cota subir
+  (`QUOTA`), com o teste do caminho e conferidos por mutação.
+- **O erro original e o log** (69.4): `lerIntervalos_` não chama mais o `meta()` no `catch` (o erro do `batchGet` sobe como veio; só o
+  intervalo desconhecido vira CONFIG); `registrarFalha_` registra a causa, a recuperação e o motivo de ERROS_LOG não ter sido gravado.
+- **O código QUOTA** (69.5): "O Google limitou o ritmo de acesso à planilha; aguarde alguns segundos e tente de novo." O cliente repete
+  como no LOCKED, com a mesma chave, em 10, 20 e 30 s ("O Google limitou o ritmo; tentando de novo em 10 s (1 de 3)…"); o
+  `Api.contexto` distingue a cota da planilha apagada (CONFIG "restaure um backup") e da que não respondeu.
+- **O plano ACEITACAO sob a cota** (69.6): a cota não vira FALHOU nem pula cenário; o comando e a consulta esperam fora do lock e vão de
+  novo (20, 40 e 60 s); sem tempo, o plano pausa (`completo: false`, `pausa: 'COTA'`) e a chamada seguinte refaz o MESMO cenário numa
+  base de teste nova; o plano anda no ritmo do limite por minuto; `TEST_PAUSA_MS` (0 a 60 000 ms) espaça os cenários. Simulado com a
+  cota da conta real: 8 chamadas sem outro uso; 10 chamadas, 77 recusas e 0 FALHOU com outro uso de 40 leituras e 40 gravações no
+  começo de cada chamada. Limitação: com outro uso sustentado de 45 leituras ou mais, o PREPARO não cabe e o plano pausa sempre (fechar o
+  app durante o plano).
+- **Manifesto** (69.7): `executionApi` só do dono (`MYSELF`), conferido pelo `gas:push` e pelos testes estáticos; o `.gitignore` ignora
+  `client_secret*.json`, `creds*.json` e `.clasp*.json`.
+- **A coerção da conta real** (69.8): 16 de 19 casos confirmados (os dois com sinal na frente voltaram como texto e corrigiram o fake); as
+  três datas e horas divergiram por causa do próprio diagnóstico (formatava o `Date` com fuso); `diagnosticoCoercao` lê agora o serial
+  pela Sheets API, sem fuso. O fixture marca `confirmado_na_conta_real` caso a caso e guarda o que veio (`conta_real`, `divergencia`).
+- **Documentos**: `12-fatos-de-plataforma.md` (F-14), 01 e 03a (`QUOTA`), o GUIA (seções 1, 3.1, 6, 12.1 e 12.4) e o
+  `RUNBOOK_SESSAO_LOCAL` (as diferenças 1 a 8 da sessão local). `VERSAO.txt` não muda aqui.
+- **O que a leva de 300 sementes achou** (69.11; 13620000 a 13620299 × 100 passos, contando as requisições): nenhum defeito da cota.
+  O teto da recusa do `importacao.criar` passou de 3 para 4 leituras (a releitura da situação antes de mandar para a lixeira o arquivo
+  que já tinha ido para o Drive; 13 sementes); o oráculo da margem por arroba passou a olhar só a passagem que a venda fechou (falso
+  positivo, semente 13620173, que já acontecia antes da etapa); e um **defeito do sistema que já existia antes da etapa** (semente
+  13620147): a correção sem mudança da compra que traz de volta um animal HISTORICO, transferido depois, era recusada com "animal não
+  encontrado" (sem o original, a projeção dava o animal como ANULADO). `EventService.reentrada_` passa a deixar a linha do tempo final
+  decidir também esse caso (RN-045), com o teste da sequência mínima em `tests/fase4.fuzz.regressoes.test.js`; a correção para depois da
+  transferência continua recusada (`FORA_DO_REBANHO`). E o teste do fake que esperava fórmula com erro no telefone e no peso negativo
+  com sinal (`tests/database.test.js`) agora confere que ficam texto, como a conta real mostrou.
+- **Números**: as 300 sementes de novo, no código final: 300 passaram, 0 falharam; 30.786 envios, 82.236 leituras e 79.311 gravações;
+  nos comandos comuns, no máximo 3 leituras por envio aceito e 2 por recusa ou duplicado; toda recusa com 0 gravações. `npm test`: 1.145
+  testes, 1.145 passaram, 0 falharam (2.048,5 s; o teste aleatório de sementes fixas: 46 × 60 passos, 1.773 aceitos, 782 recusados, 0
+  falhas). `npm run ui:check`: 267 testes, 267 passaram, 0 falharam (755,9 s). O primeiro `npm test` depois dos consertos (1.145 testes,
+  1.144 passaram) pegou o teste do fake que ainda esperava a hipótese refutada da coerção; a execução registrada aqui é a seguinte.
