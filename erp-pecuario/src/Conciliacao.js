@@ -191,16 +191,8 @@ var Conciliacao = (function () {
       if (lista.length) permanencias[id] = lista;
       if (h) historicas[id] = [h];
     });
-    // As linhas de cada animal (a parte de cada passagem no rateio por dias: `partesPorDias`) e a categoria do animal num dia (o
-    // escopo CATEGORIA), lida sob demanda: só o animal que saiu e voltou com dias no período a pede.
-    var leitor = null;
-    var categoriaEm = function (id, dia) {
-      if (!leitor) leitor = AnimalService.leitor(tx, { fonte: f });
-      var a = repo.porId('ANIMAIS', id);
-      var c = a ? AnimalService.categoriaEm(leitor, a, dia) : null;
-      return c ? c.category_id : null;
-    };
-    return { marco_zero: f.marcoZero || null, lancamentos: lancamentos, historico: historico, permanencias: permanencias, historicas: historicas, contas: contas, so: so, linhas: porAnimal, categoriaEm: categoriaEm };
+    // As linhas de cada animal: a parte de cada passagem no rateio por dias sem a composição (`partesPorDias`).
+    return { marco_zero: f.marcoZero || null, lancamentos: lancamentos, historico: historico, permanencias: permanencias, historicas: historicas, contas: contas, so: so, linhas: porAnimal };
   }
   /** A ponta (entrada ou saída) de uma passagem, pela linha da linha do tempo. */
   function ponta_(x) {
@@ -281,18 +273,20 @@ var Conciliacao = (function () {
    * do período); com dias em mais de uma passagem, o valor se reparte entre elas pelos dias de cada uma, pelo maior resto (07, 3.2; no
    * empate, mais dias e depois a passagem mais antiga), sem criar nem perder centavo. Os dias de cada passagem são os da composição
    * gravada no rateio (Rateio.trechosDe: os trechos de cada animal como estavam no dia do rateio — o fato congelado, regra de tempo
-   * (b)(2)), e cada trecho vai para a passagem em D em que começou (`passagemDoTrecho_`); o trecho que começa antes da primeira passagem
-   * (a entrada corrigida para depois dele) vai para a primeira; o trecho que não cai em passagem nenhuma em D — a volta estornada, a
-   * volta corrigida para depois do período, a volta que em D ainda não aconteceu — fica sem passagem (`passagem` null): é custeio não
-   * alocado de D, como a alocação de quem não tinha passagem em D (rodada 1, achado 8), e nunca vai para uma passagem encerrada antes
-   * do dia dele (rodada 4, achados 1 e 7). Um fato lançado depois do rateio não muda a parte da passagem encerrada: o rateio fica
-   * desatualizado (o alerta BASE_RATEIO) e só um rateio novo reparte de outro jeito. O rateio gravado antes da composição (sem ela)
-   * conta os dias como em D (Timeline.diasPermanencia sobre as linhas do animal com data até D), cada estada na passagem em que
-   * começou (a regra da rodada 2); os dias da base gravada que faltam nessa conta ficam sem passagem até o número de dias do período
-   * fora de toda passagem em D (a volta estornada: os dias depois da saída), e o resto deles continua das passagens, pelos dias do
-   * período em que cada uma tem o animal fora do escopo (o animal em outro pasto pela transferência lançada depois do rateio: estava no
-   * rebanho; rodada 5, achado 9). Sem a composição não se sabe em que dias estava a base: com as duas causas juntas, a conta é a melhor
-   * estimativa. null quando não há o que repartir: outro critério, o
+   * (b)(2)), e cada dia de cada trecho vai para a passagem que o tem em D (`diasDoTrecho_`; rodada 6, achado 2): os dias de um trecho
+   * depois da saída de uma passagem e antes da próxima entrada — a morte descoberta depois, a venda corrigida para antes, a volta
+   * estornada, corrigida para depois do período ou que em D ainda não aconteceu — e os de antes da primeira entrada (a compra corrigida
+   * para depois) ficam sem passagem (`passagem` null): é custeio não alocado de D, como a alocação de quem não tinha passagem em D
+   * (rodada 1, achado 8), e nunca vai para uma passagem encerrada antes do dia dele (rodada 4, achados 1 e 7); os dias dentro da passagem
+   * seguinte vão para ela. Um fato lançado depois do rateio só muda a parte de uma passagem pelos dias dela: o rateio fica desatualizado
+   * (o alerta BASE_RATEIO) e só um rateio novo reparte de outro jeito. O rateio gravado antes da composição (sem ela) conta os dias como
+   * em D (Timeline.diasPermanencia sobre as linhas do animal com data até D), cada estada na passagem em que começou (a regra da rodada
+   * 2); no escopo CATEGORIA, os dias de presença no rebanho (rodada 6, achado 1: a faixa de idade é cadastro sem data de início, e a de
+   * hoje não pode mudar a parte de um fato gravado); os dias da base gravada que faltam nessa conta ficam sem passagem até o número de
+   * dias do período fora de toda passagem em D (a volta estornada: os dias depois da saída) — a mesma regra dos trechos —, e o resto deles
+   * continua das passagens, pelos dias do período em que cada uma tem o animal fora do escopo (o animal em outro pasto pela transferência
+   * lançada depois do rateio: estava no rebanho; rodada 5, achado 9). Sem a composição não se sabe em que dias estava a base: com as duas
+   * causas juntas, a conta é a melhor estimativa. null quando não há o que repartir: outro critério, o
    * lançamento do histórico, o registro de negócio que abre ou fecha a passagem (a regra de `passagemNaLista`) e, no rateio sem a
    * composição, uma passagem só (ou nenhum dia achado) sem dia faltando.
    * Senão [{passagem (ou null: o não alocado de D), a: {animal_id, valor (a parte), base (os dias da parte), base_animal,
@@ -310,16 +304,18 @@ var Conciliacao = (function () {
       var porTrecho = lista.map(function () { return 0; });
       var semPassagem = 0;
       trechos.forEach(function (t) {
-        var k = passagemDoTrecho_(lista, t, D);
-        if (k < 0) semPassagem += t[1] || 0; else porTrecho[k] += t[1] || 0;
+        diasDoTrecho_(lista, t, D).forEach(function (x) { if (x[0] < 0) semPassagem += x[1]; else porTrecho[x[0]] += x[1]; });
       });
       return repartir_(lista, porTrecho, a, semPassagem);
     }
     var cand = lista.filter(function (p) { return p.entrada.data <= fim && !(p.saida && p.saida.data <= D && p.saida.data <= ini); });
     var escopo = escopoDosDias_(r, a.animal_id);
-    if (!escopo || (escopo.tipo === 'CATEGORIA' && typeof fx.categoriaEm !== 'function')) return null;
+    if (!escopo) return null;
+    // A categoria do animal num dia sai das faixas de idade de hoje (cadastro sem data de início): no rateio antigo do escopo CATEGORIA, os
+    // dias contados são os de presença no rebanho (rodada 6, achado 1), e mudar a categoria não muda a parte de nenhuma passagem.
+    if (escopo.tipo === 'CATEGORIA') escopo = { tipo: 'REBANHO' };
     var linhas = ((fx.linhas || {})[a.animal_id] || []).filter(function (x) { return !vazio_(x.event_date) && x.event_date <= D; });
-    var dp = Timeline.diasPermanencia(linhas, { inicio: ini, fim: fim }, escopo, { marcoZero: fx.marco_zero, categoriaEm: fx.categoriaEm });
+    var dp = Timeline.diasPermanencia(linhas, { inicio: ini, fim: fim }, escopo, { marcoZero: fx.marco_zero });
     var item = (dp.itens || []).filter(function (x) { return x.animal_id === a.animal_id; })[0];
     var dias = cand.map(function () { return 0; });
     if (item) item.intervalos.forEach(function (iv) {
@@ -375,22 +371,30 @@ var Conciliacao = (function () {
     return -1;
   }
   /**
-   * A passagem em D de um trecho [início, dias] da composição (o índice na lista, ou −1): a em que ele começou (`passagemDoDia_`); o
-   * trecho que começa antes da primeira passagem (a entrada corrigida para depois dele), a primeira; o que começa num intervalo entre
-   * passagens (depois de uma saída), nenhuma — salvo a passagem seguinte que começa dentro dos dias dele (a volta corrigida alguns dias
-   * para depois), que fica com ele.
+   * Os dias de um trecho [início, dias] da composição pelas passagens em D (revisão da Fase 4, rodada 6, achado 2): cada dia vai para a
+   * passagem que o tem em D (da entrada à véspera da saída, a saída que em D já aconteceu; a passagem sem ela fica aberta), e o dia fora de
+   * toda passagem — antes da primeira entrada, entre uma saída e a próxima entrada — fica sem passagem (−1). [[índice, dias]], na ordem
+   * das passagens e a parte sem passagem por último, só com dias; a soma é a do trecho.
    */
-  function passagemDoTrecho_(lista, t, D) {
-    var k = passagemDoDia_(lista, t[0], D);
-    if (k >= 0 || !lista.length) return k;
-    if (t[0] < lista[0].entrada.data) return 0;
-    var ultimo = Utils.somaDias(t[0], (t[1] || 1) - 1);
-    for (var j = 0; j < lista.length; j++) if (lista[j].entrada.data > t[0] && lista[j].entrada.data <= ultimo) return j;
-    return -1;
+  function diasDoTrecho_(lista, t, D) {
+    var n = t[1] || 0;
+    if (n <= 0) return [];
+    var ini = t[0];
+    var depois = Utils.somaDias(ini, n);
+    var out = [];
+    var achados = 0;
+    lista.forEach(function (p, k) {
+      var i0 = p.entrada.data > ini ? p.entrada.data : ini;
+      var f0 = p.saida && p.saida.data <= D && p.saida.data < depois ? p.saida.data : depois;
+      var d = i0 < f0 ? Utils.diffDias(i0, f0) : 0;
+      if (d > 0) { out.push([k, d]); achados += d; }
+    });
+    if (n > achados) out.push([-1, n - achados]);
+    return out;
   }
   /**
-   * Os dias de uma lista de trechos [[início, dias]] por passagem do animal em D (revisão da Fase 4, rodada 5, achado 17): a passagem de
-   * cada trecho pela regra de `partesPorDias` (`passagemDoTrecho_`; −1 é a parte sem passagem), somados. `linhas`: as do animal na linha
+   * Os dias de uma lista de trechos [[início, dias]] por passagem do animal em D (revisão da Fase 4, rodada 5, achado 17): os dias de
+   * cada trecho pela regra de `partesPorDias` (`diasDoTrecho_`; −1 é a parte sem passagem), somados. `linhas`: as do animal na linha
    * do tempo. [[índice da passagem, dias]], na ordem; a base do "rateio desatualizado" pelos trechos (Rateio.desatualizado): os mesmos
    * dias em cada passagem repartem o valor do mesmo jeito.
    */
@@ -398,8 +402,7 @@ var Conciliacao = (function () {
     var lista = passagensDe_(linhas).filter(function (p) { return p.entrada.data <= D; });
     var dias = {};
     (trechos || []).forEach(function (t) {
-      var k = passagemDoTrecho_(lista, t, D);
-      dias[k] = (dias[k] || 0) + (t[1] || 0);
+      diasDoTrecho_(lista, t, D).forEach(function (x) { dias[x[0]] = (dias[x[0]] || 0) + x[1]; });
     });
     return Object.keys(dias).map(Number).sort(function (a, b) { return a - b; }).map(function (k) { return [k, dias[k]]; });
   }

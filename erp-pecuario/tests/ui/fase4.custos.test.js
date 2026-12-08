@@ -97,8 +97,14 @@ for (const largura of [1280, 360]) {
     await page.waitForFunction(() => ((document.querySelector('[data-indicador="animais"] .indicador-valor') || {}).textContent || '') === '1');
     const ped = a.pedidos('financeiro.custosAnimal');
     assert.equal(ped[ped.length - 1].dados.situacao, 'SAIRAM');
-    // A ficha do animal: o bloco H com as classes do custo e o custo por dia.
-    await page.click('[data-chave^="' + macho + '|"] a[data-rota^="animal/"]');
+    // O toque no animal abre o custo dele na data da lista (revisão da Fase 4, rodada 6, achado 4: antes abria a ficha, que é a de
+    // hoje), com as classes do custo e os dias; a ficha (o bloco H com as classes do custo e o custo por dia) fica a um toque.
+    await page.click('[data-chave^="' + macho + '|"] a[data-rota^="financeiro/custos/animal/"]');
+    await page.waitForSelector('[data-custo-animal] [data-secao="custo-animal-contas"], [data-custo-animal] [data-dado="custo-animal-contas"]');
+    const c = await textoTela(page, '[data-custo-animal]');
+    assert.match(c, /Alimentação\s*R\$ 450,00/);
+    assert.match(c, /Dias/);
+    await page.click('[data-custo-animal] a[data-rota="animal/' + macho + '/financeiro"]');
     await page.waitForSelector('[data-bloco-financeiro]');
     const h = await textoTela(page, '[data-bloco-financeiro]');
     assert.match(h, /alimentação R\$ 450,00/);

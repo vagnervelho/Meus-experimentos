@@ -7545,7 +7545,8 @@ function encolher(opcoes, comandos, assinatura, limite) {
 /**
  * Revisão da Fase 4, rodada 5 (achado 9): o rateio por dias gravado antes da composição (a base de uma implantação anterior à rodada 3,
  * ou a composição apagada à mão, que a integridade aceita), num gerador à parte (`r7`: as sequências das sementes não mudam): logo
- * depois de um rateio por dias aceito (o registro ou a correção; fora o escopo CATEGORIA, cuja conta o modelo não sabe), às vezes a
+ * depois de um rateio por dias aceito (o registro ou a correção; também o do escopo CATEGORIA, desde a rodada 6, achado 1: sem a
+ * composição, os dias contados dele são os de presença no rebanho, que o modelo sabe), às vezes a
  * composição sai do payload, como a planilha guardaria o rateio antigo. Naquele instante os números são os mesmos (os dias contados
  * hoje são os da composição); daí em diante, o modelo das linhas cruas confere o rateio antigo pela regra dele
  * (`partesLegadoModelo`): os dias como em D, e os que faltam fora de toda passagem no não alocado de D. A marca `legado` fica no
@@ -7554,10 +7555,11 @@ function encolher(opcoes, comandos, assinatura, limite) {
 function escolherLegado(sis, S, r7, cmd, r) {
   if (!r || !r.ok || !/^evento\.(registrar|corrigir)$/.test(cmd.rota) || (r.meta && (r.meta.duplicado || r.meta.semAlteracao)) || !r.data || !r.data.event_id) return false;
   const linha = S.t.RATEIOS.find((x) => x.event_id === r.data.event_id);
-  if (!linha || !porDiasModelo(S, linha) || linha.escopo_tipo === 'CATEGORIA' || !linha.periodo_inicio || !linha.periodo_fim) return false;
+  if (!linha || !porDiasModelo(S, linha) || !linha.periodo_inicio || !linha.periodo_fim) return false;
   if (r7() >= 0.3) return false;
   if (!apagarComposicao(sis, r.data.event_id)) return false;
   contar('rateio legado: composição apagada (o rateio antigo)');
+  if (linha.escopo_tipo === 'CATEGORIA') contar('rateio legado: composição apagada no escopo CATEGORIA (os dias de presença)');
   return true;
 }
 /**
@@ -8243,7 +8245,7 @@ function rateioDesatualizadoModelo(S, r) {
     const porPassagem = (id, trechos) => {
       const ps = F.passagens.get(id) || [];
       const dias = new Map();
-      trechos.forEach((t) => { const k = passagemDoTrechoModelo(ps, t, '9999-12-31'); dias.set(k, (dias.get(k) || 0) + t[1]); });
+      trechos.forEach((t) => { diasDoTrechoModelo(ps, t, '9999-12-31').forEach(([k, n]) => dias.set(k, (dias.get(k) || 0) + n)); });
       return JSON.stringify(Array.from(dias.entries()).sort((x, y) => x[0] - y[0]));
     };
     for (const a of al) {
@@ -9518,26 +9520,33 @@ function trechosGravados(S, r, id, base) {
 /**
  * O custo por passagem em D do animal que saiu e voltou, pelas linhas cruas (revisão da Fase 4, rodada 2, achados 1 e 2; rodada 3,
  * achado 2; 07, 3.3): cada alocação vai para a passagem aberta ou fechada pelo registro de negócio do lançamento; a do rateio por dias
- * se reparte entre as passagens pelos dias de cada uma — os trechos gravados no rateio (o fato congelado: o dia do rateio), cada um
- * na passagem em D em que começou (o que não cai em passagem nenhuma, na da data de referência) —, pelo maior resto (no empate, mais
- * dias e a passagem mais antiga); o rateio antigo, sem os trechos, pelos dias contados como em D; as outras, para a última passagem
- * começada até a data de referência do rateio (sem ela, a primeira). Map(animal_id → [{entrada, custeio, receitas, despesas_venda,
- * classes}]) só de quem tem duas passagens ou mais até D; o animal com o rateio por dias da categoria sem os trechos fica de fora (o
- * modelo não sabe a categoria).
+ * se reparte entre as passagens pelos dias de cada uma — os trechos gravados no rateio (o fato congelado: o dia do rateio), cada dia
+ * na passagem que o tem em D (o dia fora de toda passagem, sem passagem; rodada 6, achado 2) —, pelo maior resto (no empate, mais dias
+ * e a passagem mais antiga); o rateio antigo, sem os trechos, pelos dias contados como em D (no escopo CATEGORIA, os de presença no
+ * rebanho: rodada 6, achado 1); as outras, para a última passagem começada até a data de referência do rateio (sem ela, a primeira).
+ * Map(animal_id → [{entrada, custeio, receitas, despesas_venda, classes}]) só de quem tem duas passagens ou mais até D.
  */
 /**
- * A passagem em D de um trecho [início, dias] da composição pelo modelo (revisão da Fase 4, rodada 4, achados 1 e 7; a regra de
- * Conciliacao.passagemDoTrecho_): a em que ele começou (a última começada até o dia, aberta em D ou fechada depois dele); o que começa
- * antes da primeira passagem, a primeira; o que começa num intervalo entre passagens, a seguinte que começa dentro dos dias dele; senão,
- * nenhuma (−1: custeio não alocado de D).
+ * Os dias de um trecho [início, dias] da composição pelas passagens em D, pelo modelo (revisão da Fase 4, rodada 6, achado 2; a regra de
+ * Conciliacao.diasDoTrecho_): cada dia na passagem que o tem em D (da entrada à véspera da saída que em D já aconteceu); o dia fora de
+ * toda passagem — antes da primeira entrada, entre uma saída e a próxima entrada — sem passagem (−1: custeio não alocado de D).
+ * [[índice, dias]] só com dias; a soma é a do trecho.
  */
-function passagemDoTrechoModelo(ps, t, D) {
-  for (let k = ps.length - 1; k >= 0; k--) { const p = ps[k]; if (p.entrada.data <= t[0] && (!(p.saida && p.saida.data <= D) || t[0] < p.saida.data)) return k; }
-  if (!ps.length) return -1;
-  if (t[0] < ps[0].entrada.data) return 0;
-  const ultimo = somaDias(t[0], (t[1] || 1) - 1);
-  for (let j = 0; j < ps.length; j++) if (ps[j].entrada.data > t[0] && ps[j].entrada.data <= ultimo) return j;
-  return -1;
+function diasDoTrechoModelo(ps, t, D) {
+  const n = t[1] || 0;
+  if (n <= 0) return [];
+  const depois = somaDias(t[0], n);
+  const diff = (x, y) => Math.round((Date.parse(y) - Date.parse(x)) / 86400000);
+  const out = [];
+  let achados = 0;
+  ps.forEach((p, k) => {
+    const i0 = p.entrada.data > t[0] ? p.entrada.data : t[0];
+    const f0 = p.saida && p.saida.data <= D && p.saida.data < depois ? p.saida.data : depois;
+    const d = i0 < f0 ? diff(i0, f0) : 0;
+    if (d > 0) { out.push([k, d]); achados += d; }
+  });
+  if (n > achados) out.push([-1, n - achados]);
+  return out;
 }
 /**
  * O rateio por dias sem a composição gravada (o antigo, ou com ela apagada à mão: o gerador `legado`) pelo modelo das linhas cruas
@@ -9546,8 +9555,8 @@ function passagemDoTrechoModelo(ps, t, D) {
  * nessa conta ficam sem passagem até o número de dias do período fora de toda passagem em D (a volta estornada), e o resto deles vai
  * para as passagens pelos dias do período em que cada uma tem o animal fora do escopo (o animal em outro pasto), pelo maior resto (no
  * empate, a de mais dias e a primeira). {cand, dias, sem}, ou null quando a alocação vai inteira para a passagem da regra de um dia só
- * (uma passagem só, ou nenhum dia achado, sem dia fora de passagem; ou nada a repartir). O escopo CATEGORIA fica de fora (o modelo não
- * sabe a categoria; o gerador não apaga a composição dele).
+ * (uma passagem só, ou nenhum dia achado, sem dia fora de passagem; ou nada a repartir). No escopo CATEGORIA, os dias de presença no
+ * rebanho, como no REBANHO e na LISTA (revisão da Fase 4, rodada 6, achado 1: a faixa de idade de hoje não entra na conta).
  */
 function partesLegadoModelo(S, r, a, ps, D) {
   const ini = r.periodo_inicio;
@@ -9627,13 +9636,12 @@ function naoAlocadoModelo(S, F, f, r, a, D) {
     const gravados = trechosGravados(S, r, a.animal_id, a.base_valor);
     if (!gravados) {
       // O rateio sem a composição (rodada 5, achado 9): os dias que faltam fora de toda passagem em D são não alocado de D.
-      if (r.escopo_tipo === 'CATEGORIA') return 0;
       const lg = partesLegadoModelo(S, r, a, ps, D);
       return lg ? repartirComSemModelo(lg.dias, lg.sem, v).sem : 0;
     }
     const dias = ps.map(() => 0);
     let sem = 0;
-    gravados.forEach((t) => { const k2 = passagemDoTrechoModelo(ps, t, D); if (k2 < 0) sem += t[1]; else dias[k2] += t[1]; });
+    gravados.forEach((t) => { diasDoTrechoModelo(ps, t, D).forEach(([k2, n]) => { if (k2 < 0) sem += n; else dias[k2] += n; }); });
     return repartirComSemModelo(dias, sem, v).sem;
   }
   const ref = r.data_base || f.data_competencia;
@@ -9647,7 +9655,6 @@ function custoPorPassagemModelo(S, D) {
   S.t.ALOCACOES_FINANCEIRAS.forEach((a) => { (porRateio.get(a.rateio_id) || porRateio.set(a.rateio_id, []).get(a.rateio_id)).push(a); });
   const classeDe = new Map(S.t.PLANO_CONTAS.map((c) => [c.conta_id, c.classe_custo_animal]));
   const out = new Map();
-  const fora = new Set();
   const marco = S.marco || D0;
   const linha = (id, p) => {
     const lista = out.get(id);
@@ -9693,11 +9700,11 @@ function custoPorPassagemModelo(S, D) {
       };
       const gravados = porDiasModelo(S, r) && r.periodo_inicio && r.periodo_fim ? trechosGravados(S, r, a.animal_id, a.base_valor) : null;
       if (gravados) {
-        // Revisão da Fase 4, rodada 4 (achados 1 e 7): cada trecho na passagem em D em que começou (antes da primeira, a primeira; num
-        // intervalo, a seguinte que começa dentro dele); o trecho sem passagem em D é custeio não alocado de D, nunca da passagem encerrada.
+        // Revisão da Fase 4, rodada 6 (achado 2): cada dia de cada trecho na passagem que o tem em D; o dia fora de toda passagem em D
+        // (antes da primeira entrada, entre uma saída e a próxima entrada) é custeio não alocado de D, nunca da passagem encerrada.
         const dias = ps.map(() => 0);
         let sem = 0;
-        gravados.forEach((t) => { const k2 = passagemDoTrechoModelo(ps, t, D); if (k2 < 0) sem += t[1]; else dias[k2] += t[1]; });
+        gravados.forEach((t) => { diasDoTrechoModelo(ps, t, D).forEach(([k2, n]) => { if (k2 < 0) sem += n; else dias[k2] += n; }); });
         const rp = repartirComSemModelo(dias, sem, v);
         rp.partes.forEach((q, k2) => { if (dias[k2] > 0) somar(ps[k2], q); });
         contar('custos em D: rateio por dias pelos trechos gravados (modelo)');
@@ -9705,7 +9712,6 @@ function custoPorPassagemModelo(S, D) {
         if (dias.filter((x) => x > 0).length >= 2) contar('custos em D: rateio por dias repartido entre passagens (modelo)');
         return;
       } else if (!gravados && porDiasModelo(S, r) && r.periodo_inicio && r.periodo_fim) {
-        if (r.escopo_tipo === 'CATEGORIA') { fora.add(a.animal_id); return; }
         // O rateio sem a composição (o antigo, ou com ela apagada: revisão da Fase 4, rodada 5, achado 9): os dias contados como em D,
         // cada estada na passagem em que começou; os dias que faltam fora de toda passagem em D ficam sem passagem (não alocado de D).
         const lg = partesLegadoModelo(S, r, a, ps, D);
@@ -9727,7 +9733,6 @@ function custoPorPassagemModelo(S, D) {
       somar(achada || ps[0], v);
     });
   });
-  fora.forEach((id) => out.delete(id));
   return out;
 }
 function oraculoCustosNaData(sis, S, k) {

@@ -201,11 +201,13 @@ var Custos = (function () {
    * O custo do animal em D: a passagem em D, as contas dela e todas as alocações do animal até D (as de passagens anteriores ficam
    * na lista, fora das contas: `passagem_atual` false; a parte sem passagem em D, também fora, marcada `sem_passagem`). {passagem,
    * contas, lancamentos, anteriores (as de uma passagem anterior), sem_passagem: {n, valor} (a parte que em D é custeio não alocado)}
-   * — `passagem` null antes da entrada.
+   * — `passagem` null antes da entrada. `passagem` (opcional): uma passagem de `passagens(fx, id, D)` no lugar da de D (a linha da
+   * lista de uma passagem que se fechou no período, quando o animal voltou depois; revisão da Fase 4, rodada 6, achado 4): as contas
+   * são as dela e `passagem_atual` marca as alocações dela.
    */
-  function doAnimal(fx, id, D, venda, alocs) {
+  function doAnimal(fx, id, D, venda, alocs, passagem) {
     var todas = (alocs || alocacoesEm(fx, D, mapaDe_([id])))[id] || [];
-    var p = passagemEm(fx, id, D);
+    var p = passagem === undefined ? passagemEm(fx, id, D) : passagem;
     var itens = todas.filter(function (x) { return x.passagem === p && p !== null; });
     var lista = todas.map(function (x) { return itemAlocacao_(fx, x, p !== null && x.passagem === p); });
     lista = Utils.ordenarPor(lista, [{ campo: 'event_date', desc: true }, 'conta_codigo', 'financial_id', function (x) { return x.sem_passagem ? 1 : 0; }]);
@@ -504,11 +506,12 @@ var Custos = (function () {
   /**
    * Consulta `financeiro.custosAnimal` (rota canônica; 08, seções 3 e 16: "Financeiro: custos", o custo por animal e o agregado
    * por pasto). dados: {visao? (ANIMAIS — padrão — | PASTOS), animal_id? (o custo de um animal em D, com as alocações e o
-   * critério de cada uma), data? (D; padrão hoje), de? (o início do período: quem saiu nele e o custo do pasto; padrão 1º de
+   * critério de cada uma), entrada? (com animal_id: o dia em que começou a passagem pedida; padrão a passagem em D), data? (D; padrão hoje), de? (o início do período: quem saiu nele e o custo do pasto; padrão 1º de
    * janeiro do ano de D), situacao? (TODOS, NO_REBANHO, SAIRAM), sexo?, pasture_id?, property_id?, category_id? (o pasto e a
    * categoria do animal em D; de quem saiu, os do dia da saída), busca? (brinco ou código)}. Data inválida → FORMATO_INVALIDO;
    * futura → DATA_FUTURA; `de` depois de D → PERIODO_INVERTIDO; visão, situação ou sexo fora da lista → VALOR_FORA_DA_LISTA;
-   * animal, pasto, propriedade ou categoria inexistente → NOT_FOUND.
+   * animal, pasto, propriedade ou categoria inexistente → NOT_FOUND; `entrada` inválida → FORMATO_INVALIDO; sem passagem que começou
+   * nela até D → NOT_FOUND.
    */
   function consulta(dados) {
     var o = dados || {};
@@ -524,9 +527,17 @@ var Custos = (function () {
           if (!a || a.situacao_cadastral === 'EXTERNO') throw Validation.erro('NOT_FOUND', 'Animal não encontrado. Atualize a tela e tente de novo.');
           var fa = Conciliacao.fatos(tx, { animais: [a.animal_id] });
           var p = passagemEm(fa, a.animal_id, dt.D);
-          var r = doAnimal(fa, a.animal_id, dt.D, arrobasNaVenda(tx.repo, p));
+          // `entrada`: o dia em que começou a passagem pedida — a de uma linha da lista que se fechou no período quando o animal voltou
+          // depois (a lista tem uma linha por passagem); sem ela, a passagem em D (revisão da Fase 4, rodada 6, achado 4).
+          if (!vazio_(o.entrada)) {
+            if (typeof o.entrada !== 'string' || !Utils.dataValida(o.entrada)) throw erro_('Informe o dia da entrada como uma data válida (aaaa-mm-dd).', 'entrada');
+            p = passagens(fa, a.animal_id, dt.D).filter(function (x) { return x.entrada.data === o.entrada; })[0] || null;
+            if (!p) throw Validation.erro('NOT_FOUND', 'O animal não tem, até ' + br_(dt.D) + ', uma passagem pela fazenda que começou em ' + br_(o.entrada) + '. Atualize a tela e tente de novo.');
+          }
+          var alocsA = alocacoesEm(fa, dt.D, mapaDe_([a.animal_id]));
+          var r = doAnimal(fa, a.animal_id, dt.D, arrobasNaVenda(tx.repo, p), alocsA, p);
           var linha = null;
-          if (p) linha = linhaAnimal_(tx, L, fa, a, p, dt.D, alocacoesEm(fa, dt.D, mapaDe_([a.animal_id])));
+          if (p) linha = linhaAnimal_(tx, L, fa, a, p, dt.D, alocsA);
           return {
             visao: 'ANIMAL', data: dt.D, animal_id: a.animal_id, codigo_interno: a.codigo_interno || null, historica: !!(p && p.historica),
             animal: linha, motivo: p ? null : 'DADOS_INSUFICIENTES', mensagem: p ? null : 'O animal ainda não tinha entrado no rebanho nessa data.',

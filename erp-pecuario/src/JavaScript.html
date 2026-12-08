@@ -347,8 +347,9 @@ var Cliente = (function () {
   var ESPERA_VERIFICACAO_MS = 5000;
   var MAX_VERIFICACOES = 6;
   var MAX_PRAZOS = 2;
-  var cfg = { ambiente: 'PRODUCAO', appVersion: null, aoMeta: null, aoNovaVersao: null };
+  var cfg = { ambiente: 'PRODUCAO', appVersion: null, aoMeta: null, aoNovaVersao: null, aoEsperar: null };
   var falhasSeguidas = 0;
+  var esperasSeguidas = 0;
 
   function ErroApi(code, message, details, extra) {
     this.name = 'ErroApi';
@@ -369,6 +370,9 @@ var Cliente = (function () {
     SEM_RESPOSTA: 'O servidor não respondeu a tempo e ainda não sabemos se gravou. A verificação se repete quando você abrir este formulário de novo.',
     SEM_RESPOSTA_CONSULTA: 'O servidor demorou demais para responder. Confira o sinal e tente de novo.',
     RESPOSTA_ESTRANHA: 'O servidor respondeu de um jeito inesperado. Recarregue a página e tente de novo.',
+    // A cota esgotada numa consulta: nada foi gravado nem enviado (a mensagem do servidor fala do formulário do comando; revisão da
+    // Fase 4, rodada 6, achado 6).
+    COTA_CONSULTA: 'O Google limitou o ritmo de acesso à planilha e as novas tentativas não bastaram. Aguarde um minuto e tente de novo: é só uma consulta, nada foi gravado.',
   };
 
   function configurar(o) { Object.keys(o || {}).forEach(function (k) { cfg[k] = o[k]; }); }
@@ -435,6 +439,17 @@ var Cliente = (function () {
    */
   async function consulta(rota, dados, o) {
     o = o || {};
+    // Sem `aoEstado` (a tela de consulta, a tela sob demanda), a espera automática aparece pelo `aoEsperar` do configurar (a faixa do
+    // App), e sai quando a consulta termina, com resposta ou erro (revisão da Fase 4, rodada 6, achado 6).
+    var id = null;
+    var aviso = typeof o.aoEstado === 'function' ? o : { aoEstado: function (e) { if (!cfg.aoEsperar) return; if (id === null) id = ++esperasSeguidas; cfg.aoEsperar(e, id); } };
+    try {
+      return await consulta_(rota, dados, o, aviso);
+    } finally {
+      if (id !== null && cfg.aoEsperar) cfg.aoEsperar(null, id);
+    }
+  }
+  async function consulta_(rota, dados, o, aviso) {
     var pedido = pedido_(rota, dados, {});
     var cota = 0;
     for (var tentativa = 0; ; tentativa++) {
@@ -446,19 +461,19 @@ var Cliente = (function () {
       meta_(r.env.meta);
       if (r.env.ok) return { data: r.env.data, meta: r.env.meta };
       if (r.env.error.code === 'LOCKED' && tentativa < ESPERAS_OCUPADO.length) {
-        avisar_(o, { estado: 'OCUPADO', tentativa: tentativa + 1, de: ESPERAS_OCUPADO.length, esperaMs: ESPERAS_OCUPADO[tentativa] });
+        avisar_(aviso, { estado: 'OCUPADO', tentativa: tentativa + 1, de: ESPERAS_OCUPADO.length, esperaMs: ESPERAS_OCUPADO[tentativa] });
         await Util.esperar(ESPERAS_OCUPADO[tentativa]);
         continue;
       }
       if (r.env.error.code === 'QUOTA' && cota < ESPERAS_COTA.length) {
-        avisar_(o, { estado: 'COTA', tentativa: cota + 1, de: ESPERAS_COTA.length, esperaMs: ESPERAS_COTA[cota] });
+        avisar_(aviso, { estado: 'COTA', tentativa: cota + 1, de: ESPERAS_COTA.length, esperaMs: ESPERAS_COTA[cota] });
         await Util.esperar(ESPERAS_COTA[cota]);
         cota += 1;
         tentativa -= 1; // a espera da cota não gasta as tentativas do LOCKED
         continue;
       }
       var erro = erroDoEnvelope_(r.env);
-      if (r.env.error.code === 'QUOTA') erro.esgotado = true;
+      if (r.env.error.code === 'QUOTA') { erro.esgotado = true; erro.message = MSG.COTA_CONSULTA; }
       throw erro;
     }
   }
@@ -1419,6 +1434,19 @@ var App = (function () {
     if (f) f.parentNode.removeChild(f);
   }
   function temFaixa(id) { return !!(el.faixas && el.faixas.querySelector('[data-faixa="' + id + '"]')); }
+  /**
+   * A espera automática das consultas sem aviso próprio (Cliente.configurar `aoEsperar`: o LOCKED e a cota; revisão da Fase 4, rodada
+   * 6, achado 6): uma faixa com o texto da mais recente enquanto alguma espera; some quando a última termina.
+   */
+  var esperas = {};
+  function esperaDaConsulta_(estado, id) {
+    var txt = estado ? Cliente.textoEspera(estado) : null;
+    if (txt) esperas[id] = txt; else delete esperas[id];
+    var ids = Object.keys(esperas);
+    if (!el.faixas) return; // antes da casca, a tela de abertura tem o próprio aviso (Store.carregar)
+    if (!ids.length) { removerFaixa('espera-consulta'); return; }
+    faixa('espera-consulta', { tipo: 'aviso', texto: esperas[ids[ids.length - 1]] });
+  }
   /** Recarregar a janela inteira: link para o app (target=_top) quando o endereço é conhecido; senão o próprio quadro. */
   function acaoRecarregar(texto) {
     if (cfg.urlApp) return { texto: texto, href: cfg.urlApp, alvo: '_top' };
@@ -1475,7 +1503,7 @@ var App = (function () {
   async function iniciar() {
     lerPagina_();
     Fmt.configurar({});
-    Cliente.configurar({ ambiente: cfg.ambiente, appVersion: cfg.appVersion, aoNovaVersao: novaVersao_ });
+    Cliente.configurar({ ambiente: cfg.ambiente, appVersion: cfg.appVersion, aoNovaVersao: novaVersao_, aoEsperar: esperaDaConsulta_ });
     Store.configurar({ ambiente: cfg.ambiente, appVersion: cfg.appVersion });
     Rascunhos.iniciar({ ambiente: cfg.ambiente });
     // Sem localStorage (SP-06), a falha do rascunho no servidor avisa em qualquer tela (§20, regra 9), não só no formulário.

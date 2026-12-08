@@ -469,6 +469,7 @@ var TelaFinanceiro = (function () {
       }).el : h('p', { class: 'suave', text: 'Sem parcela: este lançamento não passa pelo caixa (consumo de insumo, saldo de abertura ou registro anterior ao marco zero).' }), { dado: 'parcelas' }));
       if (o.rateio || l.nao_alocado !== null) {
         var rat = o.rateio;
+        var comFora = o.alocacoes.some(function (x) { return x.nao_alocado; });
         corpo.appendChild(UI.secao('Divisão entre os animais', h('div', null,
           rat && rat.desatualizado ? avisoDesatualizado(rat.desatualizado) : null,
           UI.pares([
@@ -484,10 +485,13 @@ var TelaFinanceiro = (function () {
             colunas: [
               { id: 'animal', rotulo: 'Animal', valor: nomeAnimal, formatar: function (x) { return link('animal/' + x.animal_id + '/financeiro', nomeAnimal(x)); } },
               { id: 'base_valor', rotulo: 'Base', num: true, formatar: function (x) { return Fmt.numero(x.base_valor, Fmt.casas(x.base_valor)); } },
-              { id: 'valor_alocado', rotulo: 'Valor do animal', num: true, formatar: function (x) { return Fmt.dinheiro(x.valor_alocado); } },
-              // A parte que hoje não está em passagem nenhuma do animal (os dias em que ele não estava no rebanho) fica sem alocar, pelo
-              // servidor: a coluna aparece só quando há essa parte.
-              o.alocacoes.some(function (x) { return x.nao_alocado; }) ? { id: 'nao_alocado', rotulo: 'Sem alocar (fora do rebanho)', num: true, formatar: function (x) { return x.nao_alocado ? Fmt.dinheiro(x.nao_alocado) : '—'; } } : null,
+              // O valor de cada animal é o alocado na data do "Distribuído" (alocado_em_d, do servidor): a coluna soma o distribuído
+              // (revisão da Fase 4, rodada 6, achados 3 e 5). Quando parte da alocação gravada está fora do rebanho (os dias em que o
+              // animal não estava em passagem nenhuma), o gravado pelo rateio e o sem alocar aparecem ao lado: gravado = no custo + sem
+              // alocar.
+              comFora ? { id: 'valor_alocado', rotulo: 'Pelo rateio', num: true, formatar: function (x) { return Fmt.dinheiro(x.valor_alocado); } } : null,
+              { id: 'alocado_em_d', rotulo: 'No custo do animal' + (l.alocado_em ? ' em ' + Fmt.data(l.alocado_em) : ''), num: true, formatar: function (x) { return Fmt.dinheiro(x.alocado_em_d); } },
+              comFora ? { id: 'nao_alocado', rotulo: 'Sem alocar (fora do rebanho)', num: true, formatar: function (x) { return x.nao_alocado ? Fmt.dinheiro(x.nao_alocado) : '—'; } } : null,
             ].filter(Boolean),
           }).el : null, historicoRateios(o.rateios)), { dado: 'rateio' }));
       } else corpo.appendChild(UI.secao('Divisão entre os animais', h('p', { class: 'suave', text: 'Não se aplica: ' + Fmt.rotulo('NATUREZA', l.natureza).toLowerCase() + ' não é custo nem receita de animal.' }), { dado: 'rateio' }));
@@ -851,11 +855,13 @@ var TelaFinanceiro = (function () {
         ind.appendChild(UI.indicador('Custeio não alocado', Fmt.dinheiro(r.custeio_nao_alocado.valor), 'de ' + Fmt.data(r.custeio_nao_alocado.de) + ' a ' + Fmt.data(r.custeio_nao_alocado.ate) + ', sem rateio', 'nao-alocado'));
         corpo.appendChild(ind);
         if (r.parcial) corpo.appendChild(UI.nota(r.parcial.mensagem, 'aviso'));
-        corpo.appendChild(UI.nota('Custo de cada animal na passagem pela fazenda: o que coube a ele de cada lançamento pelo rateio (sanitário: vacinas, remédios e serviço veterinário; alimentação: sal, ração, manutenção e arrendamento de pasto; adicionais: reprodução e outros). Toque no animal para ver cada valor e o critério de divisão.', 'info'));
+        corpo.appendChild(UI.nota('Custo de cada animal na passagem pela fazenda: o que coube a ele de cada lançamento pelo rateio (sanitário: vacinas, remédios e serviço veterinário; alimentação: sal, ração, manutenção e arrendamento de pasto; adicionais: reprodução e outros). Toque no animal para ver cada valor e o critério de divisão em ' + Fmt.data(r.data) + '.', 'info'));
         corpo.appendChild(UI.tabela({
           id: 'custos-animais', rotulo: 'Custo por animal', linhas: r.itens, chave: function (x) { return x.chave; },
           colunas: [
-            { id: 'animal', rotulo: 'Animal', valor: function (x) { return x.brinco || x.codigo_interno; }, formatar: function (x) { return link('animal/' + x.animal_id + '/financeiro', x.brinco || x.codigo_interno); } },
+            // O toque abre o custo do animal na mesma data e na mesma passagem da linha (a ficha é a de hoje; revisão da Fase 4, rodada 6,
+            // achado 4).
+            { id: 'animal', rotulo: 'Animal', valor: function (x) { return x.brinco || x.codigo_interno; }, formatar: function (x) { return link(rotaCustoAnimal(x.animal_id, r.data, x.entrada.data), x.brinco || x.codigo_interno); } },
             { id: 'situacao', rotulo: 'Situação', valor: function (x) { return SITUACAO_CUSTO[x.situacao] + (x.saida ? ' em ' + Fmt.data(x.saida.data) : ''); } },
             { id: 'pasto', rotulo: 'Pasto', valor: function (x) { return x.pasto_nome || '—'; } },
             { id: 'categoria', rotulo: 'Categoria', valor: function (x) { return x.categoria ? x.categoria.nome : '—'; } },
@@ -879,6 +885,65 @@ var TelaFinanceiro = (function () {
       }
     }
     carregar();
+    return function () { vivo = false; };
+  }
+  function tipoMovimento(t) { var d = Store.tipoEvento(t); return (d ? d.rotulo : Fmt.rotulo('', t)).toLowerCase(); }
+  function rotaCustoAnimal(id, data, entrada) { return 'financeiro/custos/animal/' + encodeURIComponent(id) + '/' + data + '/' + entrada; }
+  /**
+   * O custo de um animal numa data (financeiro.custosAnimal com animal_id, data e o dia da entrada da passagem; revisão da Fase 4,
+   * rodada 6, achado 4): a linha da lista "Custo por animal" daquela data, com os mesmos números, e cada lançamento que coube a ele com
+   * o critério de divisão. É o destino do toque na lista; a ficha do animal, a um toque, é a de hoje.
+   */
+  function montarCustoAnimal(el, p) {
+    var vivo = true;
+    cabecalho(el, 'custos');
+    var caixa = h('div', { dataset: { custoAnimal: '1' } }, UI.carregando('Somando o custo do animal…'));
+    el.appendChild(caixa);
+    var q = { animal_id: p.id };
+    if (p.data) q.data = p.data;
+    if (p.entrada) q.entrada = p.entrada;
+    var voltar = link('financeiro/custos', 'Custo de todos os animais');
+    Cliente.consulta('financeiro.custosAnimal', q).then(function (resp) {
+      if (!vivo) return;
+      var r = resp.data, x = r.animal;
+      Util.limpar(caixa);
+      var nome = x ? x.brinco || x.codigo_interno : r.codigo_interno;
+      caixa.appendChild(h('div', { class: 'tela-cabecalho' }, h('h2', { text: 'Custo de ' + (nome || 'animal') + ' em ' + Fmt.data(r.data) }), voltar));
+      if (!x) { caixa.appendChild(UI.nota(r.mensagem, 'info')); }
+      else {
+        var ma = x.margem_arroba;
+        caixa.appendChild(UI.secao('Na passagem pela fazenda', UI.pares([
+          ['Situação', SITUACAO_CUSTO[x.situacao] + (x.saida ? ' em ' + Fmt.data(x.saida.data) : '')],
+          ['Entrou em', Fmt.data(x.entrada.data) + ' · ' + tipoMovimento(x.entrada.tipo)],
+          x.saida ? ['Saiu em', Fmt.data(x.saida.data) + ' · ' + tipoMovimento(x.saida.tipo)] : null,
+          ['Pasto', x.pasto_nome || '—'], ['Categoria', x.categoria ? x.categoria.nome : '—'], ['Dias', String(x.dias)],
+          ['Aquisição', x.aquisicao === null ? '— (sem valor)' : Fmt.dinheiro(x.aquisicao)],
+          ['Sanitário', Fmt.dinheiro(x.sanitario)], ['Alimentação', Fmt.dinheiro(x.alimentacao)], ['Adicionais', Fmt.dinheiro(x.adicionais)],
+          ['Custo acumulado', x.custo_acumulado === null ? '—' : Fmt.dinheiro(x.custo_acumulado)], ['Custeio por dia', UI.valorInd(x.custo_diario, Fmt.dinheiro).texto],
+          ['Receita', Fmt.dinheiro(x.receitas)], ['Despesas de venda', Fmt.dinheiro(x.despesas_venda)], ['Resultado', resultadoTexto(x.resultado)],
+          ['Margem por @', ma.valor === null ? '—' + (ma.mensagem ? ' (' + ma.mensagem + ')' : '') : Fmt.dinheiro(ma.valor) + (ma.estimado ? ' (estimada)' : '')],
+        ].filter(Boolean)), { dado: 'custo-animal-contas' }));
+      }
+      caixa.appendChild(UI.secao('Lançamentos', r.lancamentos.length ? UI.tabela({
+        id: 'custo-animal-lancamentos', rotulo: 'Lançamentos do animal em ' + Fmt.data(r.data), linhas: r.lancamentos,
+        chave: function (y) { return y.financial_id + (y.sem_passagem ? '|sem' : y.passagem_atual ? '' : '|outra'); },
+        colunas: [
+          { id: 'event_date', rotulo: 'Data', formatar: function (y) { return Fmt.data(y.event_date); } },
+          { id: 'descricao', rotulo: 'Lançamento', valor: function (y) { return y.descricao || y.conta_nome || 'lançamento'; }, formatar: function (y) { return y.financial_id ? link('financeiro/lancamento/' + y.financial_id, y.descricao || y.conta_nome || 'lançamento') : y.descricao || '—'; } },
+          { id: 'natureza', rotulo: 'Natureza', valor: function (y) { return Fmt.rotulo('NATUREZA', y.natureza); } },
+          { id: 'criterio', rotulo: 'Divisão', valor: function (y) { return y.criterio ? Fmt.rotulo('CRITERIO_RATEIO', y.criterio) : '—'; } },
+          { id: 'valor_lancamento', rotulo: 'Valor do lançamento', num: true, formatar: function (y) { return Fmt.dinheiro(y.valor_lancamento); } },
+          { id: 'valor_alocado', rotulo: 'Deste animal', num: true, formatar: function (y) { return Fmt.dinheiro(y.valor_alocado) + (y.sem_passagem ? ' (sem alocar)' : y.passagem_atual ? '' : ' (outra passagem)'); } },
+        ] }).el : UI.nota('Nenhum lançamento atribuído a este animal até essa data.', 'info'), { dado: 'custo-animal-lancamentos' }));
+      if (x && r.anteriores) caixa.appendChild(UI.nota('Os lançamentos marcados "outra passagem" são de outra passagem do animal pela fazenda: aparecem na lista, mas ficam fora das contas desta.', 'info'));
+      var sp = r.sem_passagem || {};
+      if (sp.n) caixa.appendChild(UI.nota(Fmt.dinheiro(sp.valor) + (sp.n === 1 ? ' de um rateio ficam' : ' de rateios ficam') + ' sem alocar: são de dias em que o animal não estava no rebanho. Ficam fora das contas dele e entram no custeio não alocado do Financeiro.', 'info'));
+      caixa.appendChild(h('div', { class: 'acoes' }, link('animal/' + r.animal_id + '/financeiro', 'Abrir a ficha do animal (valores de hoje)')));
+    }, function (e) {
+      if (!vivo) return;
+      Util.limpar(caixa);
+      caixa.appendChild(UI.estadoErro(e, { acao: { texto: 'Ver o custo de todos os animais', aoClicar: function () { Roteador.ir('financeiro/custos'); } } }));
+    });
     return function () { vivo = false; };
   }
   /**
@@ -1157,10 +1222,11 @@ var TelaFinanceiro = (function () {
   Telas.registrar('financeiro/resultado', { titulo: 'Resultado', modulo: 'FINANCEIRO', montar: montarResultado });
   Telas.registrar('financeiro/custos', { titulo: 'Custo por animal', modulo: 'FINANCEIRO', montar: montarCustos });
   Telas.registrar('financeiro/custos/pastos', { titulo: 'Custo por pasto', modulo: 'FINANCEIRO', montar: montarCustosPastos });
+  Telas.registrar('financeiro/custos/animal/:id/:data?/:entrada?', { titulo: 'Custo do animal', modulo: 'FINANCEIRO', montar: montarCustoAnimal });
   Telas.registrar('financeiro/fluxo', { titulo: 'Fluxo de caixa', modulo: 'FINANCEIRO', montar: montarFluxo });
   Telas.registrar('financeiro', { titulo: 'Financeiro', modulo: 'FINANCEIRO', montar: montarLista });
   Telas.registrar('financeiro/lancamentos', { titulo: 'Financeiro', modulo: 'FINANCEIRO', montar: montarLista });
   Telas.registrar('financeiro/lancamento/:id', { titulo: 'Lançamento financeiro', modulo: 'FINANCEIRO', montar: montarDetalhe });
-  return { SITUACAO_PARCELA: SITUACAO_PARCELA, montarTitulos: montarTitulos, montarFluxo: montarFluxo, montarResultado: montarResultado, montarCustos: montarCustos, montarCustosPastos: montarCustosPastos, montarPatrimonio: montarPatrimonio };
+  return { SITUACAO_PARCELA: SITUACAO_PARCELA, montarTitulos: montarTitulos, montarFluxo: montarFluxo, montarResultado: montarResultado, montarCustos: montarCustos, montarCustoAnimal: montarCustoAnimal, montarCustosPastos: montarCustosPastos, montarPatrimonio: montarPatrimonio };
 })();
 </script>

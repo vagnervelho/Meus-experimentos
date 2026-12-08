@@ -154,6 +154,11 @@ test('achado 3: as duas datas corrigidas pelo mesmo número de dias (a venda par
   s.ok('evento.corrigir', { event_id: k.volta.event_id, justificativa: 'A data da volta', mudanca: { campos: { event_date: '2027-07-23' } } }, C.TODOS);
   const al = s.consulta('alerta.listar', {}).alertas.filter((a) => a.codigo === 'RATEIO_DESATUALIZADO');
   assert.equal(al.length, 1, 'os dias de cada passagem mudaram (12 + 9 hoje, 9 + 12 gravados): o rateio está desatualizado');
-  // A parte gravada não muda em silêncio (o fato congelado): só um rateio novo reparte de outro jeito.
-  assert.deepEqual(passagensDe(s, id.A1, '2027-08-02').map((x) => x.alimentacao), [13390, 17854]);
+  // A composição gravada não muda (o fato congelado): só um rateio novo reparte de outro jeito. Cada dia dela vai para a passagem que o
+  // tem em D (revisão da Fase 4, rodada 6, achado 2; expectativa mudada de propósito: antes, o trecho de 20/07 ia inteiro para a volta de
+  // 23/07, R$ 178,54): os 9 dias de junho na vendida, os dias 20 a 22/07 — em que, em D, A1 não estava no rebanho — sem alocar
+  // (R$ 44,64), e os 9 dias desde 23/07 na volta.
+  assert.deepEqual(passagensDe(s, id.A1, '2027-08-02').map((x) => x.alimentacao), [13390, 13390]);
+  const a1 = s.consulta('financeiro.lancamento', { financial_id: k.F }).alocacoes.find((a) => a.animal_id === id.A1);
+  assert.deepEqual([a1.valor_alocado, a1.alocado_em_d, a1.nao_alocado], [31244, 26780, 4464]);
 });
