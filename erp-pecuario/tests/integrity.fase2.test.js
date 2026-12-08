@@ -411,7 +411,8 @@ test('projeção × reconstrução cobre cada campo de projeção do esquema (AN
 test('tempo da verificação completa no fake sobre a base de demonstração (304 ativos e três anos de eventos, só por comandos): sem erro, todas as checagens executadas', (t) => {
   const s = S.sistema();
   s.gas.props.script.setProperty('TEST_PLAN', 'DEMO');
-  const demo = js(s.gas.exec(() => s.G.runAcceptanceTests()));
+  // Chamada após chamada até o fim (o ritmo da cota faz o plano passar dos 4 min de uma execução).
+  const demo = S.ateOFim(() => js(s.gas.exec(() => s.G.runAcceptanceTests())));
   assert.deepEqual([demo.ok, demo.demonstracao.cabecas], [true, 304]);
   const banco = s.props().DEMO_SPREADSHEET_ID;
   const tamanho = Object.fromEntries(['ANIMAIS', 'EVENTOS', 'EVENTO_ANIMAIS', 'FINANCEIRO', 'PARCELAS', 'ALOCACOES_FINANCEIRAS', 'IDENTIFICACOES', 'REPRODUCAO', 'BAIXAS'].map((a) => [a, s.tabela(a, banco).length]));

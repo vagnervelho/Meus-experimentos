@@ -120,6 +120,7 @@ google.script.run.api({
 | `CONFLICT` | O estado mudou ou impede: `dataVersionEsperada` divergente, linha do tempo quebrada por evento retroativo ou estorno, importação em andamento. | Refaz a revisão; não retenta sozinho. |
 | `IDEMPOTENCY_MISMATCH` | Chave já `CONFIRMADA` com outro conteúdo. | Mostra o que foi gravado; não regrava. |
 | `LOCKED` | Lock não obtido em 25 s, ou leitura com gravação em curso. | Retenta em 2, 5 e 10 s; depois oferece botão. |
+| `QUOTA` | O Google limitou o ritmo (Sheets API: 60 leituras e 60 gravações por minuto por usuário, `12-fatos-de-plataforma.md`, F-14), depois de o servidor esperar o que cabia (até 20 s no Web App). Entrou em 08/12/2026, com a implantação; `CONTRATOS.md`, seção 69. | Retenta em 10, 20 e 30 s com a mesma chave ("O Google limitou o ritmo; tentando de novo em 10 s (1 de 3)…"); depois oferece botão. O reenvio não duplica. |
 | `DENIED` | Guarda de dono recusou. | Tela de acesso negado. |
 | `NOT_FOUND` | Registro inexistente, ou rota de módulo não entregue. | Volta à lista. |
 | `CONFIG` | `setup()` pendente, banco inacessível, esquema ≠ `SCHEMA_META`. | Instrução ao dono. |
@@ -159,6 +160,7 @@ A chave (UUID) nasce quando o formulário abre, é salva com o rascunho e **só 
 | `ok` (com ou sem `duplicado: true`) | Apaga o rascunho; chave nova no próximo formulário. |
 | `VALIDATION`, `NEEDS_CONFIRMATION`, `CONFLICT` | Usuário ajusta e reenvia com a mesma chave (nada foi gravado, então conteúdo novo é aceito). |
 | `LOCKED` | Retentativa automática, mesma chave. |
+| `QUOTA` | Retentativa automática, mesma chave (10, 20 e 30 s; a janela da cota é de um minuto). |
 | Sem resposta em ~45 s | "Verificando se gravou": consulta `operacao.status(chave)`. `CONFIRMADA` → trata como `ok`; `EM_ANDAMENTO` → consulta de novo; `FALHOU` ou `INEXISTENTE` → reenvia com a mesma chave. |
 
 Por que 45 s: espera máxima do lock (25 s) + orçamento p95 do comando no pior volume planejado (15 s) = 40 s, mais 5 s de folga de rede. `google.script.run` não tem timeout próprio; o relógio é do `apiClient`.

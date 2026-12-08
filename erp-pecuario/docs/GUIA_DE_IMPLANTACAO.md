@@ -35,6 +35,14 @@ fechamento do mês) · 12 Quando algo der errado.
 
 Mantenha o projeto no **projeto Cloud padrão** que o Apps Script cria. Não é preciso criar nada no Google Cloud.
 
+**A cota da Google Sheets API (vista na implantação de 06/12/2026).** O Google aceita **60 leituras e 60 gravações por minuto
+por usuário** na planilha (o limite de 300 por minuto da página de cotas é do projeto; a linha "por usuário" não aceita valor
+maior que 60 no console, e não adianta pedir aumento). O excesso é recusado antes de gravar. O sistema foi ajustado a isso
+(`CONTRATOS.md`, seção 69): cada lançamento novo gasta 3 leituras e de 4 a 6 gravações, e uma consulta 2 leituras — uns 10 a 12
+lançamentos por minuto com a tela atualizando depois de cada um (antes do ajuste, uns 5). Se o Google limitar o ritmo mesmo
+assim, o servidor espera alguns segundos e tenta de novo; se não bastar, a tela diz "O Google limitou o ritmo; tentando de novo
+em 10 s (1 de 3)…" e manda o mesmo formulário de novo sozinha (o reenvio não duplica o lançamento).
+
 ## 2. Enviar o código
 
 Há dois caminhos. O recomendado é o `clasp`, a ferramenta oficial do Google, pelo script `npm run gas:push` (o mesmo
@@ -103,7 +111,7 @@ todos precisam estar presentes; um que falte faz a função parar com erro.
 
 | Arquivo | Onde | Conteúdo |
 |---|---|---|
-| `appsscript.json` | Manifesto (seção 2.2, passo 1) | Fuso `America/Porto_Velho`, runtime V8, as cinco permissões, serviços avançados Sheets v4 e Drive v3, acesso à rede só a `https://www.googleapis.com/`, Web App executando como o dono e acessível só por ele |
+| `appsscript.json` | Manifesto (seção 2.2, passo 1) | Fuso `America/Porto_Velho`, runtime V8, as cinco permissões, serviços avançados Sheets v4 e Drive v3, acesso à rede só a `https://www.googleapis.com/`, Web App executando como o dono e acessível só por ele, e a API executável (`executionApi`, a que o `clasp run` usa para rodar `setup` e os testes do terminal) também só para o dono (`MYSELF`) — o `npm run gas:push` confere as duas e recusa o envio se uma delas estiver aberta |
 
 ### 3.2 Servidor (Script → `.gs`)
 
@@ -254,6 +262,16 @@ teste nova (`ERP Pecuário — BASE DE TESTE`, na pasta `Testes`). A base real n
 1. Função **`runAcceptanceTests`** → **Executar**.
 2. O Apps Script limita cada execução a 6 minutos. Perto de 4 minutos o teste pausa e devolve `"completo": false` com
    o próximo cenário. **Rode de novo** até vir `"completo": true`: ele continua de onde parou.
+   **Conte com 7 a 10 execuções.** O plano inteiro faz umas 1.700 leituras e 1.200 gravações na planilha, e o Google aceita 60
+   de cada por minuto (seção 1): são uns 29 minutos de cota. O teste anda no ritmo da cota (espera antes de cada pedido até ele
+   caber no minuto), e não fica recusado no meio de uma gravação. Feche o app no navegador enquanto o teste roda: o uso do app
+   gasta a mesma cota.
+   Se o Google limitar o ritmo mesmo assim (o app aberto, outra execução), o teste espera e tenta de novo (20, 40 e 60 s) com a
+   mesma chave; se não couber na execução, ele **pausa** com `"completo": false`, `"pausa": "COTA"` e a mensagem "Nada falhou nem
+   foi pulado: aguarde um minuto e rode runAcceptanceTests de novo…". A cota nunca vira cenário FALHOU nem pula cenário: o
+   cenário interrompido no meio roda de novo, do começo, numa base de teste nova (o primeiro passo dele, `base-nova`, diz isso).
+   **Pausa entre cenários (opcional):** em **Propriedades do script**, `TEST_PAUSA_MS` com um número de milissegundos de 0 a
+   60000 (por exemplo `5000`) espera esse tempo antes de cada cenário; valor fora disso é recusado antes de o plano começar.
 3. O relatório fica em `ERP Pecuário/Testes/ERP Pecuário — relatório de aceitação <data e hora>.json`. **Envie esse
    arquivo.** No resumo: `cenarios.PASSOU` e `cenarios.FALHOU`; nos passos, `NAO_SE_APLICA` marca o que depende de
    evento das fases seguintes (com o motivo) e `PENDENTE_NA_CONTA_DO_DONO` marca a página de concorrência.
@@ -640,6 +658,7 @@ nova (seção 6, "Base de demonstração"). São cerca de 580 lançamentos, em v
 
 | Mensagem (início) | O que fazer |
 |---|---|
+| "O Google limitou o ritmo de acesso à planilha" | A cota de 60 leituras por minuto acabou (seção 1; o app aberto ao mesmo tempo gasta a mesma cota). Espere um minuto e rode de novo: o `setup` continua de onde parou e nunca escolhe outra forma de gravação por causa da cota |
 | "Acesso negado" / outra conta | Rode com a conta dona (a que rodou o primeiro `setup`) |
 | "O sistema está ocupado gravando outra operação" | Outra execução estava gravando; espere um minuto e rode de novo |
 | "O Google Drive recusou uma operação de que o sistema precisa" | Seção 5.2 |
@@ -664,3 +683,8 @@ projeto do Google Cloud com tela de consentimento própria, uma troca que não t
 
 Toda falha inesperada fica na aba `ERROS_LOG` da planilha-banco e no registro de execuções do Apps Script
 (**Execuções**, à esquerda). A tela mostra a mensagem e um detalhe técnico expansível: copie esse detalhe ao relatar.
+
+"O Google limitou o ritmo de acesso à planilha; aguarde alguns segundos e tente de novo" não é defeito: é a cota da seção 1
+(por exemplo, duas pessoas lançando ao mesmo tempo, ou o app aberto enquanto um teste roda). A tela tenta de novo sozinha três
+vezes; se ainda assim aparecer o botão, espere um minuto e envie de novo — o mesmo formulário não duplica o lançamento. Não
+vai para `ERROS_LOG` (só para o registro de execuções, como aviso).

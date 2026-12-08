@@ -6,16 +6,21 @@ quem envia o código e roda as funções no Apps Script é esta sessão local. O
 
 ## Regras (valem do começo ao fim)
 
-1. **Nunca** grave no git, nem mostre no chat, `client_secret*.json`, `.clasprc.json` ou qualquer token. O `.gitignore` já
-   ignora esses arquivos; confira com `git status` antes de cada commit.
+1. **Nunca** grave no git, nem mostre no chat, `client_secret*.json`, `creds*.json`, `.clasp*.json` (o `.clasp.json` e o
+   `.clasprc.json` inclusive) ou qualquer token. O `.gitignore` de `erp-pecuario` ignora esses três padrões (um teste confere);
+   confira com `git status` antes de cada commit.
 2. **Nunca** rode `clasp create`, `clasp clone` nem `clasp pull` dentro de `erp-pecuario`: eles gravam o manifesto padrão por
    cima do nosso (veja `docs/GUIA_DE_IMPLANTACAO.md`, seção 2.1).
-3. **Não altere nada em `src/`** nem nos testes. O código vem do ramo, já testado na nuvem. A única exceção é o ajuste do
-   manifesto da seção 5.2, feito só na pasta de implantação e nunca commitado.
+3. **Não altere nada em `src/`** nem nos testes. O código vem do ramo, já testado na nuvem. (O ajuste do manifesto que a seção
+   5.2 pedia já está no repositório desde 08/12/2026.)
 4. Commit e push **só** de arquivos em `docs/implantacao/resultados/`, no ramo `ccr-3352c4b0-ciu18z`.
 5. O que só o dono pode fazer (login no Google, autorizar permissões, criar o projeto no Google Cloud) você **pede a ele**,
    com o passo exato, e espera a confirmação. Não tente contornar.
 6. Nunca diga que algo funcionou sem ter visto a saída do comando.
+
+**No PowerShell, use `npx.cmd`, não `npx`.** Com a política de execução padrão do Windows, `npx` falha porque o `npx.ps1` fica
+bloqueado; o `npx.cmd` funciona sem mudar a política. No Git Bash, `npx` funciona. Os comandos abaixo usam `npx.cmd`; se o
+`npm` falhar do mesmo jeito, use `npm.cmd`.
 
 ## 1. Pré-requisitos
 
@@ -53,7 +58,7 @@ git worktree add ..\erp-implantacao $v      # na próxima vez: cd ..\erp-implant
 3. No PowerShell **dele** (não no seu terminal, porque o login abre o navegador e espera a volta), dentro de
    `..\erp-implantacao\erp-pecuario`:
    ```powershell
-   npx @google/clasp@3.4.1 login
+   npx.cmd @google/clasp@3.4.1 login
    ```
    Ele escolhe a conta pessoal e clica em **Permitir**. A credencial fica só no PC.
 
@@ -74,40 +79,72 @@ mostra. Confira no editor, em **Serviços**, que aparecem `Sheets` e `Drive`.
 
 Em <https://console.cloud.google.com>, com a conta pessoal:
 
-1. Criar o projeto `erp-pecuario` e anotar o **número do projeto** (painel inicial).
-2. **APIs e serviços** → ativar a **Apps Script API**.
+1. Criar o projeto `erp-pecuario` e anotar o **número do projeto** e o **ID do projeto** (painel inicial).
+2. **APIs e serviços** → ativar a **Apps Script API**, a **Google Sheets API** e a **Google Drive API** (as três). Num projeto do
+   Cloud escolhido à mão, a API de cada serviço avançado é ativada à mão (página "Advanced Google services", "Step 2: Enable the
+   Google Cloud API"). Sem a Drive API, o `setup` para nas pastas; sem a Sheets API, a gravação tipada falha por erro de serviço e
+   o `setup` tenta a forma do SpreadsheetApp, que nesta conta diverge em 4 casos do corpus (SP-01) e para com CONFIG.
 3. **Tela de consentimento OAuth** → tipo **Externo** → incluir a própria conta como **usuário de teste**.
-4. **Credenciais** → **Criar ID do cliente OAuth** → tipo **App para computador** → baixar o JSON e salvar como
+4. **Credenciais** → **Criar ID do cliente OAuth** → tipo **App para computador** (não "Aplicativo da Web": com ele o login do
+   passo 5.3 falha com `Invalid redirect URL`, porque o JSON não traz `redirect_uris`) → baixar o JSON e salvar como
    `client_secret.json` em `..\erp-implantacao\erp-pecuario`.
 5. No editor do Apps Script: **Configurações do projeto** → **Projeto do Google Cloud** → **Alterar projeto** → colar o número
    do projeto.
+6. A cota da **Google Sheets API** (página de cotas da API): "Read requests per minute per user" fica em **60**, e o console não
+   aceita valor maior; o de 300 é do projeto inteiro. Não peça aumento: o sistema foi ajustado às 60 (seção 5.4 e
+   `docs/CONTRATOS.md`, seção 69).
 
-### 5.2 Manifesto para execução pela API (só na pasta de implantação)
+### 5.2 Manifesto para execução pela API
 
-O `scripts.run` exige que o script seja publicado como *executável de API*. Acrescente ao `src/appsscript.json` **da pasta de
-implantação** a chave abaixo (não commite; a nuvem incorpora isso ao repositório depois, com testes):
+O `scripts.run` exige que o script seja publicado como *executável de API*. Desde 08/12/2026 o `src/appsscript.json` do
+repositório já traz a chave, só para o dono:
 
 ```json
 "executionApi": { "access": "MYSELF" }
 ```
 
-Envie de novo: `npm run gas:push -- --yes`.
+O `npm run gas:push` confere isso e recusa o envio se a chave faltar ou estiver aberta ("API executável (clasp run) não restrita
+a \"Somente eu\""). Não edite o manifesto na pasta de implantação.
 
 ### 5.3 Login do clasp com o cliente do projeto (o dono, no PowerShell dele)
 
-Confira as opções exatas com `npx @google/clasp@3.4.1 login --help` e use as que fazem o login com o arquivo de credenciais e
-com os escopos do manifesto do projeto (na 3.x: `--creds client_secret.json --use-project-scopes`). O dono autoriza no
-navegador; aparecem as mesmas permissões do sistema (planilhas, arquivos criados pelo app, gatilhos, e-mail, serviço externo).
+Use uma **credencial nomeada**, para não substituir o login padrão que o `gas:push` usa:
+
+```powershell
+npx.cmd @google/clasp@3.4.1 --user erp-run login --creds client_secret.json --use-project-scopes
+```
+
+Confira as opções com `npx.cmd @google/clasp@3.4.1 login --help` se a versão mudar. O dono autoriza no navegador; aparecem as
+mesmas permissões do sistema (planilhas, arquivos criados pelo app, gatilhos, e-mail, serviço externo).
+
+Para ler o registro de execuções pelo terminal (`clasp tail-logs`), o `.clasp.json` da pasta de implantação precisa do ID do
+projeto do Cloud: acrescente `"projectId": "<ID do projeto>"` (o ID, não o número). O `.clasp.json` fica fora do git.
 
 ### 5.4 Rodar
 
-Em `..\erp-implantacao\erp-pecuario`, uma função por vez, guardando a saída inteira:
+Em `..\erp-implantacao\erp-pecuario`, uma função por vez, guardando a saída inteira. Toda execução leva `--user erp-run` (a
+credencial do passo 5.3) e o `--json` global (sem ele o clasp imprime com `util.inspect`, corta os objetos aninhados e não sai
+JSON):
 
 ```powershell
-npx @google/clasp@3.4.1 run setup
-npx @google/clasp@3.4.1 run runDiagnostics
-npx @google/clasp@3.4.1 run runAcceptanceTests    # repita até vir "completo": true (cada execução pausa perto de 4 min)
+npx.cmd @google/clasp@3.4.1 --user erp-run --json run setup
+npx.cmd @google/clasp@3.4.1 --user erp-run --json run runDiagnostics
+npx.cmd @google/clasp@3.4.1 --user erp-run --json run runAcceptanceTests    # repita até vir "completo": true
 ```
+
+- **O clasp sai com código 0 mesmo quando a função lança erro.** Confira sempre o campo `error` do JSON antes de dizer que
+  funcionou; o código de saída não basta.
+- **Gatilhos.** A página "Execute Functions with the Apps Script API" diz que a API não cria gatilhos; mesmo assim, em
+  06/12/2026 o `setup` pela API criou os dois do sistema (o SP-09 listou 2). Confira em **Acionadores**, no editor, que eles
+  estão lá e, depois do primeiro dia, que dispararam.
+- **A cota (60 leituras e 60 gravações por minuto por usuário).** O `runAcceptanceTests` anda no ritmo da cota e leva de **7 a
+  10 execuções** para o plano de aceitação (umas 1.700 leituras: ~29 min de cota); cada execução pausa perto de 4 min com
+  `"completo": false`. Feche o app no navegador enquanto o teste roda (ele gasta a mesma cota) e não rode duas funções ao mesmo
+  tempo. Se uma execução voltar com `"pausa": "COTA"` ("Nada falhou nem foi pulado…"), espere **um minuto** e rode de novo: o
+  cenário interrompido roda do começo numa base de teste nova (passo `base-nova`), sem virar FALHOU. Uma recusa de cota aparece
+  no registro como aviso (`console.warn`), não em `ERROS_LOG`.
+- Pausa entre cenários (opcional): a propriedade do script `TEST_PAUSA_MS` (0 a 60000 ms) espera esse tempo antes de cada
+  cenário.
 
 Se `clasp run` falhar por permissão ou configuração, mostre ao dono a mensagem exata e o passo da seção 5.1 que a resolve. Se
 não houver como, use o caminho manual: o dono escolhe a função no editor e clica em **Executar** (guia, seções 4 a 6), e você

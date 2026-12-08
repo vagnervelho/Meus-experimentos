@@ -127,4 +127,20 @@ function situacoes(rel) {
   return out;
 }
 
-module.exports = { USUARIO, FUSO, D0, PROP, PASTOS, js, id, sistema, cadastrar, bicho, entradaInicial, codigos, situacoes, erroDe };
+/**
+ * Roda o plano de teste (runAcceptanceTests: ACEITACAO ou DEMO) como o dono na conta real, chamada após chamada, enquanto
+ * ele pausar pelo limite de tempo: o ritmo da cota (60 leituras e 60 gravações por minuto por usuário; Database.esperaPara,
+ * CONTRATOS, seção 69) espera no relógio falso como esperaria na conta real, e o plano inteiro leva dezenas de minutos, mais
+ * do que os 4 min de uma execução. `rodar(i)`: faz a i-ésima chamada e devolve o relatório. Devolve o relatório da última: a
+ * que terminou ou a que parou por outro motivo (passo recusado, cota).
+ */
+function ateOFim(rodar, maximo) {
+  let rel = rodar(0);
+  for (let i = 1; rel && rel.completo === false && !rel.pausa && !rel.falha && /limite de tempo/.test(rel.mensagem || ''); i++) {
+    if (i >= (maximo || 60)) throw new Error('o plano não terminou em ' + i + ' chamadas: ' + JSON.stringify(rel).slice(0, 300));
+    rel = rodar(i);
+  }
+  return rel;
+}
+
+module.exports = { USUARIO, FUSO, D0, PROP, PASTOS, js, id, sistema, cadastrar, bicho, entradaInicial, codigos, situacoes, erroDe, ateOFim };

@@ -43,7 +43,10 @@ function medirUmaVez() {
       try { return travar.call(this, t); } finally { travaMs += Number(process.hrtime.bigint() - t0) / 1e6; }
     };
   }
-  const rel = JSON.parse(JSON.stringify(s.gas.exec(() => G.runAcceptanceTests())));
+  // Chamada após chamada até o fim: o ritmo da cota (CONTRATOS, seção 69) faz o plano passar dos 4 min de uma execução. Uma raiz
+  // de antes do ritmo não tem S.ateOFim (e termina numa chamada só).
+  const ateOFim = S.ateOFim || ((rodar) => rodar(0));
+  const rel = ateOFim(() => JSON.parse(JSON.stringify(s.gas.exec(() => G.runAcceptanceTests()))));
   if (!rel.ok) throw new Error('a base de demonstração não fechou: ' + JSON.stringify(rel).slice(0, 400));
   const ord = tempos.slice().sort((a, b) => a - b);
   const soma = tempos.reduce((a, b) => a + b, 0);

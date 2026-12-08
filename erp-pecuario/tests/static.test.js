@@ -294,7 +294,11 @@ test('package.json, .claspignore e .clasp.json.example', () => {
   assert.deepEqual(fs.readFileSync(path.join(RAIZ, '.claspignore'), 'utf8').trim().split('\n'), ['**/**', '!appsscript.json', '!*.js', '!*.html']);
   const clasp = JSON.parse(fs.readFileSync(path.join(RAIZ, '.clasp.json.example'), 'utf8'));
   assert.equal(clasp.rootDir, 'src');
-  assert.match(fs.readFileSync(path.join(RAIZ, '.gitignore'), 'utf8'), /^\.clasp\.json$/m, 'o .clasp.json real fica fora do git');
+  const ignorados = fs.readFileSync(path.join(RAIZ, '.gitignore'), 'utf8');
+  assert.match(ignorados, /^\.clasp\.json$/m, 'o .clasp.json real fica fora do git');
+  // As credenciais da implantação pelo terminal (RUNBOOK_SESSAO_LOCAL, item 8): o cliente OAuth baixado do console, os arquivos
+  // do clasp (.clasp.json, .clasprc.json e variantes) e qualquer creds*.json; o .clasp.json.example continua no git.
+  ['client_secret*.json', 'creds*.json', '.clasp*.json'].forEach((padrao) => assert.ok(ignorados.split('\n').map((l) => l.trim()).includes(padrao), 'o .gitignore ignora ' + padrao));
   assert.match(clasp.scriptId, /COLE_AQUI/, 'o exemplo não traz ID de verdade');
 });
 

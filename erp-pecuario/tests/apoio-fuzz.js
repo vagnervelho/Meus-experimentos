@@ -7416,19 +7416,26 @@ function rodar(semente, passos) {
  * tests/cota.orcamento.test.js): a Sheets API aceita 60 leituras e 60 gravações por minuto por usuário. Aqui é o TETO por
  * rota e desfecho, [leituras, gravações] da Sheets API num envio, calibrado em 48 sementes (13610000 a 13610047, 100
  * passos) e conferido em todo envio do teste aleatório:
- *  - comando aceito: 3 leituras (a estrutura da planilha, as abas do comando e a releitura sob o lock) e até 6 gravações
- *    (fases A, B e C da unidade de trabalho; a baixa e o desdobramento de parcela gravam a 6ª);
+ *  - comando aceito: 3 leituras (a estrutura da planilha, a carga das abas sob o lock e a conferência da linha anexada
+ *    na fase A) e até 6 gravações (fases A, B e C da unidade de trabalho; a propriedade, a baixa e o desdobramento de
+ *    parcela gravam a 6ª);
  *  - recusa (VALIDATION, CONFLICT, NEEDS_CONFIRMATION...) e reenvio duplicado: 2 leituras e NENHUMA gravação — a recusa
  *    não toca a planilha;
- *  - importação e anexo leem antes da unidade de trabalho: o arquivo vai para o Drive depois de conferida a entidade (criar,
- *    anexo), o bloco relê o arquivo e a importação (validarBloco), e o concluir confere o estado e faz o backup sob o lock
- *    antes de concluir (6 leituras).
+ *  - importação e anexo leem antes da unidade de trabalho: o criar e o anexo leem a situação da chave antes de o arquivo ir
+ *    para o Drive (sobe só se a operação não está confirmada), o bloco relê o arquivo e a importação (validarBloco), e o
+ *    concluir confere o estado e faz o backup sob o lock antes de concluir (6 leituras); o anexo.remover, depois de gravar,
+ *    relê ANEXOS para saber que arquivos ninguém mais usa antes de mandá-los para a lixeira (4 leituras);
+ *  - a recusa que vem DEPOIS de o arquivo ir para o Drive (importacao.criar: outra importação em andamento, CONFLICT, ou o
+ *    mesmo arquivo de novo, NEEDS_CONFIRMATION; anexo.adicionar: a entidade que não existe, NOT_FOUND) relê a situação da
+ *    chave antes de mandar o arquivo para a lixeira (4 leituras): nunca joga fora o arquivo de uma operação que pode ter
+ *    sido confirmada. No importacao.criar, achada na leva de 300 sementes (13620079, "importar o mesmo arquivo de novo" com
+ *    outra importação em andamento), fora das 48 da calibração.
  * Medido em cada envio no fake (o reenvio do aviso aceito é outro envio, medido à parte) e somado nas estatísticas da semente
  * (`sis.cota`, por rota e desfecho).
  */
 const ORCAMENTO_COTA = {
   padrao: { aceito: [3, 6], recusa: [2, 0] },
-  'importacao.criar': { aceito: [4, 6], recusa: [3, 0] },
+  'importacao.criar': { aceito: [4, 6], recusa: [4, 0] },
   'importacao.validarBloco': { aceito: [4, 6], recusa: [3, 0] },
   'importacao.concluir': { aceito: [6, 6], recusa: [3, 0] },
   'anexo.adicionar': { aceito: [4, 6], recusa: [4, 0] },
@@ -8413,10 +8420,12 @@ function oraculoArrobaMexida(sis, A, S) {
       contar('arroba mexida à mão: ' + tipo.toLowerCase());
       if (!ach || !ach.length) out.push(falha('ARROBA:MEXIDA_SEM_ACHADO', 'a venda ' + e.event_id + ' com parametros_arroba ' + JSON.stringify(mexido) + ' (eram ' + JSON.stringify(pa) + '): a verificação não acusa'));
       if (tipo !== 'VALOR') {
-        // Só o animal com o peso na venda (sem ele, "sem o peso" é o motivo certo, com a arroba boa ou não).
+        // Só o animal com o peso na venda (sem ele, "sem o peso" é o motivo certo, com a arroba boa ou não), e só a passagem que ESTA
+        // venda fechou: a lista traz uma linha por passagem, e a anterior do mesmo animal (fechada por um descarte, por exemplo) diz
+        // "só existe na venda", que é o certo para ela (semente 13620173: entrada inicial e descarte, depois compra e esta venda).
         const ids = new Set(S.t.EVENTO_ANIMAIS.filter((l) => l.event_id === e.event_id && ((typeof l.peso === 'number' && l.peso > 0) || (typeof l.peso_carcaca_kg === 'number' && l.peso_carcaca_kg > 0))).map((l) => l.animal_id));
         const r = sis.api('financeiro.custosAnimal', { situacao: 'TODOS' });
-        if (r.ok) (r.data.itens || []).filter((x) => ids.has(x.animal_id) && x.resultado && x.resultado.valor !== null && x.margem_arroba).forEach((x) => {
+        if (r.ok) (r.data.itens || []).filter((x) => ids.has(x.animal_id) && x.saida && x.saida.tipo === 'VENDA' && x.saida.data === e.event_date && x.resultado && x.resultado.valor !== null && x.margem_arroba).forEach((x) => {
           contar('arroba mexida à mão: margem conferida');
           const mg = x.margem_arroba;
           if (mg.valor !== null || !/mexid[oa]s à mão/.test(mg.mensagem || '')) out.push(falha('ARROBA:MEXIDA_MARGEM', 'a venda ' + e.event_id + ' com parametros_arroba ' + JSON.stringify(mexido) + ': a margem de ' + x.animal_id + ' é ' + JSON.stringify(mg)));

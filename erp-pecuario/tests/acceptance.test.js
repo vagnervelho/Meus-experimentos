@@ -38,6 +38,17 @@ function injetar(gas) {
 function aceitar(s, opcoes) {
   return js(s.gas.exec(() => s.G.TestRunner.runAcceptanceTests(Object.assign({ usuario: USUARIO, injetar: injetar(s.gas) }, opcoes || {}))));
 }
+/**
+ * O plano até o fim, chamada após chamada (o ritmo da cota faz ele passar dos 4 min de uma execução; S.ateOFim): `opcoes` só
+ * na primeira (reiniciar), as seguintes continuam do cursor.
+ */
+function aceitarAteOFim(s, opcoes) {
+  return S.ateOFim((i) => aceitar(s, i === 0 ? opcoes : {}));
+}
+/** A função pública (Code.js, com a guarda de dono e a execução LONGA), chamada após chamada até o fim. */
+function publicaAteOFim(s) {
+  return S.ateOFim(() => js(s.gas.exec(() => s.G.runAcceptanceTests())));
+}
 /** Retrato da base real: todas as abas + as Script Properties dela. */
 function retratoProducao(s) {
   const io = () => s.G.Database.abrir(s.banco(), { primitiva: s.primitiva() });
@@ -54,7 +65,7 @@ test('aceitação das Fases 1 a 4 no fake: todos os cenários passam; só ficam 
   const s = S.sistema({ order: 'reverse' });
   s.evento('registrar', S.entradaInicial([S.bicho({ brinco: '1' }), S.bicho({ brinco: '2' })]), 'prod-1');
   const antes = retratoProducao(s);
-  const rel = aceitar(s);
+  const rel = aceitarAteOFim(s);
   const falhas = rel.cenarios.filter((c) => c.situacao !== 'PASSOU').map((c) => c.id + ': ' + c.falha + ' ' + JSON.stringify(c.passos.filter((p) => p.situacao === 'FALHOU')));
   assert.deepEqual(falhas, []);
   assert.deepEqual([rel.ok, rel.completo, rel.plano], [true, true, 'ACEITACAO']);
@@ -93,7 +104,7 @@ test('aceitação das Fases 1 a 4 no fake: todos os cenários passam; só ficam 
   assert.notEqual(bancoTesteAtual.trashed, true, 'a base de teste final fica para a página de concorrência');
   // A mesma execução por Code.js (guarda de dono), de novo: base de teste nova, a anterior na lixeira.
   const anterior = p.TEST_SPREADSHEET_ID;
-  const rel2 = js(s.gas.exec(() => s.G.runAcceptanceTests()));
+  const rel2 = publicaAteOFim(s);
   assert.equal(rel2.ok, true, JSON.stringify(rel2.cenarios.filter((c) => c.situacao !== 'PASSOU')));
   assert.equal(rel2.cenarios.find((c) => c.id === 'CT-10').passos.find((x) => x.passo === '5').situacao, 'NAO_SE_APLICA', 'sem injeção (conta real), o lock disputado fica para a página de concorrência');
   assert.equal(s.gas.drive.arquivo(anterior).trashed, true);
@@ -125,7 +136,7 @@ test('falha de cenário aparece no relatório (não é engolida) e não impede o
   const s = S.sistema();
   const status = s.G.UnitOfWork.status;
   s.G.UnitOfWork.status = (ctx, chave) => { const r = status(ctx, chave); if (/ct10-k1/.test(chave)) r.situacao = 'INEXISTENTE'; return r; };
-  const rel = aceitar(s);
+  const rel = aceitarAteOFim(s);
   assert.equal(rel.ok, false);
   const ct10 = rel.cenarios.find((c) => c.id === 'CT-10');
   assert.equal(ct10.situacao, 'FALHOU');
@@ -138,7 +149,7 @@ test('falha de cenário aparece no relatório (não é engolida) e não impede o
   s.G.UnitOfWork.status = status;
   const posicaoEm = s.G.InventoryService.posicaoEm;
   s.G.InventoryService.posicaoEm = (ctx, d) => { const r = posicaoEm(ctx, d); (r.dados.por_pasto || []).forEach((x) => { x.cabecas += 1; }); return r; };
-  const errado = aceitar(s, { reiniciar: true });
+  const errado = aceitarAteOFim(s, { reiniciar: true });
   s.G.InventoryService.posicaoEm = posicaoEm;
   const caidos = errado.cenarios.filter((c) => c.situacao === 'FALHOU').map((c) => c.id);
   ['CT-01', 'CT-02', 'CT-03', 'CT-04', 'CT-07', 'CT-08'].forEach((c) => assert.ok(caidos.includes(c), c + ' devia falhar com a conta errada; caíram ' + caidos));
@@ -146,7 +157,7 @@ test('falha de cenário aparece no relatório (não é engolida) e não impede o
   // Preparo que falha: só ele no relatório.
   const setup = s.G.Maintenance.setup;
   s.G.Maintenance.setup = (o) => { if (o.ambiente === 'TESTE') throw s.G.Validation.erro('CONFIG', 'Drive recusou (teste).'); return setup(o); };
-  const r2 = aceitar(s, { reiniciar: true });
+  const r2 = aceitarAteOFim(s, { reiniciar: true });
   assert.deepEqual([r2.ok, r2.cenarios.map((c) => [c.id, c.situacao])], [false, [['PREPARO', 'FALHOU']]]);
   assert.match(r2.cenarios[0].falha, /Drive recusou/);
   assert.equal(r2.resumo.cenarios.FALHOU, 1);
@@ -156,7 +167,7 @@ test('base de demonstração (TEST_PLAN = DEMO): a composição de 09, seção 7
   const s = S.sistema();
   const antes = retratoProducao(s);
   s.gas.props.script.setProperty('TEST_PLAN', 'DEMO');
-  const rel = js(s.gas.exec(() => s.G.runAcceptanceTests()));
+  const rel = publicaAteOFim(s);
   assert.deepEqual([rel.plano, rel.completo, rel.ok, rel.faixa], ['DEMO', true, true, 'BASE DE TESTE'], JSON.stringify(rel).slice(0, 600));
   const d = rel.demonstracao;
   assert.deepEqual([d.cabecas, d.por_pasto, d.integridade], [304, 6, 'sem erro']);
@@ -326,7 +337,7 @@ test('base de demonstração (TEST_PLAN = DEMO): a composição de 09, seção 7
   const vencidos = pedir('financeiro.titulos', { situacao: 'VENCIDOS' }).itens.filter((x) => !x.retida_pelo_comprador);
   assert.ok(vencidos.every((x) => x.dias_atraso <= 30), JSON.stringify(vencidos.map((x) => [x.lancamento, x.dias_atraso])));
   // Determinismo: rodar de novo não grava nada novo (mesmas chaves seed:<n>, mesmo conteúdo).
-  const rel2 = js(s.gas.exec(() => s.G.runAcceptanceTests()));
+  const rel2 = publicaAteOFim(s);
   assert.deepEqual([rel2.ok, rel2.demonstracao.cabecas], [true, 304]);
   assert.equal(s.tabela('EVENTOS', demo).length, eventos.length);
   assert.deepEqual(retratoProducao(s), antes);
@@ -352,7 +363,7 @@ test('base de demonstração retomável: comando recusado para o seed (cursor no
     if (recusar && pedido.idempotencyKey === 'seed:' + n) throw s.G.Validation.erro('VALIDATION', 'Recusa de teste.');
     return registrar(ctx, pedido);
   };
-  const parou = js(s.gas.exec(() => s.G.runAcceptanceTests()));
+  const parou = publicaAteOFim(s);
   assert.deepEqual([parou.completo, parou.ok, parou.proximo], [false, false, gen.comandos[n].nome]);
   assert.match(parou.falha, /Recusa de teste/);
   const cursor = JSON.parse(s.props().TEST_CURSOR);
@@ -370,11 +381,11 @@ test('base de demonstração retomável: comando recusado para o seed (cursor no
   // servidor errada) derruba a demonstração no passo da conferência, que a execução seguinte refaz.
   const desempenho = s.G.WeightService.desempenho;
   s.G.WeightService.desempenho = (ctx, f) => { const r = desempenho(ctx, f); r.dados.geral.gmd.valor = 7; return r; };
-  const errada = js(s.gas.exec(() => s.G.runAcceptanceTests()));
+  const errada = publicaAteOFim(s);
   assert.deepEqual([errada.completo, errada.ok, errada.proximo], [false, false, 'conferir']);
   assert.match(errada.falha, /GMD do rebanho fora da faixa do plano/);
   s.G.WeightService.desempenho = desempenho;
-  const fim = js(s.gas.exec(() => s.G.runAcceptanceTests()));
+  const fim = publicaAteOFim(s);
   assert.deepEqual([fim.ok, fim.demonstracao.cabecas, fim.demonstracao.saidas.VENDIDO], [true, 304, 240]);
   assert.ok(fim.demonstracao.manejo.gmd.valor >= 0.3 && fim.demonstracao.manejo.gmd.valor <= 0.8 && fim.demonstracao.manejo.estacoes.length === 3, JSON.stringify(fim.demonstracao.manejo));
   assert.equal(s.props().TEST_CURSOR, undefined);

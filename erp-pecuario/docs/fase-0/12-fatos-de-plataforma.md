@@ -6,7 +6,8 @@
 - **43 fatos, verificados em 13/11/2026**: 19 lidos na fonte (V) e 24 por fonte secundária (NV); destes, 13 sem fonte utilizável (SF).
 - **As decisões centrais apoiam-se em V**: gravação tipada e atômica pela Sheets API, `drive.file` pela Drive API v3, manifesto `USER_DEPLOYING` + `MYSELF`.
 - **O que é SF não vira código antes do spike**: cada pergunta tem item SP, critério e contingência (seção 4).
-- developers.google.com ficou bloqueado: cotas, sandbox do iframe e comportamento de `getValues`/`setValues` estão como NV. Nada aqui foi executado em conta Google.
+- developers.google.com ficou bloqueado: cotas, sandbox do iframe e comportamento de `getValues`/`setValues` estão como NV. Nada aqui foi executado em conta Google até a implantação.
+- **Atualizado em 08/12/2026 pela implantação na conta real (06/12/2026):** F-14, a cota da Sheets API, passou a C·V — 60 leituras e 60 gravações por minuto **por usuário** (o limite que vale), 300 por projeto, recusa com HTTP 429 "Quota exceeded", e o console não deixa subir as 60. O desenho que responde a isso está em `CONTRATOS.md`, seção 69.
 
 **Documentos relacionados:** `01-arquitetura.md`, `06-persistencia-e-integridade.md`, `08-ux-ui.md`, `09-plano-de-testes.md`, `10-plano-de-implementacao.md` (spike SP-01 a SP-10), `11-riscos-e-premissas.md`, `13-revisao-adversarial.md` (achados P-01 a P-12).
 
@@ -35,6 +36,7 @@ Fontes (coluna "Fonte"):
 | BM | Benchmarks de tanaikech (gists de 2018 e 04/2022) |
 | PF-n | Linha n de `inbox-intelligence/docs/PESQUISA_FONTES.md` (24/10/2026) |
 | SN | Snippet de busca de página bloqueada ou site de terceiro |
+| CR | Conta real, na implantação de 06/12/2026: `docs/implantacao/resultados/2026-12-06_notas-da-sessao-local.md` (o registro de execuções no Cloud Logging, a página de cotas do console e a página oficial de limites, lida pela sessão local) |
 
 ## 2. Tabela de fatos
 
@@ -55,7 +57,7 @@ Fontes (coluna "Fonte"):
 | F-11 Sheets API | `spreadsheets.batchUpdate` aceita valores tipados em `userEnteredValue` (`stringValue`, `numberValue`, `boolValue`; fórmula tem campo próprio, `formulaValue`). `valueInputOption=RAW` (em `spreadsheets.values.*`) grava sem interpretar. Que `stringValue` iniciado por `=` ou por apóstrofo fique como texto não está no discovery, que só afirma a não interpretação para `RAW`: não é fato desta tabela, é pergunta do SP-01 | C·V | DS | 06: primitiva preferida; SP-01 |
 | F-12 Sheets API | `spreadsheets.batchUpdate` é atômico (request inválido: nada é aplicado); `AppendCellsRequest` insere linhas se preciso; `values.append` detecta "tabela" em vez de anexar por posição | C·V | DS; AM | 06: comando simples em uma requisição; `values.append` fora |
 | F-13 Sheets API | A saída omite linhas e colunas vazias finais; na entrada, `null` é ignorado e vazio é `''` | C·V | DS | 06: vazio canônico `''`; a leitura completa as bordas |
-| F-14 Sheets API | Cotas: 300 leituras e 300 escritas por minuto por projeto, 60 por usuário; um batch conta 1; payload recomendado ≤ 2 MB | C·NV | SN | 06: uma requisição por comando |
+| F-14 Sheets API | Cotas: 60 leituras e 60 gravações por minuto **por usuário** e 300 por minuto por projeto; o limite que vale para um dono só é o de 60 ("Read requests per minute per user"), e o console **não aceita valor maior que 60** nessa linha (o de 300 é do projeto). O excesso recebe HTTP 429 "Quota exceeded for quota metric 'Read requests' and limit 'Read requests per minute per user' of service 'sheets.googleapis.com'" (e o mesmo com 'Write requests'), antes de aplicar o pedido. A janela se comporta como **móvel, de ~60 s**: as duas primeiras recusas vieram com 62 a 64 leituras em menos de 60 s desde o início, o que nem um minuto fixo do relógio nem um balde de 1 leitura por segundo explicam (inferência: o Google não publica a forma). Um batch conta 1 (cada chamada ao serviço avançado conta uma; não conferido à parte); payload recomendado ≤ 2 MB | C·V (06/12/2026) | CR; SN | 06: uma requisição por comando; CONTRATOS, seção 69: orçamento por comando (3 leituras), nova tentativa só para a cota, código QUOTA, ritmo do plano de testes |
 | F-15 Sheets API | Os métodos usados aceitam o escopo `spreadsheets` | C·V | DS | 01: nenhum escopo novo |
 | F-16 Coerção | `setValues` em célula "Geral" age como digitação (`USER_ENTERED`): `=` vira fórmula, `0012` vira 12, `2026-11-13` vira data | C·NV | DS (modo: V); relatos | 01: contrato de tipos; 09: fake emula a coerção |
 | F-17 Coerção | `setValues` em célula `@`: relatos conflitantes; sem fonte para `=` inicial, para herança do formato em linha nova e para formato fora da grade | SF | SN | 06: primitiva alternativa; SP-01, SP-10 |

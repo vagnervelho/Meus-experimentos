@@ -15,7 +15,8 @@ test.after(() => A.fecharBrowser());
 test('achado 13, a 1280 px na base de demonstração: nenhuma célula de dinheiro das tabelas do Financeiro ocupa mais de uma linha (a tabela rola dentro da caixa dela, a página não)', async () => {
   const s = A.sistema();
   s.gas.props.script.setProperty('TEST_PLAN', 'DEMO');
-  A.js(s.gas.exec(() => s.G.runAcceptanceTests()));
+  const demo = S.ateOFim(() => A.js(s.gas.exec(() => s.G.runAcceptanceTests())));
+  assert.equal(demo.ok, true, JSON.stringify(demo).slice(0, 400));
   const a = await A.abrir(s, { largura: 1280, params: { ambiente: 'DEMO' } });
   try {
     const quebradas = [];
