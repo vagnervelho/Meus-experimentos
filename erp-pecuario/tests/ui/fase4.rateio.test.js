@@ -81,7 +81,8 @@ for (const largura of [1280, 360]) {
     // Ratear de novo: pelo valor digitado de dois animais escolhidos (a lista aparece; o valor de cada um também).
     await detalhe(page, fid, 'Sal mineral de outubro');
     await page.waitForSelector('[data-ratear="' + fid + '"]');
-    assert.match(await textoTela(page, '[data-secao="rateio"]'), /Distribuído\s*R\$ 900,00.*Ratear de novo/);
+    // Revisão da Fase 4, rodada 5, achado 12: o detalhe diz a data em que o distribuído foi contado (hoje).
+    assert.match(await textoTela(page, '[data-secao="rateio"]'), /Distribuído em 13\/11\/2026\s*R\$ 900,00\s*Sem alocar em 13\/11\/2026\s*R\$ 0,00.*Ratear de novo/);
     await page.click('[data-ratear="' + fid + '"]');
     await A.esperarTela(page, 'Ratear custo entre animais');
     await page.locator('[data-campo="escopo_tipo"] select').selectOption('LISTA');

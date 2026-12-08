@@ -3353,7 +3353,8 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
   mesmo instante, passou a ser acusado; a correção da venda antiga grava o de antes); cada um falha no código de antes do conserto dele.
   Com o código final, os 20 testes de Node da rodada (9 da arroba, 4 do período e 7 do rateio) falham todos numa cópia do `9d658f0` e
   passam aqui. Expectativas mudadas de propósito: a tabela B com 34 valores, 20 COPIA (`tests/correcao.contrato.test.js`), "achado 1, a
-  trava" (`tests/revisao4.fase4.rateio.test.js`) e o do mesmo instante da venda (mais estrito).
+  trava" (`tests/revisao4.fase4.rateio.test.js`), o do mesmo instante da venda (mais estrito) e o detalhe do lançamento rateado na tela
+  (`tests/ui/fase4.rateio.test.js`: "Distribuído em 13/11/2026 … Sem alocar em 13/11/2026", a data do achado 12).
 - Nenhuma rota nova (78), nenhum tipo de evento, coluna nem campo de payload novo; campos novos de resposta (`alocado_em`, `alocado_em_d`,
   `nao_alocado` da alocação, `sem_passagem`). `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
 - Teste aleatório da etapa, com o código final: **300 sementes novas × 100 passos** (13590000 a 13590299, 4 processos, 58 min): 19.179

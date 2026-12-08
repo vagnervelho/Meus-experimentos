@@ -6421,7 +6421,8 @@ patrimônio, não só os totais:
 
 - **A data do alocado** (achado 12): `financeiro.lancamentos` devolve `alocado_em` (o "até" do filtro, ou hoje) e cada item também; o
   detalhe, o de hoje. A coluna da lista diz "Sem alocar aos animais em 30/06/2027"; o detalhe, "Distribuído em 05/08/2027" e "Sem alocar em
-  05/08/2027". A regra de 67.1 (a lista conta em `ate`) fica; a tela passou a dizer a data.
+  05/08/2027". A regra de 67.1 (a lista conta em `ate`) fica; a tela passou a dizer a data. Expectativa mudada de propósito:
+  `tests/ui/fase4.rateio.test.js` ("Distribuído em 13/11/2026 … Sem alocar em 13/11/2026" no detalhe do lançamento rateado).
 - **Os trechos da mesma passagem** (achado 17): a comparação da composição gravada com a de hoje (seção 67.2) é pelos dias de cada passagem
   do animal hoje (`Conciliacao.diasPorPassagem`: a passagem de cada trecho pela regra de `partesPorDias`), não pelos trechos crus. A saída e
   a volta ao pasto corrigidas pelo mesmo número de dias dentro da mesma passagem pela fazenda não acendem mais o RATEIO_DESATUALIZADO nem o
