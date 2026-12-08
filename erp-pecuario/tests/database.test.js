@@ -181,10 +181,15 @@ test('o fake denuncia o adaptador que esquece o tipo: setValues sem formato de t
     }));
     assert.equal(rel.ok, false, forma);
     const por = divergentes(rel);
-    // Valor diferente do gravado: fórmula, telefone e peso negativo (fórmula com erro), zeros à esquerda,
-    // notação científica, hora, porcentagem e o apóstrofo inicial engolido pela planilha.
-    for (const caso of ['caso-01', 'caso-02', 'caso-03', 'caso-05', 'caso-06', 'caso-09', 'caso-12', 'caso-13']) {
+    // Valor diferente do gravado: fórmula, zeros à esquerda, notação científica, hora, porcentagem e o apóstrofo inicial
+    // engolido pela planilha.
+    for (const caso of ['caso-01', 'caso-05', 'caso-06', 'caso-09', 'caso-12', 'caso-13']) {
       assert.ok((por[caso] || []).includes('texto'), forma + ': ' + caso + ' deveria divergir');
+    }
+    // O telefone e o peso negativo com o sinal na frente ficam texto: a conta real mostrou (SP-01 de 06/12/2026,
+    // tests/fixtures/coercao.json, confirmados) e refutou a hipótese anterior do fake (fórmula com erro; CONTRATOS, 69.8).
+    for (const caso of ['caso-02', 'caso-03']) {
+      assert.ok(!(por[caso] || []).includes('texto'), forma + ': ' + caso + ' fica texto, como na conta real');
     }
     // Mesmo quando a releitura reconstrói o texto (data, TRUE), a célula mudou de tipo e é relatada como erro.
     const codigos = rel.alertas.map((a) => a.codigo);

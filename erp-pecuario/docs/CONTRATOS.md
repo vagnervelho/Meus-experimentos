@@ -6506,3 +6506,286 @@ patrimônio) e exige uma linha só, sem rolagem horizontal da página.
   `animal.editar`, 25 pelo `categoria.salvar`); a arroba guardada conferida em 417 vendas registradas e 89 correções de venda (os do
   primeiro registro); o rateio desatualizado conferido com o modelo 17.299 vezes (31 pelos mesmos dias em outras passagens); a passagem
   encerrada igual depois de um fato posterior 5.259 vezes; a recusa esperada precedida pelo bloqueio da política 1 vez.
+
+
+## 69. Plataforma — cota da Google Sheets API (60 leituras e 60 gravações por minuto por usuário) — `Database` (porta `cota`: `recusaDeCota`, `ehCota`, `iniciarExecucao`, `cotaDaExecucao`, `pausa`, `COTA`, `MSG_COTA`; a estrutura guardada por porta, `antecipar`, `esquecerEstrutura`, `lerIntervalos_`; a recusa de cota em `conferirPosicoes`, `escolherPrimitiva` e no diagnóstico; `diagnosticoCoercao`), `UnitOfWork` (`abrirSobLock_` com `antecipar`, `anexar_` com `adiar`, `conferirAdiadas_`, `descarregarErros` com o motivo no log), `Api` (`contexto`: QUOTA × CONFIG; `comoCota_`, `planilhaSumiu_`, `registrarFalha_` com a causa e a recuperação), `Validation` (o código `QUOTA`), `Schema` (`CODIGO_ERRO`), `Code` (o perfil da cota em cada ponto de entrada), `FileService` (o Drive pela porta `cota`), `Maintenance` (`esquecerEstrutura` depois da aba padrão), `EventService` (`reentrada_`: a correção da volta do animal HISTORICO, achada pela leva; 69.11), `TestRunner` (o ritmo, a nova tentativa fora do lock, a pausa `COTA`, o cenário refeito numa base nova, `TEST_PAUSA_MS`, `t.tabela` e `t.vigentes`, `t.tentativas`), `JavaScript` (`ESPERAS_COTA`, `textoEspera`), `Components`, `Reproduction`, `Weights`, `appsscript.json` (`executionApi`), `scripts/push-gas.js` (`checkManifest`), `scripts/medir-trava.js`, `.gitignore`; `tests/harness.js` (o medidor de requisições e a cota simulada), `tests/fakes/planilha.js`, `tests/fakes/drive.js`, `tests/cota.test.js`, `tests/cota.orcamento.test.js`, `tests/apoio-fuzz.js` (`ORCAMENTO_COTA`, `oraculoCota`), `tests/apoio-sistema.js` (`ateOFim`), `tests/fixtures/coercao.json`, `tests/harness.test.js`, `tests/static.test.js`, `tests/validation.test.js`, `tests/schema.test.js`, `tests/acceptance.test.js`, `tests/integrity.fase2.test.js`, `tests/ui/interface.test.js`, `tests/ui/revisao5.fase4.test.js`, `tests/fase4.fuzz.regressoes.test.js`, `tests/database.test.js`
+
+O achado da implantação (`docs/implantacao/resultados/2026-12-06_notas-da-sessao-local.md`): o `INTERNAL` da base de demonstração na conta
+real era a cota da Sheets API. O limite que vale é "Read requests per minute per user" = **60** (e 60 gravações), numa janela móvel de
+cerca de 60 s; o console não aceita valor maior que 60 nessa linha, e o limite do projeto é 300 por minuto. O excesso volta com HTTP 429
+"Quota exceeded for quota metric 'Read requests' and limit 'Read requests per minute per user'" (`12-fatos-de-plataforma.md`, F-14). Na
+conta real, o plano DEMO levou 88 chamadas, com 84 falhas, e cada comando novo gastava de 8 a 13 leituras (5 a 7 comandos por minuto).
+Esta seção mede, corta, espera e explica. As sugestões (a) a (g) das notas viraram, na ordem, as seções 69.3, 69.4, 69.2, 69.10, 69.4,
+69.5 e 69.6; as diferenças do roteiro (1 a 8), a seção 69.10. Nenhuma rota nova (78), nenhum tipo de evento, coluna nem campo de payload
+novo. Um código de erro novo (`QUOTA`: dez códigos). Uma chave nova no manifesto (`executionApi`).
+
+### 69.1 O medidor de requisições e o orçamento por comando, com folga zero
+
+**O medidor** (`tests/harness.js`, `gas.requisicoes`). Toda chamada aos serviços avançados Sheets e Drive, e à rota REST do Drive pelo
+`UrlFetchApp`, passa por um ponto único do harness ANTES de qualquer efeito, com o serviço, o método e o tipo (leitura ou gravação).
+Leituras da Sheets API: `spreadsheets.get` e `values.batchGet`/`values.get`; gravações: `spreadsheets.batchUpdate`, `values.update`,
+`values.append` e `values.batchUpdate`. O Drive vem à parte (a cota dele é outra) e o `SpreadsheetApp` não entra (não gasta a cota da
+Sheets API). `medir(fn)` devolve `{leituras, gravacoes, drive: {leituras, gravacoes}, porMetodo, valor}` só do que `fn` fez.
+
+**O orçamento** (`tests/cota.orcamento.test.js`) roda um cenário pela função pública `api()` (e `setup()`) e compara cada passo com a
+tabela abaixo com folga ZERO: subir falha (requisição a mais contra o limite de 60), descer também falha (o ganho fica travado e o
+número é abaixado junto). Mudou de propósito? Atualize o teste e esta tabela, com o porquê. Leituras da Sheets API, antes × depois
+(gravações iguais nas duas medições; o Drive, 7 leituras no `setup`, no `sistema.bootstrap`, no `alerta.listar` e no `sistema.estado`,
+não mudou):
+
+| Passo | Leituras antes | Leituras depois | Gravações |
+|---|---|---|---|
+| `setup` | 27 | 19 | 10 |
+| `propriedade.salvar` | 11 | 3 | 6 |
+| `parceiro.salvar` | 10 | 3 | 5 |
+| `pasto.salvar` e `config.salvar` | 11 | 3 | 5 |
+| `evento.registrar` (entrada inicial, transferência, lançamento financeiro) e `evento.corrigir` | 9 | 3 | 4 |
+| `evento.estornar` | 8 | 3 | 4 |
+| `parcela.baixar` | 11 | 3 | 5 |
+| Comando repetido (duplicado), recusado (VALIDATION, CONFLICT…) ou consulta | até 2 | até 2 | 0 |
+| `sistema.estado` | 1 | 1 | 0 |
+
+Na base de demonstração inteira (o plano DEMO, medido no harness), **6.083 → 2.349 leituras** (a conta real anotou 6.077 antes) e 2.515
+gravações nas duas. Pela medição do plano DEMO por rota, todo comando novo ficou em 3 leituras (antes de 8 a 13: `produto.salvar` 12,
+`parcela.desdobrar` 13); `sistema.integridade`, de 5 para 3.
+
+**De onde vêm as 3 leituras de um comando novo** (rastreadas no fake): a estrutura da planilha (`spreadsheets.get`, que também dá o fuso
+do "hoje"), a carga das abas sob o lock (um `batchGet` com as abas do comando, as da trava e das projeções e os cabeçalhos de AUDITORIA e
+ERROS_LOG) e a conferência da linha anexada na fase A (`'OPERACOES'!A4:A4`, a célula de commit que a fase B grava pelo índice). Uma
+consulta, um duplicado ou uma recusa: a estrutura e a carga (2). Gravações: as fases A, B e C (4 a 6).
+
+**Quanto cabe por minuto** (60 leituras e 60 gravações por usuário): **20 comandos novos por minuto pelas leituras** (antes 5 a 7), e 10
+a 15 pelas gravações (4 a 6 cada) — agora é a gravação que limita; 30 consultas por minuto; com uma consulta de atualização da tela
+depois de cada comando (2 leituras), cerca de 12 ciclos por minuto pelas leituras e 10 a 15 pelas gravações. O uso em sequência rápida
+(o modo curral), que na conta real batia no limite em ~20 s (~184 leituras por minuto), passa a caber no ritmo de um comando a cada 4 a
+6 s.
+
+O teste aleatório conta as requisições de todo envio (`tests/apoio-fuzz.js`, `ORCAMENTO_COTA` e `oraculoCota`, falha
+`COTA:ORCAMENTO`): o TETO por rota e desfecho, calibrado em 48 sementes (13610000 a 13610047 × 100 passos) — comando aceito até 3
+leituras e 6 gravações; recusa e duplicado até 2 leituras e nenhuma gravação; `importacao.criar` 4 leituras (aceito) e 4 (recusa: a
+recusa que vem depois de o arquivo ir para o Drive relê a situação da chave antes de mandá-lo para a lixeira — nunca joga fora o arquivo
+de uma operação que pode ter sido confirmada; esse caminho não apareceu nas 48 sementes da calibração e foi achado na leva de 300,
+semente 13620079, seção 69.11); `importacao.validarBloco` 4 e 3; `importacao.concluir` 6 e 3 (a conferência do estado e o backup sob
+o lock antes de concluir); `anexo.adicionar` 4 e 4 (a mesma situação da chave antes do Drive e a mesma releitura depois da recusa); `anexo.remover` 4 e 4
+(depois de gravar, relê ANEXOS para saber que arquivos ninguém mais usa antes de mandá-los para a lixeira).
+Toda recusa gravou 0 na Sheets API.
+
+### 69.2 A estrutura guardada (o cache do `meta`) e a junção de leituras — cada decisão
+
+1. **A estrutura da planilha é lida uma vez por porta** (`Database`, `SHEETS_TYPED` e `SHEETS_RAW`): título, fuso, localidade e o
+   `sheetId` de cada aba, guardados na porta de `ctx.io` (uma por execução). Antes, toda gravação chamava `ids_()` → `meta()` só pelo
+   `sheetId`: 56% das leituras do plano DEMO (3.386 de 6.077, pela medição das notas). Por que é seguro: a estrutura só muda quando o próprio código
+   cria, renomeia ou apaga abas — `criarAbas` e `definirPropriedades` a renovam já no pedido (mesmo se a resposta se perder) e quem mexe
+   por fora (o `setup`, pelo `SpreadsheetApp`, ao tirar a aba padrão: `Maintenance`) chama `esquecerEstrutura`. Aba que não está na
+   estrutura guardada → uma releitura (outra execução pode tê-la criado). Invalidação: no `setup` (`esquecerEstrutura` depois da aba padrão; as
+   abas criadas renovam a estrutura), no `restore` (o banco restaurado ganha uma porta nova, `contextoDoBanco_`, que começa sem
+   estrutura) e na base de teste (`criarBaseDeTeste_` cria a planilha e roda o `setup` nela, por portas novas). Cada execução começa
+   com portas novas: a estrutura nunca passa de uma execução para outra.
+2. **A grade (linhas e colunas) nunca vem dessa memória**: outra execução a cresce. Quem precisa dela (o anexo em `SHEETS_RAW`, que
+   acrescenta linhas ao fim da grade antes de gravar; o cabeçalho que cresce coluna) lê a grade na hora.
+3. **O fuso do "hoje" sai da estrutura guardada** (`Api.contexto`: `ctx.io.fuso()`): a leitura do fuso é a mesma que as gravações
+   reaproveitam (antes, um `get` só para ele).
+4. **A carga sob o lock leva junto o que o comando lerá depois** (`UnitOfWork.abrirSobLock_` com `antecipar`; `Database.antecipar`): as
+   abas da trava (`AuditService.leiturasTrava`) e das projeções e os cabeçalhos de AUDITORIA e ERROS_LOG (onde o comando anexa sem ler a
+   aba) vão no MESMO `batchGet` da carga — uma requisição em vez de até três. Por que é seguro: com o lock na mão, nada muda entre as
+   duas leituras; a matriz antecipada vale até a porta gravar naquela aba ou `esquecer()` (a recuperação e a escrita que falhou
+   esquecem). Aba antecipada que a planilha não tem fica de fora, e quem precisar dela recebe o CONFIG na hora de ler, como antes; a
+   matriz antecipada só vira registro quando alguém a lê (as leituras declaradas do comando continuam valendo).
+5. **A conferência das posições é adiada na fase C e na recuperação** (`anexar_` com `adiar`; `conferirAdiadas_`): a posição suposta de
+   uma linha anexada só serve à primeira gravação POR ÍNDICE nela, e anexar nunca muda a posição das linhas que já existiam (o append vai
+   depois da última linha com dado). Sem gravação nelas, a leitura não acontece; com ela, uma leitura confere todas as pendentes, e a
+   posição que não confere relê as abas. A fase A NÃO adia: a fase B grava a célula de commit pelo índice logo em seguida (a terceira
+   leitura do comando).
+6. **O que ficou de fora, e por quê**: (a) a leitura de FORA do lock no `importacao.criar` e no `anexo.adicionar` (a situação da
+   chave, antes de o arquivo ir para o Drive) não foi juntada com a carga sob o lock: ela decide se o arquivo sobe, e só a de dentro do
+   lock é a autoridade (a de fora pode estar velha); nem a releitura da situação depois de uma recusa, antes de mandar o arquivo para a
+   lixeira (nunca se joga fora o arquivo de uma operação que pode ter sido confirmada); (b) a estrutura não é guardada ENTRE execuções (o `CacheService`): o
+   `sheetId` de uma aba recriada por fora ou de um banco restaurado ficaria errado sem aviso, e a consulta continuaria com 2 leituras (a
+   estrutura dá o fuso); (c) `SPREADSHEET_APP` não gasta a cota da Sheets API: ali não há estrutura guardada nem leitura a juntar.
+
+### 69.3 A nova tentativa só para a cota (a porta `cota`)
+
+**Quem repete**: toda chamada aos serviços avançados passa por `Database.cota(...).chamar(rotulo, fn)` — `values.batchGet`,
+`spreadsheets.get`, `spreadsheets.batchUpdate`, `values.append`, `values.update` e, no `FileService`, `files.*` do Drive e a rota REST.
+**O que repete**: só a recusa de cota ainda crua (`recusaDeCota`: 429; "Quota exceeded", "Rate Limit Exceeded", "User rate limit",
+"Too many requests", "RESOURCE_EXHAUSTED"; no Drive, 403 `userRateLimitExceeded`). Qualquer outro erro sobe na hora, intacto: falha do
+Google, permissão, 404, `AppError` e exceção comum (teste "outro erro não se repete"). **Por que repetir é seguro, gravação inclusive**:
+o Google recusa ANTES de aplicar (429 = nada feito). O fake faz o mesmo — a cota simulada recusa antes de qualquer efeito, em todo método dos
+serviços avançados —, e o teste "a gravação recusada pela cota NÃO foi aplicada" confere a planilha depois da recusa (429 "Write requests
+per minute per user"): a gravação recusada não chegou; meio minuto depois ela ainda é recusada (a janela é móvel) e, um minuto depois,
+passa. No comando ("comando sob a cota"), a gravação recusada espera e repete sem duplicar nada, e a integridade fecha.
+
+**A espera** (`Database.COTA`): exponencial, 2, 4, 8 e 16 s (teto de 16 s por espera, menos que os 25 s que outro comando espera pelo
+lock), mais uma variação de até 1 s, mínima de 1 s. A variação é determinística: sai de `variacao()` injetável ou, sem ela, do relógio
+(`agoraMs()` injetável; no harness, o relógio falso), e a espera é `dormir(ms)` injetável (`Utilities.sleep` no Apps Script). **O teto,
+POR EXECUÇÃO** (a soma das esperas): `tetoWebMs` 20 s no Web App (a resposta chega antes dos 45 s do cliente), `tetoLongoMs` 120 s no
+editor, no gatilho e no `clasp run` (perfil `LONGA`), `tetoSobLockMs` 20 s enquanto a execução segura o lock de script (a porta `lock`
+avisa a cota ao obter e ao soltar; quem espera o lock espera 25 s) e nunca além de `prazoMs` 5 min do início (o limite de uma execução é
+6 min). Esgotado o teto: `QUOTA`, com a recusa original em `causa`. Cada ponto de entrada (`Code.js`) abre a cota da execução com o
+perfil dele (`iniciarExecucao`: `WEB` para `doGet` e `api`; `LONGA` para as funções do editor e os gatilhos); quem não a abriu recebe a
+`WEB` (o teto menor). `estatisticas()` dá `{perfil, tetoMs, recusas, esperaMs, esperaSobLockMs, esgotada, ultima}`.
+
+**O ritmo** (`esperaPara({leituras, gravacoes})`): quanto esperar para um trecho que vai pedir até tantas leituras e gravações caber no
+limite por minuto (`porMinuto` 60, `janelaMs` 60 000), contando as chamadas que ESTA execução fez na última janela. Serve a quem pode
+esperar ANTES de pegar o lock (o plano de aceitação, seção 69.6). Não vê as outras execuções: a recusa continua possível, e as novas
+tentativas cobrem o resto.
+
+**A recusa de cota não é a resposta que se procura** (achado desta etapa, com o teste do caminho escrito antes): três pontos que
+capturavam qualquer erro para decidir algo passaram a deixar a cota subir (`if (ehCota(e)) throw e;`):
+- `escolherPrimitiva` (o `setup`): a recusa de cota não diz nada da primitiva; adotar a forma seguinte por causa dela gravaria
+  `IO_PRIMITIVE` errada PARA SEMPRE. Agora o `setup` sobe `QUOTA`, não grava `IO_PRIMITIVE`, e o seguinte, livre a cota, escolhe
+  `SHEETS_TYPED`;
+- `conferirPosicoes`: a recusa sobe, sem cair para a releitura das abas inteiras (mais leitura justamente sem cota);
+- o diagnóstico (`runDiagnostics`): cota esgotada não é a recusa do pedido inválido que ele procura.
+Os dois primeiros foram conferidos por mutação: tirando cada linha, o teste dela falha.
+
+### 69.4 O erro original e o log (sugestões b e e)
+
+- **`lerIntervalos_` mantém o erro original** (antes, o `catch` chamava `ids_()` → `meta()`: mais uma leitura justamente sem cota, e o
+  erro do `batchGet` se perdia). O erro sobe COMO VEIO; só o intervalo que o Google não reconhece ("Unable to parse range") vira
+  `CONFIG` com a aba que falta — pela estrutura guardada, sem requisição, ou, se ela tem todas as abas, por UMA releitura da estrutura;
+  se essa releitura falhar, sobe o erro original, com o da releitura em `recuperacao`.
+- **`registrarFalha_` registra `.causa` e `.recuperacao`** no `console.error` (" [causa: …; recuperação: …]") e o `motivo` que
+  `descarregarErros` devolve quando ERROS_LOG não pôde ser gravado (o lock ocupado ou a falha da gravação): a linha da falha não some
+  mais sem aviso. `QUOTA` vai só para o log de execuções (aviso): gravar em ERROS_LOG gastaria mais uma requisição da cota que acabou de
+  faltar.
+- `UnitOfWork`: `QUOTA` e os demais `AppError` chegam como vieram; o erro da recuperação não se perde (vai para o log da Api).
+
+### 69.5 O código QUOTA (sugestão f)
+
+`Validation.CODIGOS` ganha `QUOTA` (dez códigos; `Schema.VOCABULARIOS.CODIGO_ERRO`; 01, seções 3.2 e 3.5; 03a). Mensagem
+(`Database.MSG_COTA`): "O Google limitou o ritmo de acesso à planilha; aguarde alguns segundos e tente de novo. Reenviar o mesmo
+formulário não duplica o lançamento." A recusa de cota que chega crua fora da porta também vira `QUOTA`, não `INTERNAL`.
+
+- **`Api.contexto` distingue cota de planilha apagada**: cota → `QUOTA`; 404, 403 ou a mensagem que diz apagada, na lixeira ou sem
+  permissão → `CONFIG` "…foi apagada, está na lixeira ou perdeu a permissão. Tire-a da lixeira do Drive ou restaure um backup pelo
+  sistema."; outra falha → `CONFIG` "…o Google não respondeu. Tente de novo em instantes…", com a causa no log.
+- **O cliente repete como no LOCKED, com a mesma chave** (`JavaScript.html`, `Cliente.ESPERAS_COTA` = 10, 20 e 30 s; a janela da cota
+  é de um minuto): o comando e a consulta mostram "O Google limitou o ritmo; tentando de novo em 10 s (1 de 3)…" (`Cliente.textoEspera`,
+  estado `COTA` do `aoEstado`), o botão fica desabilitado, e a espera da cota não gasta as tentativas do LOCKED. Esgotadas, `ErroApi
+  QUOTA` com `esgotado`, título "O Google limitou o ritmo" (`Components`), e o formulário fica como enviado: "Enviar de novo" não
+  duplica. A fila do curral (`Weights`, `Reproduction`) trata `QUOTA` como o LOCKED: tenta de novo, não é recusa.
+- Teste de navegador (`tests/ui/interface.test.js`): a cota ligada no fake, o texto "(1 de 3)" na tela, um pedido só; livre a cota, a
+  nova tentativa sozinha com a MESMA chave grava uma vez.
+
+### 69.6 O plano ACEITACAO sob a cota (sugestão g)
+
+- **A cota não vira FALHOU nem pula cenário.** A consulta e o comando com chave do cenário, recusados pela cota (`QUOTA` da Api, depois
+  das novas tentativas da porta), esperam FORA do lock e vão de novo (20, 40 e 60 s, `ESPERAS_COTA_MS`), enquanto couber no prazo; a
+  leitura direta da base (as conferências do cenário) faz o mesmo. Sem tempo, o plano PAUSA: `{completo: false, pausa: 'COTA', proximo,
+  feitos, total, mensagem}` ("O Google limitou o ritmo de acesso à planilha (cota por minuto). Nada falhou nem foi pulado: aguarde um
+  minuto e rode runAcceptanceTests de novo…"), com a causa no log. Uma falha de cota no PREPARO também pausa (antes, pulava todos os
+  cenários).
+- **Continua do mesmo cenário.** O cursor marca o cenário em curso ANTES de ele gravar (`run.estado.emCurso`); se a execução parar no
+  meio (cota, ou o Google a encerrar nos 6 min), a chamada seguinte o roda de novo do começo numa base de teste NOVA (a anterior tem o que
+  a tentativa interrompida gravou, e as conferências do cenário são sobre a base de antes dele; o PREPARO já começa por uma). Os cenários
+  só dependem do que o PREPARO deixa (`cadastroMinimo_`); `criarBaseDeTeste_` com `acumular` leva a base anterior para a lista do plano
+  (a limpeza do fim leva também os backups dela) e `descartarBaseDeTeste_` a manda para a lixeira com as propriedades dela.
+- **O ritmo do próprio plano** (`RITMO`, `ritmo_`): antes de cada pedido, o plano espera FORA do lock até ele caber no limite por minuto
+  pelas contas desta execução (`esperaPara`): consulta 3 leituras, comando 3 e 6 gravações, manutenção 20 e 12, leitura direta 2.
+- **Pausa configurável entre cenários** (e entre passos da demonstração): `opcoes.pausaMs` ou a propriedade do script `TEST_PAUSA_MS`,
+  inteiro de 0 a 60 000 ms (padrão 0; outro valor é recusado com VALIDATION antes de o plano começar), com uma linha no log de execuções.
+- **O limite de tempo** decide se um cenário COMEÇA; o que já começou pode esperar a cota até 5 min do início (`prazoMs`).
+- **As conferências que a nova tentativa mudaria**: uma tentativa interrompida deixa linhas de uma operação `FALHOU` (inertes, 02, seção
+  5.3). `t.tabela` lê a aba sem os restos de uma tentativa que parou antes da confirmação, e `t.vigentes` pela regra do Repository (sem
+  as de operação FALHOU nem as anuladas). No CT-12, cada tentativa do `importacao.concluir` que passa do backup e esbarra na cota depois
+  dele deixa o seu: `t.tentativas` conta quantas vezes o último pedido foi, e a conferência exige exatamente 1 backup sem cota no meio e
+  de 1 a `tentativas` com ela — só os backups DESTA base (a lista do sistema traz também os das bases anteriores do plano).
+- **O `setup` do cenário não é repetido no lugar** (`t.setup`): a nova tentativa mudaria o que o CT-11 confere (`colunas_acrescentadas`
+  nos passos 3 e 4 e `banco_criado`); a cota ali pausa, e o cenário roda de novo numa base nova.
+
+**Simulação da conta real** (`tests/cota.test.js`, a cota do fake ligada com 60 leituras e 60 gravações por minuto, janela móvel, 150
+ms por requisição, `pausaMs` 2 000, um minuto entre as chamadas): sem outro uso, o plano termina em 8 chamadas, 27 cenários PASSOU, 0
+recusas, o pico de leituras do plano na janela entre 50 e 60; com outra execução gastando 40 leituras e 40 gravações no começo de cada
+chamada, termina em 10 chamadas, 77 recusas, 0 FALHOU, nenhum pulado, e os cenários interrompidos (REPRODUCAO e FINANCEIRO) pausam e
+rodam de novo numa base nova, PASSOU. Sem a cota simulada (só o ritmo, no relógio falso), o plano ACEITACAO inteiro faz
+1.729 leituras e 1.178 gravações da Sheets API (e 96 leituras e 36 gravações do Drive) em 8 chamadas e 28 minutos; o DEMO, 2.411 leituras
+e 2.515 gravações em 12 chamadas e 46 minutos (a gravação limita: 2.515 ÷ 60 ≈ 42 min). Na conta real, o ACEITACAO deve levar de 7 a 10
+execuções de `runAcceptanceTests` (GUIA, seção 6, passo 2).
+
+**Limitação conhecida (não consertada)**: com outro uso SUSTENTADO de 45 leituras ou mais no começo de cada chamada (o Web App aberto
+fazendo ~22 consultas por minuto durante o plano), o PREPARO não cabe: o `setup` precisa de 19 leituras sob o lock, e a espera por cota
+sob o lock tem teto de 20 s (a janela é de 60 s). O plano pausa em toda chamada, sem FALHOU e sem estragar nada (medido: 300 chamadas
+pausadas no PREPARO com 45, 50 e 59). O GUIA (seção 6, passo 2) e o RUNBOOK pedem para fechar o app durante o plano; com outro uso até
+40, ele termina.
+
+**Testes que passaram a precisar de mais de uma chamada**: com o ritmo, o plano anda no relógio falso o que andaria na conta real
+(as esperas contam no limite de tempo de 4 min), e os planos inteiros pausam pelo tempo. `tests/apoio-sistema.js`, `ateOFim`, chama de
+novo enquanto o plano pausar SÓ pelo limite de tempo (até 60 chamadas; pausa por cota, falha ou comando recusado param o laço): nos
+testes 1, 3, 4 e 5 de `tests/acceptance.test.js`, no de `tests/integrity.fase2.test.js`, no de `tests/ui/revisao5.fase4.test.js` e em
+`scripts/medir-trava.js`. O teste 2 de `acceptance.test.js` (o limite sempre estourado) ficou como era.
+
+### 69.7 O manifesto: `executionApi` só do dono
+
+`src/appsscript.json` ganha `"executionApi": {"access": "MYSELF"}` (o `clasp run` da sessão local chama as funções do editor pela API
+executável). `scripts/push-gas.js` (`checkManifest`) recusa o envio sem ela ou com outro acesso ("API executável (clasp run) não
+restrita a \"Somente eu\""), conferida à parte do Web App; `tests/static.test.js` confere o manifesto e o `checkManifest` (sem a chave,
+com `ANYONE`). O `.gitignore` ignora `client_secret*.json`, `creds*.json` e `.clasp*.json` (o `.clasp.json.example` continua no git),
+conferido no mesmo teste.
+
+### 69.8 A coerção da conta real (`coercao_geral`) e o `diagnosticoCoercao`
+
+O SP-01 de 06/12/2026 (`docs/implantacao/resultados/2026-12-06_1550_runDiagnostics.json`) confirmou 16 dos 19 casos de
+`tests/fixtures/coercao.json` — inclusive os dois com sinal na frente ('+55 69 99999-0000' e '-10 kg'), que voltaram como TEXTO e
+refutaram a hipótese anterior do fake (fórmula com `#ERROR!`; o fake foi corrigido, e o teste do adaptador que esquece o
+tipo, `tests/database.test.js`, que esperava a fórmula com erro nos dois, passou a conferir que eles ficam texto). As três datas e horas divergiram: '2026-11-13' e
+'13/11/2026' voltaram um dia antes, e '12:30' como '04:30:00'. **Investigação**: o diagnóstico formatava o `Date` do `getValues()` com o
+fuso da planilha; o deslocamento de 8 h é do próprio diagnóstico, não do Sheets. **Conserto**: `diagnosticoCoercao` lê pela Sheets API
+o valor (datas como serial, `UNFORMATTED_VALUE` com `SERIAL_NUMBER`) e o tipo (datas como o texto do formato, `FORMATTED_STRING`) e as
+fórmulas pelo `SpreadsheetApp`; data e hora saem do serial, que é data de parede, sem fuso (`serialParaHora_`). O fake ganhou o
+`dateTimeRenderOption`. **O fixture não esconde a divergência**: cada caso traz `confirmado_na_conta_real`; o topo, `confirmados: 16`,
+`conferido_em` e `confirmado_na_conta_real: false` (só vira true com todos); os três não confirmados trazem `conta_real` (o que veio) e
+`divergencia` (o porquê). `tests/harness.test.js` confere caso a caso contra o resultado da conta real: confirmado = igual ao que veio;
+não confirmado só quando diverge, com `conta_real` e a explicação. Ficam como hipótese até o próximo SP-01, já com o diagnóstico
+corrigido.
+
+### 69.9 A documentação de plataforma
+
+`12-fatos-de-plataforma.md` (F-14, C·V em 06/12/2026: 60/60 por usuário, 300 por projeto, a janela móvel de ~60 s como inferência, o
+429, o console que não aceita mais de 60, um `batchGet` conta 1); 01 (seções 3.2 e 3.5: `QUOTA`) e 03a (o vocabulário); o GUIA (seção 1:
+a cota e quanto cabe; 3.1: o manifesto; 6, passo 2: de 7 a 10 execuções do plano, fechar o app, a pausa `COTA`, `TEST_PAUSA_MS`; 12.1 e
+12.4); o `RUNBOOK_SESSAO_LOCAL` (seção 69.10). `VERSAO.txt` não muda aqui (a sessão de nuvem o atualiza depois da verificação
+independente).
+
+### 69.10 O roteiro da sessão local (diferenças 1 a 8 das notas)
+
+1. Seção 5.1: ativar também a Google Sheets API e a Google Drive API no projeto do Cloud. 2. "App para computador": o sintoma do
+"Aplicativo da Web" (`Invalid redirect URL`). 3. Credencial nomeada: `npx.cmd @google/clasp@3.4.1 --user erp-run login --creds
+client_secret.json --use-project-scopes` e `run` com `--user erp-run --json` (o clasp sai com 0 mesmo com erro: conferir o campo
+`error`). 4. Windows: `npx.cmd` (e `npm.cmd`). 5. Os gatilhos criados pelo `setup` pela API. 6. A ordem dos planos e a cota (de 7 a 10
+execuções; fechar o app). 7. `projectId` no `.clasp.json` para o `tail-logs`. 8. O `.gitignore` (seção 69.7).
+
+### 69.11 Números
+
+**A leva de 300 sementes novas** (13620000 a 13620299 × 100 passos, o medidor ligado em todo envio). Primeira passada: 286 passaram e
+14 falharam, nenhuma por defeito da cota:
+
+- 13 `COTA:ORCAMENTO` (13620018, 029, 039, 059, 079, 097, 123, 135, 147, 207, 222, 245, 268): `importacao.criar` recusado
+  (CONFLICT ou NEEDS_CONFIRMATION) com 4 leituras, contra o teto de 3. É o caminho da recusa que vem depois de o arquivo ir para o Drive:
+  relê a situação da chave antes de mandá-lo para a lixeira. As 48 sementes da calibração não passaram por ele; o teto da recusa passou
+  a 4, com o porquê no `ORCAMENTO_COTA` (calibração do oráculo, não defeito; nenhuma gravação na recusa).
+- 1 `ARROBA:MEXIDA_MARGEM` (13620173), falso positivo do oráculo da margem, reproduzido no código de antes da etapa (755dc1b): a lista
+  traz uma linha por passagem, e o oráculo conferia também a passagem anterior do mesmo animal (entrada inicial e descarte, depois compra
+  e a venda conferida), que diz "só existe na venda", o certo para ela. O oráculo passa a olhar só a passagem que a venda fechou
+  (conferido por mutação: a margem mexida na passagem certa ainda falha).
+- Com o teto acertado, a semente 13620147 parou numa falha de outro tipo, `CORRECAO:B1:RECUSA:COMPRA`, **defeito do sistema que já
+  existia no código de antes da etapa** (reproduzido em 755dc1b): o animal HISTORICO (comprado numa importação com data antes do marco
+  zero) volta ao rebanho por uma compra e depois é transferido; a correção sem mudança dessa compra era recusada com "A16: animal não
+  encontrado". Sem o original, a projeção do animal tem só a linha histórica e a transferência, sem entrada nenhuma desde o marco zero, e
+  sai ANULADO, que `existente_` descarta. **Conserto** (`EventService.reentrada_`): na correção de uma volta, o animal do original vale
+  com a situação que a projeção sem o original der (salvo PENDENTE), como já valia para o JA_NO_REBANHO e o ANIMAL_MORTO (RN-045; seção
+  30, "Conjunto final na correção"); a linha do tempo final, com o substituto, decide. Teste: `tests/fase4.fuzz.regressoes.test.js`
+  (a sequência mínima, com a cria nascida antes do marco zero: a correção sem mudança aceita, o animal ATIVO no pasto da transferência,
+  o oráculo global limpo; a compra levada para depois da transferência → CONFLICT `FORA_DO_REBANHO` com ela), que falha sem o conserto
+  ("210: animal não encontrado").
+- O primeiro `npm test` depois desses consertos (1.145 testes: 1.144 passaram, 1 falhou) pegou o teste do adaptador que esquece o
+  tipo (`tests/database.test.js`), que ainda esperava a fórmula com erro no telefone e no peso negativo com o sinal na frente — a
+  hipótese que a conta real refutou (69.8). Ele passou a conferir que os dois ficam texto, como na conta real.
+
+Depois dos consertos, as 300 sementes de novo, no código final: «LEVA2».
+
+«AGREGADO»
+
+**npm test** (a última execução): «NPM»
+
+**npm run ui:check**: «UI»
