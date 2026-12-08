@@ -6293,7 +6293,11 @@ do conserto do achado 9 (seção 68.4) entraram em `tests/revisao5.fase4.rateio.
 retomada (a transferência lançada depois do rateio antigo punha no não alocado o custo do animal que estava no rebanho); o segundo guarda
 a repartição dos dias que faltam (falha com eles repartidos pelos dias achados: a passagem vendida receberia dias da passagem da volta).
 Também na retomada: `npm test` com o código da etapa falhava num teste da rodada 4 cuja expectativa era o defeito do achado 9 (seção
-68.4, a expectativa mudada de propósito). Nenhuma rota nova (78), nenhum
+68.4, a expectativa mudada de propósito). Por fim, com o código final, a conferência foi refeita numa cópia nova do `9d658f0` com os
+testes da rodada: os 17 de Node (6 da arroba, 4 do período e 7 do rateio) e os 3 de navegador falham todos ali e passam aqui. O teste "com
+junho fechado, o mesmo estorno da volta (rateio sem a composição)" ficou mais estrito: aceitava os dois desfechos (o estorno sem o aviso,
+ou o aviso e depois o estorno com ele) e agora exige o estorno sem o aviso, com a venda de junho nos 9 dias antes e depois (no código de
+antes ele falha pelo PERIODO_BLOQUEADO do defeito: "o custo e o resultado de A1, que saiu do rebanho em 10/06/2027"). Nenhuma rota nova (78), nenhum
 tipo de evento, coluna nem campo de payload novo. Um valor novo na tabela B (`COMPRA.parametros_arroba`, COPIA: 34 valores, 20 COPIA,
 8 DERIVADO e 6 REGRA). Dois campos novos de resposta: `alocado_em` (a lista e o lançamento de `financeiro.lancamentos` e
 `financeiro.lancamento`) e, no detalhe, `alocado_em_d` e `nao_alocado` de cada alocação; `sem_passagem` no item de alocação do animal e
@@ -6424,6 +6428,18 @@ patrimônio) e exige uma linha só, sem rolagem horizontal da página.
   (`PERIODO:PASTOS_SEM_AVISO`; com a política IGNORA, contado) e no retrato do fechado do cadastro (`PERIODO:CADASTRO_SEM_AVISO`); no
   `oraculoPeriodo`, a posse e a área do pasto e a cria de mãe conhecida justificam o aviso; o rateio desatualizado do modelo pelos dias de
   cada passagem.
+- **O rateio antigo no gerador** (achado 9, na retomada): num gerador à parte (`r7`, a semente com outra máscara: as sequências das
+  sementes anteriores não mudam), logo depois de um rateio por dias aceito (o registro ou a correção; fora o escopo CATEGORIA, cuja conta
+  o modelo não sabe), em 30% das vezes a composição sai do payload na planilha (`apagarComposicao`, a edição à mão que a integridade
+  aceita), como a base implantada antes da rodada 3 a guardaria; a marca `legado` fica no comando, para a repetição e o encolhimento. Daí
+  em diante o modelo das linhas cruas confere o rateio antigo pela regra dele (`partesLegadoModelo`: os dias contados como em D, cada
+  estada na passagem em que começou; os que faltam fora de toda passagem em D no não alocado de D, até os dias do período fora das
+  passagens; o resto pelas passagens, pelos dias de cada uma com o animal fora do escopo, pelo maior resto) no custo por animal e por
+  passagem (`CUSTOS:MODELO`), no não alocado em D e no custo por passagem numa data passada; a propriedade da passagem encerrada igual
+  depois de um fato posterior deixa de fora o animal com alocação de rateio antigo (os dias dele contam como em D: o modelo o confere).
+  Conferido contra o código sem o conserto do achado 9 (a parte sem passagem zerada), com o `apoio-fuzz.js` final: falha na semente
+  13540001 (passo 33, `CUSTOS:MODELO`: o servidor dava à passagem do animal vendido R$ 90,33 de custeio, na classe "outros", dos dias
+  em que ele não estava em passagem nenhuma, e o modelo, zero) em 8 sementes × 100 passos.
 - **A leva da etapa** (o código final): **300 sementes novas × 100 passos** (13530000 a 13530299; 4 processos de 75): 19.058 aceitos,
   8.978 recusados, **0 falhas**. Duas levas anteriores foram interrompidas e refeitas com sementes novas depois de cada conserto: a de
   13510000 (a semente 13510151, falso positivo do oráculo da recusa esperada) e a de 13520000 (a semente 13520240, o defeito da cria de mãe

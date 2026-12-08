@@ -96,7 +96,7 @@ test('achado 9: o rateio por dias SEM a composição (apagada à mão, ou gravad
   C.semErro(s, 'depois do estorno');
 });
 
-test('achado 9: com junho fechado, o mesmo estorno da volta (rateio sem a composição) pede PERIODO_BLOQUEADO e, aceito, a venda de junho fica com os 9 dias (R$ 133,90)', () => {
+test('achado 9: com junho fechado, o mesmo estorno da volta (rateio sem a composição) não muda a venda de junho: ela fica com os 9 dias (R$ 133,90) antes e depois, e o estorno de julho é aceito sem PERIODO_BLOQUEADO', () => {
   const { s, id, volta, rat } = voltaERateio();
   const ev = s.tabela('EVENTOS').find((e) => e.event_id === rat.event_id);
   const pj = JSON.parse(JSON.stringify(ev.payload_json));
@@ -105,13 +105,12 @@ test('achado 9: com junho fechado, o mesmo estorno da volta (rateio sem a compos
   s.hoje('2027-08-05');
   s.ok('financeiro.fechamento', { acao: 'FECHAR', mes: '2027-06', justificativa: 'Conferido' }, FECHADO);
   const vendida = () => s.consulta('financeiro.custosAnimal', { situacao: 'TODOS' }).itens.filter((x) => x.animal_id === id.A1).sort((a, b) => (a.entrada.data < b.entrada.data ? -1 : 1))[0];
-  const antes = vendida().alimentacao;
+  assert.equal(vendida().alimentacao, 13390, 'com a volta, a passagem vendida tem os 9 dias de junho');
+  // Sem a composição, antes do conserto os 12 dias depois da saída iam para a passagem vendida (R$ 312,44): o estorno mudava junho
+  // fechado e pedia o aviso. Agora eles ficam sem passagem (custeio não alocado de D) e nenhum número de junho muda.
   const r = s.api('evento.estornar', { event_id: volta.event_id, justificativa: 'Não voltou' }, C.TODOS);
-  if (r.ok) assert.equal(vendida().alimentacao, antes, 'sem o aviso, o número da venda de junho não mudou');
-  else {
-    assert.ok((r.error.details || []).some((d) => d.codigo === 'PERIODO_BLOQUEADO'), JSON.stringify(r.error).slice(0, 400));
-    s.ok('evento.estornar', { event_id: volta.event_id, justificativa: 'Não voltou', justificativa_aviso: 'A volta foi lançada por engano' }, FECHADO);
-  }
+  assert.equal(r.ok, true, 'o estorno de julho não muda o fechado: ' + String(JSON.stringify(r.error)).slice(0, 400));
+  C.semErro(s, 'depois do estorno');
   assert.equal(vendida().alimentacao, 13390);
 });
 

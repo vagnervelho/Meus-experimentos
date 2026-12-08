@@ -3318,7 +3318,11 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
   pedem PERIODO_BLOQUEADO.
 - **A parte sem passagem** (achados 8, 9 e 15; 68.4): a ficha e o custo do animal marcam `sem_passagem` (não "de passagem anterior"), com a
   nota do sem alocar; o detalhe do lançamento mostra, por animal, o alocado hoje e o sem alocar, que somam o lançamento; o rateio por
-  dias sem a composição deixa sem passagem os dias que em D não estão em passagem nenhuma (o atalho `semRecontar` saiu).
+  dias sem a composição deixa sem passagem os dias que em D não estão em passagem nenhuma (o atalho `semRecontar` saiu) — só até os
+  dias do período fora de toda passagem do animal em D: os dias que faltam dentro de uma passagem (a transferência para outro pasto
+  lançada depois do rateio antigo) continuam das passagens, pelos dias de cada uma com o animal fora do escopo, e a passagem vendida não
+  recebe dia de outra (o limite foi achado e consertado na retomada da etapa, com dois testes do caminho). A expectativa do teste da
+  rodada 4 "achado 1, a trava" mudou de propósito: o estorno da volta sob o rateio antigo não muda mais junho fechado e não pede o aviso.
 - **A data do alocado e os trechos da mesma passagem** (achados 12 e 17; 68.5): a lista e o detalhe dos lançamentos dizem a data em que o
   sem alocar foi contado (`alocado_em`); o rateio desatualizado compara os dias de cada passagem, não os trechos crus.
 - **O dinheiro inteiro a 1280 px** (achado 13; 68.6): `.tabela td.num` sem quebra de linha; a tabela rola dentro da caixa dela.
@@ -3326,14 +3330,21 @@ mesmo defeito visto por lentes diferentes (5 e 12, 6 e 8, 9 e 13).
   registro da cadeia, pelo modelo); `retratoPastosDoFechado` (o custo por pasto e o patrimônio por pasto e por categoria do fechado iguais
   depois de todo registro, correção, estorno, bloco e desfazer aceito sem o aviso: `PERIODO:PASTOS_SEM_AVISO`; e no retrato do fechado do
   cadastro); a posse e a área do pasto e a cria de mãe conhecida justificam o aviso no `oraculoPeriodo`; o rateio desatualizado do modelo
-  pelos dias de cada passagem. O oráculo novo achou um defeito de antes da rodada (semente 13520240): a cria de mãe conhecida sem data de
+  pelos dias de cada passagem; o rateio antigo num gerador à parte (`escolherLegado`: logo depois de um rateio por dias aceito, às vezes
+  a composição sai do payload, como na base implantada antes da rodada 3), conferido pelo modelo das linhas cruas
+  (`partesLegadoModelo`: o custo por animal e por passagem e o não alocado em D) — com o código sem o conserto do achado 9 ele falha na
+  semente 13540001 (`CUSTOS:MODELO`). O oráculo novo achou um defeito de antes da rodada (semente 13520240): a cria de mãe conhecida sem data de
   nascimento, cadastrada numa entrada de junho, reclassificava a mãe em janeiro fechado sem PERIODO_BLOQUEADO; consertado
   (`primeiroDiaDoComando_` conta a cria cadastrada, corrigida ou tirada) com o teste do caminho. E um falso positivo do oráculo da recusa
   esperada com a política BLOQUEIA (semente 13510151), consertado no oráculo.
 - Testes novos, cada um escrito antes do conserto e conferido falhando numa cópia do código de antes (o `HEAD` `9d658f0` com os testes
   novos: 15 de 15 em Node e 3 de 3 de navegador falham), pela asserção do achado: `tests/revisao5.fase4.arroba.test.js` (6),
-  `tests/revisao5.fase4.periodo.test.js` (4, um deles o da semente 13520240), `tests/revisao5.fase4.rateio.test.js` (5) e
-  `tests/ui/revisao5.fase4.test.js` (3 de navegador). Expectativa mudada de propósito: a tabela B com 34 valores, 20 COPIA (`tests/correcao.contrato.test.js`).
+  `tests/revisao5.fase4.periodo.test.js` (4, um deles o da semente 13520240), `tests/revisao5.fase4.rateio.test.js` (5, mais os 2 do
+  limite do achado 9 escritos na retomada: 7) e `tests/ui/revisao5.fase4.test.js` (3 de navegador). Conferido de novo na retomada, com o
+  código final: os 17 testes de Node e os 3 de navegador passam, e numa cópia do `9d658f0` os 17 e os 3 falham. Na retomada, o teste "com
+  junho fechado, o mesmo estorno da volta" ficou mais estrito (aceitava o aviso ou o estorno sem ele; agora exige o estorno sem o aviso e
+  a venda de junho com os 9 dias: no código de antes ele falha pelo PERIODO_BLOQUEADO do defeito). Expectativas mudadas de propósito: a
+  tabela B com 34 valores, 20 COPIA (`tests/correcao.contrato.test.js`) e "achado 1, a trava" (`tests/revisao4.fase4.rateio.test.js`).
 - Nenhuma rota nova (78), nenhum tipo de evento, coluna nem campo de payload novo; campos novos de resposta (`alocado_em`, `alocado_em_d`,
   `nao_alocado` da alocação, `sem_passagem`). `docs/fase-0/` não mudou. Esta etapa não fez commit nem push.
 - Teste aleatório da etapa, com o código final: **300 sementes novas × 100 passos** (13530000 a 13530299, 4 processos): 19.058 aceitos,
