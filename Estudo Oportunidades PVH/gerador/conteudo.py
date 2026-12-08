@@ -56,7 +56,7 @@ def _dec(x, casas=1):
 def _curto(cod):
     """Nome sem o parêntese de escala."""
     n = _NOME.get(cod, cod)
-    return n.split(" (")[0]
+    return n.rsplit(" (", 1)[0]
 
 
 def _k(cod, cen="B"):
@@ -210,7 +210,7 @@ def _recomendacao():
         t += (f"Outros {len(marg)} ficam entre o Tesouro IPCA+ ({_pc(tes, 1)} real) e a taxa mínima do negócio ({', '.join(marg)}). ")
     t += (f"Os demais {nao} destroem valor com as premissas adotadas. "
           + ("Nenhum resiste ao cenário pessimista, " if not sobrevive else f"Só {', '.join(sobrevive)} resistem ao cenário pessimista, ")
-          + "que combina queda de volume e de preço, custo maior e atraso ao mesmo tempo, sem reação da gestão. A recomendação é começar pequeno, pelos serviços de gestão "
+          + "que combina queda de volume e de preço, custo maior e atraso ao mesmo tempo, com reação só parcial da gestão. A recomendação é começar pequeno, pelos serviços de gestão "
             "para empresas, validar preço e demanda com clientes reais antes de desembolsar e manter reserva.")
     out.append(("Resposta curta", t))
 
@@ -220,8 +220,9 @@ def _recomendacao():
                 "mais um prêmio de 5 a 15 pontos conforme a classe de risco. O pró-labore de mercado já saiu do resultado: VPL positivo significa que o "
                 "negócio paga os sócios que trabalham e ainda remunera o capital acima da taxa mínima. O investimento total inclui o caixa para "
                 "atravessar de 18 a 24 meses de formação da carteira, que nos serviços é a maior parte do dinheiro. O cenário pessimista é um choque "
-                "conjunto (volume de 25% a 35% menor, preço 10% menor, custos maiores e de 3 a 6 meses de atraso) em que a empresa segue o plano sem "
-                "cortar equipe: serve como teste de sobrevivência, não como previsão. A coluna de renda dos sócios soma pró-labore e caixa livre e mostra quanto o negócio sustenta de fato."))
+                "conjunto (volume de 25% a 35% menor, preço 10% menor, custos maiores e de 3 a 6 meses de atraso) em que a gestão reage só em parte: "
+                "metade da folha de funcionários acompanha a queda de vendas, e pró-labore e custos fixos seguem o plano (parâmetro editável na aba "
+                "Premissas). Serve como teste de sobrevivência, não como previsão. A coluna de renda dos sócios soma pró-labore e caixa livre e mostra quanto o negócio sustenta de fato."))
 
     # 3. ranking
     top = _ORDEM[:8]
@@ -251,8 +252,9 @@ def _recomendacao():
     # 6. não recomendados
     t = ""
     if fora:
-        t += ("Não cabem no capital dos sócios mesmo com financiamento: "
-              + "; ".join(f"{c} {_curto(c)} (capital próprio de {_rs(_k(c)['cap_proprio'])})" for c in fora) + ". ")
+        t += (f"{len(fora)} negócios pedem mais capital próprio que o R$ 1 milhão dos sócios, alguns já contando com financiamento de parte dos "
+              "equipamentos: "
+              + "; ".join(f"{c} {_curto(c).split(':')[0].split(',')[0]} ({_rs(_k(c)['cap_proprio'])})" for c in fora) + ". ")
     t += ("Os negócios de ativo pesado, de produto agrícola ou de obra (calcário, pescado, biomassa, ovos, poços, limpa-fossa, máquinas, "
           "estruturas metálicas) pedem escala e capital de giro maiores que R$ 1 milhão ou entregam margem de 0% a 10%, que não paga o risco. ")
     refs = [c for c in REFERENCIAS if c in _REF]
@@ -267,19 +269,33 @@ def _recomendacao():
         cap = sum(_k(c)["cap_proprio"] for c in PORTFOLIO_PADRAO)
         fte = sum(_k(c)["socios_fte"] for c in PORTFOLIO_PADRAO)
         vpl = sum(_k(c)["vpl"] for c in PORTFOLIO_PADRAO)
+        vple = sum(_REF[c]["vpl_esp"] if "vpl_esp" in _REF[c] else _k(c).get("vpl_esp", 0.0) for c in PORTFOLIO_PADRAO)
         renda = sum(_k(c)["renda_soc"] for c in PORTFOLIO_PADRAO)
         mvp = sum(_CASO[c].get("mvp", {}).get("valor", 0) for c in PORTFOLIO_PADRAO)
-        perda12 = -sum(_REF[c]["cen"]["P"]["R"]["acum"][11] for c in PORTFOLIO_PADRAO)       # caixa consumido até o mês 12 no pessimista
-        perda18 = -sum(_REF[c]["cen"]["P"]["R"]["acum"][17] for c in PORTFOLIO_PADRAO)
+        def _ac(cen, m):
+            return -sum(_REF[c]["cen"][cen]["R"]["acum"][m - 1] for c in PORTFOLIO_PADRAO)
+        def _rc(cen, m):
+            return sum(_REF[c]["cen"][cen]["R"]["rec"][m - 1] for c in PORTFOLIO_PADRAO)
+        prol12 = abs(sum(sum(_REF[c]["cen"]["P"]["R"]["prol"][:12]) for c in PORTFOLIO_PADRAO))
+        cxp = [sum(_REF[c]["cen"]["P"]["R"]["caixa"][p] for c in PORTFOLIO_PADRAO) for p in range(27)]
+        fim = next((p for p, v in enumerate(cxp) if v < 0), None)
+        if fim is None:
+            esgota = "o caixa planejado aguentaria os cinco anos, mas sem retorno"
+        elif fim < 24:
+            esgota = f"o caixa planejado da carteira acabaria no mês {fim + 1}"
+        else:
+            esgota = f"o caixa planejado da carteira acabaria no ano {fim - 21}"
         out.append(("Alocação sugerida do R$ 1 milhão",
                     f"A carteira marcada na aba Portfolio ({' + '.join(PORTFOLIO_PADRAO)}) é a combinação de maior VPL que cabe no capital e no tempo "
-                    f"dos cinco sócios: usa {_rs(cap)}, ocupa o equivalente a {_dec(fte)} sócios em tempo integral, soma VPL de {_rs(vpl)} e sustenta "
+                    f"dos cinco sócios: usa {_rs(cap)}, ocupa o equivalente a {_dec(fte)} sócios em tempo integral, soma VPL de {_rs(vpl)} no cenário base "
+                    f"({_rs(vple)} no esperado, que pondera os três cenários) e sustenta "
                     f"renda de {_rs(renda)} por ano na maturidade. Não desembolse tudo de uma vez. Fase 1 (até 6 meses): versões reduzidas, cerca de "
-                    f"{_rs(mvp)} ao todo, para confirmar preço e ritmo de venda. Fase 2: completar o plano só do que confirmou. O cenário "
-                    "pessimista supõe que a empresa segue o plano sem cortar nada; nesse caso o dinheiro acabaria antes do fim do segundo ano. Por isso o "
-                    f"gatilho de parada precisa ser combinado antes: nesse cenário, encerrar no mês 12 limita a perda a cerca de {_rs(perda12)} e no mês 18 a "
-                    f"cerca de {_rs(perda18)} (caixa consumido até lá, antes de vender os bens). Regra sugerida: se no mês 9 a carteira estiver abaixo de "
-                    "60% do plano, corta-se custo fixo ou encerra-se a frente, em vez de aportar mais."))
+                    f"{_rs(mvp)} ao todo, para confirmar preço e ritmo de venda. Fase 2: completar o plano só do que confirmou. O plano base já prevê "
+                    f"consumir {_rs(_ac('B', 12))} até o mês 12, entre implantação e formação da carteira. No cenário pessimista o consumo chegaria a "
+                    f"{_rs(_ac('P', 12))} no mês 12 e {esgota}; desse consumo, {_rs(prol12)} são pró-labore pago aos próprios sócios. O sinal aparece "
+                    f"cedo: no mês 9 a receita mensal do pessimista é de {_rs(_rc('P', 9))}, contra {_rs(_rc('B', 9))} no plano. Regra sugerida, a "
+                    "combinar por escrito antes de começar: se no mês 9 a receita estiver abaixo de 60% do plano, corta-se custo fixo e pró-labore ou "
+                    "encerra-se a frente, em vez de aportar mais."))
 
     # 8. grupo
     out.append(("Grupo empresarial",

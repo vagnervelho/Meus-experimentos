@@ -734,7 +734,7 @@ class Aba:
                 pT = f"{pv}${CAL['tfim']}"
                 put("acum", col, f"={pv}{R['acum']}+{cl}{R['fcl']}")
                 put("pbs", col, f'=IF(AND({pv}{R["acum"]}<0,{cl}{R["acum"]}>=0),{pT}+(-{pv}{R["acum"]})/({cl}{R["acum"]}-{pv}{R["acum"]})*{N},"")')
-                put("fd", col, f"=1/(1+{tma})^({T}/12)")
+                put("fd", col, f"=1/(1+{tma})^(({cl}${CAL['data']}-$C${CAL['data']})/365)")       # mesma base de dias do VPL (XNPV)
                 put("fcld", col, f"={cl}{R['fcl']}*{cl}{R['fd']}")
                 put("acumd", col, f"={pv}{R['acumd']}+{cl}{R['fcld']}")
                 put("pbd", col, f'=IF(AND({pv}{R["acumd"]}<0,{cl}{R["acumd"]}>=0),{pT}+(-{pv}{R["acumd"]})/({cl}{R["acumd"]}-{pv}{R["acumd"]})*{N},"")')

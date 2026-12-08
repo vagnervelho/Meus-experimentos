@@ -44,7 +44,7 @@ PR0 = 22                    # primeira linha de dados do comparativo
 RANKS = [  # (título, coluna do comparativo, sentido, formato)
     ("RANKING GERAL (nota ponderada)", "Nota geral (0-100)", "maior", "num"),
     ("MELHORES RETORNOS (TIR real base)", "TIR real base", "maior", "pct"),
-    ("MAIOR GERAÇÃO DE CAIXA (FCL acumulado em 5 anos)", "FCL acumulado 5 anos (R$)", "maior", "brl"),
+    ("MAIOR GERAÇÃO DE CAIXA (FCL dos anos 1 a 5, sem contar o desembolso inicial)", "FCL acumulado 5 anos (R$)", "maior", "brl"),
     ("MAIOR RENDA PARA OS SÓCIOS (pró-labore + caixa livre, média dos anos 3 a 5)", "Renda anual dos sócios, anos 3-5 (R$)", "maior", "brl"),
     ("MAIS ROBUSTOS (TIR no cenário pessimista)", "TIR pessimista", "maior", "pct"),
     ("MENOR INVESTIMENTO (total planejado)", "Investimento total (R$)", "menor", "brl"),

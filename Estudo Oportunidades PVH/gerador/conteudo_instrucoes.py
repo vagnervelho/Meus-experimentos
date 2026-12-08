@@ -48,10 +48,12 @@ INSTRUCOES = [
     ("h", "6. CENÁRIOS E SENSIBILIDADE"),
     ("p", "Cada aba tem três cenários completos (pessimista, base e otimista) que mudam volume, preço, custos variáveis, custos fixos, investimento, atraso no início das "
           "vendas e duração da maturação. Os multiplicadores são próprios de cada negócio e estão justificados na seção 7. O VPL esperado pondera os três (25%, 50% e 25%)."),
-    ("p", "Como ler o cenário pessimista: ele piora tudo ao mesmo tempo e supõe que a empresa segue o plano sem reagir, contratando a mesma equipe com menos "
-          "vendas. Em negócios com margem de 10% a 20%, receita 30% menor sem corte de custos dá prejuízo todos os anos; por isso quase todos os pessimistas "
-          "são negativos. Use esse cenário como teste de sobrevivência e para combinar o gatilho de parada: a exposição máxima de caixa mostra quanto se "
-          "perde se nada for feito. No otimista vale a ressalva inversa: o volume maior é atendido pela mesma equipe."),
+    ("p", "Como ler o cenário pessimista: ele piora tudo ao mesmo tempo e supõe reação só parcial da gestão. Metade da folha de funcionários acompanha a "
+          "queda de volume (parâmetro 'Reação da gestão' na aba Premissas: 0% = a empresa contrata pelo plano mesmo vendendo menos; 100% = a folha varia na "
+          "proporção do volume). Pró-labore, aluguel e demais custos fixos não se ajustam. Em negócios com margem de 10% a 20%, receita 30% menor com corte "
+          "parcial de custos ainda dá prejuízo; por isso quase todos os pessimistas são negativos. Use esse cenário como teste de sobrevivência e para "
+          "combinar o gatilho de parada: a exposição máxima de caixa mostra quanto se perde sem encerrar a operação. No otimista vale o inverso: metade "
+          "do volume adicional pede equipe adicional."),
     ("p", "O tornado piora uma variável por vez em 10% (ou atrasa 3 meses) e mede a perda de VPL: mostra qual premissa merece mais validação em campo."),
     ("h", "7. RANKING GERAL"),
     ("p", "Em cada critério o negócio recebe uma nota de 0 a 1 pela posição relativa entre todos os negócios: (n − posição) ÷ (n − 1). Quem não atinge o "

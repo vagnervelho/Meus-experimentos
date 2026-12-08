@@ -275,7 +275,7 @@ def projetar(caso, g, L, m, tma, mult_saida):
         R["fcl"][p] = fcl
         acum += fcl
         R["acum"][p] = acum
-        fd = 1 / (1 + tma) ** (t_fim / 12)
+        fd = 1 / (1 + tma) ** ((datas[p + 1] - datas[0]).days / 365.0)      # mesma base de dias do VPL (XNPV)
         R["fd"][p] = fd
         R["fcld"][p] = fcl * fd
         acumd += fcl * fd

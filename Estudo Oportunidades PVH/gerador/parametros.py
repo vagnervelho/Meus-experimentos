@@ -129,7 +129,7 @@ PESOS = [   # (chave, critério, peso, sentido, mínimo para pontuar: None | nú
     ("ivpl", "Criação de valor: VPL esperado ÷ investimento total", 0.15, "maior", 0.0),
     ("pe", "Margem de segurança: ponto de equilíbrio em % da receita estabilizada", 0.15, "menor", 1.0),
     ("pb", "Liquidez: payback simples (meses)", 0.10, "menor", 60),
-    ("fcl5", "Geração de caixa: FCL acumulado em 5 anos", 0.10, "maior", 0.0),
+    ("fcl5", "Geração de caixa: FCL dos anos 1 a 5 (sem o desembolso inicial)", 0.10, "maior", 0.0),
     ("risco", "Risco (nota 1-5)", 0.10, "menor", None),
     ("complexidade", "Complexidade operacional (nota 1-5)", 0.05, "menor", None),
     ("escalabilidade", "Escalabilidade (nota 1-5)", 0.10, "maior", None),
