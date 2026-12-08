@@ -93,6 +93,37 @@ test('achados 1 a 3: a forma errada dos parâmetros guardados (texto no lugar do
   assert.match(erros[0], /só a venda guarda/);
 });
 
+test('achados 1 a 3 (a frase da margem): com a forma errada guardada, a margem fica sem valor com o motivo da arroba mexida à mão — não a frase da venda antiga, cuja correção a trava recusaria, nem "sem o peso", com o peso de 450 kg', () => {
+  const { s, id, v1, margem } = vendas();
+  const ficha = () => s.consulta('animal.ficha', { animal_id: id.M1 }).financeiro.margem_arroba;
+  const pj = payload(s, v1);
+  const casos = [
+    { arroba_kg: 'quinze' },
+    { arroba_kg: -1, rendimento_padrao_pct: 500 },
+    // A arroba boa e o rendimento fora de 0 a 100: a venda por kg vivo precisa do rendimento padrão.
+    { arroba_kg: 15, rendimento_padrao_pct: 0 },
+    { arroba_kg: 15, rendimento_padrao_pct: 'cinquenta' },
+  ];
+  casos.forEach((x) => {
+    pj.parametros_arroba = x;
+    gravarPayload(s, v1, pj);
+    assert.equal(errosCopias(s).length, 1, JSON.stringify(x));
+    [margem('M1'), ficha()].forEach((m, i) => {
+      assert.equal(m.valor, null, JSON.stringify(x));
+      assert.equal(m.motivo, 'DADOS_INSUFICIENTES');
+      assert.match(m.mensagem, /mexid[oa]s à mão/, (i ? 'a ficha, ' : 'a lista, ') + JSON.stringify(x) + ': ' + m.mensagem);
+      assert.doesNotMatch(m.mensagem, /antes de o sistema guardar|Sem o peso do animal/, JSON.stringify(x));
+    });
+  });
+  // A chave tirada (a venda anterior à rodada 4) continua com a frase da venda antiga; com a forma certa, a margem volta.
+  delete pj.parametros_arroba;
+  gravarPayload(s, v1, pj);
+  assert.match(margem('M1').mensagem, /antes de o sistema guardar a arroba/);
+  pj.parametros_arroba = { arroba_kg: 15, rendimento_padrao_pct: 50 };
+  gravarPayload(s, v1, pj);
+  assert.deepEqual([margem('M1').arrobas, margem('M1').valor, ficha().valor], [15, 16000, 16000]);
+});
+
 test('achados 1 a 3: com junho fechado, a arroba da venda por kg vivo mexida à mão muda a margem de junho (R$ 160,00 → R$ 320,00 por @): a verificação acusa', () => {
   const { s, v1, margem } = vendas();
   s.hoje('2027-07-05');

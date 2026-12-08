@@ -165,6 +165,17 @@ var Config = (function () {
     return { arroba_kg: typeof arroba === 'number' && isFinite(arroba) && arroba > 0 ? arroba : 15, rendimento_padrao_pct: typeof rendimento === 'number' && rendimento > 0 && rendimento < 100 ? rendimento : null };
   }
   /**
+   * A forma dos `parametros_arroba` guardados (a regra única da conferência — AuditService, a checagem COPIAS — e da leitura — a margem
+   * por arroba, Custos.arrobasNaVenda): {arroba_kg: número maior que 0, rendimento_padrao_pct: vazio ou número entre 0 e 100
+   * (exclusivos)}. A gravação (`normalizarParametrosArroba`) sempre a cumpre; fora dela, o valor foi mexido à mão.
+   */
+  function formaParametrosArroba(x) {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
+    if (!(typeof x.arroba_kg === 'number' && isFinite(x.arroba_kg) && x.arroba_kg > 0)) return false;
+    var r = x.rendimento_padrao_pct;
+    return r === null || r === undefined || (typeof r === 'number' && r > 0 && r < 100);
+  }
+  /**
    * Os `parametros_arroba` possíveis no instante (pela trilha: `valoresNoInstante`), na ordem do tempo — o último é o que valia logo
    * depois do instante. null sem a AUDITORIA lida.
    */
@@ -766,6 +777,7 @@ var Config = (function () {
     valor: valor,
     valoresNoInstante: valoresNoInstante,
     normalizarParametrosArroba: normalizarParametrosArroba,
+    formaParametrosArroba: formaParametrosArroba,
     parametrosArrobaNoInstante: parametrosArrobaNoInstante,
     listar: listar,
     normalizar: normalizar,

@@ -6697,6 +6697,7 @@ function executar(sis, k, cmd, antesT, opcoes) {
   // dividido, a cadeia do rateio, o custo numa data passada pelo modelo e os números numa data depois do cadastro.
   falhas.push(...oraculoRecusaEsperada(cmd, r, A));
   if (gravou) falhas.push(...oraculoParametrosArroba(sis, A, S));
+  if (gravou && !o.semGlobal) falhas.push(...oraculoArrobaMexida(sis, A, S));
   falhas.push(...oraculoTituloIgual(cmd, r, A, S));
   falhas.push(...oraculoCadeiaRateio(cmd, r, A, S));
   falhas.push(...oraculoComposicao(cmd, r, A, S));
@@ -8321,6 +8322,62 @@ function oraculoParametrosArroba(sis, A, S) {
       contar('parâmetros da arroba: venda registrada com os de agora');
     }
     if (JSON.stringify(pj.parametros_arroba || null) !== JSON.stringify(esperado)) out.push(falha('ARROBA:PARAMETROS', 'a venda ' + e.event_id + ' (' + e.event_date + ') guarda ' + JSON.stringify(pj.parametros_arroba || null) + ', e o esperado é ' + JSON.stringify(esperado) + (e.reversal_of_event_id ? ' (os do primeiro registro da cadeia)' : ' (os de agora)')));
+  });
+  return out;
+}
+/**
+ * A arroba guardada na venda mexida à mão (revisão da Fase 4, rodada 5, achados 1 a 3): logo depois de toda venda que passou a valer
+ * no passo (o registro ou a conclusão da importação), a sonda muda na planilha `parametros_arroba` dela (o valor — a arroba dobrada —
+ * ou a forma — a arroba em texto, o rendimento 0 —, pela soma dos códigos do event_id), confere que a verificação da integridade acusa
+ * a venda (COPIAS, ERRO) e que, com a forma errada, a margem por arroba do animal vendido com o peso na venda (e com resultado) fica
+ * sem valor com o motivo da edição à mão — nunca a frase da venda antiga nem "sem o peso" —, e devolve a célula como estava (a
+ * verificação de novo sem o achado). Nada muda no estado: a planilha volta igual.
+ */
+function oraculoArrobaMexida(sis, A, S) {
+  const out = [];
+  // A venda que passou a valer no passo (o registro, ou a conclusão da importação que a trouxe): a do bloco ainda não concluído não vale
+  // e só é conferida quando passa a valer.
+  const novas = S.t.EVENTOS.filter((e) => e.event_type === 'VENDA' && S.vig.get(e.event_id) && !(A.vig && A.vig.get(e.event_id)) && !e.reversal_of_event_id);
+  novas.forEach((e) => {
+    const pj0 = (typeof e.payload_json === 'object' && e.payload_json) || null;
+    if (!pj0 || !pj0.parametros_arroba) return;
+    const banco = sis.banco();
+    const m = sis.gas.planilhas.matriz(banco, 'EVENTOS');
+    const ip = m[0].indexOf('event_id');
+    const ij = m[0].indexOf('payload_json');
+    const i = m.findIndex((l, n) => n > 0 && l[ip] === e.event_id);
+    if (i < 1 || ij < 0) return;
+    const cru = m[i][ij];
+    const soma = Array.from(String(e.event_id)).reduce((t, c) => t + c.charCodeAt(0), 0);
+    const tipo = ['VALOR', 'TEXTO', 'RENDIMENTO'][soma % 3];
+    const pa = pj0.parametros_arroba;
+    const mexido = tipo === 'VALOR' ? { arroba_kg: pa.arroba_kg * 2, rendimento_padrao_pct: pa.rendimento_padrao_pct } : tipo === 'TEXTO' ? { arroba_kg: 'quinze', rendimento_padrao_pct: pa.rendimento_padrao_pct } : { arroba_kg: pa.arroba_kg, rendimento_padrao_pct: 0 };
+    const pj = JSON.parse(JSON.stringify(pj0));
+    pj.parametros_arroba = mexido;
+    const acusa = () => {
+      const r = sis.api('sistema.integridade', {});
+      return r.ok ? r.data.achados.filter((a) => a.checagem === 'COPIAS' && a.severidade === 'ERRO' && a.id === e.event_id) : null;
+    };
+    sis.gas.planilhas.gravar(banco, 'EVENTOS', i + 1, ij + 1, [[JSON.stringify(pj)]]);
+    try {
+      const ach = acusa();
+      contar('arroba mexida à mão: ' + tipo.toLowerCase());
+      if (!ach || !ach.length) out.push(falha('ARROBA:MEXIDA_SEM_ACHADO', 'a venda ' + e.event_id + ' com parametros_arroba ' + JSON.stringify(mexido) + ' (eram ' + JSON.stringify(pa) + '): a verificação não acusa'));
+      if (tipo !== 'VALOR') {
+        // Só o animal com o peso na venda (sem ele, "sem o peso" é o motivo certo, com a arroba boa ou não).
+        const ids = new Set(S.t.EVENTO_ANIMAIS.filter((l) => l.event_id === e.event_id && ((typeof l.peso === 'number' && l.peso > 0) || (typeof l.peso_carcaca_kg === 'number' && l.peso_carcaca_kg > 0))).map((l) => l.animal_id));
+        const r = sis.api('financeiro.custosAnimal', { situacao: 'TODOS' });
+        if (r.ok) (r.data.itens || []).filter((x) => ids.has(x.animal_id) && x.resultado && x.resultado.valor !== null && x.margem_arroba).forEach((x) => {
+          contar('arroba mexida à mão: margem conferida');
+          const mg = x.margem_arroba;
+          if (mg.valor !== null || !/mexid[oa]s à mão/.test(mg.mensagem || '')) out.push(falha('ARROBA:MEXIDA_MARGEM', 'a venda ' + e.event_id + ' com parametros_arroba ' + JSON.stringify(mexido) + ': a margem de ' + x.animal_id + ' é ' + JSON.stringify(mg)));
+        });
+      }
+    } finally {
+      sis.gas.planilhas.gravar(banco, 'EVENTOS', i + 1, ij + 1, [[cru]]);
+    }
+    const depois = acusa();
+    if (depois && depois.length) out.push(falha('ARROBA:MEXIDA_VOLTOU', 'a venda ' + e.event_id + ' com a célula de volta: ' + depois.map((a) => a.mensagem).join(' | ')));
   });
   return out;
 }

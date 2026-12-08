@@ -133,7 +133,10 @@ var Custos = (function () {
     if (resultado.valor === null) margem.motivo = 'DADOS_INSUFICIENTES';
     else if (!margem.arrobas) {
       margem.motivo = 'DADOS_INSUFICIENTES';
-      margem.mensagem = venda && venda.semParametros ? 'A venda foi registrada antes de o sistema guardar a arroba e o rendimento usados nela: corrija a venda, sem mudar nada, para calcular a margem por arroba.'
+      // A arroba guardada fora da forma (revisão da Fase 4, rodada 5, achados 1 a 3) é dado mexido à mão, que a verificação da integridade
+      // acusa e cuja correção a trava recusa: a frase não manda corrigir a venda nem fala do peso que ela tem.
+      margem.mensagem = venda && venda.parametrosQuebrados ? 'A arroba e o rendimento padrão guardados nesta venda foram mexidos à mão na planilha, e a margem por arroba não é calculada. A verificação da integridade, em Configurações, mostra o que consertar.'
+        : venda && venda.semParametros ? 'A venda foi registrada antes de o sistema guardar a arroba e o rendimento usados nela: corrija a venda, sem mudar nada, para calcular a margem por arroba.'
         : p.saida && p.saida.tipo === 'VENDA' ? 'Sem o peso do animal na venda, a margem por arroba não é calculada.' : 'A margem por arroba só existe na venda.';
     }
     else margem.valor = razao_(resultado.valor, venda.arrobas);
@@ -151,7 +154,9 @@ var Custos = (function () {
    * na venda (por kg vivo, por cabeça com o peso), pelo peso vivo × o rendimento padrão, estimadas (base VIVO_PADRAO; revisão da Fase 4,
    * rodada 3, achado 5). A arroba e o rendimento padrão são os do dia da venda, guardados nela (`parametros_arroba`; rodada 4, achados 4
    * e 10: o parâmetro mudado depois não muda a margem de uma venda passada). Sem peso na linha, null; a venda gravada antes de guardar
-   * os parâmetros, {semParametros: true} (a margem fica sem valor, com o motivo). {arrobas, estimado, base: CARCACA | VIVO | VIVO_PADRAO}.
+   * os parâmetros, {semParametros: true}; os guardados fora da forma (Config.formaParametrosArroba: mexidos à mão; rodada 5, achados 1 a
+   * 3), {parametrosQuebrados: true} — nos dois, a margem fica sem valor, com o motivo. {arrobas, estimado, base: CARCACA | VIVO |
+   * VIVO_PADRAO}.
    */
   function arrobasNaVenda(repo, p) {
     if (!p || !p.saida || p.saida.tipo !== 'VENDA' || vazio_(p.saida.event_animal_id)) return null;
@@ -161,8 +166,9 @@ var Custos = (function () {
     var vivo = typeof linha.peso === 'number' && linha.peso > 0;
     if (!carcaca && !vivo) return null;
     var ev = repo.carregada('EVENTOS') ? repo.porId('EVENTOS', p.saida.event_id) : null;
-    var pa = ev && ev.payload_json && ev.payload_json.parametros_arroba && typeof ev.payload_json.parametros_arroba === 'object' ? ev.payload_json.parametros_arroba : null;
-    if (!pa || !(typeof pa.arroba_kg === 'number' && pa.arroba_kg > 0)) return { arrobas: null, semParametros: true };
+    var pa = ev && ev.payload_json && typeof ev.payload_json === 'object' ? ev.payload_json.parametros_arroba : undefined;
+    if (pa === undefined || pa === null) return { arrobas: null, semParametros: true };
+    if (!Config.formaParametrosArroba(pa)) return { arrobas: null, parametrosQuebrados: true };
     var kg = pa.arroba_kg;
     if (carcaca) return { arrobas: linha.peso_carcaca_kg / kg, estimado: false, base: 'CARCACA' };
     var v = repo.carregada('VENDAS') ? repo.por('VENDAS', 'event_id', p.saida.event_id)[0] : null;

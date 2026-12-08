@@ -2094,12 +2094,12 @@ var AuditService = (function () {
   }
   /** Os tipos que guardam a arroba e o rendimento padrão do dia do registro (`parametros_arroba`): a venda (a margem por arroba). */
   var TIPOS_COM_ARROBA = Object.freeze(['VENDA']);
-  /** A forma dos parâmetros guardados: {arroba_kg: número > 0, rendimento_padrao_pct: null ou número entre 0 e 100 (exclusivos)}. */
+  /**
+   * A forma dos parâmetros guardados: {arroba_kg: número > 0, rendimento_padrao_pct: null ou número entre 0 e 100 (exclusivos)} — a
+   * regra única de Config.formaParametrosArroba, a mesma que a margem por arroba lê (Custos.arrobasNaVenda).
+   */
   function formaDosParametros_(x) {
-    if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
-    if (!(typeof x.arroba_kg === 'number' && isFinite(x.arroba_kg) && x.arroba_kg > 0)) return false;
-    var r = x.rendimento_padrao_pct;
-    return r === null || r === undefined || (typeof r === 'number' && r > 0 && r < 100);
+    return Config.formaParametrosArroba(x);
   }
   function textoDosParametros_(x) {
     return 'a arroba de ' + Utils.formatarNumero(x.arroba_kg, 2).replace(/,00$/, '') + ' kg e o rendimento padrão ' + (typeof x.rendimento_padrao_pct === 'number' ? 'de ' + Utils.formatarNumero(x.rendimento_padrao_pct, 2).replace(/,00$/, '') + '%' : 'sem valor');

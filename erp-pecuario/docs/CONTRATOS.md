@@ -6283,7 +6283,7 @@ Uma primeira versão do conserto (a recusa) foi escrita e desfeita: quebrava ess
   iguais 1.051 vezes (276 pelo `config.salvar`, 163 pelo `pasto.salvar`, 64 pelo `animal.editar`, 43 pelo `categoria.salvar`). As 46
   sementes fixas × 60 passos (no `npm test`): 1.773 aceitos, 782 recusados, 0 falhas.
 
-## 68. Conserto da revisão da Fase 4, rodada 5 — `Config` (`valoresNoInstante`, `normalizarParametrosArroba`, `parametrosArrobaNoInstante`), `Correcao` (`primeiroDaCadeia`, `VENDA.parametros_arroba` sem os parâmetros no original, `COMPRA.parametros_arroba`), `EventService` (`parametrosArroba_` da venda e da compra; a correção lê a AUDITORIA), `AuditService` (`conferirParametrosArroba_`, `retratoDosPastos_`, `avisoDosPastos_` pelo retrato, `numerosDoFechado_` com o custo por pasto e os grupos do patrimônio, `patrimonioMudou_`), `Patrimonio` (`retratoNaData`), `Conciliacao` (`partesPorDias` sem a composição com a parte sem passagem, limitada aos dias fora de toda passagem: `diasDasPassagens_`, `somarPeloMaiorResto_`; `diasPorPassagem`; `semRecontar` saiu), `Rateio` (`desatualizado` pelos dias de cada passagem), `Custos` (`sem_passagem` no item, `anteriores` sem ela, `sem_passagem` no bloco H e no custo do animal), `FinancialService` (`alocado_em`, o alocado de cada animal no detalhe), `Styles` (`td.num` sem quebra), `Financial`, `Animals`; `tests/revisao5.fase4.arroba.test.js`, `tests/revisao5.fase4.periodo.test.js`, `tests/revisao5.fase4.rateio.test.js`, `tests/ui/revisao5.fase4.test.js`, `tests/apoio-fuzz.js` (`escolherLegado`, `apagarComposicao`, `partesLegadoModelo`, `animaisDoLegado`), `tests/correcao.contrato.test.js`, `tests/revisao4.fase4.rateio.test.js`
+## 68. Conserto da revisão da Fase 4, rodada 5 — `Config` (`valoresNoInstante`, `normalizarParametrosArroba`, `formaParametrosArroba`, `parametrosArrobaNoInstante`), `Correcao` (`primeiroDaCadeia`, `VENDA.parametros_arroba` sem os parâmetros no original, `COMPRA.parametros_arroba`), `EventService` (`parametrosArroba_` da venda e da compra; a correção lê a AUDITORIA), `AuditService` (`conferirParametrosArroba_`, `retratoDosPastos_`, `avisoDosPastos_` pelo retrato, `numerosDoFechado_` com o custo por pasto e os grupos do patrimônio, `patrimonioMudou_`), `Patrimonio` (`retratoNaData`), `Conciliacao` (`partesPorDias` sem a composição com a parte sem passagem, limitada aos dias fora de toda passagem: `diasDasPassagens_`, `somarPeloMaiorResto_`; `diasPorPassagem`; `semRecontar` saiu), `Rateio` (`desatualizado` pelos dias de cada passagem), `Custos` (`sem_passagem` no item, `anteriores` sem ela, `sem_passagem` no bloco H e no custo do animal; `arrobasNaVenda` com `parametrosQuebrados`), `FinancialService` (`alocado_em`, o alocado de cada animal no detalhe), `Styles` (`td.num` sem quebra), `Financial`, `Animals`; `tests/revisao5.fase4.arroba.test.js`, `tests/revisao5.fase4.periodo.test.js`, `tests/revisao5.fase4.rateio.test.js`, `tests/ui/revisao5.fase4.test.js`, `tests/apoio-fuzz.js` (`escolherLegado`, `apagarComposicao`, `partesLegadoModelo`, `animaisDoLegado`, `oraculoArrobaMexida`), `tests/correcao.contrato.test.js`, `tests/revisao4.fase4.rateio.test.js`
 
 17 achados (3 altos — o mesmo, de três lentes —, 12 médios e 2 baixos; pares iguais de lentes diferentes: 1, 2 e 3; 4, 7 e 10; 5 e 11;
 8 e 15): 17 CORRIGIDOS. Cada um tem o teste do caminho, escrito antes do conserto e conferido falhando numa cópia do código de antes (o
@@ -6297,7 +6297,13 @@ Também na retomada: `npm test` com o código da etapa falhava num teste da roda
 testes da rodada: os 17 de Node (6 da arroba, 4 do período e 7 do rateio) e os 3 de navegador falham todos ali e passam aqui. O teste "com
 junho fechado, o mesmo estorno da volta (rateio sem a composição)" ficou mais estrito: aceitava os dois desfechos (o estorno sem o aviso,
 ou o aviso e depois o estorno com ele) e agora exige o estorno sem o aviso, com a venda de junho nos 9 dias antes e depois (no código de
-antes ele falha pelo PERIODO_BLOQUEADO do defeito: "o custo e o resultado de A1, que saiu do rebanho em 10/06/2027"). Nenhuma rota nova (78), nenhum
+antes ele falha pelo PERIODO_BLOQUEADO do defeito: "o custo e o resultado de A1, que saiu do rebanho em 10/06/2027"). Na retomada final
+(08/12/2026), os 17 de Node e os 3 de navegador foram conferidos de novo (falham numa cópia do `9d658f0` com os testes da rodada e passam
+no código final), os roteiros dos revisores rodados contra o código final (a arroba mexida acusada e a correção recusada; a posse, a
+categoria e a transferência com PERIODO_BLOQUEADO) e um resto dos achados 1 a 3 consertado: a margem com a arroba guardada fora da forma
+ainda dava a frase da venda antiga ou "sem o peso" (seção 68.1), com o teste do caminho escrito antes (o 18º de Node, "a frase da
+margem", em `tests/revisao5.fase4.arroba.test.js`; falha no código de antes do conserto) e a sonda da arroba mexida no teste aleatório
+(seção 68.7). Nenhuma rota nova (78), nenhum
 tipo de evento, coluna nem campo de payload novo. Um valor novo na tabela B (`COMPRA.parametros_arroba`, COPIA: 34 valores, 20 COPIA,
 8 DERIVADO e 6 REGRA). Dois campos novos de resposta: `alocado_em` (a lista e o lançamento de `financeiro.lancamentos` e
 `financeiro.lancamento`) e, no detalhe, `alocado_em_d` e `nao_alocado` de cada alocação; `sem_passagem` no item de alocação do animal e
@@ -6309,9 +6315,16 @@ tipo de evento, coluna nem campo de payload novo. Um valor novo na tabela B (`CO
 fonte quebrada lida pela correção (`lidaPelaCorrecao`: a trava recusa a correção que copiaria o valor mexido para o substituto, seção 54):
 
 - **A chave fora da venda**: "guarda a arroba e o rendimento padrão, que só a venda guarda (mexido à mão)".
-- **A forma**: a arroba é um número maior que 0; o rendimento padrão é vazio ou fica entre 0 e 100 (exclusivos). Senão, "guarda, no lugar
-  da arroba e do rendimento padrão do dia, um valor que não é a arroba e o rendimento padrão (…; mexido à mão)" — antes, a margem sumia
-  com a frase falsa da venda antiga.
+- **A forma**: a arroba é um número maior que 0; o rendimento padrão é vazio ou fica entre 0 e 100 (exclusivos) — a regra única
+  `Config.formaParametrosArroba`, a mesma da conferência e da leitura da margem. Senão, "guarda, no lugar da arroba e do rendimento padrão
+  do dia, um valor que não é a arroba e o rendimento padrão (…; mexido à mão)".
+- **A margem com a forma errada** (o resto dos achados 1 a 3, consertado na retomada final da etapa): `Custos.arrobasNaVenda` separa a
+  chave ausente (a venda antiga: `semParametros`, a frase "A venda foi registrada antes de o sistema guardar a arroba…") da chave guardada
+  fora da forma (`parametrosQuebrados`): a margem do animal com o peso na venda fica sem valor com "A arroba e o rendimento padrão
+  guardados nesta venda foram mexidos à mão na planilha, e a margem por arroba não é calculada. A verificação da integridade, em
+  Configurações, mostra o que consertar." — na lista, na ficha e no custo do animal. Antes, a arroba em texto ou negativa dava a frase da
+  venda antiga (que manda corrigir a venda sem mudar nada: a trava recusaria) e o rendimento 0 de uma venda por kg vivo dava "Sem o peso do
+  animal na venda" com o peso de 450 kg. Sem o peso na linha, "sem o peso" continua o motivo, com a arroba boa ou não.
 - **O valor**: com a AUDITORIA lida (a verificação inteira; a correção, que passou a lê-la), os parâmetros guardados são os de
   CONFIGURACOES no instante do registro do primeiro da cadeia de correções (`Correcao.primeiroDaCadeia`, pelas linhas cruas), pela trilha
   da AUDITORIA (`Config.parametrosArrobaNoInstante`: o valor de hoje desfeito, da mudança mais recente para a mais antiga, até o
