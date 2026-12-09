@@ -156,9 +156,12 @@ test('achado 3: as duas datas corrigidas pelo mesmo número de dias (a venda par
   assert.equal(al.length, 1, 'os dias de cada passagem mudaram (12 + 9 hoje, 9 + 12 gravados): o rateio está desatualizado');
   // A composição gravada não muda (o fato congelado): só um rateio novo reparte de outro jeito. Cada dia dela vai para a passagem que o
   // tem em D (revisão da Fase 4, rodada 6, achado 2; expectativa mudada de propósito: antes, o trecho de 20/07 ia inteiro para a volta de
-  // 23/07, R$ 178,54): os 9 dias de junho na vendida, os dias 20 a 22/07 — em que, em D, A1 não estava no rebanho — sem alocar
-  // (R$ 44,64), e os 9 dias desde 23/07 na volta.
-  assert.deepEqual(passagensDe(s, id.A1, '2027-08-02').map((x) => x.alimentacao), [13390, 13390]);
+  // 23/07, R$ 178,54): os 9 dias de junho na vendida, os dias 20 a 22/07 — em que, em D, A1 não estava no rebanho — sem alocar, e os
+  // 9 dias desde 23/07 na volta. Os centavos pelo acumulado na ordem das passagens, a parte sem passagem com o resto (fuzz das Fases 1
+  // a 5, passada 1; CONTRATOS, seção 80.6, achado 3; expectativa mudada de propósito: pelo maior resto entre as partes, R$ 133,90 na
+  // volta e R$ 44,64 sem alocar): 31244 × 9 ÷ 21 = 13390,29 → 13390 na vendida; 31244 × 18 ÷ 21 = 26780,57 → 26781, a volta com
+  // 26781 − 13390 = 13391; sem alocar, 31244 − 26781 = 4463.
+  assert.deepEqual(passagensDe(s, id.A1, '2027-08-02').map((x) => x.alimentacao), [13390, 13391]);
   const a1 = s.consulta('financeiro.lancamento', { financial_id: k.F }).alocacoes.find((a) => a.animal_id === id.A1);
-  assert.deepEqual([a1.valor_alocado, a1.alocado_em_d, a1.nao_alocado], [31244, 26780, 4464]);
+  assert.deepEqual([a1.valor_alocado, a1.alocado_em_d, a1.nao_alocado], [31244, 26781, 4463]);
 });

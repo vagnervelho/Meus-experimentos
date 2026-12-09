@@ -3910,3 +3910,38 @@ nova; nenhum número mudou.
 - Executado nesta etapa, com o código final: `npm test` **1.292 testes, 1.292 aprovados, 0 falhas** (909,4 s). `npm run ui:check`:
   estática verde (página inicial montada com 394 KB de 450 KB; Financeiro, o maior sob demanda, 89 KB de 150 KB) e **310 testes de
   navegador, 310 aprovados, 0 falhas** (636,4 s; eram 308).
+
+## 09/12/2026 — Fuzz das Fases 1 a 5, passada 1: os oráculos de consulta da Fase 5 e o centavo da passagem encerrada
+
+- **O que mudou nos testes**: o teste aleatório (`tests/apoio-fuzz.js`) ganhou um modelo do painel escrito sobre as linhas cruas, sem o
+  código do servidor (a categoria e o peso na data, quem está no rebanho e em que pasto, a composição, os fluxos com o valor de cada
+  cabeça, o resultado gerencial com os filtros e o tratamento A), e três oráculos (`oraculoPainelModelo`, `oraculoRelatoriosFiltrados`,
+  `oraculoAlertasModelo`) que rodam a cada 5 passos e no fim de cada semente e conferem: o painel × o modelo com datas e filtros
+  sorteados (Df no passado, antes do marco zero, período que começa antes dele, cada filtro com o tratamento E, A ou N; os itens 1 a
+  10, 12 a 16 e as séries G1 a G8), a fonte única (item 15 = `pasto.listar`, G5 = `peso.desempenho`; os relatórios 1, 4, 13, 14, 15, 16
+  e 17 = as telas deles com os mesmos filtros), os 17 relatórios com filtros sorteados (totais = linhas, paginação, CSV, pureza,
+  exportação × consulta, cota) e os alertas de carência, sanitário vencido e rateio desatualizado × o modelo. A viagem no tempo passou
+  a pedir cada relatório datado também com um filtro, o painel com a propriedade e com o sexo e um pasto, e o Inventário com a
+  propriedade e com a categoria (CONTRATOS, 80).
+- **O que mudou no sistema** (`src/Conciliacao.js`, `repartir_`): no rateio por dias de permanência, a parte de cada passagem do animal
+  que saiu e voltou é o acumulado arredondado até ela menos o até a anterior, na ordem das passagens (o acumulado de C dos T dias é |V|
+  × C ÷ T em centavos, meio para cima), e a parte sem passagem (o custeio não alocado) fica com o resto — antes, o maior resto entre
+  todas as partes. Cada parte muda no máximo um centavo (as duas regras dão o piso ou o teto da parte exata); o valor de cada animal no
+  rateio (o maior resto entre os animais, RN-078) não muda. Nenhuma rota nem tela muda.
+- **Por quê**: os oráculos da Fase 5 conferiam o sistema contra ele mesmo (a fonte única) e só sem filtro nos relatórios; o erro numa
+  conta comum a duas consultas passava nas duas. E, pelo maior resto entre todas as partes, o centavo da passagem encerrada dependia de
+  como os dias depois da saída se repartiam: a volta do animal no dia seguinte à venda mudava em R$ 0,01 o resultado da venda (regra de
+  tempo (b)(2)).
+- **Achados** (CONTRATOS, 80.6): (1) o sorteio dos oráculos enviesado pelo passo — o painel de hoje nunca era conferido (do teste;
+  consertado); (2) a pureza dos relatórios filtrados pulada quando havia exportação (do teste; consertado); (3) a parte da passagem
+  encerrada mudava com um fato posterior à saída (do sistema, semente 14820429, mínima de 5 comandos; consertado). O R-14 do valor em
+  reais não tem caminho hoje (o RATEIO recusa deixar uma cabeça da compra ou da venda fora do lançamento principal): o oráculo fica
+  como guarda.
+- **Testes novos**: `tests/fase5.fuzz.regressoes.test.js` (6 testes): na base final de uma semente, os oráculos novos limpos em todos
+  os sorteios e falhando com cada um de quatro erros de conta comum enxertados no servidor do teste (a categoria do filtro avaliada
+  hoje, o tratamento A no fim do período, a mortalidade sem o sexo, a carência sem um animal), e a sequência mínima da semente
+  14820429; `tests/fase5.fuzz.passagem.test.js` (2 testes, escritos antes do conserto e falhando sem ele): a volta no dia seguinte à
+  venda, a volta corrigida e estornada, com as contas à mão. Expectativa existente mudada de propósito, só uma:
+  `tests/revisao4.fase4.rateio.test.js` (o achado 3 da rodada 4: o centavo da sobra passa da parte sem passagem para a volta — R$
+  133,91 e R$ 44,63 sem alocar, eram R$ 133,90 e R$ 44,64).
+- «NUMEROS»
