@@ -421,65 +421,67 @@ function movimentado() {
 }
 const visao = (s, dados) => chamar(s, { rota: 'dashboard.obter', dados: dados || {} });
 
-test('visão geral (dashboard.obter): movimento do período, receita de vendas, séries mensais e posição em Df; período padrão dos últimos 12 meses', () => {
+// Fase 5, E5.1: o painel em itens e séries (07, seção 9; CONTRATOS, seção 73). Os números destes testes são os mesmos de antes;
+// mudou a forma (itens.<nome>.valor, series.<nome>.pontos), os títulos saíram do painel (estão em financeiro.titulos e nos alertas)
+// e a contagem por situação cadastral também (não é item da matriz).
+test('painel (dashboard.obter): movimento do período, receita de vendas, séries mensais e posição em Df; período padrão dos últimos 12 meses', () => {
   const { s, venda } = movimentado();
   const v = ok(visao(s));
-  assert.deepEqual(v.periodo, { inicio: '2025-12-01', fim: '2026-11-13', inicio_efetivo: D0, parcial: true, motivo: null }, 'últimos 12 meses; antes do marco zero não há fluxo');
-  assert.deepEqual(v.movimento, {
-    nascimentos: { cabecas: 1, eventos: 1, motivo: null }, compras: { cabecas: 3, eventos: 2, valor: 800000, motivo: null },
-    vendas: { cabecas: 2, eventos: 1, valor: 800000, motivo: null }, mortes: { cabecas: 1, eventos: 1, motivo: null },
-    descartes: { cabecas: 1, eventos: 1, motivo: null }, baixas_contagem: { cabecas: 1, eventos: 1, motivo: null },
-  });
-  assert.deepEqual(v.receita_vendas, { valor: 800000, motivo: null, n: 1, nao_atribuida: 0, base: 'LANCAMENTOS' });
-  assert.equal(v.cabecas, 4 + 3 + 1 - 2 - 1 - 1 - 1, 'posição em Df fecha com o movimento');
-  assert.deepEqual(v.por_situacao, { ATIVO: 3, VENDIDO: 2, MORTO: 1, DESCARTADO: 1, BAIXADO_AJUSTE: 1 });
-  assert.deepEqual(v.series.rebanho.map((x) => [x.mes, x.cabecas, x.motivo]), [
+  const it = v.itens;
+  assert.deepEqual(v.periodo, { inicio: '2025-12-01', fim: '2026-11-13', inicio_efetivo: D0, parcial: true, motivo: null, meses: 12, etiqueta: 'desde 01/01/2026 (marco zero)' }, 'últimos 12 meses; antes do marco zero não há fluxo');
+  const fluxo = (x) => [x.valor, x.n, x.motivo];
+  assert.deepEqual([fluxo(it.nascimentos), fluxo(it.compras), fluxo(it.vendas), fluxo(it.mortes)], [[1, 1, null], [3, 2, null], [2, 1, null], [1, 1, null]]);
+  assert.deepEqual([it.compras.reais, it.vendas.reais, it.vendas.descartes, it.mortes.baixas_divergencia], [{ valor: 800000, motivo: null }, { valor: 800000, motivo: null }, { cabecas: 1, eventos: 1 }, 1]);
+  assert.deepEqual([it.receita_vendas.valor, it.receita_vendas.motivo, it.receita_vendas.nao_atribuida, it.receita_vendas.base], [800000, null, null, 'LANCAMENTOS']);
+  assert.equal(it.cabecas.valor, 4 + 3 + 1 - 2 - 1 - 1 - 1, 'posição em Df fecha com o movimento');
+  assert.deepEqual(v.series.rebanho.pontos.map((x) => [x.mes, x.valor, x.motivo]), [
     ['2025-12', null, 'ANTERIOR_AO_MARCO_ZERO'], ['2026-01', 4, null], ['2026-02', 6, null], ['2026-03', 7, null], ['2026-04', 8, null], ['2026-05', 6, null],
     ['2026-06', 5, null], ['2026-07', 4, null], ['2026-08', 3, null], ['2026-09', 3, null], ['2026-10', 3, null], ['2026-11', 3, null],
   ]);
-  assert.deepEqual(v.series.nascimentos_mortes.filter((x) => x.nascimentos || x.mortes).map((x) => [x.mes, x.nascimentos, x.mortes]), [['2026-03', 1, 0], ['2026-06', 0, 1]]);
-  assert.deepEqual(v.series.compras_vendas.filter((x) => x.compras || x.vendas).map((x) => [x.mes, x.compras, x.valor_compras, x.vendas, x.valor_vendas]), [['2026-02', 2, 500000, 0, 0], ['2026-04', 1, 300000, 0, 0], ['2026-05', 0, 0, 2, 800000]]);
-  assert.deepEqual([v.series.compras_vendas[0].motivo, v.series.compras_vendas[0].compras, v.series.nascimentos_mortes[11].fim], ['ANTERIOR_AO_MARCO_ZERO', null, '2026-11-13']);
+  const nm = v.series.nascimentos_mortes.pontos;
+  const cv = v.series.compras_vendas.pontos;
+  assert.deepEqual(nm.filter((x) => x.nascimentos || x.mortes).map((x) => [x.mes, x.nascimentos, x.mortes]), [['2026-03', 1, 0], ['2026-06', 0, 1]]);
+  assert.deepEqual(cv.filter((x) => x.compras || x.vendas).map((x) => [x.mes, x.compras, x.valor_compras, x.vendas, x.valor_vendas]), [['2026-02', 2, 500000, 0, 0], ['2026-04', 1, 300000, 0, 0], ['2026-05', 0, 0, 2, 800000]]);
+  assert.deepEqual([cv[0].motivo, cv[0].compras, nm[11].fim], ['ANTERIOR_AO_MARCO_ZERO', null, '2026-11-13']);
   // A posição de cada fim de mês é a mesma de inventario.posicao naquela data (um caminho só).
   assert.equal(ok(chamar(s, { rota: 'inventario.posicao', dados: { data: '2026-04-30' } })).cabecas, 8);
-  assert.equal(v.titulos.a_receber, 800000, 'os títulos continuam: a parcela da venda');
+  assert.equal(ok(chamar(s, { rota: 'financeiro.titulos', dados: {} })).totais.a_receber, 800000, 'os títulos continuam (na aba "A pagar e a receber"): a parcela da venda');
   // Período curto: só o que caiu nele; zero é informação.
-  const mai = ok(visao(s, { data_inicio: '2026-05-01', data_fim: '2026-05-31' }));
-  assert.deepEqual([mai.movimento.vendas.cabecas, mai.movimento.compras.cabecas, mai.movimento.nascimentos.cabecas, mai.receita_vendas.valor, mai.cabecas, mai.data], [2, 0, 0, 800000, 6, '2026-05-31']);
-  assert.equal(mai.etiquetas.titulos, 'em aberto hoje, sem os filtros');
+  const mai = ok(visao(s, { data_inicio: '2026-05-01', data_fim: '2026-05-31' })).itens;
+  assert.deepEqual([mai.vendas.valor, mai.compras.valor, mai.nascimentos.valor, mai.receita_vendas.valor, mai.cabecas.valor, mai.cabecas.data], [2, 0, 0, 800000, 6, '2026-05-31']);
   // Estornada a venda: o movimento, a receita e a série do rebanho mudam no passado.
   cmd(s, { rota: 'evento.estornar', idempotencyKey: 'est-v', dados: { event_id: venda, justificativa: 'Venda desfeita' } });
   const depois = ok(visao(s));
-  assert.deepEqual([depois.movimento.vendas.cabecas, depois.receita_vendas.valor, depois.series.rebanho[5].cabecas, depois.cabecas], [0, 0, 8, 5]);
+  assert.deepEqual([depois.itens.vendas.valor, depois.itens.receita_vendas.valor, depois.series.rebanho.pontos[5].valor, depois.itens.cabecas.valor], [0, 0, 8, 5]);
 });
 
-test('visão geral com filtros (07, seção 9): sexo, pasto e categoria nos fluxos pelo atributo do dia; receita pelas alocações; etiquetas do tratamento E', () => {
+test('painel com filtros (07, seção 9): sexo, pasto e categoria nos fluxos pelo atributo do dia; receita pelas alocações; etiquetas do tratamento E', () => {
   const { s } = movimentado();
-  const machos = ok(visao(s, { sexo: 'M' }));
-  assert.deepEqual([machos.movimento.compras.cabecas, machos.movimento.compras.valor, machos.movimento.vendas.cabecas, machos.movimento.mortes.cabecas, machos.movimento.nascimentos.cabecas], [2, 550000, 2, 1, 0]);
-  assert.deepEqual([machos.cabecas, machos.etiquetas.por_sexo, machos.por_sexo], [1, 'todos os sexos', { M: 1, F: 2 }], 'machos e fêmeas ignoram o filtro de sexo');
-  assert.deepEqual([machos.receita_vendas.valor, machos.receita_vendas.base, machos.receita_vendas.nao_atribuida], [800000, 'ALOCACOES', 0]);
-  const femeas = ok(visao(s, { sexo: 'F' }));
-  assert.deepEqual([femeas.receita_vendas.valor, femeas.movimento.nascimentos.cabecas, femeas.movimento.descartes.cabecas, femeas.movimento.baixas_contagem.cabecas], [0, 1, 1, 1]);
+  const machos = ok(visao(s, { sexo: 'M' })).itens;
+  assert.deepEqual([machos.compras.valor, machos.compras.reais.valor, machos.vendas.valor, machos.mortes.valor, machos.nascimentos.valor], [2, 550000, 2, 1, 0]);
+  assert.deepEqual([machos.cabecas.valor, machos.machos.valor, machos.femeas.valor, machos.machos.etiquetas.indexOf('todos os sexos') >= 0], [1, 1, 2, true], 'machos e fêmeas ignoram o filtro de sexo');
+  assert.deepEqual([machos.receita_vendas.valor, machos.receita_vendas.base, machos.receita_vendas.nao_atribuida], [800000, 'ALOCACOES', { valor: 0, motivo: null }]);
+  const femeas = ok(visao(s, { sexo: 'F' })).itens;
+  assert.deepEqual([femeas.receita_vendas.valor, femeas.nascimentos.valor, femeas.vendas.descartes.cabecas, femeas.mortes.baixas_divergencia], [0, 1, 1, 1]);
   // Pasto: destino na entrada, origem na saída (B2 saiu do B; B1 do A).
-  const b = ok(visao(s, { pasture_id: S.PASTOS.B }));
-  assert.deepEqual([b.movimento.compras.cabecas, b.movimento.vendas.cabecas, b.receita_vendas.valor, b.movimento.descartes.cabecas, b.etiquetas.por_pasto], [1, 1, 400000, 1, 'todos os pastos']);
-  const a = ok(visao(s, { pasture_id: S.PASTOS.A }));
+  const b = ok(visao(s, { pasture_id: S.PASTOS.B })).itens;
+  assert.deepEqual([b.compras.valor, b.vendas.valor, b.receita_vendas.valor, b.vendas.descartes.cabecas, b.por_pasto.etiquetas.indexOf('todos os pastos') >= 0], [1, 1, 400000, 1, true]);
+  const a = ok(visao(s, { pasture_id: S.PASTOS.A })).itens;
   assert.equal(a.receita_vendas.valor + b.receita_vendas.valor, 800000, 'a receita filtrada por pasto soma a receita toda');
   // Categoria do dia do evento: a cria nasceu bezerra.
   const bezerra = ok(chamar(s, { rota: 'sistema.bootstrap', dados: {} })).categorias.find((x) => x.codigo === 'BEZERRA');
-  const bz = ok(visao(s, { category_id: bezerra.category_id }));
-  assert.deepEqual([bz.movimento.nascimentos.cabecas, bz.movimento.compras.cabecas, bz.etiquetas.por_categoria], [1, 0, 'todas as categorias']);
+  const bz = ok(visao(s, { category_id: bezerra.category_id })).itens;
+  assert.deepEqual([bz.nascimentos.valor, bz.compras.valor, bz.por_categoria.etiquetas.indexOf('todas as categorias') >= 0], [1, 0, true]);
   // Propriedade: a do pasto.
-  assert.equal(ok(visao(s, { property_id: S.PROP })).movimento.compras.cabecas, 3);
+  assert.equal(ok(visao(s, { property_id: S.PROP })).itens.compras.valor, 3);
 });
 
-test('visão geral: Df antes do marco zero → null em tudo com o motivo; entradas inválidas → VALIDATION ou NOT_FOUND; sem marco zero → DADOS_INSUFICIENTES', () => {
+test('painel: Df antes do marco zero → null em tudo com o motivo; entradas inválidas → VALIDATION ou NOT_FOUND; sem marco zero → DADOS_INSUFICIENTES', () => {
   const { s } = movimentado();
   const pre = ok(visao(s, { data_inicio: '2025-01-01', data_fim: '2025-12-31' }));
-  assert.deepEqual([pre.motivo, pre.cabecas, pre.periodo.motivo, pre.movimento.compras.cabecas, pre.movimento.compras.motivo, pre.receita_vendas.valor, pre.receita_vendas.motivo],
+  assert.deepEqual([pre.motivo, pre.itens.cabecas.valor, pre.periodo.motivo, pre.itens.compras.valor, pre.itens.compras.motivo, pre.itens.receita_vendas.valor, pre.itens.receita_vendas.motivo],
     ['ANTERIOR_AO_MARCO_ZERO', null, 'ANTERIOR_AO_MARCO_ZERO', null, 'ANTERIOR_AO_MARCO_ZERO', null, 'ANTERIOR_AO_MARCO_ZERO']);
-  assert.ok(pre.series.rebanho.every((x) => x.cabecas === null && x.motivo === 'ANTERIOR_AO_MARCO_ZERO'));
+  assert.ok(pre.series.rebanho.pontos.every((x) => x.valor === null && x.motivo === 'ANTERIOR_AO_MARCO_ZERO'));
   const e = (dados) => visao(s, dados).error;
   assert.deepEqual([e({ data_fim: '2026-12-01' }).code, e({ data_fim: '2026-12-01' }).details[0].campo], ['VALIDATION', 'data_fim']);
   assert.deepEqual([e({ data_inicio: '2026-06-01', data_fim: '2026-05-01' }).details[0].codigo], ['FAIXA_INVALIDA']);
@@ -488,5 +490,6 @@ test('visão geral: Df antes do marco zero → null em tudo com o motivo; entrad
   assert.equal(e({ pasture_id: S.id(0x404) }).code, 'NOT_FOUND');
   const vazio = S.sistema({ config: { data_marco_zero: '' } });
   const v = ok(visao(vazio));
-  assert.deepEqual([v.motivo, v.periodo.motivo, v.movimento.nascimentos.cabecas, v.series.rebanho], ['DADOS_INSUFICIENTES', 'DADOS_INSUFICIENTES', null, []]);
+  assert.deepEqual([v.motivo, v.periodo.motivo, v.itens.nascimentos.valor, v.itens.nascimentos.motivo], ['DADOS_INSUFICIENTES', 'DADOS_INSUFICIENTES', null, 'DADOS_INSUFICIENTES']);
+  assert.ok(v.series.rebanho.pontos.every((x) => x.valor === null && x.motivo === 'DADOS_INSUFICIENTES'), 'sem marco zero: os meses sem valor, nunca zero');
 });

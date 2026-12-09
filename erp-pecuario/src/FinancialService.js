@@ -555,6 +555,36 @@ var FinancialService = (function () {
     return t;
   }
 
+  /**
+   * Os preços médios de uma negociação de animais (07, seção 4.1), em centavos, cada um arredondado uma vez no fim (meio para
+   * cima): a regra única da prévia e do resumo da venda, do relatório 6 (Compras) e do relatório 7 (Vendas; CONTRATOS, seção 72).
+   * Por cabeça = valor ÷ cabeças; por kg vivo = valor ÷ peso vivo; por arroba = valor ÷ as arrobas exatas — as da carcaça (o
+   * romaneio: base CARCACA) ou as do peso vivo com o rendimento da negociação (NEGOCIADA, com o rendimento negociado; ESTIMADA,
+   * com o outro) —; sem arrobas exatas e com o peso vivo, o equivalente pelo rendimento padrão (base ESTIMADA, só referência).
+   * o: {valor (centavos: a receita da venda; na compra, o valor dos animais), cabecas, peso_vivo_total, peso_carcaca_total,
+   * base_peso, rendimento_pct, rendimento_tipo} (o vazio é null); pa: {arroba_kg, rendimento_padrao_pct}, os parâmetros da arroba
+   * guardados no evento. → {arrobas (2 casas), arroba_base, preco_medio_cabeca, preco_medio_kg, preco_medio_arroba,
+   * equivalente_arroba: {rendimento_pct, arrobas, preco_arroba, base} | null}.
+   */
+  function precosMedios(o, pa) {
+    var arroba = pa.arroba_kg || 15;
+    var vivo = o.peso_vivo_total;
+    var exatas = o.peso_carcaca_total !== null ? o.peso_carcaca_total / arroba
+      : o.base_peso === 'VIVO' && vivo !== null && o.rendimento_pct !== null ? vivo * o.rendimento_pct / 100 / arroba : null;
+    var base = o.peso_carcaca_total !== null ? 'CARCACA' : exatas !== null ? (o.rendimento_tipo === 'NEGOCIADO' ? 'NEGOCIADA' : 'ESTIMADA') : null;
+    var equivalente = null;
+    var rend = pa.rendimento_padrao_pct;
+    if (exatas === null && vivo !== null && typeof rend === 'number' && rend > 0) {
+      var eq = vivo * rend / 100 / arroba;
+      equivalente = { rendimento_pct: rend, arrobas: Utils.arredondar(eq, 2), preco_arroba: Math.round(o.valor / eq), base: 'ESTIMADA' };
+    }
+    return {
+      arrobas: exatas === null ? null : Utils.arredondar(exatas, 2), arroba_base: base,
+      preco_medio_cabeca: o.cabecas ? Math.round(o.valor / o.cabecas) : null, preco_medio_kg: vivo ? Math.round(o.valor / vivo) : null,
+      preco_medio_arroba: exatas ? Math.round(o.valor / exatas) : null, equivalente_arroba: equivalente,
+    };
+  }
+
   // ------------------------------------------------------------------ invariantes (03b, seção 14) ----
   /**
    * Confere as invariantes entre FINANCEIRO, PARCELAS, RATEIOS e ALOCACOES_FINANCEIRAS (03b, seção 14) sobre as linhas
@@ -1485,6 +1515,7 @@ var FinancialService = (function () {
     negociacao: negociacao,
     contaDeducao: contaDeducao,
     totaisVenda: totaisVenda,
+    precosMedios: precosMedios,
     conferir: conferir,
     situacaoPagamento: situacaoPagamento,
     tiposDosCustos: tiposDosCustos,

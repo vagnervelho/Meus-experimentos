@@ -44,6 +44,8 @@ var TelaRelatorios = (function () {
     return String(v);
   }
   function textoFiltros(r) { return r.filtros.map(function (f) { return f.rotulo + ': ' + f.texto; }).join('; '); }
+  /** O nome de um grupo dos subtotais (o valor da coluna do grupo; vazio = "(sem propriedade)"). */
+  function nomeGrupo(r, g) { return g.valor === null ? '(sem ' + r.subtotais.rotulo.toLowerCase() + ')' : String(g.valor); }
   /** As células vazias da consulta (coluna e motivo), uma vez cada, na ordem das colunas: a legenda do arquivo. */
   function vazias(r, linhas) {
     var out = [];
@@ -59,7 +61,8 @@ var TelaRelatorios = (function () {
   /**
    * O CSV do relatório (r: a resposta de relatorio.obter; linhas: TODAS as linhas da consulta, na ordem): o título, os filtros,
    * "Dados de dd/mm/aaaa hh:mm" e os avisos; os rótulos das colunas; uma linha por linha; os totais do servidor (vazio com o
-   * motivo entre parênteses; "estimado" quando é) e a legenda das células vazias.
+   * motivo entre parênteses; "estimado" quando é), os subtotais do servidor (um grupo por linha; CONTRATOS, seção 72) e a
+   * legenda das células vazias.
    */
   function csv(r, linhas) {
     var pre = [r.titulo, 'Filtros: ' + textoFiltros(r), 'Dados de ' + r.gerado_em_local].concat(r.avisos.map(function (a) { return 'Aviso: ' + a.mensagem; }));
@@ -67,6 +70,11 @@ var TelaRelatorios = (function () {
       var nota = t.valor === null ? ['(' + motivoTexto(r, t.motivo) + ')'] : t.estimado ? ['estimado'] : [];
       return [t.rotulo, valorCsv(t, t.valor)].concat(nota);
     }));
+    if (r.subtotais && r.subtotais.grupos.length) {
+      rod = rod.concat([[''], ['Subtotais por ' + r.subtotais.rotulo.toLowerCase()], [r.subtotais.rotulo].concat(r.totais.map(function (t) { return t.rotulo; }))], r.subtotais.grupos.map(function (g) {
+        return [nomeGrupo(r, g)].concat(r.totais.map(function (t, j) { return valorCsv(t, g.totais[j].valor); }));
+      }));
+    }
     var leg = vazias(r, linhas);
     if (leg.length) rod = rod.concat([[''], ['Células vazias', 'Por quê']], leg);
     var cols = r.colunas.map(function (c) { return { rotulo: c.rotulo, valor: function (l) { return valorCsv(c, l.valores[c.id]); } }; });
@@ -200,8 +208,20 @@ var TelaRelatorios = (function () {
   function blocoTotais(r) {
     return h('dl', { class: 'resumo-revisao', dataset: { totaisRelatorio: r.id } }, r.totais.map(function (t) {
       var v = t.valor === null ? '— (' + motivoTexto(r, t.motivo) + ')' : textoTela(t, t.valor) + (t.estimado ? ' (estimado)' : '');
-      return [h('dt', { text: t.rotulo }), h('dd', { dataset: { total: t.id }, text: v })];
+      return [h('dt', { text: t.rotulo, title: t.explicacao || null }), h('dd', { dataset: { total: t.id }, text: v })];
     }));
+  }
+  /** Os subtotais do servidor (um grupo por linha; a tabela rola de lado no celular, com a primeira coluna fixa). */
+  function blocoSubtotais(r) {
+    return h('div', { class: 'tabela-rolagem tabela-relatorio-rolagem', tabindex: '0', role: 'region', 'aria-label': 'Subtotais por ' + r.subtotais.rotulo.toLowerCase() },
+      h('table', { class: 'tabela tabela-relatorio', dataset: { subtotaisRelatorio: r.id } },
+        h('thead', null, h('tr', null, [h('th', { scope: 'col', class: 'coluna-fixa', text: r.subtotais.rotulo })].concat(r.totais.map(function (t) { return h('th', { scope: 'col', class: 'num', text: t.rotulo }); })))),
+        h('tbody', null, r.subtotais.grupos.map(function (g) {
+          return h('tr', { dataset: { grupo: nomeGrupo(r, g) } }, [h('th', { scope: 'row', class: 'coluna-fixa', text: nomeGrupo(r, g) })].concat(r.totais.map(function (t, j) {
+            var x = g.totais[j];
+            return h('td', { class: 'num' }, x.valor === null ? UI.semValor(motivoTexto(r, x.motivo)) : textoTela(t, x.valor) + (x.estimado ? ' (estimado)' : ''));
+          })));
+        }))));
   }
 
   function montarRelatorio(el, p) {
@@ -259,6 +279,7 @@ var TelaRelatorios = (function () {
         return n;
       })));
       corpo.appendChild(UI.secao('Totais', blocoTotais(r), { dado: 'totais' }));
+      if (r.subtotais && r.subtotais.grupos.length) corpo.appendChild(UI.secao('Subtotais por ' + r.subtotais.rotulo.toLowerCase(), blocoSubtotais(r), { dado: 'subtotais' }));
       if (!r.n_linhas) {
         corpo.appendChild(UI.vazio({ texto: r.motivo ? 'Sem dados para este relatório: ' + motivoTexto(r, r.motivo) + '.' : 'Nenhuma linha com estes filtros.' }));
         return;

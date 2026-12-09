@@ -109,6 +109,14 @@ var InventoryService = (function () {
    * Sem marco zero → DADOS_INSUFICIENTES; D antes dele → ANTERIOR_AO_MARCO_ZERO (itens null).
    */
   function presentes(L, data) {
+    // Fase 5, E5.1: o painel liga a memória por leitor (`L.memoPresentes`), para o G1 e o G9 não refazerem a presença do mesmo
+    // fim de mês (CONTRATOS, seção 73); quem a liga só lê os itens, nunca os altera.
+    if (L.memoPresentes && L.memoPresentes[data]) return L.memoPresentes[data];
+    var out = presentesSemMemoria_(L, data);
+    if (L.memoPresentes) L.memoPresentes[data] = out;
+    return out;
+  }
+  function presentesSemMemoria_(L, data) {
     var pr = Timeline.presentesEm(L.f.todasAsLinhas(), data, L.marcoZero);
     if (pr.motivo) return { motivo: pr.motivo, itens: null };
     var itens = [];

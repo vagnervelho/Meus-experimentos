@@ -4984,7 +4984,10 @@ const P_AGENDA = ['data_marco_zero', 'fuso', 'agenda_antecedencia_dias', 'agenda
 const P_REPRO = ['data_marco_zero', 'fuso', 'dias_gestacao', 'parto_tolerancia_dias', 'indicador_n_minimo', 'prenhez_cobertura_dg_min_pct', 'idade_min_reprodutiva_meses', 'idade_desmama_padrao_meses', 'alerta_parto_previsto_dias', 'alerta_prenhez_vencida_dias'];
 /** Os cadastros que cada grupo de consulta lê como estão hoje (por desenho). */
 const CADASTROS_TEMPO = {
-  pos: ['cat', 'pasto', P_INV], posA: ['cat', 'pasto', P_INV], pastos: ['cat', 'pasto', P_INV], pasto: ['cat', 'pasto', P_INV], painel: ['cat', 'pasto', P_INV], perm: ['pasto', P_INV], dash: ['cat', 'pasto', P_INV],
+  pos: ['cat', 'pasto', P_INV], posA: ['cat', 'pasto', P_INV], pastos: ['cat', 'pasto', P_INV], pasto: ['cat', 'pasto', P_INV], painel: ['cat', 'pasto', P_INV], perm: ['pasto', P_INV],
+  // Fase 5, E5.1 (CONTRATOS, seção 73): o painel lê também o financeiro (as contas, os preços com início até D e o caixa: o grupo
+  // está em GRUPOS_DO_CAIXA), as pesagens (G5: o n mínimo e os parâmetros do peso) e os parâmetros do patrimônio.
+  dash: ['cat', 'pasto', 'precos', 'contas', P_INV.concat(P_GMD, ['patrimonio_valor_manual_validade_dias', 'rendimento_carcaca_padrao_pct', 'arroba_kg'])],
   eleg: ['cat', P_INV],
   desemp: ['cat', 'pasto', P_INV.concat(P_GMD)],
   agenda: ['prot', 'prod', 'cat', 'contas', P_AGENDA],
@@ -5137,7 +5140,7 @@ function digitalUnidade(S, u, semAtivoCat) {
   return (u.animal ? digitalAnimal(S, u.animal, u.D) : digitalFatos(S, u.D)) + '#' + digitalCadastros(S, u.grupo, u.D, semAtivoCat) + ref + pag;
 }
 /** Os grupos que leem os pagamentos e as divisões de parcela (Fase 4, E4.2). */
-const GRUPOS_DO_CAIXA = new Set(['conc', 'lanc', 'fluxo', 'tit', 'res', 'resD']);
+const GRUPOS_DO_CAIXA = new Set(['conc', 'lanc', 'fluxo', 'tit', 'res', 'resD', 'dash']);
 /** Os grupos do custo por animal (Fase 4, E4.4): a impressão do animal leva os rateios dos lançamentos dele. */
 const GRUPOS_DO_CUSTO = new Set(['custo', 'custoA']);
 /**
@@ -5258,14 +5261,15 @@ function bateriaTempo(sis, T, opcoes) {
       porAnimal('desemp', nome, r && r.animais);
     });
   }
-  // 7. A visão geral com o período terminando em D, inteira e com o filtro de pasto (os títulos e as pendências de cadastro
-  // são de hoje, por desenho).
+  // 7. O painel com o período terminando em D (Fase 5, E5.1; CONTRATOS, seção 73: os 16 itens e as 9 séries), inteiro, com o
+  // filtro de pasto, de sexo e de categoria (o tratamento A do financeiro: as alocações que valiam em D) e desde o marco zero.
   if (quer('dash')) {
-    [['dash', {}]].concat(T.pastos.length ? [['dashP', { pasture_id: T.pastos[0] }]] : []).forEach(([nome, x]) => {
+    const variantes = [['dash', {}], ['dashF', { sexo: 'F' }], ['dashMZ', { data_inicio: D0 }]];
+    if (T.pastos.length) variantes.push(['dashP', { pasture_id: T.pastos[0] }]);
+    if (T.categoria) variantes.push(['dashC', { category_id: T.categoria }]);
+    variantes.forEach(([nome, x]) => {
       const r = chamar('dashboard.obter', dd('data_fim', x));
-      const v = r && r.recusa ? r : sem(r, ['titulos', 'pendencias', 'geradoEm']);
-      if (v && v.etiquetas) v.etiquetas = sem(v.etiquetas, ['titulos']);
-      add('dash', nome, v);
+      add('dash', nome, r && r.recusa ? r : sem(r, ['geradoEm']));
     });
   }
   // 8. Os lançamentos até D (com a situação de cada um).
@@ -6738,6 +6742,8 @@ function executar(sis, k, cmd, antesT, opcoes) {
   // Fase 5, base (CONTRATOS, seção 71): os relatórios do catálogo hoje e numa data dos fatos, pelos oráculos de apoio-relatorios
   // e, no Inventário atual, contra o replay independente e a posição do rebanho.
   if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoRelatorios(sis, S, k));
+  // Fase 5, E5.1 (CONTRATOS, seção 73): o painel com filtros sorteados, pela fonte única, pela partição do tratamento A e pela cota.
+  if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoDashboard(sis, S, k));
   if (numAntes && gravou && r.ok) falhas.push(...compararNumerica(sis, cmd, numAntes));
   if (fechadoAntes && gravou && r.ok && pedidos.indexOf('PERIODO_BLOQUEADO') < 0 && (S.config.get('fin_bloqueio_ate') || null) === fechadoAntes.ate) {
     const depois = retratoDoFechado(sis, S, cmd.relogio || HOJE);
@@ -10463,6 +10469,128 @@ function oraculoNaoAlocadoNaData(sis, S, k) {
   });
   if (rr.data.custeio_nao_alocado.total !== na) out.push(falha('CUSTOS_D:NAO_ALOCADO_MODELO', 'o custeio não alocado de ' + de + ' a ' + D + ' pedido em D é ' + rr.data.custeio_nao_alocado.total + ' e o modelo (o que o rateio que valia em D não alocou) dá ' + na));
   else contar('custos em D: não alocado conferido com o modelo');
+  return out;
+}
+
+/**
+ * Fase 5, E5.1 (CONTRATOS, seção 73): o painel (dashboard.obter) com o período e os filtros sorteados pelo passo (Df hoje ou uma
+ * data dos fatos; Di no padrão, 2 meses antes, no marco zero ou antes dele; Pr, Pa, S e C), depois de todo passo que gravou:
+ * - a cota e a pureza: no máximo 2 leituras da Sheets API, cada aba uma vez, nenhuma gravação, a versão dos dados igual, e a
+ *   segunda leitura igual à primeira;
+ * - R-14: em cada item e em cada ponto das séries, o valor é null exatamente quando há o motivo;
+ * - a fonte única: os itens de posição (1 a 3, 8 a 10 e 16) = inventario.posicao em Df com os mesmos filtros; o item 11 e o G9 =
+ *   financeiro.patrimonio; o G1 de cada mês = a posição no fim dele; sem filtro de animal nem de propriedade, os itens 12 a 14, o
+ *   caixa líquido, o "parcial" e o G8 = financeiro.resultado do período;
+ * - a partição do tratamento A: com o filtro de sexo, as fêmeas + os machos + o não atribuído = o valor + o não atribuído sem o
+ *   filtro de sexo (a receita, os custos e o resultado; sem pasto nem categoria no filtro, o lado sem o sexo não tem não
+ *   atribuído), centavo a centavo, e o não atribuído é o mesmo nos dois lados.
+ */
+function oraculoDashboard(sis, S, k) {
+  if (!S.marco || S.marco > HOJE) return [];
+  const out = [];
+  const ruim = (cod, msg) => { if (out.length < 4) out.push(falha('DASHBOARD:' + cod, msg)); };
+  // O sorteio do passo, determinístico pelo passo e pelo tamanho da base (a reprodução da semente sorteia o mesmo).
+  let semente = (k * 7919 + S.t.EVENTOS.length * 104729 + S.t.FINANCEIRO.length * 1299709) % 2147483647 || 1;
+  const sorteio = (n) => { semente = (semente * 48271) % 2147483647; return semente % n; };
+  const Dp = dataDoCustoPassado(sis, S, k);
+  const Df = Dp && sorteio(3) === 0 ? Dp : HOJE;
+  const dados = { data_fim: Df };
+  const di = sorteio(4);
+  if (di === 1) dados.data_inicio = somaDias(Df.slice(0, 8) + '01', -40).slice(0, 8) + '01';
+  else if (di === 2) dados.data_inicio = S.marco;
+  else if (di === 3) dados.data_inicio = somaDias(S.marco, -45);
+  const filtros = {};
+  if (S.t.PROPRIEDADES.length && sorteio(4) === 0) filtros.property_id = S.t.PROPRIEDADES[sorteio(S.t.PROPRIEDADES.length)].property_id;
+  if (S.t.PASTOS.length && sorteio(3) === 0) filtros.pasture_id = S.t.PASTOS[sorteio(S.t.PASTOS.length)].pasture_id;
+  if (sorteio(3) === 0) filtros.sexo = sorteio(2) ? 'F' : 'M';
+  if (S.t.CATEGORIAS.length && sorteio(4) === 0) filtros.category_id = S.t.CATEGORIAS[sorteio(S.t.CATEGORIAS.length)].category_id;
+  Object.assign(dados, filtros);
+  const rot = 'dashboard.obter ' + JSON.stringify(dados);
+  const escritas0 = sis.gas.falhas.escritas();
+  const dv0 = sis.versao();
+  const m = sis.gas.requisicoes.medir(() => sis.api('dashboard.obter', dados));
+  if (!m.valor.ok) { ruim('RECUSA', rot + ': ' + m.valor.error.code + ' ' + m.valor.error.message); return out; }
+  const repetidas = Object.keys(m.porAba).filter((a) => m.porAba[a] > 1);
+  if (m.leituras > 2 || m.gravacoes || m.drive.gravacoes || repetidas.length) ruim('COTA', rot + ': ' + m.leituras + ' leitura(s), ' + m.gravacoes + ' gravação(ões); abas lidas mais de uma vez: ' + repetidas.join(', '));
+  const d = m.valor.data;
+  const de2 = sis.api('dashboard.obter', dados);
+  if (!de2.ok || JSON.stringify(sem(de2.data, ['geradoEm'])) !== JSON.stringify(sem(d, ['geradoEm']))) ruim('PUREZA', rot + ': a segunda leitura não é igual à primeira');
+  // R-14.
+  Object.keys(d.itens).forEach((ch) => { const x = d.itens[ch]; if ((x.valor === null) !== (x.motivo !== null)) ruim('R14', rot + ': o item ' + ch + ' tem valor ' + JSON.stringify(x.valor) + ' e motivo ' + x.motivo); });
+  ['rebanho', 'peso', 'valor_estimado'].forEach((ch) => d.series[ch].pontos.forEach((x) => { if ((x.valor === null) !== (x.motivo !== null)) ruim('R14', rot + ': ' + ch + ' em ' + x.mes + ' tem valor ' + x.valor + ' e motivo ' + x.motivo); }));
+  d.series.nascimentos_mortes.pontos.forEach((x) => { if ((x.nascimentos === null) !== (x.motivo !== null)) ruim('R14', rot + ': G6 em ' + x.mes); });
+  d.series.receitas_custos.pontos.forEach((x) => { if ((x.receitas === null) !== (x.motivo !== null)) ruim('R14', rot + ': G8 em ' + x.mes); });
+  if (d.motivo) {
+    if (Object.keys(d.itens).some((ch) => d.itens[ch].valor !== null)) ruim('R14', rot + ': o painel tem o motivo ' + d.motivo + ' e algum item com valor');
+    else contar('painel: sem valor antes do marco zero');
+  } else {
+    const it = d.itens;
+    // A posição do rebanho em Df com os mesmos filtros (o número tem uma fonte só).
+    const pos = sis.api('inventario.posicao', Object.assign({ data: Df }, filtros));
+    if (!pos.ok) ruim('POSICAO', rot + ': a posição foi recusada: ' + pos.error.code);
+    else {
+      const p = pos.data;
+      const a = [it.cabecas.valor, it.machos.valor, it.femeas.valor, it.ua.valor, it.peso_medio.valor, it.peso_vivo_total.valor, JSON.stringify(it.por_categoria.valor)];
+      const b = [p.cabecas, p.por_sexo.M, p.por_sexo.F, p.ua.valor, p.peso_medio.valor, p.peso_vivo_total.valor, JSON.stringify(p.por_categoria)];
+      if (JSON.stringify(a) !== JSON.stringify(b)) ruim('UMA_FONTE_POSICAO', rot + ': painel ' + JSON.stringify(a).slice(0, 300) + ' × posição ' + JSON.stringify(b).slice(0, 300));
+      else contar('painel: itens de posição = inventario.posicao');
+    }
+    // O G1 do último mês = o item 1; o de um mês do meio = a posição no fim dele.
+    const g1 = d.series.rebanho.pontos;
+    if (g1[g1.length - 1].valor !== it.cabecas.valor) ruim('G1', rot + ': o G1 do último mês (' + g1[g1.length - 1].valor + ') não é o item 1 (' + it.cabecas.valor + ')');
+    const meio = g1[sorteio(g1.length)];
+    if (meio.valor !== null) {
+      const pm = sis.api('inventario.posicao', Object.assign({ data: meio.data }, filtros));
+      if (!pm.ok || pm.data.cabecas !== meio.valor) ruim('G1', rot + ': o G1 de ' + meio.mes + ' (' + meio.valor + ') × a posição em ' + meio.data + ' (' + (pm.ok ? pm.data.cabecas : pm.error.code) + ')');
+      else contar('painel: G1 = posição no fim do mês');
+    }
+    // O item 11 e o G9 = o patrimônio (a série do Financeiro vai até 36 meses).
+    const meses = d.periodo.meses;
+    const pat = sis.api('financeiro.patrimonio', Object.assign({ data: Df, serie_meses: Math.min(meses, 36) }, filtros));
+    if (!pat.ok) ruim('PATRIMONIO', rot + ': o patrimônio foi recusado: ' + pat.error.code);
+    else {
+      if (it.valor_estimado.valor !== pat.data.estimado.valor || JSON.stringify(it.valor_estimado.cobertura) !== JSON.stringify(pat.data.cobertura)) ruim('UMA_FONTE_PATRIMONIO', rot + ': o valor estimado ' + it.valor_estimado.valor + ' × o patrimônio ' + pat.data.estimado.valor);
+      const g9 = d.series.valor_estimado.pontos.slice(-Math.min(meses, 36)).map((x) => [x.mes, x.valor, x.motivo]);
+      if (JSON.stringify(g9) !== JSON.stringify(pat.data.serie.map((x) => [x.mes, x.valor, x.motivo]))) ruim('UMA_FONTE_G9', rot + ': o G9 não é a série do patrimônio');
+      else contar('painel: item 11 e G9 = financeiro.patrimonio');
+    }
+    // O financeiro sem filtro de animal nem de propriedade = o resultado gerencial do período.
+    if (!filtros.sexo && !filtros.pasture_id && !filtros.category_id && !filtros.property_id) {
+      const res = sis.api('financeiro.resultado', { de: d.periodo.inicio_efetivo, ate: Df });
+      if (!res.ok) ruim('RESULTADO', rot + ': o resultado foi recusado: ' + res.error.code);
+      else {
+        const sec = Object.fromEntries(res.data.secoes.map((x) => [x.chave, x]));
+        const a = [it.receita_vendas.valor, it.custos_operacionais.valor, it.resultado.valor, it.resultado.caixa_liquido.valor, it.resultado.parcial];
+        const b = [sec.RV.total, sec.CT.total + sec.DV.total, res.data.resultado.total, res.data.caixa.periodo.liquido, res.data.parcial ? res.data.parcial.mensagem : null];
+        const g8 = d.series.receitas_custos.pontos.filter((x) => x.motivo === null).map((x) => [x.receitas, x.custos]);
+        const g8r = res.data.colunas.map((c, i) => [sec.RV.valores[i] + sec.OR.valores[i], sec.CT.valores[i] + sec.DV.valores[i]]);
+        if (JSON.stringify(a) !== JSON.stringify(b)) ruim('UMA_FONTE_RESULTADO', rot + ': painel ' + JSON.stringify(a) + ' × resultado ' + JSON.stringify(b));
+        else if (JSON.stringify(g8) !== JSON.stringify(g8r)) ruim('UMA_FONTE_G8', rot + ': o G8 não são as colunas do resultado');
+        else contar('painel: itens 12 a 14, caixa e G8 = financeiro.resultado');
+      }
+    }
+    // A partição do tratamento A pelo sexo (com os demais filtros e o mesmo período).
+    if (!filtros.sexo && sorteio(2) === 0) {
+      const lado = (sexo) => sis.api('dashboard.obter', Object.assign({}, dados, { sexo }));
+      const f = lado('F');
+      const mm = lado('M');
+      if (!f.ok || !mm.ok) ruim('RECUSA', rot + ': o painel por sexo foi recusado');
+      else {
+        ['receita_vendas', 'custos_operacionais', 'resultado'].forEach((ch) => {
+          const F = f.data.itens[ch];
+          const M = mm.data.itens[ch];
+          if (F.valor === null || M.valor === null || it[ch].valor === null) return;
+          // Com o pasto ou a categoria já no filtro, o lado sem o sexo também tem o seu não atribuído (a parte sem animal do filtro).
+          const base = it[ch].valor + (it[ch].nao_atribuida ? it[ch].nao_atribuida.valor : 0);
+          if (F.nao_atribuida.valor !== M.nao_atribuida.valor) ruim('PARTICAO', rot + ': o não atribuído de ' + ch + ' é ' + F.nao_atribuida.valor + ' nas fêmeas e ' + M.nao_atribuida.valor + ' nos machos');
+          else if (F.valor + M.valor + F.nao_atribuida.valor !== base) ruim('PARTICAO', rot + ': ' + ch + ': fêmeas ' + F.valor + ' + machos ' + M.valor + ' + não atribuído ' + F.nao_atribuida.valor + ' ≠ ' + base + ' (o valor e o não atribuído sem o sexo)');
+          else contar('painel: partição do tratamento A (' + ch + ')');
+        });
+      }
+    }
+  }
+  if (sis.gas.falhas.escritas() !== escritas0 || sis.versao() !== dv0) ruim('PUREZA', rot + ': a consulta do painel gravou na planilha');
+  contar('painel: conferido' + (Df === HOJE ? ' (hoje)' : ' (data passada)'));
   return out;
 }
 

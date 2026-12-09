@@ -4,9 +4,12 @@
  * (ReportCatalog), pelo id, e as massas de teste. Não é arquivo de teste.
  *
  * Oráculos (cada um devolve a lista de problemas; vazia = certo):
- *  1. totais — os totais do servidor = a conta das linhas de TODAS as páginas pela regra de cada total (CONTAGEM, SOMA com as
- *     casas do total arredondada uma vez no fim, RAZAO = soma do numerador ÷ o divisor, arredondada uma vez), sem zero
- *     inventado (null com o motivo);
+ *  1. totais — os totais do servidor = a conta das linhas de TODAS as páginas pela regra de cada total (CONTAGEM, com `se` só
+ *     as linhas com aquele valor na coluna; CONTAGEM_DISTINTA, os grupos distintos das linhas; SOMA com as casas do total
+ *     arredondada uma vez no fim; MEDIA, a soma ÷ os valores, arredondada uma vez; RAZAO = soma do numerador ÷ o divisor,
+ *     arredondada uma vez; FONTE, da função de domínio: só a forma — número do tipo, ou null com o motivo —, o valor é dos testes
+ *     de consistência), sem zero inventado (null com o motivo); e os subtotais (CONTRATOS, seção 72) = a mesma conta sobre as
+ *     linhas de cada grupo, na ordem da primeira linha do grupo;
  *  2. paginação — as páginas, em qualquer tamanho, juntas dão as mesmas linhas, na mesma ordem, sem perder nem repetir; os
  *     totais e o número de linhas são os mesmos em toda página; a página que não existe é recusada; a ordem é estável;
  *  3. tempo (CONTRATOS, seção 46) — a resposta numa data D não muda com o relógio adiantado, com fato depois de D nem com
@@ -69,24 +72,66 @@ function somaCrua(linhas, coluna) {
 }
 
 // ------------------------------------------------------------------ 1. totais ----
+/** O total `t` pela regra dele sobre as linhas dadas (a conta do oráculo, independente da do servidor); FONTE → undefined. */
+function esperadoDoTotal(t, linhas) {
+  if (t.regra === 'CONTAGEM') return t.se ? linhas.filter((l) => l.valores[t.se.coluna] === t.se.valor).length : linhas.length;
+  if (t.regra === 'CONTAGEM_DISTINTA') return new Set(linhas.map((l) => (l.grupo === undefined || l.grupo === null ? '' : String(l.grupo)))).size;
+  if (t.regra === 'SOMA') { const c = somaCrua(linhas, t.coluna); return c === null ? null : arred(c, t.casas); }
+  if (t.regra === 'MEDIA') {
+    const vals = linhas.map((l) => l.valores[t.coluna]).filter((v) => typeof v === 'number');
+    return vals.length ? arred(vals.reduce((a, b) => a + b, 0) / vals.length, t.casas) : null;
+  }
+  if (t.regra === 'RAZAO') {
+    const c = somaCrua(linhas, t.numerador);
+    const d = t.divisor && t.divisor.valor;
+    return c === null || !(typeof d === 'number' && d > 0) ? null : arred(c / d, t.casas);
+  }
+  return undefined;
+}
+const REGRAS = ['CONTAGEM', 'CONTAGEM_DISTINTA', 'SOMA', 'MEDIA', 'RAZAO', 'FONTE'];
 function oraculoTotais(primeira, linhas) {
   const out = [];
   if (primeira.n_linhas !== linhas.length) out.push('n_linhas = ' + primeira.n_linhas + ', mas as páginas trouxeram ' + linhas.length + ' linha(s)');
   if (primeira.motivo && linhas.length) out.push('com o motivo ' + primeira.motivo + ' o relatório não tem linha, e veio com ' + linhas.length);
   primeira.totais.forEach((t) => {
-    let esperado;
-    if (primeira.motivo) esperado = null;
-    else if (t.regra === 'CONTAGEM') esperado = linhas.length;
-    else if (t.regra === 'SOMA') { const c = somaCrua(linhas, t.coluna); esperado = c === null ? null : arred(c, t.casas); }
-    else if (t.regra === 'RAZAO') {
-      const c = somaCrua(linhas, t.numerador);
-      const d = t.divisor && t.divisor.valor;
-      esperado = c === null || !(typeof d === 'number' && d > 0) ? null : arred(c / d, t.casas);
-    } else { out.push('regra de total desconhecida: ' + t.regra); return; }
-    if (t.valor !== esperado) out.push('total ' + t.id + ' (' + t.regra + '): o servidor deu ' + JSON.stringify(t.valor) + ', a conta das ' + linhas.length + ' linha(s) dá ' + JSON.stringify(esperado));
+    if (REGRAS.indexOf(t.regra) < 0) { out.push('regra de total desconhecida: ' + t.regra); return; }
     if (t.valor === null && !t.motivo) out.push('total ' + t.id + ' vazio sem o motivo (R-14)');
     if (t.valor !== null && t.motivo) out.push('total ' + t.id + ' com valor e motivo ao mesmo tempo');
+    if (t.regra === 'FONTE') {
+      // Da função de domínio: a forma aqui (número do tipo do total, ou vazio com o motivo); o valor, nos testes de consistência.
+      if (primeira.motivo && t.valor !== null) out.push('total ' + t.id + ' (FONTE): com o motivo ' + primeira.motivo + ' o total é vazio');
+      if (t.valor !== null && (typeof t.valor !== 'number' || ((t.tipo === 'inteiro' || t.tipo === 'centavos') && !Number.isInteger(t.valor)))) out.push('total ' + t.id + ' (FONTE): não é um número do tipo ' + t.tipo + ': ' + JSON.stringify(t.valor));
+      if (!t.explicacao) out.push('total ' + t.id + ' (FONTE) sem a explicação do que é');
+      return;
+    }
+    const esperado = primeira.motivo ? null : esperadoDoTotal(t, linhas);
+    if (t.valor !== esperado) out.push('total ' + t.id + ' (' + t.regra + '): o servidor deu ' + JSON.stringify(t.valor) + ', a conta das ' + linhas.length + ' linha(s) dá ' + JSON.stringify(esperado));
   });
+  // Os subtotais: os grupos pelo valor da coluna, na ordem da primeira linha de cada um, e cada total pela regra sobre o grupo.
+  if (primeira.subtotais) {
+    const ordem = [];
+    const grupos = new Map();
+    linhas.forEach((l) => {
+      const v = l.valores[primeira.subtotais.por];
+      const k = v === null || v === undefined ? '\u0000' : String(v);
+      if (!grupos.has(k)) { grupos.set(k, { valor: v === undefined ? null : v, linhas: [] }); ordem.push(k); }
+      grupos.get(k).linhas.push(l);
+    });
+    const vindos = primeira.subtotais.grupos || [];
+    if (vindos.length !== ordem.length) out.push('subtotais: o servidor deu ' + vindos.length + ' grupo(s), as linhas têm ' + ordem.length);
+    ordem.forEach((k, i) => {
+      const g = grupos.get(k);
+      const s = vindos[i];
+      if (!s) return;
+      if (s.valor !== g.valor || s.n_linhas !== g.linhas.length) out.push('subtotal ' + i + ': o grupo ' + JSON.stringify([s.valor, s.n_linhas]) + ' × as linhas ' + JSON.stringify([g.valor, g.linhas.length]));
+      primeira.totais.forEach((t, j) => {
+        const st = s.totais[j];
+        const esperado = primeira.motivo ? null : esperadoDoTotal(t, g.linhas);
+        if (!st || st.id !== t.id || st.valor !== esperado) out.push('subtotal ' + JSON.stringify(g.valor) + ', total ' + t.id + ': o servidor deu ' + JSON.stringify(st && st.valor) + ', a conta das ' + g.linhas.length + ' linha(s) do grupo dá ' + JSON.stringify(esperado));
+        if (st && st.valor === null && !st.motivo) out.push('subtotal ' + JSON.stringify(g.valor) + ', total ' + t.id + ' vazio sem o motivo (R-14)');
+      });
+    });
+  }
   linhas.forEach((l) => {
     primeira.colunas.forEach((c) => {
       const v = l.valores[c.id];
@@ -284,6 +329,19 @@ function oraculoCsv(texto, primeira, linhas) {
     const nota = t.valor === null ? '(' + (primeira.motivos[t.motivo] || t.motivo) + ')' : t.estimado ? 'estimado' : undefined;
     if (r[0] !== t.rotulo || !confereCelula(t.tipo, t.valor, r[1] === undefined ? '' : r[1]) || r[2] !== nota) out.push('total ' + t.rotulo + ': no CSV ' + JSON.stringify(r) + ', na consulta ' + JSON.stringify([t.valor, t.motivo, t.estimado]));
   });
+  // Os subtotais (CONTRATOS, seção 72): "Subtotais por <rótulo>", a linha dos rótulos e uma linha por grupo, com os valores do servidor.
+  if (primeira.subtotais && primeira.subtotais.grupos.length) {
+    const b = primeira.totais.length + 1;
+    const cab2 = [primeira.subtotais.rotulo].concat(primeira.totais.map((t) => t.rotulo));
+    if (!rod[b] || rod[b].join('') !== '' || !rod[b + 1] || rod[b + 1][0] !== 'Subtotais por ' + primeira.subtotais.rotulo.toLowerCase()) out.push('o CSV não traz a seção dos subtotais depois dos totais: ' + JSON.stringify(rod.slice(b, b + 2)));
+    else if (JSON.stringify(rod[b + 2]) !== JSON.stringify(cab2)) out.push('rótulos dos subtotais ' + JSON.stringify(rod[b + 2]) + ' × ' + JSON.stringify(cab2));
+    primeira.subtotais.grupos.forEach((g, i) => {
+      const r = rod[b + 3 + i] || [];
+      const nome = g.valor === null ? '(sem ' + primeira.subtotais.rotulo.toLowerCase() + ')' : String(g.valor);
+      const ok = desneutralizar(r[0] || '') === nome && primeira.totais.every((t, j) => confereCelula(t.tipo, g.totais[j].valor, r[j + 1] === undefined ? '' : r[j + 1]));
+      if (!ok) out.push('subtotal ' + nome + ': no CSV ' + JSON.stringify(r) + ', na consulta ' + JSON.stringify(g.totais.map((t) => t.valor)));
+    });
+  }
   ls.forEach((l, k) => l.forEach((cel) => { if (PERIGO.test(cel) && !NUMERO_BR.test(cel)) out.push('linha ' + (k + 1) + ' do CSV: célula que o Excel leria como fórmula: ' + JSON.stringify(cel)); }));
   return out;
 }
@@ -368,8 +426,74 @@ function massaVariada(s) {
   return { ent, id };
 }
 
+/**
+ * Massa dos relatórios 2 a 9 (CONTRATOS, seção 72). No marco zero (01/01/2026): 101 (fêmea de 03/2020, Pasto A, 450 kg), 102
+ * (fêmea de 05/2019, Pasto A, 420 kg), 900 (touro de 2018, Pasto A, 700 kg), 201 (macho de 10/01/2025, Pasto B, 250 kg), 202 (macho
+ * de 10/02/2025, Pasto B, 240 kg por estimativa visual) e 301 (fêmea de 03/2025, Pasto B, sem peso). Pasto A com 20 ha e capacidade
+ * de 1,5 UA/ha; Pasto B com 10 ha e 10 cabeças; a propriedade "Sítio Novo" com o Pasto C (5 ha, sem capacidade). Fatos: parto da
+ * 101 em 10/02 (pai 900: a 401, fêmea de 32 kg, e um natimorto); parto da 102 em 15/03 (macho sem brinco e sem peso); pesagens em
+ * 01/03 (201: 280; 202: 262; 101: 440), 20/03 (201: 290, intervalo curto) e 01/06 (201: 320; 202: 300; 101: 445; 501: 310; 502:
+ * 305); 202 do B para o A em 01/04; compra de 501 e 502 (290 e 310 kg) por kg vivo do "Agropecuária Rio Novo" para o Pasto C em
+ * 01/05 (Sítio Novo; R$ 6.000,00 e frete de R$ 300,00); compra da 601 por cabeça da "Fazenda Vizinha" para o Pasto A em 20/05
+ * (R$ 2.500,00, corrigida para R$ 2.600,00); transferência da 301 em 10/06 estornada; manutenção do Pasto C de R$ 100,00 (junho)
+ * rateada por cabeça em 02/07; venda da 201 ao "Frigorífico Norte" em 01/07 por arroba de carcaça (330 kg vivos, 170 kg de
+ * carcaça, R$ 300,00/@, bruto R$ 3.400,00, Funrural de R$ 51,00 retido); morte da 202 em 01/08; pesagem da 101 em 01/09 (460,
+ * corrigida para 465); pesagem do 900 em 01/10 (720) estornada. → {id (brinco → animal_id), sitio, pc, forn, forn2, frig, ev}.
+ */
+function massaRelatorios(s) {
+  const ent = cmd(s, 'evento.registrar', S.entradaInicial([
+    S.bicho({ brinco: '101', data_nascimento: '2020-03-01', data_nascimento_confianca: 'CONFIRMADA', peso: 450, metodo_pesagem: 'BALANCA' }),
+    S.bicho({ brinco: '102', data_nascimento: '2019-05-01', data_nascimento_confianca: 'ESTIMADA', peso: 420, metodo_pesagem: 'BALANCA' }),
+    S.bicho({ brinco: '900', sexo: 'M', reprodutor: true, data_nascimento: '2018-01-01', data_nascimento_confianca: 'ESTIMADA', peso: 700, metodo_pesagem: 'BALANCA' }),
+    S.bicho({ brinco: '201', sexo: 'M', pasto_destino_id: S.PASTOS.B, data_nascimento: '2025-01-10', data_nascimento_confianca: 'CONFIRMADA', peso: 250, metodo_pesagem: 'BALANCA' }),
+    S.bicho({ brinco: '202', sexo: 'M', pasto_destino_id: S.PASTOS.B, data_nascimento: '2025-02-10', data_nascimento_confianca: 'CONFIRMADA', peso: 240, metodo_pesagem: 'ESTIMATIVA_VISUAL' }),
+    S.bicho({ brinco: '301', pasto_destino_id: S.PASTOS.B, data_nascimento: '2025-03-01', data_nascimento_confianca: 'CONFIRMADA' }),
+  ]), 'rel-d0').animais;
+  const id = {};
+  ent.forEach((a) => { id[a.brinco] = a.animal_id; });
+  cmd(s, 'pasto.salvar', { pasture_id: S.PASTOS.A, campos: { area_hectares: 20, capacidade_estimada_ua_ha: 1.5 }, justificativa: 'Área medida' }, 'rel-pa');
+  cmd(s, 'pasto.salvar', { pasture_id: S.PASTOS.B, campos: { area_hectares: 10, capacidade_estimada_cabecas: 10 }, justificativa: 'Área medida' }, 'rel-pb');
+  const sitio = cmd(s, 'propriedade.salvar', { campos: { nome: 'Sítio Novo', status: 'ATIVO' } }, 'rel-prop').property_id;
+  const pc = cmd(s, 'pasto.salvar', { campos: { property_id: sitio, nome: 'Pasto C', posse: 'PROPRIO', status: 'ATIVO', area_hectares: 5 } }, 'rel-pc').pasture_id;
+  const forn = cmd(s, 'parceiro.salvar', { campos: { nome: 'Agropecuária Rio Novo', tipos: 'FORNECEDOR' } }, 'rel-forn').partner_id;
+  const forn2 = cmd(s, 'parceiro.salvar', { campos: { nome: 'Fazenda Vizinha', tipos: 'FORNECEDOR' } }, 'rel-forn2').partner_id;
+  const frig = cmd(s, 'parceiro.salvar', { campos: { nome: 'Frigorífico Norte', tipos: 'COMPRADOR' } }, 'rel-frig').partner_id;
+  const ev = {};
+  const reg = (k, d) => { ev[k] = cmd(s, 'evento.registrar', d, 'rel-' + k); return ev[k]; };
+  const pesagem = (k, data, itens) => reg(k, { tipo: 'PESAGEM', campos: { event_date: data, tipo_pesagem: 'ROTINA', metodo_pesagem: 'BALANCA' }, animais: itens.map((x) => ({ animal_id: id[x[0]], peso: x[1] })) });
+  reg('n1', { tipo: 'NASCIMENTO', campos: { event_date: '2026-02-10', pai_id: id['900'], pai_confianca: 'CONFIRMADA' }, animais: [{ animal_id: id['101'] }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'F', brinco: '401', peso: 32, metodo_pesagem: 'BALANCA' }, { situacao_nascimento: 'NATIMORTO' }] });
+  id['401'] = ev.n1.animais.find((a) => a.brinco === '401').animal_id;
+  reg('n2', { tipo: 'NASCIMENTO', campos: { event_date: '2026-03-15' }, animais: [{ animal_id: id['102'] }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'M' }] });
+  id.cria102 = ev.n2.animais.find((a) => a.animal_id !== id['102']).animal_id;
+  pesagem('p1', '2026-03-01', [['201', 280], ['202', 262], ['101', 440]]);
+  pesagem('p2', '2026-03-20', [['201', 290]]);
+  reg('t1', { tipo: 'TRANSFERENCIA', campos: { event_date: '2026-04-01', pasto_origem_id: S.PASTOS.B, pasto_destino_id: S.PASTOS.A }, animais: [{ animal_id: id['202'] }] });
+  const garrote = (brinco, peso) => ({ brinco, sexo: 'M', castrado: true, reprodutor: false, idade_meses: 14, peso, metodo_pesagem: 'BALANCA' });
+  reg('c1', { tipo: 'COMPRA', campos: { event_date: '2026-05-01', property_id: sitio, partner_id: forn, pasto_destino_id: pc, modalidade: 'KG_VIVO', preco_unitario: 1000, valor_animais: 600000, peso_total_kg: 600 }, animais: [garrote('501', 290), garrote('502', 310)], custos: [{ tipo: 'FRETE', valor: 30000 }], parcelas: [{ data_vencimento: '2026-05-01' }] });
+  const c2 = { tipo: 'COMPRA', campos: { event_date: '2026-05-20', partner_id: forn2, pasto_destino_id: S.PASTOS.A, modalidade: 'CABECA', preco_unitario: 250000, valor_animais: 250000 }, animais: [{ brinco: '601', sexo: 'F', idade_meses: 20 }], parcelas: [{ data_vencimento: '2026-05-20' }] };
+  reg('c2', c2);
+  ev.c1.animais.concat(ev.c2.animais).forEach((a) => { id[a.brinco] = a.animal_id; });
+  const c2k = JSON.parse(JSON.stringify(c2));
+  c2k.animais[0].animal_id = id['601'];
+  Object.assign(c2k.campos, { preco_unitario: 260000, valor_animais: 260000 });
+  ev.c2c = cmd(s, 'evento.corrigir', Object.assign(c2k, { event_id: ev.c2.event_id, justificativa: 'Preço conferido na nota' }), 'rel-c2c');
+  pesagem('p3', '2026-06-01', [['201', 320], ['202', 300], ['101', 445], ['501', 310], ['502', 305]]);
+  reg('t2', { tipo: 'TRANSFERENCIA', campos: { event_date: '2026-06-10', pasto_origem_id: S.PASTOS.B, pasto_destino_id: S.PASTOS.A }, animais: [{ animal_id: id['301'] }] });
+  cmd(s, 'evento.estornar', { event_id: ev.t2.event_id, justificativa: 'Lançada errada' }, 'rel-est-t2');
+  reg('lf', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-06-01', conta_id: s.tabela('PLANO_CONTAS').find((c) => c.codigo === 'MANUTENCAO_PASTOS').conta_id, valor: 10000, pasture_id: pc, competencia_inicio: '2026-06-01', competencia_fim: '2026-06-30', descricao: 'Cerca do Pasto C' }, parcelas: [{ data_vencimento: '2026-06-30', pago_em: '2026-06-30' }] });
+  ev.finLf = s.tabela('FINANCEIRO').find((f) => f.event_id === ev.lf.event_id).financial_id;
+  reg('rt', { tipo: 'RATEIO', campos: { event_date: '2026-07-02', financial_id: ev.finLf, criterio: 'CABECAS', escopo_tipo: 'PASTO', pasture_id: pc } });
+  reg('v1', { tipo: 'VENDA', campos: { event_date: '2026-07-01', partner_id: frig, finalidade: 'ABATE', modalidade: 'ARROBA', base_peso: 'CARCACA', preco_unitario: 30000, valor_bruto: 340000 }, animais: [{ animal_id: id['201'], peso: 330, peso_carcaca_kg: 170 }], parcelas: [{ data_vencimento: '2026-07-31' }], deducoes: [{ tipo: 'FUNRURAL', valor: 5100, retida_pelo_comprador: true }] });
+  reg('m1', { tipo: 'MORTE', campos: { event_date: '2026-08-01', causa: 'DOENCA' }, animais: [{ animal_id: id['202'] }] });
+  const p4 = pesagem('p4', '2026-09-01', [['101', 460]]);
+  ev.p4c = cmd(s, 'evento.corrigir', { tipo: 'PESAGEM', event_id: p4.event_id, justificativa: 'Peso lido errado', campos: { event_date: '2026-09-01', tipo_pesagem: 'ROTINA', metodo_pesagem: 'BALANCA' }, animais: [{ animal_id: id['101'], peso: 465 }] }, 'rel-p4c');
+  const p5 = pesagem('p5', '2026-10-01', [['900', 720]]);
+  cmd(s, 'evento.estornar', { event_id: p5.event_id, justificativa: 'Balança descalibrada' }, 'rel-est-p5');
+  return { id, sitio, pc, forn, forn2, frig, ev };
+}
+
 module.exports = {
   chamar, obter, catalogo, todasAsPaginas, semHora, arred, lerCsv, csvDoCliente,
-  oraculoTotais, oraculoPaginacao, oraculoTempo, oraculoTempoDepois, inteira, oraculoPurezaEOrcamento, oraculoCsv, todosOsOraculos, semProblemas,
-  massaCt08, massaVariada, categoria, cmd, ok,
+  oraculoTotais, esperadoDoTotal, oraculoPaginacao, oraculoTempo, oraculoTempoDepois, inteira, oraculoPurezaEOrcamento, oraculoCsv, todosOsOraculos, semProblemas,
+  massaCt08, massaVariada, massaRelatorios, categoria, cmd, ok,
 };

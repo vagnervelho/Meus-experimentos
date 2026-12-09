@@ -47,6 +47,9 @@ const ORCAMENTO = {
   // Base da Fase 5 (CONTRATOS, seção 71): a consulta dos relatórios lê cada aba uma vez, num lote só; o catálogo não abre a planilha.
   'consulta relatorio.obter': [2, 0, 0, 0],
   'consulta relatorio.catalogo': [0, 0, 0, 0],
+  // Fase 5, E5.1 (CONTRATOS, seção 73): o painel inteiro (16 itens e 9 séries) com os filtros e com 60 meses lê o mesmo lote único.
+  'consulta dashboard.obter (filtros)': [2, 0, 0, 0],
+  'consulta dashboard.obter (60 meses)': [2, 0, 0, 0],
 };
 const NOMES = ['leituras da Sheets API', 'gravações da Sheets API', 'leituras do Drive', 'gravações do Drive'];
 
@@ -114,6 +117,14 @@ function medirCenario() {
     const r = api('consulta ' + rota, rota, dados);
     assert.equal(r.ok, true, rota + ': ' + JSON.stringify(r.error));
   });
+  [
+    ['consulta dashboard.obter (filtros)', { property_id: prop.property_id, pasture_id: pa, sexo: 'F', data_inicio: '2026-01-01' }],
+    ['consulta dashboard.obter (60 meses)', { data_inicio: '2021-12-01' }],
+  ].forEach(([nome, dados]) => {
+    const r = api(nome, 'dashboard.obter', dados);
+    assert.equal(r.ok, true, nome + ': ' + JSON.stringify(r.error));
+  });
+  assert.equal(envelopes['consulta dashboard.obter (60 meses)'].data.series.rebanho.pontos.length, 60, '60 meses no painel');
   return { gas, medido, envelopes };
 }
 

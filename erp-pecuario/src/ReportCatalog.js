@@ -77,6 +77,7 @@ var ReportCatalog = (function () {
     N_MINIMO: 'animais com ganho medido abaixo do mínimo do indicador',
     SEM_GANHO_MEDIDO: 'nenhum animal com ganho medido no período',
     SEM_AQUISICAO: 'custo de aquisição desconhecido',
+    NAO_SE_APLICA: 'não se aplica à forma do preço',
   };
 
   /**

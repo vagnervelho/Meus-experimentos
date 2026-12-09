@@ -43,11 +43,24 @@ var ReportService = (function () {
   // ------------------------------------------------------------------ fontes ----
   /**
    * A fonte de cada relatório do catálogo: as abas que ela lê e a função que monta {motivo, linhas: [{chave, valores,
-   * motivos}], totais: {id do total: {valor, motivo, n, ...}}, avisos}. As linhas vêm na ordem estável do catálogo; os totais,
-   * da mesma função de domínio que faz a conta para as outras telas. Funções: nada é lido na carga do arquivo.
+   * motivos, grupo?, estimado?}], totais: {id do total: {valor, motivo, n, ...}}, avisos}. As linhas vêm na ordem estável do
+   * catálogo; o total que a fonte dá vem da mesma função de domínio que faz a conta para as outras telas, e o que ela não dá sai
+   * das linhas pela regra do catálogo (ReportCatalog.calcularTotal). Os relatórios 2 a 9 ficam em ReportSources (CONTRATOS,
+   * seção 72). Funções: nada é lido na carga do arquivo.
    */
+  function deReportSources_(id) {
+    return { leituras: function () { return ReportSources.leituras(id); }, montar: function (L, v) { return ReportSources[id](L, v); } };
+  }
   var FONTES = {
     inventario: { leituras: function () { return InventoryService.leiturasPosicao(); }, montar: inventario_ },
+    pastos: deReportSources_('pastos'),
+    movimentacoes: deReportSources_('movimentacoes'),
+    historico: deReportSources_('historico'),
+    nascimentos: deReportSources_('nascimentos'),
+    compras: deReportSources_('compras'),
+    vendas: deReportSources_('vendas'),
+    pesagens: deReportSources_('pesagens'),
+    desempenho: deReportSources_('desempenho'),
   };
 
   /**
@@ -210,10 +223,52 @@ var ReportService = (function () {
   }
 
   // ------------------------------------------------------------------ resposta ----
-  /** O aviso do relatório que não tem dado na data ou no período (antes do marco zero, ou sem ele). */
+  /** O aviso do relatório que não tem dado na data ou no período (antes do marco zero, ou sem ele; sem o animal escolhido). */
   function avisoDoMotivo_(L, motivo) {
     if (motivo === 'ANTERIOR_AO_MARCO_ZERO') return { codigo: motivo, mensagem: 'A data pedida é anterior ao marco zero (' + Timeline.dataBr(L.marcoZero) + '): o sistema não tem o rebanho desse dia.' };
+    if (motivo === 'ESCOLHA_O_ANIMAL') return { codigo: motivo, mensagem: 'Escolha o animal no filtro para ver o histórico dele.' };
     return { codigo: motivo, mensagem: 'O rebanho inicial (marco zero) ainda não foi registrado: não há dado para este relatório.' };
+  }
+  /**
+   * Um total de TODAS as linhas: o que a fonte deu (a função de domínio) ou, sem ele, a regra do catálogo sobre as linhas
+   * (ReportCatalog.calcularTotal: a regra única de arredondamento). Com o motivo do relatório (antes do marco zero, sem o animal),
+   * vazio com ele. O total marcado `estimavel` é estimado quando alguma linha é. FONTE que a fonte não deu é erro de programação.
+   */
+  function totalDe_(L, t, r, linhas) {
+    if (r.motivo) return indicador_(null, r.motivo, 0);
+    if (r.totais && r.totais[t.id]) return r.totais[t.id];
+    var v = ReportCatalog.calcularTotal(t, linhas, L.params);
+    if (!v) throw Validation.erro('INTERNAL', 'O relatório não trouxe o total "' + t.rotulo + '" da fonte.');
+    v.estimado = t.estimavel === true && v.valor !== null && linhas.some(function (l) { return l.estimado === true; });
+    return v;
+  }
+  /**
+   * Os subtotais por grupo de linhas (o valor da coluna `subtotais.por`, na ordem da primeira linha de cada grupo), pela regra do
+   * catálogo de cada total sobre as linhas do grupo (o subtotal nunca é da fonte). → {por, rotulo, grupos: [{valor, n_linhas,
+   * totais: [{id, valor, motivo, n, estimado}]}]}.
+   */
+  function subtotais_(L, def, r) {
+    var ordem = [];
+    var porValor = {};
+    r.linhas.forEach(function (l) {
+      var v = l.valores[def.subtotais.por];
+      var k = v === null || v === undefined ? '\u0000' : String(v);
+      if (!porValor[k]) { porValor[k] = { valor: v === undefined ? null : v, linhas: [] }; ordem.push(k); }
+      porValor[k].linhas.push(l);
+    });
+    return {
+      por: def.subtotais.por, rotulo: def.subtotais.rotulo,
+      grupos: ordem.map(function (k) {
+        var g = porValor[k];
+        return {
+          valor: g.valor, n_linhas: g.linhas.length,
+          totais: def.totais.map(function (t) {
+            var v = totalDe_(L, t, { motivo: r.motivo, totais: null }, g.linhas);
+            return { id: t.id, valor: v.valor, motivo: v.valor === null ? v.motivo || 'DADOS_INSUFICIENTES' : null, n: typeof v.n === 'number' ? v.n : null, estimado: v.estimado === true };
+          }),
+        };
+      }),
+    };
   }
   /**
    * A resposta de `relatorio.obter`: a página pedida das linhas (na ordem estável da fonte), os totais de TODAS as linhas (os
@@ -228,9 +283,11 @@ var ReportService = (function () {
     var inicio = (pedido.pagina - 1) * pedido.tamanho;
     var linhas = r.linhas.slice(inicio, inicio + pedido.tamanho);
     var totais = def.totais.map(function (t) {
-      var v = r.totais[t.id] || indicador_(null, 'DADOS_INSUFICIENTES', 0);
+      var v = totalDe_(L, t, r, r.linhas);
       var o = { id: t.id, rotulo: t.rotulo, tipo: t.tipo, casas: t.casas, regra: t.regra, valor: v.valor, motivo: v.valor === null ? v.motivo || 'DADOS_INSUFICIENTES' : null, n: typeof v.n === 'number' ? v.n : null, estimado: v.estimado === true };
-      if (t.regra === 'SOMA') o.coluna = t.coluna;
+      if (t.regra === 'SOMA' || t.regra === 'MEDIA') o.coluna = t.coluna;
+      if (t.se) o.se = { coluna: t.se.coluna, valor: t.se.valor };
+      if (t.regra === 'FONTE') o.explicacao = t.explicacao;
       if (t.regra === 'RAZAO') {
         var dv = L.params[t.divisor.parametro];
         o.numerador = t.numerador;
@@ -238,16 +295,18 @@ var ReportService = (function () {
       }
       return o;
     });
+    var subtotais = def.subtotais ? subtotais_(L, def, r) : null;
     var avisos = (r.motivo ? [avisoDoMotivo_(L, r.motivo)] : []).concat(f.avisos, r.avisos);
     var usados = {};
     if (r.motivo) usados[r.motivo] = true;
     totais.forEach(function (t) { if (t.motivo) usados[t.motivo] = true; });
+    (subtotais ? subtotais.grupos : []).forEach(function (g) { g.totais.forEach(function (t) { if (t.motivo) usados[t.motivo] = true; }); });
     linhas.forEach(function (l) { Object.keys(l.motivos).forEach(function (k) { usados[l.motivos[k]] = true; }); });
     var motivos = {};
     Object.keys(usados).sort().forEach(function (k) { motivos[k] = ReportCatalog.MOTIVOS[k] || k; });
     return {
       id: def.id, numero: def.numero, titulo: def.titulo, descricao: def.descricao, linha: def.linha, ordem: def.ordem, agrupamento: def.agrupamento,
-      colunas: def.colunas, linhas: linhas, totais: totais,
+      colunas: def.colunas, linhas: linhas, totais: totais, subtotais: subtotais,
       n_linhas: n, pagina: pedido.pagina, tamanho: pedido.tamanho, n_paginas: nPaginas,
       filtros: f.aplicados, avisos: avisos, motivo: r.motivo || null, motivos: motivos,
       geradoEm: tx.agora, gerado_em_local: Utils.instanteNoFuso(tx.agora, tx.ctx.fuso), fuso: tx.ctx.fuso,

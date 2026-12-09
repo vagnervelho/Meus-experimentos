@@ -312,6 +312,8 @@ var DashboardService = (function () {
   function obter(tx, dados) {
     var d = dados || {};
     var L = AnimalService.leitor(tx);
+    // A presença de cada fim de mês é feita uma vez (o G1, o G9 e a posição em Df leem a mesma; InventoryService.presentes).
+    L.memoPresentes = {};
     var per = periodo_(L, d);
     var p = per.p;
     var f = InventoryService.lerFiltros(L, d);

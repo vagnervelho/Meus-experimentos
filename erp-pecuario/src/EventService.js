@@ -4441,26 +4441,21 @@ var EventService = (function () {
     return ctxEv.parametrosArroba;
   }
   function resumoVenda_(m, c, neg, tot, n, pa) {
-    var arroba = pa.arroba_kg || 15;
+    // Os preços médios pela regra única (FinancialService.precosMedios: a mesma do relatório 7, Vendas).
+    var pm = FinancialService.precosMedios({
+      valor: tot.receita, cabecas: n, peso_vivo_total: neg.peso_vivo_total, peso_carcaca_total: neg.peso_carcaca_total, base_peso: neg.base_peso,
+      rendimento_pct: neg.rendimento_pct, rendimento_tipo: neg.rendimento_tipo,
+    }, pa);
     var vivo = neg.peso_vivo_total;
-    var exatas = neg.peso_carcaca_total !== null ? neg.peso_carcaca_total / arroba
-      : neg.base_peso === 'VIVO' && vivo !== null && neg.rendimento_pct !== null ? vivo * neg.rendimento_pct / 100 / arroba : null;
-    var base = neg.peso_carcaca_total !== null ? 'CARCACA' : exatas !== null ? (neg.rendimento_tipo === 'NEGOCIADO' ? 'NEGOCIADA' : 'ESTIMADA') : null;
-    var equivalente = null;
-    var rend = pa.rendimento_padrao_pct;
-    if (exatas === null && vivo !== null && typeof rend === 'number' && rend > 0) {
-      var eq = vivo * rend / 100 / arroba;
-      equivalente = { rendimento_pct: rend, arrobas: Utils.arredondar(eq, 2), preco_arroba: Math.round(tot.receita / eq), base: 'ESTIMADA' };
-    }
     return {
       finalidade: c.finalidade, modalidade: c.modalidade, base_peso: neg.base_peso, criterio: neg.criterio, base_estimada: neg.estimado,
       valor_bruto: tot.valor_bruto, desconto_comercial: tot.desconto_comercial, receita: tot.receita, frete: tot.frete, comissao: tot.comissao,
       outras_deducoes: tot.outras_deducoes, deducoes: tot.deducoes, retidas: tot.retidas, resultado_negociacao: tot.resultado_negociacao,
       deposito_esperado: tot.deposito_esperado, conferencia: neg.conferencia, desvio_pct: neg.desvio_pct, peso_vivo_total: vivo,
       peso_carcaca_total: neg.peso_carcaca_total, rendimento_pct: neg.rendimento_pct, rendimento_tipo: neg.rendimento_tipo,
-      arrobas: exatas === null ? null : Utils.arredondar(exatas, 2), arroba_base: base, preco_unitario: neg.preco_unitario, unidade_preco: neg.unidade_preco,
-      preco_medio_cabeca: Math.round(tot.receita / n), preco_medio_kg: vivo ? Math.round(tot.receita / vivo) : null,
-      preco_medio_arroba: exatas ? Math.round(tot.receita / exatas) : null, equivalente_arroba: equivalente,
+      arrobas: pm.arrobas, arroba_base: pm.arroba_base, preco_unitario: neg.preco_unitario, unidade_preco: neg.unidade_preco,
+      preco_medio_cabeca: pm.preco_medio_cabeca, preco_medio_kg: pm.preco_medio_kg,
+      preco_medio_arroba: pm.preco_medio_arroba, equivalente_arroba: pm.equivalente_arroba,
     };
   }
 
@@ -5059,6 +5054,16 @@ var EventService = (function () {
    * Totais de uma venda gravada (FinancialService.totaisVenda sobre a linha de VENDAS e os lançamentos de dedução do
    * evento, com o tipo de cada um pelo papel e a retenção pelo lançamento); null fora da venda.
    */
+  /**
+   * Os totais da venda gravada (o evento que vale), pelas mesmas funções do detalhe do evento (`papeisGravados_`,
+   * `totaisDaVendaGravada_`, FinancialService.totaisVenda): a fonte do relatório 7, Vendas (CONTRATOS, seção 72). repo: o
+   * repositório da leitura (as linhas vigentes). null quando o evento não tem a linha de VENDAS.
+   */
+  function totaisDaVenda(repo, ev) {
+    var fins = repo.por('FINANCEIRO', 'event_id', ev.event_id);
+    var papeis = papeisGravados_({ repo: repo }, ev, fins);
+    return totaisDaVendaGravada_({ VENDAS: repo.por('VENDAS', 'event_id', ev.event_id), FINANCEIRO: fins }, papeis);
+  }
   function totaisDaVendaGravada_(detalhes, papeis) {
     var vd = (detalhes.VENDAS || [])[0];
     if (!vd) return null;
@@ -5263,6 +5268,7 @@ var EventService = (function () {
     simular: simular,
     consultaListar: consultaListar,
     consultaObter: consultaObter,
+    totaisDaVenda: totaisDaVenda,
     listar: listar,
     obter: obter,
     classificarCategoria: classificarCategoria,
