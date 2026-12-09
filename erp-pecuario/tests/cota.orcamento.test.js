@@ -44,6 +44,9 @@ const ORCAMENTO = {
   'consulta sanidade.agenda': [2, 0, 0, 0],
   'consulta sistema.estado': [1, 0, 7, 0],
   'consulta operacao.status': [2, 0, 0, 0],
+  // Base da Fase 5 (CONTRATOS, seção 71): a consulta dos relatórios lê cada aba uma vez, num lote só; o catálogo não abre a planilha.
+  'consulta relatorio.obter': [2, 0, 0, 0],
+  'consulta relatorio.catalogo': [0, 0, 0, 0],
 };
 const NOMES = ['leituras da Sheets API', 'gravações da Sheets API', 'leituras do Drive', 'gravações do Drive'];
 
@@ -105,7 +108,8 @@ function medirCenario() {
   [
     ['sistema.bootstrap', {}], ['dashboard.obter', {}], ['animal.listar', {}], ['pasto.listar', {}], ['pasto.painel', { pasture_id: pa }], ['evento.listar', {}],
     ['financeiro.lancamentos', {}], ['financeiro.titulos', {}], ['financeiro.fluxoCaixa', {}], ['alerta.listar', {}], ['sanidade.agenda', {}],
-    ['sistema.estado', {}], ['operacao.status', { chave: 'orc-entrada' }],
+    ['sistema.estado', {}], ['operacao.status', { chave: 'orc-entrada' }], ['relatorio.obter', { id: 'inventario', filtros: { pasture_id: pb } }],
+    ['relatorio.catalogo', {}],
   ].forEach(([rota, dados]) => {
     const r = api('consulta ' + rota, rota, dados);
     assert.equal(r.ok, true, rota + ': ' + JSON.stringify(r.error));

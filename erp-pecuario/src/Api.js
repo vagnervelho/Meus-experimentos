@@ -70,8 +70,9 @@ var Api = (function () {
   function manutencao_(fn) {
     return { tipo: 'MANUTENCAO', fase: 1, chave: false, executar: fn };
   }
-  function futura_(fase, modulo) {
-    return { tipo: 'FUTURA', fase: fase, modulo: modulo, chave: false, executar: null };
+  /** Rota do desenho ainda não entregue: NOT_FOUND com a mensagem do módulo e da fase, ou a `mensagem` dada (a etapa que falta). */
+  function futura_(fase, modulo, mensagem) {
+    return { tipo: 'FUTURA', fase: fase, modulo: modulo, chave: false, executar: null, mensagem: mensagem || null };
   }
   /** Consulta que não abre a planilha-banco (a tela sob demanda): sem contexto e sem versão dos dados no envelope. */
   function semBanco_(fn) {
@@ -172,8 +173,13 @@ var Api = (function () {
     'peso.desempenho': consulta_(function (ctx, p) { return WeightService.desempenho(ctx, p.dados); }),
     'dashboard.obter': consulta_(function (ctx, p) { return InventoryService.visaoGeral(ctx, p.dados); }),
     'alerta.listar': consulta_(function (ctx) { return InventoryService.listarAlertas(ctx, Maintenance.estado(ctx).alertas_estado); }),
-    'relatorio.obter': futura_(5, 'Relatórios'),
-    'relatorio.exportar': futura_(5, 'Relatórios'),
+    // Fase 5, base (CONTRATOS, seção 71): a consulta única dos relatórios (a página pedida, os totais de todas as linhas, os
+    // filtros aplicados e os avisos) e o catálogo declarativo, que não abre a planilha. A exportação no servidor (PDF, a
+    // planilha no Drive) é de uma etapa seguinte da Fase 5: até lá, o CSV é montado no aparelho com as linhas de
+    // relatorio.obter, e relatorio.exportar responde NOT_FOUND.
+    'relatorio.obter': consulta_(function (ctx, p) { return ReportService.obter(ctx, p.dados); }),
+    'relatorio.catalogo': semBanco_(function () { return semDados_(ReportCatalog.serializar()); }),
+    'relatorio.exportar': futura_(5, 'Relatórios', 'A exportação de relatórios pelo servidor (PDF e planilha no Drive) ainda não foi entregue. Por enquanto, use o botão "Baixar CSV" na tela do relatório.'),
     // Importação (as chaves de importarBloco, concluir e desfazer são derivadas do import_id pelo ImportService)
     'importacao.criar': comando_(function (ctx, p) { return ImportService.criar(ctx, p); }),
     'importacao.validarBloco': comando_(function (ctx, p) { return ImportService.validarBloco(ctx, p); }),
@@ -369,7 +375,7 @@ var Api = (function () {
       rota = p.rota;
       var def = Object.prototype.hasOwnProperty.call(ROTAS, p.rota) ? ROTAS[p.rota] : null;
       if (!def) throw Validation.erro('NOT_FOUND', 'Função desconhecida: "' + p.rota + '". Recarregue a página; se continuar, a versão do app pode estar desatualizada.');
-      if (def.tipo === 'FUTURA') throw Validation.erro('NOT_FOUND', 'Esta função faz parte do módulo ' + def.modulo + ', que chega na fase ' + def.fase + ' e ainda não foi entregue.');
+      if (def.tipo === 'FUTURA') throw Validation.erro('NOT_FOUND', def.mensagem || 'Esta função faz parte do módulo ' + def.modulo + ', que chega na fase ' + def.fase + ' e ainda não foi entregue.');
       if (def.chave && vazio_(p.idempotencyKey)) throw validacao_('Pedido de gravação sem chave de idempotência. Recarregue o formulário e tente de novo.', 'idempotencyKey');
       var pedido = { idempotencyKey: p.idempotencyKey, dados: p.dados, avisosAceitos: p.avisosAceitos, dataVersionEsperada: p.dataVersionEsperada };
       var info = { usuario: usuario, ambiente: p.ambiente, props: props };

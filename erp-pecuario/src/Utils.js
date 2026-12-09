@@ -140,6 +140,30 @@ var Utils = (function () {
     while (ano.length < 4) ano = '0' + ano;
     return ano + '-' + p.month + '-' + p.day;
   }
+  /**
+   * Um instante no relógio de parede do fuso IANA informado, como o pecuarista lê: dd/MM/yyyy HH:mm (o cabeçalho
+   * "dados de dd/mm hh:mm" dos relatórios; CONTRATOS, seção 71). `instanteNoFuso('2026-11-14T01:30:00.000Z',
+   * 'America/Porto_Velho')` = '13/11/2026 21:30'.
+   */
+  function instanteNoFuso(instante, fuso) {
+    var ms = instanteMs_(instante);
+    if (typeof fuso !== 'string' || fuso === '') throw falha_('CONFIG', 'Fuso horário não informado. Confira a configuração "fuso".');
+    var k = 'hm|' + fuso;
+    var f = formatadores[k];
+    if (!f) {
+      try {
+        f = new Intl.DateTimeFormat('en-US', { timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      } catch (e) {
+        throw falha_('CONFIG', 'Fuso horário desconhecido: "' + fuso + '". Use um nome como America/Porto_Velho.');
+      }
+      formatadores[k] = f;
+    }
+    var p = {};
+    f.formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = x.value; });
+    var ano = String(p.year);
+    while (ano.length < 4) ano = '0' + ano;
+    return p.day + '/' + p.month + '/' + ano + ' ' + p.hour + ':' + p.minute;
+  }
   /** true se `data` está em [inicio, fim], limites inclusivos; limite vazio = aberto. */
   function dentroDoIntervalo(data, inicio, fim) {
     exigirData_(data, 'dentroDoIntervalo');
@@ -471,6 +495,7 @@ var Utils = (function () {
     idadeMeses: idadeMeses,
     completaMeses: completaMeses,
     hoje: hoje,
+    instanteNoFuso: instanteNoFuso,
     instanteValido: instanteValido,
     instanteIso: instanteIso,
     dentroDoIntervalo: dentroDoIntervalo,

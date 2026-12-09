@@ -26,6 +26,7 @@
 const assert = require('node:assert/strict');
 const { createGas } = require('./harness');
 const O = require('./apoio-oraculos');
+const R = require('./apoio-relatorios');
 
 const D0 = '2026-01-01';
 const HOJE = '2026-11-13';
@@ -5008,6 +5009,9 @@ const CADASTROS_TEMPO = {
   // Fase 4, E4.6: o patrimônio lê as regras e o peso de referência das categorias, os pastos, o nome das contas e os parâmetros do
   // peso, da validade do valor manual, do rendimento e da arroba como estão hoje, e os preços com início até D (a tabela só cresce).
   pat: ['cat', 'pasto', 'precos', 'contas', P_INV.concat(['patrimonio_valor_manual_validade_dias', 'rendimento_carcaca_padrao_pct', 'arroba_kg'])],
+  // Fase 5, base (CONTRATOS, seção 71): o Inventário atual lê o nome e o peso de referência das categorias, o nome dos pastos e
+  // da propriedade e os parâmetros do peso e da UA como estão hoje; o nome do animal entra pela impressão do animal (cadastro).
+  rel: ['cat', 'pasto', P_INV],
 };
 /** Índices do estado para as impressões digitais (uma vez por estado). */
 function indiceTempo(S) {
@@ -5325,6 +5329,26 @@ function bateriaTempo(sis, T, opcoes) {
   if (o.grupos && quer('per')) {
     const r = chamar('financeiro.periodos', {});
     add('per', 'per', r && r.recusa ? r : sem(r, ['historico']));
+  }
+  // 14. Fase 5, base (CONTRATOS, seção 71): os relatórios do catálogo em D — os totais e o resto da resposta (sem a hora da
+  // leitura, a versão dos dados e a legenda dos motivos, que depende dos nomes) e a linha de cada animal (o Inventário atual, com
+  // o filtro de sexo e o de um pasto: as linhas e os totais do recorte). Todas as páginas, no tamanho máximo.
+  if (quer('rel')) {
+    const inteiro = (filtros) => {
+      const pags = [];
+      for (let p = 1; !pags.length || p <= pags[0].n_paginas; p++) {
+        const r = chamar('relatorio.obter', { id: 'inventario', filtros, pagina: p, tamanho: 1000 });
+        if (!r || r.recusa) return r;
+        pags.push(r);
+      }
+      return Object.assign({}, pags[0], { linhas: pags.flatMap((x) => x.linhas) });
+    };
+    [['rel', {}], ['rel:F', { sexo: 'F' }], ['rel:P', T.pastos.length ? { pasture_id: T.pastos[0] } : null]].forEach(([chave, f]) => {
+      if (!f) return;
+      const r = inteiro(dd('data', f));
+      add('rel', chave, !r || r.recusa ? r : sem(r, ['linhas', 'geradoEm', 'gerado_em_local', 'dataVersion', 'motivos']));
+      if (chave === 'rel') porAnimal('rel', 'rel', r && !r.recusa ? r.linhas.map((l) => ({ animal_id: l.chave, valores: l.valores, motivos: l.motivos })) : null);
+    });
   }
   // 9. A ficha de quem saiu do rebanho: os cálculos dela são da data da saída (as listas de hoje ficam fora: as crias, os
   // eventos, a genealogia, os anexos, o financeiro, o touro dos registros das fêmeas).
@@ -5853,7 +5877,7 @@ function soContagemPosterior(r) {
   return !!r.error && r.error.code === 'CONFLICT' && det.length > 0 && det.every((d) => d.codigo === 'CONTAGEM_POSTERIOR');
 }
 /** As consultas da bateria da viagem no tempo em D (sem a lista dos lançamentos, conferida à parte pela lista dos que valem). */
-const GRUPOS_B4 = new Set(['pos', 'posA', 'eleg', 'pasto', 'pastos', 'painel', 'perm', 'agenda', 'ind', 'mat', 'matE', 'desemp', 'dash', 'ficha', 'conc', 'res', 'custo', 'custoP', 'alert', 'per', 'pat', 'fluxo', 'tit']);
+const GRUPOS_B4 = new Set(['pos', 'posA', 'eleg', 'pasto', 'pastos', 'painel', 'perm', 'agenda', 'ind', 'mat', 'matE', 'desemp', 'dash', 'ficha', 'conc', 'res', 'custo', 'custoP', 'alert', 'per', 'pat', 'fluxo', 'tit', 'rel']);
 function bateriaCorrecao(sis, S, D) {
   const vivos = Array.from(S.animais.values()).filter((a) => a.situacao_cadastral !== 'EXTERNO').sort((a, b) => cmp(a.codigo_interno || '', b.codigo_interno || ''));
   const T = {
@@ -6711,6 +6735,9 @@ function executar(sis, k, cmd, antesT, opcoes) {
   // Fuzz das Fases 1 a 4, passada 3 (CONTRATOS, seção 63): o fluxo de caixa, os títulos e o saldo observado numa data passada, e o
   // custeio não alocado e o demonstrativo nela, pelo modelo das linhas cruas.
   if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoCaixaNaData(sis, S, k), ...oraculoNaoAlocadoNaData(sis, S, k));
+  // Fase 5, base (CONTRATOS, seção 71): os relatórios do catálogo hoje e numa data dos fatos, pelos oráculos de apoio-relatorios
+  // e, no Inventário atual, contra o replay independente e a posição do rebanho.
+  if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoRelatorios(sis, S, k));
   if (numAntes && gravou && r.ok) falhas.push(...compararNumerica(sis, cmd, numAntes));
   if (fechadoAntes && gravou && r.ok && pedidos.indexOf('PERIODO_BLOQUEADO') < 0 && (S.config.get('fin_bloqueio_ate') || null) === fechadoAntes.ate) {
     const depois = retratoDoFechado(sis, S, cmd.relogio || HOJE);
@@ -10436,6 +10463,83 @@ function oraculoNaoAlocadoNaData(sis, S, k) {
   });
   if (rr.data.custeio_nao_alocado.total !== na) out.push(falha('CUSTOS_D:NAO_ALOCADO_MODELO', 'o custeio não alocado de ' + de + ' a ' + D + ' pedido em D é ' + rr.data.custeio_nao_alocado.total + ' e o modelo (o que o rateio que valia em D não alocou) dá ' + na));
   else contar('custos em D: não alocado conferido com o modelo');
+  return out;
+}
+
+/**
+ * Fase 5, base (CONTRATOS, seção 71): os relatórios do catálogo (relatorio.catalogo) hoje e numa data dos fatos, depois de todo
+ * passo que gravou, com os oráculos de tests/apoio-relatorios.js: os totais = a conta das linhas de todas as páginas pela regra de
+ * cada total (sem zero inventado); as páginas de outro tamanho, juntas, = a consulta inteira (mesmas linhas, mesma ordem, os mesmos
+ * totais em toda página); a consulta não grava (nenhuma escrita, a versão dos dados igual) e cada página custa no máximo 2
+ * leituras da Sheets API, com cada aba lida no máximo uma vez. No Inventário atual, também: as linhas = os animais no rebanho ao
+ * fim do dia pelo replay independente (`presenca`), cada um no pasto do replay, e os totais (cabeças, peso vivo, UA) = os da
+ * posição do rebanho na mesma data (inventario.posicao: o número tem uma fonte só).
+ */
+function oraculoRelatorios(sis, S, k) {
+  if (!S.marco || S.marco > HOJE) return [];
+  const out = [];
+  const ruim = (cod, msg) => { if (out.length < 4) out.push(falha('RELATORIO:' + cod, msg)); };
+  const cat = sis.api('relatorio.catalogo', {});
+  if (!cat.ok) return [falha('RELATORIO:CATALOGO', 'o catálogo foi recusado: ' + JSON.stringify(cat.error).slice(0, 400))];
+  const max = cat.data.tamanho.maximo;
+  const datas = [HOJE];
+  const Dp = dataDoCustoPassado(sis, S, k);
+  if (Dp && Dp !== HOJE) datas.push(Dp);
+  const escritas0 = sis.gas.falhas.escritas();
+  const dv0 = sis.versao();
+  cat.data.relatorios.forEach((def) => {
+    datas.forEach((D, iD) => {
+      if (D !== HOJE && !def.datado) return;
+      const filtros = def.datado === 'D' ? { data: D } : def.datado === 'P' ? { data_fim: D } : {};
+      const rot = def.id + ' em ' + D;
+      const paginas = [];
+      for (let p = 1; !paginas.length || p <= paginas[0].n_paginas; p++) {
+        const m = sis.gas.requisicoes.medir(() => sis.api('relatorio.obter', { id: def.id, filtros, pagina: p, tamanho: max }));
+        if (!m.valor.ok) { ruim('RECUSA', rot + ', página ' + p + ': ' + m.valor.error.code + ' ' + m.valor.error.message); return; }
+        paginas.push(m.valor.data);
+        const repetidas = Object.keys(m.porAba).filter((a) => m.porAba[a] > 1);
+        if (m.leituras > 2 || m.gravacoes || m.drive.gravacoes || repetidas.length) ruim('COTA', rot + ', página ' + p + ': ' + m.leituras + ' leitura(s), ' + m.gravacoes + ' gravação(ões); abas lidas mais de uma vez: ' + repetidas.join(', '));
+      }
+      const primeira = paginas[0];
+      const linhas = paginas.flatMap((x) => x.linhas);
+      R.oraculoTotais(primeira, linhas).forEach((x) => ruim('TOTAIS', rot + ': ' + x));
+      paginas.forEach((x, i) => { if (JSON.stringify(x.totais) !== JSON.stringify(primeira.totais) || x.n_linhas !== primeira.n_linhas || x.pagina !== i + 1) ruim('PAGINAS', rot + ': a página ' + (i + 1) + ' trouxe outros totais ou outro número de linhas'); });
+      // As páginas de outro tamanho (2 a 4 páginas), num dos dois dias, pela vez do passo.
+      if (iD === k % datas.length && linhas.length > 1) {
+        const t = Math.max(1, Math.ceil(linhas.length / (2 + (k % 3))));
+        const juntas = [];
+        let nP = 1;
+        for (let p = 1; p <= nP; p++) {
+          const r = sis.api('relatorio.obter', { id: def.id, filtros, pagina: p, tamanho: t });
+          if (!r.ok) { ruim('RECUSA', rot + ', página ' + p + ' de ' + t + ': ' + r.error.code); return; }
+          nP = r.data.n_paginas;
+          if (JSON.stringify(r.data.totais) !== JSON.stringify(primeira.totais)) ruim('PAGINAS', rot + ': os totais da página ' + p + ' de ' + t + ' linhas não são os da consulta inteira');
+          juntas.push(...r.data.linhas);
+        }
+        if (JSON.stringify(juntas) !== JSON.stringify(linhas)) ruim('PAGINAS', rot + ': as páginas de ' + t + ' linha(s), juntas, não dão as linhas da consulta inteira na mesma ordem (' + juntas.length + ' × ' + linhas.length + ')');
+        else contar('relatórios: paginação conferida');
+      }
+      if (def.id === 'inventario') {
+        const esperado = [];
+        S.animais.forEach((a, id) => {
+          if (a.situacao_cadastral === 'EXTERNO') return;
+          const pr = presenca(S, id, D);
+          if (pr.fim) esperado.push(id + '@' + ((S.t.PASTOS.find((x) => x.pasture_id === pr.pasto) || {}).nome || '-'));
+        });
+        const obtido = linhas.map((l) => l.chave + '@' + (l.valores.pasto || '-'));
+        if (JSON.stringify(obtido.slice().sort()) !== JSON.stringify(esperado.sort())) ruim('INVENTARIO_REPLAY', rot + ': o relatório tem ' + obtido.length + ' linha(s) e o replay ' + esperado.length + ' animal(is) no rebanho (' + JSON.stringify(obtido.filter((x) => esperado.indexOf(x) < 0).concat(['×'], esperado.filter((x) => obtido.indexOf(x) < 0))).slice(0, 300) + ')');
+        const codigos = linhas.map((l) => l.valores.codigo);
+        if (JSON.stringify(codigos) !== JSON.stringify(codigos.slice().sort())) ruim('ORDEM', rot + ': as linhas não estão na ordem do código do animal');
+        const pos = sis.api('inventario.posicao', { data: D });
+        const tot = Object.fromEntries(primeira.totais.map((x) => [x.id, x.valor]));
+        if (!pos.ok) ruim('POSICAO', rot + ': a posição foi recusada: ' + pos.error.code);
+        else if (tot.cabecas !== pos.data.cabecas || tot.peso_kg !== pos.data.peso_vivo_total.valor || tot.ua !== pos.data.ua.valor) ruim('UMA_FONTE', rot + ': os totais do relatório ' + JSON.stringify(tot) + ' × a posição do rebanho ' + JSON.stringify([pos.data.cabecas, pos.data.peso_vivo_total.valor, pos.data.ua.valor]));
+        else contar('relatórios: inventário × replay e × posição do rebanho' + (D === HOJE ? ' (hoje)' : ' (data passada)'));
+      }
+      contar('relatórios: ' + def.id + ' conferido');
+    });
+  });
+  if (sis.gas.falhas.escritas() !== escritas0 || sis.versao() !== dv0) ruim('PUREZA', 'a consulta dos relatórios gravou na planilha (' + (sis.gas.falhas.escritas() - escritas0) + ' escrita(s); versão dos dados ' + dv0 + ' → ' + sis.versao() + ')');
   return out;
 }
 

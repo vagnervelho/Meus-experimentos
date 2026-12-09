@@ -78,11 +78,12 @@ test('sistema.tela: tela fora da lista → VALIDATION (nome); módulo da Fase 5 
     assert.equal(r.data.conteudo, s.G.Api.compactar(ler(nome + '.html')));
     for (const x of rotas) assert.match(r.data.conteudo, new RegExp("Telas\\.registrar\\('" + x.replace(/\//g, '\\/') + "'"), nome + ' ' + x);
   }
-  for (const [nome, modulo, fase] of [['Reports', 'Relatórios', 5]]) {
-    const r = chamar(s, { rota: 'sistema.tela', dados: { nome } });
-    assert.equal(r.error.code, 'NOT_FOUND', nome);
-    assert.equal(r.error.message, 'Esta tela faz parte do módulo ' + modulo + ', que chega na fase ' + fase + ' e ainda não foi entregue.');
-  }
+  // Base da Fase 5 (CONTRATOS, seção 71; expectativa mudada de propósito: era NOT_FOUND de fase futura): os Relatórios entregues
+  // sob demanda, com a lista e a tela de cada relatório do catálogo.
+  const rel = chamar(s, { rota: 'sistema.tela', dados: { nome: 'Reports' } });
+  assert.deepEqual([rel.ok, rel.data && rel.data.modulo], [true, 'RELATORIOS'], JSON.stringify(rel.error));
+  assert.equal(rel.data.conteudo, s.G.Api.compactar(ler('Reports.html')));
+  for (const x of ['relatorios', 'relatorios/:id']) assert.match(rel.data.conteudo, new RegExp("Telas\\.registrar\\('" + x.replace(/\//g, '\\/') + "'"), 'Reports ' + x);
   // O módulo entregue cujo arquivo não foi enviado ao Apps Script (cópia manual incompleta): a causa vai ao log.
   const original = s.G.HtmlService.createHtmlOutputFromFile;
   s.G.HtmlService.createHtmlOutputFromFile = (n) => { if (n === 'Import') throw new Error('No HTML file named Import was found.'); return original(n); };
@@ -101,7 +102,9 @@ test('página inicial: sem as telas sob demanda, com o carregador (Modulos), den
   const paginas = UI.lerPaginas(SRC);
   const m = UI.conferirModulos(paginas, html);
   assert.deepEqual(m.problemas, []);
-  assert.deepEqual(m.modulos.map((x) => [x.nome, x.entregue]).sort(), [['Events', true], ['Financial', true], ['Health', true], ['Import', true], ['Reproduction', true], ['Settings', true], ['Weights', true]]);
+  // Base da Fase 5 (expectativa mudada de propósito): os Relatórios entram na lista dos módulos sob demanda entregues.
+  assert.deepEqual(m.modulos.map((x) => [x.nome, x.entregue]).sort(), [['Events', true], ['Financial', true], ['Health', true], ['Import', true], ['Reports', true], ['Reproduction', true], ['Settings', true], ['Weights', true]]);
+  assert.doesNotMatch(html, /var TelaRelatorios =/, 'os relatórios não vêm na página inicial');
   // Folga da etapa BASE da Fase 4: a página inicial era de ~428 KB; com os Eventos e as Configurações sob demanda, fica até
   // 380 KB (a meta da etapa), para as telas da Fase 4 que precisam da abertura não estourarem o orçamento de 450 KB.
   assert.ok(kb <= 380 * 1024, 'página inicial acima da meta de 380 KB: ' + Math.round(kb / 1024) + ' KB');
@@ -156,7 +159,8 @@ test('catálogo de módulos × arquivos × Index: toda tela de módulo existe; s
     const x = b.data.modulos.find((m) => m.id === id);
     assert.deepEqual([x.tela, x.sob_demanda, x.rotas], [tela, true, rotas], id + ' vai ao menu, sob demanda');
   }
-  assert.equal(b.data.modulos.some((m) => m.id === 'RELATORIOS'), false, 'módulo da Fase 5 sem tela não vai ao menu');
+  const rel = b.data.modulos.find((m) => m.id === 'RELATORIOS');
+  assert.deepEqual([rel.tela, rel.sob_demanda, rel.rotas], ['Reports', true, ['relatorios']], 'os relatórios (base da Fase 5) vão ao menu, sob demanda (expectativa mudada de propósito: o módulo sem tela ficava fora)');
 });
 
 test('cliente: a importação, as pesagens e a sanidade injetadas pela rota (como o menu as abre) registram as rotas delas; o include se separa em estilos e scripts', () => {

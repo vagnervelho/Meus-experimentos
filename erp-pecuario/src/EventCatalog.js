@@ -14,7 +14,7 @@
  * nenhum campo dele aparece (Fase 4, E4.3: o rateio).
  */
 var EventCatalog = (function () {
-  var FASE_ATUAL = 4;
+  var FASE_ATUAL = 5;
   var TIPOS_CAMPO = ['texto', 'inteiro', 'decimal', 'dinheiro', 'data', 'lista', 'bool', 'anexo'];
   var PESO_MAX_KG = 2000;
 
@@ -38,7 +38,7 @@ var EventCatalog = (function () {
     { id: 'SANIDADE', rotulo: 'Sanidade', ordem: 6, fase: 3, menu: true, tela: 'Health', sob_demanda: true, rotas: ['sanidade'] },
     { id: 'REPRODUCAO', rotulo: 'Reprodução', ordem: 7, fase: 3, menu: true, tela: 'Reproduction', sob_demanda: true, rotas: ['reproducao'] },
     { id: 'FINANCEIRO', rotulo: 'Financeiro', ordem: 8, fase: 4, menu: true, tela: 'Financial', sob_demanda: true, rotas: ['financeiro'] },
-    { id: 'RELATORIOS', rotulo: 'Relatórios', ordem: 9, fase: 5, menu: true },
+    { id: 'RELATORIOS', rotulo: 'Relatórios', ordem: 9, fase: 5, menu: true, tela: 'Reports', sob_demanda: true, rotas: ['relatorios'] },
     { id: 'CONFIGURACOES', rotulo: 'Configurações', ordem: 10, fase: 1, menu: true, tela: 'Settings', sob_demanda: true, rotas: ['config'] },
     { id: 'IMPORTACAO', rotulo: 'Importação', ordem: 11, fase: 1, menu: false, tela: 'Import', sob_demanda: true, rotas: ['importar'] },
   ];

@@ -435,8 +435,19 @@ function createGas(opts) {
     e.details = { code: codigo, message: msg };
     return e;
   }
-  /** Conta a requisição; com a cota ligada, recusa (lança 429/403 de cota) a que passaria do limite na janela. */
-  amb.requisicao = (servico, metodo, tipo) => {
+  /** As abas de uma lista de intervalos A1 ("'ANIMAIS'!A1:Z", "EVENTOS!A:A", "PASTOS"): o nome antes do "!", sem as aspas. */
+  const abasDe = (intervalos) => (intervalos || []).map((r) => {
+    const t = String(r);
+    const i = t.lastIndexOf('!');
+    const nome = i >= 0 ? t.slice(0, i) : t;
+    return /^'.*'$/.test(nome) ? nome.slice(1, -1).replace(/''/g, "'") : nome;
+  });
+  /**
+   * Conta a requisição; com a cota ligada, recusa (lança 429/403 de cota) a que passaria do limite na janela. `intervalos`:
+   * os intervalos A1 lidos (values.get e values.batchGet), para a conta de leituras por aba (CONTRATOS, seção 71: cada aba
+   * lida no máximo uma vez por consulta).
+   */
+  amb.requisicao = (servico, metodo, tipo, intervalos) => {
     const c = cota.ligada;
     if (c && c.latenciaMs && clock.fake) clock.now += c.latenciaMs;
     const t = agora();
@@ -451,15 +462,16 @@ function createGas(opts) {
       }
       cota.aceitas.push({ servico, metodo, tipo, t });
     }
-    requisicoes.push({ servico, metodo, tipo, t, exec: atual.id });
+    requisicoes.push({ servico, metodo, tipo, t, exec: atual.id, abas: abasDe(intervalos) });
   };
   function resumir(lista) {
-    const r = { leituras: 0, gravacoes: 0, drive: { leituras: 0, gravacoes: 0 }, porMetodo: {} };
+    const r = { leituras: 0, gravacoes: 0, drive: { leituras: 0, gravacoes: 0 }, porMetodo: {}, porAba: {} };
     lista.forEach((x) => {
       const alvo = x.servico === 'sheets' ? r : r.drive;
       if (x.tipo === 'leitura') alvo.leituras += 1; else alvo.gravacoes += 1;
       const k = x.servico + '.' + x.metodo;
       r.porMetodo[k] = (r.porMetodo[k] || 0) + 1;
+      if (x.servico === 'sheets' && x.tipo === 'leitura') (x.abas || []).forEach((a) => { r.porAba[a] = (r.porAba[a] || 0) + 1; });
     });
     return r;
   }
@@ -707,7 +719,8 @@ function createGas(opts) {
     /**
      * Medidor de requisições às APIs (Sheets e Drive avançados, REST do Drive). `leituras`/`gravacoes` são as da Sheets
      * API (as que têm o limite de 60 por minuto por usuário); as do Drive vêm à parte. `medir(fn)` roda fn e devolve
-     * {leituras, gravacoes, drive: {leituras, gravacoes}, porMetodo, valor} só do que fn fez.
+     * {leituras, gravacoes, drive: {leituras, gravacoes}, porMetodo, porAba (as leituras de valores de cada aba da Sheets
+     * API), valor} só do que fn fez.
      */
     requisicoes: {
       lista: () => requisicoes.map((r) => Object.assign({}, r)),

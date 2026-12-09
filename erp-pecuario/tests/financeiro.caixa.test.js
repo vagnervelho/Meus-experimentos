@@ -417,7 +417,7 @@ test('regra de tempo do fluxo e dos títulos: numa data passada, só os fatos at
   assert.equal(s.ok('financeiro.titulos', { data: D }).itens.length, 1);
 });
 
-test('rotas da Fase 4: as de E4.1 e E4.2 respondem (e, desde a E4.4 e a E4.5, o resultado e os custos; desde a E4.6, o preço e o patrimônio); os relatórios continuam de fase futura', () => {
+test('rotas da Fase 4: as de E4.1 e E4.2 respondem (e, desde a E4.4 e a E4.5, o resultado e os custos; desde a E4.6, o preço e o patrimônio); desde a base da Fase 5, relatorio.obter; a exportação dos relatórios continua de etapa futura', () => {
   const s = montar();
   assert.equal(s.api('financeiro.resultado', {}).ok, true);
   assert.equal(s.api('financeiro.custosAnimal', {}).ok, true);
@@ -425,11 +425,13 @@ test('rotas da Fase 4: as de E4.1 e E4.2 respondem (e, desde a E4.4 e a E4.5, o 
   assert.equal(s.api('financeiro.patrimonio', {}).ok, true);
   const preco = s.api('preco.salvar', {});
   assert.deepEqual([preco.ok, preco.error.code], [false, 'VALIDATION'], 'preco.salvar responde: sem os campos, a recusa diz o que falta');
-  ['relatorio.obter', 'relatorio.exportar'].forEach((rota) => {
-    const r = s.api(rota, {});
-    assert.equal(r.ok, false);
-    assert.equal(r.error.code, 'NOT_FOUND', rota);
-  });
+  // Base da Fase 5 (CONTRATOS, seção 71; expectativa mudada de propósito): relatorio.obter responde (sem o id, a recusa diz o
+  // que falta); a exportação pelo servidor continua de etapa futura.
+  const obter = s.api('relatorio.obter', {});
+  assert.deepEqual([obter.ok, obter.error.code], [false, 'VALIDATION']);
+  assert.equal(s.api('relatorio.obter', { id: 'inventario' }).ok, true);
+  const exp = s.api('relatorio.exportar', {});
+  assert.deepEqual([exp.ok, exp.error.code], [false, 'NOT_FOUND']);
   assert.equal(s.api('financeiro.titulos', {}).ok, true);
   assert.equal(s.api('financeiro.fluxoCaixa', {}).ok, true);
   assert.equal(s.api('parcela.baixar', { parcela_id: 'nao-existe', data_pagamento: '2026-03-01' }).error.code, 'NOT_FOUND');

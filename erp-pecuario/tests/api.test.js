@@ -70,10 +70,11 @@ test('roteador: rota desconhecida e rota de fase futura → NOT_FOUND; pedido ma
   const ops = s.tabela('OPERACOES').length;
   const nf = chamar(s, { rota: 'animal.apagar', dados: {} });
   assert.deepEqual([nf.error.code, /desconhecida/.test(nf.error.message)], ['NOT_FOUND', true]);
-  // Fase 4, E4.6 (CONTRATOS, seção 60): o preço de referência foi entregue; os relatórios continuam de fase futura.
-  const fut = chamar(s, { rota: 'relatorio.obter', dados: {} });
+  // Fase 4, E4.6 (CONTRATOS, seção 60): o preço de referência foi entregue. Fase 5, base (seção 71): relatorio.obter responde
+  // (expectativa mudada de propósito: era NOT_FOUND de fase futura); a exportação pelo servidor continua de etapa futura.
+  const fut = chamar(s, { rota: 'relatorio.exportar', dados: {} });
   assert.equal(fut.error.code, 'NOT_FOUND');
-  assert.match(fut.error.message, /Relatórios, que chega na fase 5/);
+  assert.match(fut.error.message, /exportação de relatórios pelo servidor .* ainda não foi entregue/);
   for (const [pedido, campo] of [
     [null, null], [[1, 2], null], [{ dados: {} }, 'rota'], [{ rota: 'evento.listar', dados: [1] }, 'dados'],
     [{ rota: 'evento.listar', ambiente: 'PRODUCAO_X' }, 'ambiente'], [{ rota: 'evento.listar', avisosAceitos: 'X' }, 'avisosAceitos'],
@@ -199,10 +200,10 @@ test('carga inicial condicional: completa na primeira vez; {atual: true} com a v
   assert.equal(d.animais.n, 2, 'ATIVOS + EXTERNOS');
   assert.deepEqual(d.animais.valores.situacao_cadastral.sort(), ['ATIVO', 'EXTERNO']);
   assert.deepEqual(d.pastos.map((p) => p.pasture_id).sort(), [PASTOS.A, PASTOS.B].sort());
-  assert.deepEqual(d.modulos.map((m) => m.id), ['DASHBOARD', 'REBANHO', 'PASTOS', 'EVENTOS', 'PESAGENS', 'SANIDADE', 'REPRODUCAO', 'FINANCEIRO', 'CONFIGURACOES', 'IMPORTACAO'], 'só os módulos entregues (Pesagens, Sanidade e Reprodução, na Fase 3; Financeiro, na etapa BASE da Fase 4)');
+  assert.deepEqual(d.modulos.map((m) => m.id), ['DASHBOARD', 'REBANHO', 'PASTOS', 'EVENTOS', 'PESAGENS', 'SANIDADE', 'REPRODUCAO', 'FINANCEIRO', 'RELATORIOS', 'CONFIGURACOES', 'IMPORTACAO'], 'só os módulos entregues (Pesagens, Sanidade e Reprodução, na Fase 3; Financeiro, na etapa BASE da Fase 4; Relatórios, na base da Fase 5)');
   assert.deepEqual([d.produtos, d.protocolos], [[], []], 'os cadastros da sanidade vão no bootstrap (nenhum protocolo de fábrica)');
   assert.deepEqual(d.catalogo.tipos.map((t) => t.tipo), ['ENTRADA_INICIAL', 'OUTRA_ENTRADA', 'NASCIMENTO', 'COMPRA', 'VENDA', 'TRANSFERENCIA', 'MORTE', 'DESCARTE', 'PESAGEM', 'SANIDADE', 'REPRODUCAO', 'DESMAMA', 'CASTRACAO', 'IDENTIFICACAO', 'MARCACAO', 'AJUSTE_INVENTARIO', 'OCORRENCIA', 'LANCAMENTO_FINANCEIRO', 'RATEIO', 'ESTOQUE', 'ESTORNO'], 'os da Fase 2, a pesagem (Fase 3, E3.1), a sanidade e o estoque (E3.2 e E3.3), a reprodução, a desmama, a castração e a ocorrência (E3.4 e E3.5), o lançamento financeiro avulso (Fase 4, E4.1) e o rateio (E4.3)');
-  assert.equal(d.catalogo.fase, 4, 'a Fase 4 (EventCatalog.FASE_ATUAL): o lançamento avulso e o rateio têm campos');
+  assert.equal(d.catalogo.fase, 5, 'a Fase 5 (EventCatalog.FASE_ATUAL; base da Fase 5, CONTRATOS, seção 71): nenhum tipo de evento novo, os mesmos da Fase 4');
   assert.ok(Array.isArray(d.alertas.alertas));
   assert.equal(d.dataVersion, b1.meta.dataVersion);
   // Com a versão em cache e nada mudou: nada além da versão.

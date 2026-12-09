@@ -28,7 +28,9 @@ test('catálogo: 21 tipos; na Fase 4 (E4.1 e E4.3), os da Fase 3 mais o lançame
   const G = createGas({ order: 'alpha' }).G;
   const C = G.EventCatalog;
   assert.equal(C.nomes().length, 21);
-  assert.equal(C.FASE_ATUAL, 4);
+  // Base da Fase 5 (CONTRATOS, seção 71; expectativa mudada de propósito): FASE_ATUAL = 5, sem tipo de evento novo.
+  assert.equal(C.FASE_ATUAL, 5);
+  assert.deepEqual(js(C.tiposAtivos()), js(C.tiposAtivos(4)), 'a Fase 5 não traz tipo de evento novo');
   // Fase 4, E4.1 (CONTRATOS, seção 56): o lançamento avulso entra com os campos dele; E4.3 (seção 57): o rateio também.
   assert.deepEqual(js(C.tiposAtivos()), js(C.tiposAtivos(3)).filter((t) => t !== 'ESTORNO').concat(['LANCAMENTO_FINANCEIRO', 'RATEIO', 'ESTORNO']).sort((a, b) => C.tipo(a).ordem - C.tipo(b).ordem), 'os da Fase 3 mais o lançamento avulso e o rateio');
   // Os tipos da Fase 3 ficam inativos até terem campos: a pesagem (E3.1), a sanidade e o estoque (E3.2 e E3.3), a reprodução,
@@ -55,11 +57,12 @@ test('catálogo: 21 tipos; na Fase 4 (E4.1 e E4.3), os da Fase 3 mais o lançame
   assert.deepEqual([C.ativo('IDENTIFICACAO', 'REMOCAO'), C.ativo('IDENTIFICACAO', 'REMOCAO', 1), C.ativo('MARCACAO', 'NAO_LOCALIZADO'), C.ativo('MARCACAO', 'OUTRO')], [true, false, true, false]);
   assert.deepEqual(js(C.camposEvento('MARCACAO', 'DESCARTE').map((c) => c.id)), ['event_date', 'acao', 'property_id', 'responsible', 'notes', 'motivo_descarte'], 'campo de cabeçalho do subtipo');
   assert.deepEqual(js(C.camposEvento('MARCACAO', 'NAO_LOCALIZADO').map((c) => c.id)), ['event_date', 'acao', 'property_id', 'responsible', 'notes']);
-  assert.deepEqual(js(C.modulosAtivos().map((x) => x.id)), ['DASHBOARD', 'REBANHO', 'PASTOS', 'EVENTOS', 'PESAGENS', 'SANIDADE', 'REPRODUCAO', 'FINANCEIRO', 'CONFIGURACOES', 'IMPORTACAO']);
+  assert.deepEqual(js(C.modulosAtivos().map((x) => x.id)), ['DASHBOARD', 'REBANHO', 'PASTOS', 'EVENTOS', 'PESAGENS', 'SANIDADE', 'REPRODUCAO', 'FINANCEIRO', 'RELATORIOS', 'CONFIGURACOES', 'IMPORTACAO'], 'Relatórios entregue na base da Fase 5');
+  assert.deepEqual(js(C.modulosAtivos(4).map((x) => x.id)), ['DASHBOARD', 'REBANHO', 'PASTOS', 'EVENTOS', 'PESAGENS', 'SANIDADE', 'REPRODUCAO', 'FINANCEIRO', 'CONFIGURACOES', 'IMPORTACAO'], 'a Fase 4 continua com os mesmos módulos');
   assert.deepEqual(js(C.modulosAtivos(3).map((x) => x.id)), ['DASHBOARD', 'REBANHO', 'PASTOS', 'EVENTOS', 'PESAGENS', 'SANIDADE', 'REPRODUCAO', 'CONFIGURACOES', 'IMPORTACAO'], 'a Fase 3 continua com os mesmos módulos');
   assert.deepEqual(js(C.modulosAtivos(2).map((x) => x.id)), ['DASHBOARD', 'REBANHO', 'PASTOS', 'EVENTOS', 'CONFIGURACOES', 'IMPORTACAO'], 'a Fase 2 continua com os mesmos módulos');
   // O menu chega aos 10 itens da §15 na Fase 5, cada um quando a tela dele é entregue: módulo da fase sem a tela
-  // (Financeiro e Relatórios, até as fases deles) não fica ativo, como o tipo sem campos.
+  // não fica ativo, como o tipo sem campos (Relatórios ganhou a tela na base da Fase 5).
   const menu = C.modulos().filter((x) => x.menu);
   assert.deepEqual(js(menu.map((x) => x.id)), ['DASHBOARD', 'REBANHO', 'PASTOS', 'EVENTOS', 'PESAGENS', 'SANIDADE', 'REPRODUCAO', 'FINANCEIRO', 'RELATORIOS', 'CONFIGURACOES']);
   assert.ok(menu.every((x) => x.fase <= 5), 'os 10 itens chegam até a Fase 5');
@@ -68,9 +71,9 @@ test('catálogo: 21 tipos; na Fase 4 (E4.1 e E4.3), os da Fase 3 mais o lançame
   assert.deepEqual(js(C.modulo('SANIDADE')), { id: 'SANIDADE', rotulo: 'Sanidade', ordem: 6, fase: 3, menu: true, tela: 'Health', sob_demanda: true, rotas: ['sanidade'] }, 'Sanidade entregue na E3.3, sob demanda');
   assert.deepEqual(js(C.modulo('REPRODUCAO')), { id: 'REPRODUCAO', rotulo: 'Reprodução', ordem: 7, fase: 3, menu: true, tela: 'Reproduction', sob_demanda: true, rotas: ['reproducao'] }, 'Reprodução entregue na E3.4 e E3.5, sob demanda');
   assert.deepEqual(js(C.modulo('FINANCEIRO')), { id: 'FINANCEIRO', rotulo: 'Financeiro', ordem: 8, fase: 4, menu: true, tela: 'Financial', sob_demanda: true, rotas: ['financeiro'] }, 'Financeiro entregue na etapa BASE da Fase 4, sob demanda');
-  assert.deepEqual(js(C.modulo('RELATORIOS')), { id: 'RELATORIOS', rotulo: 'Relatórios', ordem: 9, fase: 5, menu: true }, 'Relatórios ainda sem tela');
+  assert.deepEqual(js(C.modulo('RELATORIOS')), { id: 'RELATORIOS', rotulo: 'Relatórios', ordem: 9, fase: 5, menu: true, tela: 'Reports', sob_demanda: true, rotas: ['relatorios'] }, 'Relatórios entregue na base da Fase 5, sob demanda (expectativa mudada de propósito: era "ainda sem tela")');
   assert.equal(C.modulo('XPTO'), null);
-  assert.deepEqual(js(C.modulosAtivos().filter((x) => x.sob_demanda).map((x) => [x.id, x.tela, x.rotas])), [['EVENTOS', 'Events', ['eventos', 'evento']], ['PESAGENS', 'Weights', ['pesagens']], ['SANIDADE', 'Health', ['sanidade']], ['REPRODUCAO', 'Reproduction', ['reproducao']], ['FINANCEIRO', 'Financial', ['financeiro']], ['CONFIGURACOES', 'Settings', ['config']], ['IMPORTACAO', 'Import', ['importar']]], 'as pesagens, a sanidade, a reprodução, o financeiro e a importação são carregados sob demanda; desde a Fase 4, também os eventos e as configurações (folga na página inicial)');
+  assert.deepEqual(js(C.modulosAtivos().filter((x) => x.sob_demanda).map((x) => [x.id, x.tela, x.rotas])), [['EVENTOS', 'Events', ['eventos', 'evento']], ['PESAGENS', 'Weights', ['pesagens']], ['SANIDADE', 'Health', ['sanidade']], ['REPRODUCAO', 'Reproduction', ['reproducao']], ['FINANCEIRO', 'Financial', ['financeiro']], ['RELATORIOS', 'Reports', ['relatorios']], ['CONFIGURACOES', 'Settings', ['config']], ['IMPORTACAO', 'Import', ['importar']]], 'as pesagens, a sanidade, a reprodução, o financeiro, os relatórios e a importação são carregados sob demanda; desde a Fase 4, também os eventos e as configurações (folga na página inicial)');
   const s = C.serializar();
   const copia = JSON.parse(JSON.stringify(s));
   assert.deepEqual(js(s), copia, 'ida e volta por JSON sem perda (nada de função ou Date)');

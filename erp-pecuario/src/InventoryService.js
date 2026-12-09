@@ -292,7 +292,7 @@ var InventoryService = (function () {
       return base;
     }
     var itens = pr.itens;
-    var c = compor(L, itens.filter(function (x) { return casa_(L, f, x, data); }), data);
+    var c = compor(L, filtrados_(L, itens, f, data), data);
     var sx = itens.filter(function (x) { return casa_(L, f, x, data, ['sexo']); });
     var pp = porPasto_(L, itens.filter(function (x) { return casa_(L, f, x, data, ['pasture_id']); }));
     var cats = contarCategorias_(L, itens.filter(function (x) { return casa_(L, f, x, data, ['category_id']); }), data);
@@ -307,6 +307,22 @@ var InventoryService = (function () {
     base.peso_medio = c.peso_medio;
     base.por_situacao = Timeline.inventario(L.f.todasAsLinhas(), data, L.marcoZero).porSituacao;
     return base;
+  }
+  /** Os itens de presença que casam com todos os filtros na data: o recorte das cabeças, do peso e da UA da posição. */
+  function filtrados_(L, itens, f, data) {
+    return itens.filter(function (x) { return casa_(L, f, x, data); });
+  }
+  /**
+   * O inventário em D com os filtros (Pr, Pa, S, C; `lerFiltros`), animal por animal: a fonte do relatório 1, Inventário
+   * atual (07, seção 10; CONTRATOS, seção 71). Os animais são os mesmos da posição (`presentes` + o recorte dos filtros, a
+   * mesma função) e a composição é a de `compor` com a lista por animal: cabeças, peso vivo e UA saem da mesma conta da
+   * posição do rebanho e da Visão geral (fonte única do número). → {data, motivo, composicao: null | compor(...,
+   * {animais: true})}. Antes do marco zero, ou sem ele: composicao null, com o motivo.
+   */
+  function inventarioEm(L, data, filtros) {
+    var pr = presentes(L, data);
+    if (pr.motivo) return { data: data, motivo: pr.motivo, composicao: null };
+    return { data: data, motivo: null, composicao: compor(L, filtrados_(L, pr.itens, filtros || {}, data), data, { animais: true }) };
   }
   /** Um animal na data D: onde estava, desde quando, em que situação, categoria, idade e peso vigente naquele dia. */
   function animalNaData_(L, a, data) {
@@ -680,7 +696,13 @@ var InventoryService = (function () {
 
   return {
     ALERTAS: ALERTAS,
+    FILTROS: FILTROS,
     leituras: leituras,
+    leiturasPosicao: leiturasPosicao_,
+    conferirData: conferirData_,
+    lerFiltros: lerFiltros_,
+    periodo: periodo_,
+    inventarioEm: inventarioEm,
     presentes: presentes,
     presentesNoDia: presentesNoDia,
     compor: compor,

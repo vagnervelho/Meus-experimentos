@@ -894,14 +894,14 @@ function criarMundoPlanilhas(amb) {
       },
       Values: amb.servico({
         batchGet: (spreadsheetId, optionalArgs) => semPendentes(() => {
-          amb.requisicao('sheets', 'spreadsheets.values.batchGet', 'leitura');
-          const ss = planilhaApi(spreadsheetId);
           const o = optionalArgs || {};
           const ranges = o.ranges === undefined ? [] : Array.isArray(o.ranges) ? o.ranges : [o.ranges];
+          amb.requisicao('sheets', 'spreadsheets.values.batchGet', 'leitura', ranges);
+          const ss = planilhaApi(spreadsheetId);
           return amb.paraContexto({ spreadsheetId: ss.id, valueRanges: ranges.map((r) => lerValores(ss, r, o.valueRenderOption || 'FORMATTED_VALUE', o.dateTimeRenderOption)) });
         }),
         get: (spreadsheetId, range, optionalArgs) => semPendentes(() => {
-          amb.requisicao('sheets', 'spreadsheets.values.get', 'leitura');
+          amb.requisicao('sheets', 'spreadsheets.values.get', 'leitura', [range]);
           const ss = planilhaApi(spreadsheetId);
           const o = optionalArgs || {};
           return amb.paraContexto(lerValores(ss, range, o.valueRenderOption || 'FORMATTED_VALUE', o.dateTimeRenderOption));

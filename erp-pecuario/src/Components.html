@@ -1124,13 +1124,20 @@ var Exportar = (function () {
     if (/[;"\r\n]/.test(t)) t = '"' + t.replace(/"/g, '""') + '"';
     return t;
   }
-  /** CSV para o Excel em pt-BR: BOM, ponto e vírgula, CRLF. colunas: [{rotulo, valor(l)}]; o.preambulo: linhas de texto antes do cabeçalho. */
+  /**
+   * CSV para o Excel em pt-BR: BOM, ponto e vírgula, CRLF. colunas: [{rotulo, valor(l)}]; o.preambulo: linhas de texto antes do
+   * cabeçalho; o.rodape: linhas (listas de células) depois das linhas, separadas delas por uma linha em branco (os totais do
+   * relatório, que vêm prontos do servidor).
+   */
   function csv(colunas, linhas, o) {
     var out = [];
     ((o && o.preambulo) || []).forEach(function (p) { out.push(celula(p)); });
     if (out.length) out.push('');
     out.push(colunas.map(function (c) { return celula(c.rotulo); }).join(';'));
     linhas.forEach(function (l) { out.push(colunas.map(function (c) { return celula(c.valor(l)); }).join(';')); });
+    var rod = (o && o.rodape) || [];
+    if (rod.length) out.push('');
+    rod.forEach(function (r) { out.push(r.map(celula).join(';')); });
     return '\uFEFF' + out.join('\r\n') + '\r\n';
   }
   /** Entrega o arquivo montado no aparelho (sem ida ao servidor). */

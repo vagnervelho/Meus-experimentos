@@ -394,4 +394,19 @@ body.tela-cheia .avisos { bottom: 16px; }
 @media (min-width: 640px) { .mapeamento { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pre-bruto { white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9375rem; background: var(--superficie-2); padding: 8px; border-radius: 6px; margin: 0; max-height: 320px; overflow: auto; }
 .destaque-erro { color: var(--erro); font-weight: 700; }
+
+/* ------------------------------------------------- relatórios (Fase 5; CONTRATOS, seção 71) ---- */
+/* A prévia rola de lado dentro da caixa dela (a página não rola) com a primeira coluna fixa, também no celular (08, seção 13). */
+.lista-relatorios { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--respiro); }
+.relatorio-link { display: inline-flex; align-items: center; gap: 10px; min-height: var(--alvo); font-weight: 800; font-size: 1.0625rem; color: var(--texto-dado); }
+.relatorio-numero { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; border-radius: 999px; background: var(--superficie-2); font-weight: 800; }
+.filtros-relatorio { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 640px) { .filtros-relatorio { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.avisos-relatorio { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+/* position: relative contém o texto oculto (.oculto-visual, absoluto) das células: sem ele, o texto fora da caixa estica a página no celular. */
+.tabela-relatorio-rolagem { max-width: 100%; position: relative; }
+.tabela-relatorio th, .tabela-relatorio td { white-space: nowrap; }
+.tabela-relatorio .coluna-fixa { position: sticky; left: 0; z-index: 1; background: var(--superficie); box-shadow: 1px 0 0 var(--borda-suave); }
+.tabela-relatorio thead .coluna-fixa { z-index: 2; background: var(--superficie-2); }
+.tabela-relatorio tbody th { font-weight: 700; text-align: left; }
 </style>

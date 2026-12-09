@@ -4,8 +4,8 @@
  * página inicial chega sem a importação; abrir a importação pelo menu de Configurações pede a tela ao servidor uma vez
  * (`sistema.tela`), mostra o esqueleto enquanto ela vem, injeta e abre; ir e voltar não pede de novo; a falha de rede
  * mostra a mensagem e "Tentar de novo", e a volta para a tela anterior funciona; o endereço direto da importação abre na
- * primeira carga; outra versão do app no servidor pede para recarregar; os módulos da Fase 3 ainda sem tela não aparecem
- * no menu. Roda por `npm run ui:check`.
+ * primeira carga; outra versão do app no servidor pede para recarregar; os módulos sob demanda aparecem no menu (os Relatórios desde a
+ * Fase 5, etapa BASE). Roda por `npm run ui:check`.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -88,7 +88,7 @@ test('falha de rede ao abrir a importação: mensagem clara e "Tentar de novo"; 
   await a.fechar();
 });
 
-test('endereço direto da importação: a tela vem na primeira carga; os módulos de fase futura não aparecem no menu, as pesagens, a sanidade e a reprodução sim (1280 px)', async () => {
+test('endereço direto da importação: a tela vem na primeira carga; as pesagens, a sanidade, a reprodução e os relatórios aparecem no menu; rota desconhecida não pede tela (1280 px)', async () => {
   const s = A.sistema();
   A.semear(s);
   const a = await A.abrir(s, { largura: 1280, hash: 'importar' });
@@ -96,11 +96,14 @@ test('endereço direto da importação: a tela vem na primeira carga; os módulo
   await A.esperarTela(page, 'Importação');
   assert.deepEqual(telas(a).map((p) => p.dados.nome), ['Import']);
   const menu = await textoTela(page, '#menu');
-  for (const m of ['Visão geral', 'Rebanho', 'Pastos', 'Eventos', 'Pesagens', 'Sanidade', 'Reprodução', 'Financeiro', 'Configurações']) assert.ok(menu.includes(m), m + ' no menu');
-  for (const m of ['Relatórios']) assert.ok(!menu.includes(m), m + ' ainda não está pronto: fora do menu');
-  // Rota de um módulo que ainda não foi entregue: a tela diz que não está disponível, sem pedir nada ao servidor.
-  await A.ir(page, 'relatorios', 'Tela não encontrada');
+  // Fase 5, etapa BASE: os Relatórios entram no menu (sob demanda); nenhum módulo do catálogo fica de fora.
+  for (const m of ['Visão geral', 'Rebanho', 'Pastos', 'Eventos', 'Pesagens', 'Sanidade', 'Reprodução', 'Financeiro', 'Relatórios', 'Configurações']) assert.ok(menu.includes(m), m + ' no menu');
+  // Rota que nenhum módulo entregue declara: a tela diz que não existe, sem pedir nada ao servidor.
+  await A.ir(page, 'nao/existe', 'Tela não encontrada');
   assert.equal(telas(a).length, 1);
+  // A rota dos Relatórios pede a tela ao servidor uma vez e abre.
+  await A.ir(page, 'relatorios', 'Relatórios');
+  assert.deepEqual(telas(a).map((p) => p.dados.nome), ['Import', 'Reports']);
   assert.deepEqual(a.estado.erros, [], 'nenhum erro no console');
   await a.fechar();
 });
