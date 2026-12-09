@@ -280,17 +280,25 @@ var WeightService = (function () {
    * a última de cada dia, com o intervalo mínimo; RN-052, 07, seção 8.1): o do intervalo que termina nesta pesagem, contra a
    * pesagem individual anterior (a estimada ou a média do lote no meio não contam). Sem intervalo, vazio com o porquê
    * verdadeiro: a própria pesagem estimada, outra individual depois dela no mesmo dia, ou nenhuma individual antes.
-   * {gmd_kg_dia, motivo, explicacao}. O modo curral mostra o que vem daqui, nunca uma conta própria.
+   * {gmd_kg_dia, motivo, explicacao, causa (o código do vazio: INTERVALO_CURTO, FORA_DO_REBANHO, ANTERIOR_AO_MARCO_ZERO,
+   * PESAGEM_ESTIMADA, OUTRA_NO_MESMO_DIA ou PRIMEIRA_PESAGEM; null com GMD), intervalo?}. O modo curral e o relatório 8 (Pesagens;
+   * exportada como `gmdDaPesagem`) mostram o que vem daqui, nunca uma conta própria.
    */
   function gmdDaPesagem_(s, i, periodos, params) {
     var x = s[i];
-    var nada = function (explicacao) { return { gmd_kg_dia: null, motivo: 'DADOS_INSUFICIENTES', explicacao: explicacao }; };
+    var nada = function (explicacao, causa) { return { gmd_kg_dia: null, motivo: 'DADOS_INSUFICIENTES', explicacao: explicacao, causa: causa }; };
     var v = intervalos(s, periodos, params).filter(function (y) { return y.weight_ate === x.weight_id; })[0];
-    if (v) return { gmd_kg_dia: v.gmd_kg_dia, motivo: v.motivo, explicacao: v.explicacao, intervalo: { de: v.de, peso_de_kg: v.peso_de_kg, ganho_kg: v.ganho_kg, dias: v.dias } };
-    if (!x.individual) return nada('Esta pesagem é estimada (estimativa visual, média do lote' + (params && params.gmd_aceita_fita === true ? '' : ' ou fita') + '): fica fora do ganho médio diário.');
-    if (s.slice(i + 1).some(function (y) { return y.individual && y.data === x.data; })) return nada('Há outra pesagem no mesmo dia, depois desta: o ganho médio diário fica com a última do dia.');
-    if (s.slice(0, i).some(function (y) { return y.data < x.data; })) return nada('As pesagens anteriores são estimadas (estimativa visual, média do lote' + (params && params.gmd_aceita_fita === true ? '' : ' ou fita') + '): ficam fora do ganho médio diário.');
-    return nada('Primeira pesagem do animal: sem anterior para comparar.');
+    if (v) {
+      // A causa do vazio, para quem mostra o motivo (o relatório 8; CONTRATOS, seção 72): o lado anterior ao marco zero, o animal
+      // fora do rebanho entre as duas pesagens ou o intervalo curto.
+      var anterior = s.filter(function (y) { return y.weight_id === v.weight_de; })[0];
+      var causa = v.gmd_kg_dia !== null ? null : !v.conta ? ((anterior && anterior.historico) || x.historico ? 'ANTERIOR_AO_MARCO_ZERO' : 'FORA_DO_REBANHO') : 'INTERVALO_CURTO';
+      return { gmd_kg_dia: v.gmd_kg_dia, motivo: v.motivo, explicacao: v.explicacao, causa: causa, conta: v.conta, intervalo: { de: v.de, peso_de_kg: v.peso_de_kg, ganho_kg: v.ganho_kg, dias: v.dias } };
+    }
+    if (!x.individual) return nada('Esta pesagem é estimada (estimativa visual, média do lote' + (params && params.gmd_aceita_fita === true ? '' : ' ou fita') + '): fica fora do ganho médio diário.', 'PESAGEM_ESTIMADA');
+    if (s.slice(i + 1).some(function (y) { return y.individual && y.data === x.data; })) return nada('Há outra pesagem no mesmo dia, depois desta: o ganho médio diário fica com a última do dia.', 'OUTRA_NO_MESMO_DIA');
+    if (s.slice(0, i).some(function (y) { return y.data < x.data; })) return nada('As pesagens anteriores são estimadas (estimativa visual, média do lote' + (params && params.gmd_aceita_fita === true ? '' : ' ou fita') + '): ficam fora do ganho médio diário.', 'PRIMEIRA_PESAGEM');
+    return nada('Primeira pesagem do animal: sem anterior para comparar.', 'PRIMEIRA_PESAGEM');
   }
 
   // ------------------------------------------------------------------ resultado do lançamento ----
@@ -439,6 +447,63 @@ var WeightService = (function () {
     return mapa[chave];
   }
   /**
+   * Soma os ganhos do animal no período nos grupos (a regra única do GMD dos grupos: a tela de pesagens, `peso.desempenho`, e o
+   * relatório 9, Desempenho por categoria; CONTRATOS, seção 72). `todos`: os intervalos do animal no período (`intervalos`);
+   * `soma`: a soma deles (`somaPeriodo_`) — com menos dias que o mínimo, o animal não entra. Cada intervalo que conta vai para a
+   * categoria do animal no início dele e para os pastos pelos dias passados em cada um. f: {pasture_id?, category_id?,
+   * property_id? (a propriedade do pasto do trecho; sem pasto, a da entrada do animal)}. g: {geral, porPasto, porCat}, somados no
+   * lugar. → true quando algum trecho entrou no filtro.
+   */
+  function somarGanhos_(L, a, todos, soma, f, g) {
+    var minDias = typeof L.params.gmd_intervalo_min_dias === 'number' ? L.params.gmd_intervalo_min_dias : 28;
+    if (soma.dias < minDias) return false;
+    var estadas = Timeline.estadas(L.f.linhas(a.animal_id));
+    var entrou = false;
+    todos.forEach(function (v) {
+      if (!v.conta) return;
+      var cat = AnimalService.categoriaEm(L, a, v.de);
+      var catId = cat ? cat.category_id : 'SEM_CATEGORIA';
+      if (!vazio_(f.category_id) && catId !== f.category_id) return;
+      var dp = diasPorPasto_(estadas, v.de, v.ate);
+      Object.keys(dp).forEach(function (pid) {
+        if (!vazio_(f.pasture_id) && pid !== f.pasture_id) return;
+        if (!vazio_(f.property_id)) {
+          var entrada = pid === 'SEM_PASTO' ? Timeline.situacaoEm(L.f.linhas(a.animal_id), v.de, L.marcoZero).entrada : null;
+          if (InventoryService.propriedadeDe(L, pid === 'SEM_PASTO' ? null : pid, entrada ? entrada.event_id : null) !== f.property_id) return;
+        }
+        entrou = true;
+        var parte = v.ganho_kg * dp[pid] / v.dias;
+        var gp = grupo_(g.porPasto, pid);
+        gp.ganho += parte; gp.dias += dp[pid]; gp.animais[a.animal_id] = true;
+        g.geral.ganho += parte; g.geral.dias += dp[pid]; g.geral.animais[a.animal_id] = true;
+        var gc = grupo_(g.porCat, catId);
+        gc.ganho += parte; gc.dias += dp[pid]; gc.animais[a.animal_id] = true;
+      });
+    });
+    return entrou;
+  }
+  /**
+   * O GMD do período por categoria e o geral (o relatório 9; CONTRATOS, seção 72), pela mesma conta dos grupos de `peso.desempenho`
+   * (`somarGanhos_`, `ganhoDoGrupo_`): os animais do rebanho (sem os externos, anulados e pendentes) com o sexo do filtro, as
+   * pesagens do período [de, ate] de cada um. f: {sexo?, pasture_id?, property_id?}. → {geral, por_categoria: {category_id |
+   * SEM_CATEGORIA: indicador}} (indicador: {valor, motivo, n, dias, ganho_kg, explicacao}).
+   */
+  function ganhosDoPeriodo(L, de, ate, f) {
+    var o = f || {};
+    var g = { geral: { ganho: 0, dias: 0, animais: {} }, porPasto: {}, porCat: {} };
+    L.animais.forEach(function (a) {
+      if (a.situacao_cadastral === 'EXTERNO' || a.situacao_cadastral === 'ANULADO' || a.situacao_cadastral === 'PENDENTE') return;
+      if (!vazio_(o.sexo) && a.sexo !== o.sexo) return;
+      var noPeriodo = serie(L.f, a.animal_id, L.params).filter(function (x) { return (vazio_(de) || x.data >= de) && x.data <= ate; });
+      if (!noPeriodo.length) return;
+      var todos = intervalos(noPeriodo, permanencias_(L.f, a.animal_id), L.params);
+      somarGanhos_(L, a, todos, somaPeriodo_(todos, L.params), o, g);
+    });
+    var porCat = {};
+    Object.keys(g.porCat).forEach(function (k) { porCat[k] = ganhoDoGrupo_(g.porCat[k], L.params, 'categoria'); });
+    return { geral: ganhoDoGrupo_(g.geral, L.params, !vazio_(o.pasture_id) ? 'pasto' : 'geral'), por_categoria: porCat };
+  }
+  /**
    * Evolução do peso (07, seção 9, G5; 07, seção 8.1): a média das pesagens individuais (uma por animal e dia, as que
    * entram no GMD) de cada mês do período, com o n; mês com n abaixo de `indicador_n_minimo` → null com
    * DADOS_INSUFICIENTES. A projeção e os pesos estimados nunca entram. → [{mes, valor, motivo, n, animais, explicacao}].
@@ -537,7 +602,6 @@ var WeightService = (function () {
         var porCat = {};
         var linhasAnimais = [];
         var mensal = {};
-        var minDias = typeof params.gmd_intervalo_min_dias === 'number' ? params.gmd_intervalo_min_dias : 28;
         L.animais.forEach(function (a) {
           if (a.situacao_cadastral === 'EXTERNO' || a.situacao_cadastral === 'ANULADO' || a.situacao_cadastral === 'PENDENTE' || !casa(a)) return;
           var s = serie(L.f, a.animal_id, params);
@@ -549,28 +613,8 @@ var WeightService = (function () {
           somarNoMes_(mensal, a, doFiltro);
           var periodos = permanencias_(L.f, a.animal_id);
           var todos = intervalos(noPeriodo, periodos, params);
-          var ints = todos.filter(function (v) { return v.conta; });
           var soma = somaPeriodo_(todos, params);
-          var noFiltro = vazio_(d.pasture_id) && vazio_(d.category_id);
-          var estadas = Timeline.estadas(L.f.linhas(a.animal_id));
-          var contou = soma.dias >= minDias;
-          ints.forEach(function (v) {
-            if (!contou) return;
-            var cat = AnimalService.categoriaEm(L, a, v.de);
-            var catId = cat ? cat.category_id : 'SEM_CATEGORIA';
-            if (!vazio_(d.category_id) && catId !== d.category_id) return;
-            var dp = diasPorPasto_(estadas, v.de, v.ate);
-            Object.keys(dp).forEach(function (pid) {
-              if (!vazio_(d.pasture_id) && pid !== d.pasture_id) return;
-              noFiltro = true;
-              var parte = v.ganho_kg * dp[pid] / v.dias;
-              var gp = grupo_(porPasto, pid);
-              gp.ganho += parte; gp.dias += dp[pid]; gp.animais[a.animal_id] = true;
-              geral.ganho += parte; geral.dias += dp[pid]; geral.animais[a.animal_id] = true;
-              var gc = grupo_(porCat, catId);
-              gc.ganho += parte; gc.dias += dp[pid]; gc.animais[a.animal_id] = true;
-            });
-          });
+          var noFiltro = somarGanhos_(L, a, todos, soma, d, { geral: geral, porPasto: porPasto, porCat: porCat }) || (vazio_(d.pasture_id) && vazio_(d.category_id));
           // A tabela "Animais" segue o filtro de pasto e de categoria do GMD (07, seção 8.1): o animal com intervalo no pasto ou
           // na categoria filtrada, com pesagem lá no período, ou presente lá no fim do período.
           if (!noFiltro) noFiltro = pesadoNoFiltro || noFiltroEm_(L, a, per.ate, d);
@@ -728,6 +772,9 @@ var WeightService = (function () {
     implausivel: implausivel,
     intervalos: intervalos,
     desempenhoAnimal: desempenhoAnimal,
+    permanencias: permanencias_,
+    gmdDaPesagem: gmdDaPesagem_,
+    ganhosDoPeriodo: ganhosDoPeriodo,
     blocoFicha: blocoFicha,
     resumoDoPlano: resumoDoPlano,
     resultadoDoEvento: resultadoDoEvento,
