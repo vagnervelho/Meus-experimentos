@@ -1541,8 +1541,12 @@ var App = (function () {
     Rascunhos.aoGuardar(function () { removerFaixa('rascunho-falhou'); });
     document.addEventListener('click', aoClicar_);
     document.addEventListener('visibilitychange', conferirVersao_);
-    // A lista nova dos alertas (painel, "Já vi") atualiza o contador e a faixa da importação sem redesenhar a casca.
-    Store.assinar(function (motivo) { if (motivo === 'alertas') { contadorAlertas_(); faixasDoSistema_(); } });
+    // A lista nova dos alertas (a carga depois de um comando, o painel, o "Já vi") atualiza o contador sem redesenhar a casca; a do
+    // painel e a do "Já vi", também a faixa da importação.
+    Store.assinar(function (motivo) {
+      if (motivo === 'carga') contadorAlertas_();
+      if (motivo === 'alertas') { contadorAlertas_(); faixasDoSistema_(); }
+    });
     var pular = document.getElementById('pular');
     if (pular) pular.addEventListener('click', function () { var t = el.conteudo.querySelector('h1') || el.conteudo; t.setAttribute('tabindex', '-1'); t.focus(); });
     ultimaConferencia = Fmt.agoraMs();

@@ -12,6 +12,8 @@
  *   consulta pesada, duas vezes cada, com 2 leituras e nenhuma gravação por consulta; a volumetria pela grade; sem dado sensível;
  *   a pausa entre medições; o limite de tempo devolve `completo: false` com o cursor e a chamada seguinte continua de onde parou;
  *   a base não muda; o relatório vai para a pasta Testes e o cursor é limpo.
+ * - A base sintética da medição (tests/apoio-volume.js, a de scripts/medir-desempenho.js) é determinística e cada comando dela
+ *   cabe no orçamento da cota; o medidor responde em toda consulta de tela (2 leituras) e em um comando de cada tipo (3 leituras).
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -123,7 +125,8 @@ test('runPerformanceCheck (função pública): abertura, painel de 60 meses, rel
   assert.equal(rel.completo, true);
   assert.equal(m.gravacoes, 0, 'nenhuma gravação na Sheets API: só consultas');
   assert.deepEqual(rel.medidas.map((x) => x.id), ['ABERTURA', 'PAINEL_60_MESES', 'RELATORIO', 'CONSULTA_PESADA']);
-  assert.deepEqual(rel.medidas.map((x) => x.consultas.map((c) => c.rota)), [['sistema.bootstrap', 'dashboard.obter', 'alerta.listar'], ['dashboard.obter'], ['relatorio.obter'], ['financeiro.patrimonio']]);
+  // A abertura é o que a tela Início pede: o sistema e o painel com os alertas numa ida (dashboard.obter com com_alertas, E5.4).
+  assert.deepEqual(rel.medidas.map((x) => x.consultas.map((c) => c.rota)), [['sistema.bootstrap', 'dashboard.obter'], ['dashboard.obter'], ['relatorio.obter'], ['financeiro.patrimonio']]);
   rel.medidas.forEach((x) => x.consultas.forEach((c) => {
     assert.equal(c.vezes.length, 2, c.rota);
     c.vezes.forEach((v) => assert.deepEqual([v.ok, v.erro, v.leituras, v.gravacoes], [true, null, 2, 0], c.rota + ' ' + JSON.stringify(v)));
@@ -178,4 +181,30 @@ test('runPerformanceCheck: sem tempo para a próxima medição, pausa com o curs
   assert.equal(r4.completo, true);
   assert.deepEqual(r4.medidas[1].consultas, [{ rota: 'dashboard.obter', motivo: 'DADOS_INSUFICIENTES', mensagem: 'A abertura não trouxe o fim do período do painel: não há como montar os 60 meses para medir.' }]);
   assert.deepEqual(r4.medidas.slice(2).map((x) => x.consultas[0].vezes.map((t) => t.ok)), [[true, true], [true, true]]);
+});
+
+test('base sintética (tests/apoio-volume.js) determinística e o medidor das telas e dos comandos: 2 leituras por consulta, 3 por comando', () => {
+  const V = require('./apoio-volume');
+  const crypto = require('node:crypto');
+  // Uma base pequena (1 ano, 40 cabeças no início) montada duas vezes pela api(): as mesmas planilhas, linha a linha.
+  const retrato = (b) => crypto.createHash('sha1').update(JSON.stringify(b.s.G.Schema.nomesTabelas().map((aba) => b.s.gas.planilhas.matriz(b.s.banco(), aba)))).digest('hex');
+  const a = V.montarBase({ anos: 1, cabecas: 40 });
+  const b = V.montarBase({ anos: 1, cabecas: 40 });
+  assert.equal(retrato(a), retrato(b), 'mesma semente, mesma base');
+  assert.equal(a.comandos, b.comandos);
+  assert.ok(a.comandos > 150, 'um ano de manejo e financeiro: ' + a.comandos + ' comandos');
+  // Cada comando da montagem dentro do orçamento da cota (tests/cota.orcamento.test.js: 3 leituras; até 6 gravações).
+  Object.keys(a.stats).forEach((rota) => {
+    assert.ok(a.stats[rota].leituras_max <= 3 && a.stats[rota].gravacoes_max <= 6, rota + ' ' + JSON.stringify(a.stats[rota]));
+  });
+  const linhas = V.linhasPorAba(a.s);
+  ['EVENTO_ANIMAIS', 'PESAGENS', 'SANIDADE', 'REPRODUCAO', 'FINANCEIRO', 'RATEIOS', 'ALOCACOES_FINANCEIRAS'].forEach((aba) => assert.ok(linhas[aba].linhas > 0, aba));
+  // As consultas de tela do medidor (scripts/medir-desempenho.js): todas respondem, com 2 leituras e nenhuma gravação.
+  const telas = V.medirTelas(a, 1);
+  assert.equal(telas.length, V.consultasDeTela(a).length);
+  telas.forEach((t) => assert.deepEqual([t.leituras, t.gravacoes], [2, 0], t.nome));
+  // Um comando de cada tipo principal: 3 leituras e 4 gravações (a baixa e o preço, 5: a configuração do caixa e a tabela).
+  const cmds = V.medirComandos(a);
+  assert.equal(cmds.length, 14);
+  cmds.forEach((c) => assert.deepEqual([c.leituras, c.gravacoes], [3, /^(parcela\.baixar|preco\.salvar)/.test(c.nome) ? 5 : 4], c.nome));
 });

@@ -3516,16 +3516,16 @@ var TestRunner = (function () {
   /** O que cada consulta gasta da cota (o orçamento de tests/cota.orcamento.test.js: 2 leituras, nenhuma gravação). */
   var DESEMPENHO_LEITURAS_POR_CONSULTA = 2;
   /**
-   * As medições, em ordem: a abertura do app (as três consultas da tela Início), o painel com 60 meses, um relatório (o de
-   * pesagens, o mais pesado do catálogo na base de 5 anos) e uma consulta pesada (o patrimônio com a série de 36 meses). Só
-   * consultas: nada é gravado na planilha. `dados(estado)` monta o pedido com o que a abertura devolveu (o fim do período e o
-   * marco zero), que fica só no cursor, nunca no relatório.
+   * As medições, em ordem: a abertura do app (o que a tela Início pede: `sistema.bootstrap` e o painel com os alertas numa ida,
+   * `dashboard.obter` com `com_alertas`), o painel com 60 meses, um relatório (o de pesagens, o mais pesado do catálogo na base
+   * de 5 anos) e uma consulta pesada (o patrimônio com a série de 36 meses). Só consultas: nada é gravado na planilha.
+   * `dados(estado)` monta o pedido com o que a abertura devolveu (o fim do período e o marco zero), que fica só no cursor, nunca no
+   * relatório.
    */
   var MEDIDAS_DESEMPENHO = Object.freeze([
-    { id: 'ABERTURA', titulo: 'Abertura do app: as três consultas da tela Início', pedidos: [
+    { id: 'ABERTURA', titulo: 'Abertura do app: o sistema e o painel da tela Início com os alertas (numa ida)', pedidos: [
       { rota: 'sistema.bootstrap', dados: function () { return {}; } },
-      { rota: 'dashboard.obter', dados: function () { return {}; } },
-      { rota: 'alerta.listar', dados: function () { return {}; } },
+      { rota: 'dashboard.obter', dados: function () { return { com_alertas: true }; } },
     ] },
     { id: 'PAINEL_60_MESES', titulo: 'Painel com 60 meses (do marco zero, se ele for mais recente)', pedidos: [
       { rota: 'dashboard.obter', dados: function (e) { return e.inicio60 ? { data_inicio: e.inicio60 } : null; } },

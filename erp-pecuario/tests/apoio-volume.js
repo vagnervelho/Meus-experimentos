@@ -515,6 +515,8 @@ function consultasDeTela(base) {
     ['abertura: sistema.bootstrap', 'sistema.bootstrap', {}],
     ['abertura: dashboard.obter (padrão: 12 meses)', 'dashboard.obter', {}],
     ['abertura: alerta.listar', 'alerta.listar', {}],
+    // O que a tela Início pede desde a E5.4: o painel e os alertas numa ida (cada aba lida uma vez).
+    ['abertura: dashboard.obter com os alertas (numa ida)', 'dashboard.obter', { com_alertas: true }],
     ['dashboard.obter (12 meses, pasto e fêmeas)', 'dashboard.obter', { pasture_id: ids.pastos.sede, sexo: 'F' }],
     ['dashboard.obter (60 meses)', 'dashboard.obter', { data_inicio: base.d0 }],
     ['dashboard.obter (60 meses, propriedade, fêmeas e VACA)', 'dashboard.obter', { data_inicio: base.d0, property_id: ids.propriedades[0], sexo: 'F', category_id: vaca }],
@@ -574,11 +576,14 @@ function medirComandos(base, aoMedir) {
   const outro = Object.values(ids.pastos).find((p) => p !== maior);
   const bois = vivos.filter((a) => a.sexo === 'M' && a.tipo !== 'TOURO' && a.tipo !== 'NASCIDO');
   const vacas = vivos.filter((a) => a.tipo === 'VACA' && !(a.partos || []).some((d) => d > '2026-02-01'));
+  // A mãe do nascimento: uma vaca sem parto neste ano (na base de 5 anos); na base pequena de 1 ano toda vaca pariu há pouco, e vai
+  // uma fêmea de 2 anos ou mais que ainda não pariu.
+  const mae = vacas[0] || vivos.find((a) => a.sexo === 'F' && !(a.partos || []).length && a.nasc <= somaDias(H, -730));
   const passos = [
     ['PESAGEM (curral, bloco de 20)', 'evento.registrar', () => ({ tipo: 'PESAGEM', campos: { event_date: H, tipo_pesagem: 'ROTINA', metodo_pesagem: 'BALANCA' }, animais: doPasto(maior).slice(0, 20).map((a, i) => ({ animal_id: a.id, peso: 300 + i })) })],
     ['SANIDADE (tratamento de um animal)', 'evento.registrar', () => ({ tipo: 'SANIDADE', subtipo: 'TRATAMENTO', campos: { event_date: H, motivo: 'Curativo' }, animais: [{ animal_id: vivos[3].id }] })],
     ['SANIDADE (vermifugação de um pasto)', 'evento.registrar', () => ({ tipo: 'SANIDADE', subtipo: 'VERMIFUGACAO', campos: { event_date: H, produto_id: ids.vermifugo, modo_dose: 'POR_CABECA', dose_referencia: 5, via_aplicacao: 'SUBCUTANEA' }, animais: doPasto(maior).map((a) => ({ animal_id: a.id })) })],
-    ['NASCIMENTO', 'evento.registrar', () => ({ tipo: 'NASCIMENTO', campos: { event_date: H }, animais: [{ animal_id: vacas[0].id }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'F', brinco: 'N' + H.replace(/-/g, ''), peso: 31, metodo_pesagem: 'BALANCA' }] })],
+    ['NASCIMENTO', 'evento.registrar', () => ({ tipo: 'NASCIMENTO', campos: { event_date: H }, animais: [{ animal_id: mae.id }], crias: [{ situacao_nascimento: 'VIVO', sexo: 'F', brinco: 'N' + H.replace(/-/g, ''), peso: 31, metodo_pesagem: 'BALANCA' }] })],
     ['TRANSFERENCIA (20 animais)', 'evento.registrar', () => ({ tipo: 'TRANSFERENCIA', campos: { event_date: H, pasto_origem_id: maior, pasto_destino_id: outro }, animais: doPasto(maior).slice(20, 40).map((a) => ({ animal_id: a.id })) })],
     ['MORTE', 'evento.registrar', () => ({ tipo: 'MORTE', campos: { event_date: H, causa: 'DOENCA' }, animais: [{ animal_id: vivos[vivos.length - 1].id }] })],
     ['VENDA (10 bois, kg vivo)', 'evento.registrar', () => ({ tipo: 'VENDA', campos: { event_date: H, partner_id: ids.parceiros.comprador, finalidade: 'RECRIA_ENGORDA', modalidade: 'KG_VIVO', preco_unitario: 1200, valor_bruto: 10 * 400 * 1200 }, animais: bois.slice(0, 10).map((a) => ({ animal_id: a.id, peso: 400 })), parcelas: [{ data_vencimento: H }] })],

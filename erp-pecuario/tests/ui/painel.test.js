@@ -262,8 +262,9 @@ test('falha de rede e QUOTA no painel: a mensagem clara, "Tentar de novo" e o pa
   const { page } = a;
   try {
     await esperarPainel(page);
-    // Sem rede: o "Atualizar" mostra o erro; "Tentar de novo" traz o painel.
-    await page.evaluate(() => { window.__gas.falharTransporte = 2; });
+    // Sem rede: o "Atualizar" mostra o erro; "Tentar de novo" traz o painel. Fase 5, E5.4 (expectativa mudada de propósito): o
+    // "Atualizar" é UMA ida (o painel com os alertas, dashboard.obter com com_alertas), não mais duas; então uma falha só.
+    await page.evaluate(() => { window.__gas.falharTransporte = 1; });
     await page.click('.tela-cabecalho button:has-text("Atualizar")');
     await page.waitForSelector('#conteudo [data-erro="TRANSPORTE"]');
     assert.match(await textoTela(page, '#conteudo [data-erro="TRANSPORTE"]'), /Sem conexão com o servidor/);

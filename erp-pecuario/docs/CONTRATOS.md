@@ -4963,7 +4963,8 @@ consulta). `InventoryService.ALERTAS` passa de 12 para 17 códigos (`Caixa.ALERT
 
 No Início, cada alerta financeiro tem a ação para o Financeiro ("Ver os títulos vencidos", "Ver o que vence", "Ver o fluxo de caixa",
 "Ver os rateios", "Ver os lançamentos"); o "não avaliado" do saldo fica só na aba Alertas do Financeiro (o saldo inicial é opcional, e
-a linha ficaria para sempre no Início de quem não usa o caixa).
+a linha ficaria para sempre no Início de quem não usa o caixa). Fase 5, E5.4: as ações vêm do servidor (`acao`, seção 77.3) e o "não
+avaliado" do saldo também vem ao Início, com o "Já vi" que o tira da lista (seção 77.9).
 
 ### 59.4 Regra de tempo, viagem no tempo e correção
 
@@ -8075,3 +8076,175 @@ Cada um dos oito: 2 leituras da Sheets API (a estrutura e o lote; cada aba no m�
   `npm test` **1.255 testes, 1.255 aprovados, 0 falhas** (1.224,5 s; `tests/relatorios.10a17.test.js` 30 de 30). `npm run ui:check`:
   estática verde (página inicial montada com 389 KB de 450 KB; Reports 18 KB de 150 KB; os outros módulos sob demanda sem mudança) e
   **296 testes de navegador, 296 aprovados, 0 falhas** (660,9 s; `tests/ui/relatorios.10a17.test.js` 4 de 4).
+
+## 77. Fase 5, E5.4: os alertas consolidados — `AlertService` (novo), `InventoryService` (`alerta_` com a data de referência, `diaDo_`, `menor_`; o "não avaliado" SANITARIO_VENCIDO sem o marco zero), `Caixa` (`data_referencia` dos títulos), `Maintenance` (`alertas_estado.ciencia`, `cienciaDeAlerta`, `CHAVE_CIENCIA`), `Api` (`alerta.listar` pelo `AlertService`, `alerta.ciencia`, `dashboard.obter` com `com_alertas`, o `sistema.bootstrap` pela mesma consulta), `TestRunner` (a ciência na limpeza das bases de teste), `Dashboard` (a faixa Pendências), `JavaScript` (`Store.definirAlertas`, o contador do menu), `Animals` (o filtro `ids`), `Styles`; `tests/alertas.consolidados.test.js` (novo), `tests/ui/alertas.test.js` (novo), `tests/apoio-fuzz.js` (`oraculoAlertasConsolidados`), `tests/cota.orcamento.test.js` e os testes com a expectativa mudada de propósito (77.11)
+
+### 77.1 O que entrou
+
+Cada alerta continua nascendo e sendo calculado no seu módulo, pela mesma conta da tela que o explica (`InventoryService.alertas`: o
+cadastro, a sanidade pela agenda sanitária, a reprodução, o backup, a integridade e a importação; `Caixa.alertas`: o financeiro,
+seção 59.3). Nenhuma regra mudou. O `AlertService` só junta: `alerta.listar` devolve a lista única, cada alerta com o tipo, o título,
+a gravidade, a data de referência, a contagem, o texto do módulo (na língua do pecuarista) e a AÇÃO (a tela e o filtro que resolvem),
+em ordem de gravidade e data; o estado de ciência ("já vi") é respeitado; o que não pôde ser avaliado vem em `nao_avaliados` com o
+motivo. O desenho-base (seção 6, "Alertas") pedia três alertas que ainda não tinham lista; entraram pelas funções de domínio que já
+fazem a conta da tela (77.4). Nenhum escopo OAuth novo; uma rota nova, `alerta.ciencia` (77.6).
+
+### 77.2 A forma (`alerta.listar` e `dashboard.obter` com `com_alertas`)
+
+`alerta.listar` (CONSULTA; `dados`: só `data`, opcional e igual a hoje, 77.7) devolve
+`{data, geradoEm, alertas: [...], nao_avaliados: [...], contagem, aviso_ciencia}`. Cada alerta mantém os campos que já tinha (o
+`codigo`, o `nivel`, a `mensagem`, o `n`, os `ids`, a `entidade`; os financeiros também `grupo`, `rota`, `itens`, `a_pagar`, `a_receber`,
+`ate`) e ganha:
+
+| Campo | O que é |
+|---|---|
+| `tipo` | o código (o mesmo `codigo`) |
+| `titulo` | o nome curto do tipo ("Contas vencidas", "Animais sem pesagem") |
+| `grupo` | o módulo de origem: REBANHO, SANIDADE, REPRODUCAO, PESAGENS, PASTOS, FINANCEIRO, SISTEMA |
+| `gravidade` | ALTA, MEDIA ou BAIXA (77.3) |
+| `data_referencia` | `aaaa-mm-dd` ou `null` (77.3) |
+| `contagem` | o `n` do módulo (quantos itens: animais, títulos, pastos, produtos) |
+| `acao` | `{rota, rotulo, filtro}`: a tela que resolve; `filtro` só no rebanho, `{atalho}` (a lista com o atalho) ou `{ids_do_alerta: true, rotulo}` (os animais do próprio alerta) |
+| `ciente`, `ciente_em`, `pode_ciencia` | o "já vi" (77.6) |
+
+O "não avaliado" leva `codigo`, `motivo`, `mensagem`, `tipo`, `titulo`, `grupo`, `gravidade`, `acao` (onde se informa o que falta) e os
+três campos da ciência. `contagem = {alertas, nao_avaliados, vistos, pendentes, por_gravidade: {ALTA, MEDIA, BAIXA}}`: `pendentes` são os
+alertas e os "não avaliados" sem ciência — o número do contador do menu, contado no servidor. Ordem: gravidade (ALTA, MEDIA, BAIXA),
+depois a data de referência (a mais antiga primeiro; `null` por último), depois a ordem fixa do catálogo (`AlertService.ORDEM`). Os
+"não avaliados" vêm na mesma ordem, numa lista à parte (a forma de antes). Sem duplicata: o mesmo código aparece uma vez, numa lista
+só (o `AlertService.avaliar` recusa com INTERNAL a lista com o código repetido; um teste e o oráculo do teste aleatório conferem).
+
+`dashboard.obter` aceita `com_alertas` (sim ou não; outro valor: VALIDATION). Com `true`, a resposta é a do painel (seção 73) com
+`alertas` = a resposta de `alerta.listar`, numa leitura só (77.8). Sem ele (ou `false`), o painel de sempre.
+
+### 77.3 O catálogo
+
+| Código | Título | Grupo | Gravidade | Data de referência | Ação |
+|---|---|---|---|---|---|
+| `INTEGRIDADE_COM_ERRO` | Problema na conferência da base | SISTEMA | ALTA | o dia da verificação | `config/sistema` |
+| `IMPORTACAO_INCOMPLETA` | Importação interrompida | SISTEMA | ALTA | o dia da importação mais antiga em curso | `importar/<id>` (uma só) ou `importar` |
+| `BACKUP_ATRASADO` | Cópia de segurança atrasada | SISTEMA | ALTA | o dia do último backup; `null` sem nenhum | `config/sistema` |
+| `LANCAMENTO_SEM_CONTA` | Lançamento sem conta | FINANCEIRO | ALTA | hoje | `financeiro/alertas` |
+| `SALDO_PROJETADO_NEGATIVO` | Caixa no vermelho | FINANCEIRO | ALTA | o primeiro dia negativo | `financeiro/fluxo` |
+| `PARCELA_VENCIDA` | Contas vencidas | FINANCEIRO | ALTA | o vencimento mais antigo | `financeiro/alertas` |
+| `SANITARIO_VENCIDO` | Sanidade atrasada | SANIDADE | ALTA | o vencimento mais antigo | `sanidade/agenda` |
+| `PARCELA_A_VENCER` | Contas a vencer | FINANCEIRO | MEDIA | o primeiro vencimento | `financeiro/alertas` |
+| `SANITARIO_PROXIMO` | Sanidade dos próximos dias | SANIDADE | MEDIA | o primeiro vencimento | `sanidade/agenda` |
+| `EM_CARENCIA` | Animais em carência | SANIDADE | MEDIA | o primeiro fim de carência | `sanidade/agenda` |
+| `PRENHEZ_VENCIDA` | Prenhez com a previsão vencida | REPRODUCAO | MEDIA | a previsão mais antiga | `reproducao/matrizes` |
+| `PARTO_PREVISTO` | Partos previstos | REPRODUCAO | MEDIA | a primeira previsão | `reproducao/matrizes` |
+| `NAO_LOCALIZADO` | Animais não localizados | REBANHO | MEDIA | hoje | `rebanho` com os ids do alerta |
+| `PASTO_ACIMA_DA_CAPACIDADE` | Pasto acima da capacidade | PASTOS | MEDIA | hoje | `pasto/<id>` (um só) ou `pastos` |
+| `ESTOQUE_ABAIXO_DO_MINIMO` | Estoque abaixo do mínimo | SANIDADE | MEDIA | hoje | `sanidade/produtos` |
+| `RATEIO_DESATUALIZADO` | Rateio desatualizado | FINANCEIRO | MEDIA | hoje | `financeiro/alertas` |
+| `ATIVO_SEM_PASTO` | Animais sem pasto | REBANHO | BAIXA | hoje | `rebanho`, atalho SEM_PASTO |
+| `SEM_CATEGORIA` | Animais sem categoria | REBANHO | BAIXA | hoje | `rebanho`, atalho SEM_CATEGORIA |
+| `SEM_BRINCO` | Animais sem brinco | REBANHO | BAIXA | hoje | `rebanho`, atalho SEM_BRINCO |
+| `SEM_PESAGEM` | Animais sem pesagem | PESAGENS | BAIXA | a referência mais antiga (77.4) | `rebanho` com os ids do alerta |
+
+A gravidade é do tipo, não do caso: ALTA é o que trava ou põe dado em risco (a base, a importação, o dinheiro devido e o sanitário
+vencido); MEDIA, o que tem prazo; BAIXA, o cadastro a completar. O código que um módulo passe a emitir sem entrada no catálogo não some:
+cai no padrão (`AlertService.tipo`: "Aviso do sistema", SISTEMA, MEDIA, `config/sistema`, `conhecido: false`), e um teste exige a
+entrada para todo código de `InventoryService.ALERTAS`.
+
+### 77.4 Os três alertas que faltavam (desenho-base, seção 6)
+
+- `SEM_PESAGEM` — animal no rebanho hoje sem pesagem há mais de `alerta_sem_pesagem_dias` (03a; o parâmetro existia, padrão 180, e não
+  era usado). A referência de cada animal é a última pesagem feita depois da entrada no rebanho (a presença de hoje,
+  `InventoryService.presentes`: `no_rebanho_desde`) e, sem ela, a própria entrada: o animal nunca pesado conta desde que chegou. Entra
+  no dia seguinte ao limite (o 101º dia com o limite de 100) e sai com a pesagem. "4 animal(is) sem pesagem há mais de 180 dias (4 nunca
+  pesado(s)). Pese ou confira a lista." Sem o marco zero, com animal ativo: não avaliado (DADOS_INSUFICIENTES); sem o parâmetro: não
+  avaliado com a ação de informá-lo.
+- `PASTO_ACIMA_DA_CAPACIDADE` — os cartões da lista de pastos de hoje (`PastureService.pastosEm`, a mesma `lotacao` do aviso
+  LOTACAO_ACIMA_DA_CAPACIDADE, RN-027): o pasto com `acima_da_capacidade` em cabeças ou em UA/ha. "1 pasto(s) acima da capacidade:
+  Pasto A (3 cabeças; capacidade de 2)." O pasto com a capacidade em UA/ha e sem como comparar (sem a área, sem o peso) vai no texto do
+  alerta; sem nenhum pasto acima, é o "não avaliado" (SEM_VALOR_DE_REFERENCIA ou DADOS_INSUFICIENTES) — um código numa lista só.
+- `ESTOQUE_ABAIXO_DO_MINIMO` — o produto com `abaixo_do_minimo` (`HealthService.produtoPublico`, a mesma marca da tela de produtos).
+
+### 77.5 O "não avaliado" (P9; R-14)
+
+O que não pôde ser avaliado aparece, com o motivo e a ação de informar o que falta, e nunca some calado: o saldo projetado sem o saldo
+inicial (seção 59.3), o sanitário sem o marco zero (novo: antes a agenda sem marco zero dava lista vazia, e o vencido sumia), o sem
+pesagem e a lotação sem o marco zero ou sem a área. Nenhum zero inventado: a contagem é o número de itens do módulo e o vazio continua
+`null` com o motivo.
+
+### 77.6 A ciência (`alerta.ciencia`)
+
+`alerta.ciencia` (MANUTENCAO: sem chave de idempotência; `dados`: `{codigo, nao_avaliado?: sim/não, ciente?: sim/não}`, `ciente: false`
+é o "mostrar de novo") marca o alerta como visto contra a lista de agora e devolve a lista inteira de `alerta.listar`. Regras:
+
+- só o código que está na lista de agora (senão VALIDATION: "Esse alerta não está na lista de agora (talvez já tenha sido resolvido):
+  atualize a lista.");
+- gravidade ALTA não aceita ciência (VALIDATION: "… é de gravidade alta e não pode ser deixado de lado: só sai da lista quando for
+  resolvido."); o "não avaliado" aceita (é o caso do saldo inicial que o dono não usa: antes ficava fora do Início por isso);
+- a marca vale para a assinatura do alerta (o código e os ids; sem ids, o texto; no "não avaliado", o motivo e o texto, num hash
+  FNV-1a de 64 bits só para comparar): quando o alerta muda (outro animal, outro título), volta como pendente sozinho; a cada marcação,
+  as marcas que não valem mais saem;
+- guardada nas propriedades do script (`ALERTAS_CIENCIA:<banco>`), nunca na planilha: não muda a versão dos dados nem lê ou grava
+  dado de negócio; a restauração de um backup (outra base) começa sem nada visto; a limpeza das bases de teste apaga a chave. A
+  gravação é sob o lock (LOCKED quando ocupado); a lista é lida antes, fora dele.
+- Guardada ilegível (mexida à mão): a lista sai inteira, sem nada como visto, com `aviso_ciencia` ("Não foi possível ler o que já foi
+  visto nos alertas: …") e o registro no log; a próxima marcação reescreve.
+
+### 77.7 Regra de tempo
+
+`alerta.listar` continua consulta de hoje (seções 46 e 59.4): os alertas são a situação de agora (o backup, a importação em curso, os
+títulos em aberto, a projeção do caixa). `data` diferente de hoje é recusada (VALIDATION: "Os alertas são só de hoje (dd/mm/aaaa): a
+situação de outra data está nos relatórios e nas telas de cada módulo."); fora do formato, também. Cada alerta usa só fatos até hoje
+(a projeção e a presença de hoje, a agenda de hoje, os títulos de hoje); com o relógio, o "a vencer" vira "vencido" só depois do
+vencimento (teste).
+
+### 77.8 Leituras e a cota
+
+A consulta consolidada lê cada aba uma vez (a união das leituras dos módulos num `UnitOfWork.read`: 2 leituras da Sheets API) e
+calcula a presença de hoje uma vez para todos (o leitor com `memoPresentes`). Com o painel (`dashboard.obter` com `com_alertas`), a
+união das abas do painel e dos alertas na mesma leitura: nada é relido. Orçamento com folga zero (`tests/cota.orcamento.test.js`):
+`consulta dashboard.obter (com alertas)` [2, 0, 7, 0] e `manutencao alerta.ciencia` [2, 0, 7, 0] (as 7 do Drive são a lista dos backups
+do estado, como em `alerta.listar`); o painel com os alertas é conferido igual à resposta de `alerta.listar`.
+
+### 77.9 A tela
+
+- Início, faixa Pendências: os alertas pendentes na ordem do servidor, cada um com o ícone da gravidade (e "Gravidade alta" para o
+  leitor de tela), o título, o texto e a ação do servidor — no rebanho, o botão que abre a lista com o atalho ou com os animais do
+  alerta; nas outras telas, o link —; "Já vi" nos que aceitam; os vistos numa caixa "Já vistos (n)" com "Mostrar de novo"; os "não
+  avaliados" (todos, o financeiro também) com "Não avaliado:", a ação e o "Já vi"; os rascunhos não concluídos continuam embaixo. O
+  mapa de ações do aparelho saiu: a ação vem do servidor.
+- Uma ida ao servidor: o Início pede `dashboard.obter` com `com_alertas` quando não tem nem o painel nem os alertas guardados (antes:
+  `dashboard.obter` e `alerta.listar` em paralelo, duas leituras); depois, só o que falta. A resposta do "Já vi" redesenha a faixa
+  (sem pedir o painel de novo) e o foco vai para o título da faixa.
+- Contador no menu: o item Início (menu lateral e barra inferior) mostra `contagem.pendentes` da última lista do servidor (a carga, o
+  painel ou o "Já vi"; `Store.definirAlertas`), com ", n pendências" para o leitor de tela; zero, nada. O aparelho não conta nada.
+- Rebanho: o filtro `ids` (os animais do alerta), descrito no resumo ("animais sem pesagem recente") e com o botão "Tirar o filtro".
+
+### 77.10 Testes
+
+- `tests/alertas.consolidados.test.js` (novo, escrito antes do código e conferido falhando): a forma e a ordem; por tipo (cadastro,
+  sanidade, reprodução, peso, pastos, estoque, financeiro, sistema) aparece com a data de referência e a ação, some quando resolvido,
+  o "não avaliado" com o motivo; a fonte única (os ids = os da agenda sanitária, da lista de títulos, dos cartões de `pasto.listar`; o
+  painel com os alertas e o bootstrap = `alerta.listar`); a ciência (guardada fora da planilha sem mudar a versão, volta quando muda,
+  "mostrar de novo", ALTA recusada, código desconhecido recusado, a poda das marcas, a guardada ilegível); a regra de tempo; o catálogo.
+- `tests/ui/alertas.test.js` (novo, 1280 e 360 px): uma ida só; a ordem, a gravidade, o texto e a ação do servidor; o contador = a
+  contagem do servidor; "Já vi" e "Mostrar de novo" (o contador desce e sobe, a versão dos dados não muda, ir e voltar vem da memória);
+  a ação com os animais do alerta, a do atalho e o link; a falha do "Já vi" avisa e deixa o alerta onde estava; sem rolagem horizontal
+  e com os alvos de toque.
+- Teste aleatório: `oraculoAlertasConsolidados` (no fim de `oraculoAlertas`, a cada chamada de `alerta.listar`): a forma, a ordem, sem
+  duplicata, a contagem; o pasto acima × os cartões de `pasto.listar`; o sanitário × `sanidade.agenda`; o estoque × a aba PRODUTOS; a
+  condição necessária do sem pesagem; a cada quatro conferências, o painel com os alertas = a lista.
+
+### 77.11 Testes com a expectativa mudada de propósito
+
+- `tests/maintenance.test.js`: `alertas_estado` tem também `ciencia` (`{}` numa base nova).
+- `tests/ui/fase4.fechamento.test.js`: o "não avaliado" do saldo aparece no Início, com o "Já vi" (era 0; a seção 59.3 dizia que ficava
+  só no Financeiro — vale agora 77.9).
+- `tests/ui/interface.test.js` (três): o item Início do menu e da barra traz o contador ("Visão geral3, 3 pendências", "Início1, 1
+  pendência": o número visível e o texto do leitor de tela).
+- `tests/ui/painel.test.js`: a falha de rede do "Atualizar" é uma (`falharTransporte = 1`; eram duas idas, agora uma).
+
+### 77.12 Números
+
+- Teste aleatório com `oraculoAlertasConsolidados`, 100 sementes novas (14540000 a 14540099) × 60 passos, 0 falhas no código final:
+  14540000 a 14540049, 2.023 comandos aceitos e 776 recusados; 14540050 a 14540078, sem falha; 14540079 a 14540099, rodadas de
+  novo (na primeira passada as 21 caíram no preparo com INVENTARIO:FALHOU INTERNAL enquanto a etapa de desempenho, que roda ao mesmo
+  tempo, gravava `InventoryService` e `Timeline` pela metade; na segunda, com os arquivos inteiros, 854 aceitos, 329 recusados, 0
+  falhas). A lista consolidada conferida 3.820 vezes; o sanitário × `sanidade.agenda` 3.461; o sem pesagem 3.398; o painel com os
+  alertas = `alerta.listar` 990; o pasto acima × `pasto.listar` 59 (raro: pede a área e a lotação acima no mesmo sorteio).

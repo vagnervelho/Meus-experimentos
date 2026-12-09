@@ -12,6 +12,7 @@ var InventoryService = (function () {
     // Fase 4, E4.7: os alertas financeiros (Caixa.ALERTAS).
     'PARCELA_VENCIDA', 'PARCELA_A_VENCER', 'SALDO_PROJETADO_NEGATIVO', 'RATEIO_DESATUALIZADO', 'LANCAMENTO_SEM_CONTA'];
   var DIA_MS = 86400000;
+  var CHAVE_GRUPOS = 'presenca:grupos'; // a memória do leitor com as linhas agrupadas por animal (gruposDePresenca_)
   /**
    * Tipos cujas linhas são movimento ou saída: o elegível em D é quem está no rebanho ao fim do dia (depois das saídas
    * de D). Nos demais tipos de animais do rebanho (fatos: parto, identificação, marcação e, nas fases seguintes, pesagem,
@@ -116,8 +117,21 @@ var InventoryService = (function () {
     if (L.memoPresentes) L.memoPresentes[data] = out;
     return out;
   }
+  /**
+   * As linhas da fonte agrupadas por animal (Timeline.grupos), uma vez por leitor e lista de linhas (E5.5): a série mensal do
+   * painel e os rateios conferidos no alerta pedem a presença em muitas datas sobre as mesmas linhas. A lista da fonte é a mesma
+   * enquanto a fonte vive (Timeline.fonte guarda `todasAsLinhas`); outra lista (outra fonte), outro agrupamento.
+   */
+  function gruposDePresenca_(L) {
+    var linhas = L.f.todasAsLinhas();
+    var guardado = L.memo ? L.memo[CHAVE_GRUPOS] : null;
+    if (guardado && guardado.linhas === linhas) return guardado.grupos;
+    var gr = Timeline.grupos(linhas);
+    if (L.memo) L.memo[CHAVE_GRUPOS] = { linhas: linhas, grupos: gr };
+    return gr;
+  }
   function presentesSemMemoria_(L, data) {
-    var pr = Timeline.presentesEm(L.f.todasAsLinhas(), data, L.marcoZero);
+    var pr = Timeline.presentesEmGrupos(function () { return gruposDePresenca_(L); }, data, L.marcoZero);
     if (pr.motivo) return { motivo: pr.motivo, itens: null };
     var itens = [];
     pr.itens.forEach(function (x) {

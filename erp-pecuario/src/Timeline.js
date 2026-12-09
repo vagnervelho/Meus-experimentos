@@ -293,8 +293,12 @@ var Timeline = (function () {
       linhasDoEvento: function (eventId) {
         return cru ? cru.cruPor('EVENTO_ANIMAIS', 'event_id', eventId) : repo.por('EVENTO_ANIMAIS', 'event_id', eventId);
       },
+      // Uma vez por fonte (E5.5): o alerta de rateio desatualizado refazia as ~28 mil linhas da base de 5 anos a cada rateio
+      // conferido. As linhas enriquecidas são só lidas (como as de `linhas`, também guardadas); quem acrescenta faz uma lista nova.
       todasAsLinhas: function () {
-        return repo.vigentes('EVENTO_ANIMAIS').filter(function (r) { return !excl[r.event_id]; }).map(enriquecer).filter(Boolean);
+        return lembrar('t', function () {
+          return repo.vigentes('EVENTO_ANIMAIS').filter(function (r) { return !excl[r.event_id]; }).map(enriquecer).filter(Boolean);
+        });
       },
       ajustes: function (animalId) { return filhasVigentes('AJUSTES', 'animal_id', animalId); },
       identificacoes: function (animalId) { return filhasVigentes('IDENTIFICACOES', 'animal_id', animalId); },
@@ -1014,12 +1018,29 @@ var Timeline = (function () {
    * Sem marco zero / D antes dele: itens null com o motivo.
    */
   function presentesEm(linhas, data, marcoZero) {
+    return presentesEmGrupos(function () { return grupos(linhas); }, data, marcoZero);
+  }
+  /**
+   * As linhas agrupadas por animal, cada grupo já na ordem canônica (`ordenar`, estável): {ids (em ordem), porAnimal}. Para a
+   * presença em várias datas sobre as mesmas linhas (a série mensal do painel, os rateios conferidos no alerta; E5.5): agrupar
+   * e ordenar uma vez em vez de a cada data. A regra de cada data é a mesma (`situacaoEm`): ordenar as linhas até D de um grupo
+   * já ordenado dá a mesma ordem que ordenar as linhas até D na ordem em que vieram.
+   */
+  function grupos(linhas) {
+    var g = porAnimal_(linhas);
+    var ids = Object.keys(g).sort();
+    var porAnimal = Object.create(null);
+    ids.forEach(function (id) { porAnimal[id] = ordenar(g[id]); });
+    return { ids: ids, porAnimal: porAnimal };
+  }
+  /** `presentesEm` sobre os grupos (`grupos`), pedidos só depois de conferir o marco zero: `obterGrupos()` → {ids, porAnimal}. */
+  function presentesEmGrupos(obterGrupos, data, marcoZero) {
     if (vazio_(marcoZero)) return { motivo: 'DADOS_INSUFICIENTES', itens: null };
     if (data < marcoZero) return { motivo: 'ANTERIOR_AO_MARCO_ZERO', itens: null };
-    var g = porAnimal_(linhas);
+    var gr = obterGrupos();
     var itens = [];
-    Object.keys(g).sort().forEach(function (id) {
-      var s = situacaoEm(g[id], data, marcoZero);
+    gr.ids.forEach(function (id) {
+      var s = situacaoEm(gr.porAnimal[id], data, marcoZero);
       if (s.presente) itens.push({ animal_id: id, pasture_id: s.pasture_id, no_rebanho_desde: s.no_rebanho_desde, no_pasto_desde: s.no_pasto_desde, entrada: s.entrada });
     });
     return { motivo: null, itens: itens };
@@ -1222,6 +1243,8 @@ var Timeline = (function () {
     situacaoEm: situacaoEm,
     passos: passos,
     presentesEm: presentesEm,
+    presentesEmGrupos: presentesEmGrupos,
+    grupos: grupos,
     diasPermanencia: diasPermanencia,
     pastoEm: pastoEm,
     pastoAntesDaSaida: pastoAntesDaSaida,

@@ -47,7 +47,9 @@ test('carga inicial: página do doGet, carga completa, casca com os módulos ati
   assert.deepEqual(boot[0].dados, {}, 'primeira abertura: sem versão guardada');
   assert.equal(boot[0].ambiente, undefined, 'produção não envia ambiente');
   assert.match(await page.textContent('.grade-cartoes'), /Cabeças\s*4/);
-  assert.deepEqual(await textos(page, '#menu .menu-item'), ['Visão geral', 'Rebanho', 'Pastos', 'Eventos', 'Pesagens', 'Sanidade', 'Reprodução', 'Financeiro', 'Relatórios', 'Configurações'], 'as telas instaladas (as da Fase 1; as de Pesagens, Sanidade, Reprodução e Financeiro, sob demanda; desde a Fase 4, também Eventos e Configurações; desde a Fase 5, Relatórios), cada uma com o seu módulo ativo');
+  // Fase 5, E5.4 (CONTRATOS, seção 77; expectativa mudada de propósito): o item do Início traz o contador de pendências do servidor
+  // (o número visível e, para o leitor de tela, ", n pendências"): aqui, sem brinco, sem pesagem e o backup.
+  assert.deepEqual(await textos(page, '#menu .menu-item'), ['Visão geral3, 3 pendências', 'Rebanho', 'Pastos', 'Eventos', 'Pesagens', 'Sanidade', 'Reprodução', 'Financeiro', 'Relatórios', 'Configurações'], 'as telas instaladas (as da Fase 1; as de Pesagens, Sanidade, Reprodução e Financeiro, sob demanda; desde a Fase 4, também Eventos e Configurações; desde a Fase 5, Relatórios), cada uma com o seu módulo ativo');
   assert.ok(await page.isVisible('.topo-acoes a:has-text("REGISTRAR EVENTO")'));
   assert.equal(await page.$('[data-faixa="base-teste"]'), null, 'produção sem faixa de base de teste');
   assert.match(await page.textContent('[data-alerta="SEM_BRINCO"]'), /sem brinco/);
@@ -81,7 +83,8 @@ test('navegação: menu lateral só com módulos ativos e telas instaladas; REGI
   const a = await A.abrir(s, { largura: 1280, telasDeTeste: TELAS_TESTE });
   const { page } = a;
   assert.equal(await page.evaluate(() => window.Roteador.modo()), 'GAS');
-  assert.deepEqual(await textos(page, '#menu .menu-item'), ['Visão geral', 'Rebanho', 'Pastos', 'Eventos', 'Pesagens', 'Sanidade', 'Reprodução', 'Financeiro', 'Relatórios', 'Configurações'], 'Pesagens (E3.1), Sanidade (E3.2 e E3.3), Reprodução (E3.4), Financeiro (Fase 4, etapa BASE) e Relatórios (Fase 5, etapa BASE), sob demanda, aparecem; o módulo fora do catálogo não, mesmo com tela de teste');
+  // Fase 5, E5.4 (expectativa mudada de propósito): o contador de pendências do servidor no item do Início.
+  assert.deepEqual(await textos(page, '#menu .menu-item'), ['Visão geral3, 3 pendências', 'Rebanho', 'Pastos', 'Eventos', 'Pesagens', 'Sanidade', 'Reprodução', 'Financeiro', 'Relatórios', 'Configurações'], 'Pesagens (E3.1), Sanidade (E3.2 e E3.3), Reprodução (E3.4), Financeiro (Fase 4, etapa BASE) e Relatórios (Fase 5, etapa BASE), sob demanda, aparecem; o módulo fora do catálogo não, mesmo com tela de teste');
   await page.click('#menu .menu-item:has-text("Rebanho")');
   await A.esperarTela(page, 'Rebanho (tela de teste)');
   assert.match(page.url(), /#\/rebanho$/);
@@ -115,7 +118,8 @@ test('navegação no celular: barra inferior Início · Rebanho · Registrar · 
   const { page } = a;
   assert.equal(await page.evaluate(() => window.Roteador.modo()), 'HASH');
   assert.equal(await page.isVisible('#menu'), false, 'sem menu lateral abaixo de 900 px');
-  assert.deepEqual(await textos(page, '#barra .barra-item'), ['Início', 'Rebanho', 'Registrar', 'Pastos', 'Mais']);
+  // Fase 5, E5.4 (expectativa mudada de propósito): o contador de pendências do servidor no Início (aqui, só o backup).
+  assert.deepEqual(await textos(page, '#barra .barra-item'), ['Início1, 1 pendência', 'Rebanho', 'Registrar', 'Pastos', 'Mais']);
   const mais = page.locator('#barra [data-mais]');
   await mais.click();
   const dlg = page.locator('[role=dialog]');

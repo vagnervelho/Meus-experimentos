@@ -327,6 +327,7 @@ function oraculoRecusa(sis, cmd, r, antes, depois, dv0, dv1, chave) {
 function oraculoGlobal(sis, S, datas) {
   const out = [];
   const { G, gas } = sis;
+  sis.gradeAntesDaIntegridade = celulasDaPlanilha(sis); // Fase 5, E5.5: a volumetria da verificação (oraculoVolumetria)
   const integ = sis.api('sistema.integridade', {});
   sis.ultimaIntegridade = integ.ok ? integ.data : null;
   if (!integ.ok) out.push(falha('INTEGRIDADE:FALHOU', JSON.stringify(integ.error).slice(0, 800)));
@@ -6878,6 +6879,10 @@ function executar(sis, k, cmd, antesT, opcoes) {
   if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoRelatorios(sis, S, k));
   // Fase 5, E5.1 (CONTRATOS, seção 73): o painel com filtros sorteados, pela fonte única, pela partição do tratamento A e pela cota.
   if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoDashboard(sis, S, k));
+  // Fase 5, E5.5 (CONTRATOS, seção 76): a volumetria da verificação deste passo por conta independente, e a presença pela série
+  // (as linhas agrupadas uma vez por leitor) = a regra de cada data.
+  if (!o.semGlobal) falhas.push(...oraculoVolumetria(sis, S));
+  if (!o.semGlobal && (gravou || k === 0)) falhas.push(...oraculoPresencaAgrupada(sis, S, datas));
   if (numAntes && gravou && r.ok) falhas.push(...compararNumerica(sis, cmd, numAntes));
   if (fechadoAntes && gravou && r.ok && pedidos.indexOf('PERIODO_BLOQUEADO') < 0 && (S.config.get('fin_bloqueio_ate') || null) === fechadoAntes.ate) {
     const depois = retratoDoFechado(sis, S, cmd.relogio || HOJE);
@@ -10608,6 +10613,115 @@ function oraculoNaoAlocadoNaData(sis, S, k) {
   return out;
 }
 
+// ------------------------------------------------------------------ Fase 5, E5.5: volumetria e presença agrupada ----
+/** Células da grade de TODAS as abas da planilha-banco falsa (linhas × colunas), pela planilha, não pelo sistema. */
+function celulasDaPlanilha(sis) {
+  const banco = sis.banco();
+  return sis.gas.planilhas.abas(banco).reduce((t, aba) => { const d = sis.gas.planilhas.dimensoes(banco, aba); return t + d.linhas * d.colunas; }, 0);
+}
+/** Linhas com chave de cada aba do sistema, contadas na planilha falsa (a matriz crua: linha com a coluna da chave preenchida). */
+function linhasDaPlanilha(sis) {
+  const { G } = sis;
+  const banco = sis.banco();
+  const out = {};
+  G.Schema.nomesTabelas().forEach((t) => {
+    const m = sis.gas.planilhas.matriz(banco, t);
+    const i = m.length ? m[0].indexOf(G.Schema.pk(t)) : -1;
+    out[t] = i < 0 ? 0 : m.slice(1).filter((l) => l[i] !== undefined && l[i] !== null && l[i] !== '').length;
+  });
+  return out;
+}
+const diasEntreDatas = (de, ate) => Math.round((Date.parse(ate + 'T00:00:00Z') - Date.parse(de + 'T00:00:00Z')) / 86400000);
+/**
+ * Fase 5, E5.5 (CONTRATOS, seção 76): a volumetria da verificação de integridade deste passo (`sis.ultimaIntegridade`), por conta
+ * independente do sistema:
+ * - as maiores abas = as linhas com chave contadas na planilha falsa, da mais cheia (empate pelo nome), e o percentual do limiar;
+ * - as células = a grade de todas as abas da planilha falsa (a de antes da verificação ou a de depois: uma recuperação dentro da
+ *   verificação pode crescer a grade depois de lida);
+ * - os dias de uso desde o marco zero (sem marco ou com ele depois de hoje: null) e o ritmo por ano de cada aba (null com o motivo
+ *   antes de 90 dias, R-14; senão linhas × 365 / dias, arredondado);
+ * - na base pequena do teste aleatório, nenhuma aba perto do limiar (o alerta só a partir de 80% dele).
+ */
+function oraculoVolumetria(sis, S) {
+  const integ = sis.ultimaIntegridade;
+  if (!integ) return [];
+  const out = [];
+  const ruim = (cod, msg) => { if (out.length < 3) out.push(falha('VOLUMETRIA:' + cod, msg)); };
+  const v = integ.volumetria;
+  if (!v) { ruim('SEM_RESUMO', 'a verificação de integridade não trouxe a volumetria'); return out; }
+  const linhas = linhasDaPlanilha(sis);
+  const ordem = Object.keys(linhas).map((t) => [t, linhas[t]]).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 5);
+  const maiores = v.maiores.map((a) => [a.tabela, a.linhas]);
+  if (JSON.stringify(maiores) !== JSON.stringify(ordem)) ruim('LINHAS', 'maiores abas ' + JSON.stringify(maiores) + ' × planilha ' + JSON.stringify(ordem));
+  const pct = (n) => Math.round(1000 * n / v.limiar) / 10;
+  v.maiores.forEach((a) => { if (a.pct !== pct(a.linhas)) ruim('PCT', a.tabela + ': ' + a.pct + '% × ' + pct(a.linhas) + '%'); });
+  const g1 = celulasDaPlanilha(sis);
+  if (v.celulas.total !== sis.gradeAntesDaIntegridade && v.celulas.total !== g1) ruim('CELULAS', 'células ' + v.celulas.total + ' × grade da planilha ' + sis.gradeAntesDaIntegridade + ' (antes) e ' + g1 + ' (depois)');
+  if (v.celulas.situacao !== 'OK' || v.celulas.motivo !== null || v.celulas.limite !== 10000000) ruim('CELULAS', JSON.stringify(v.celulas));
+  if (v.perto.length || integ.achados.some((a) => a.checagem === 'VOLUMETRIA')) ruim('PERTO', 'aba perto do limiar na base pequena: ' + JSON.stringify(v.perto).slice(0, 400));
+  // O dia de hoje do sistema: o relógio falso no fuso padrão (America/Porto_Velho, UTC-4); fora do dia de HOJE, só o ritmo.
+  const hoje = new Date(sis.gas.clock.now - 4 * 3600000).toISOString().slice(0, 10);
+  if (hoje === HOJE) {
+    const dias = S.marco && S.marco <= HOJE ? diasEntreDatas(S.marco, HOJE) : null;
+    if (v.dias_de_uso !== dias) ruim('DIAS', 'dias de uso ' + v.dias_de_uso + ' × ' + dias + ' (marco zero ' + S.marco + ')');
+  }
+  v.maiores.forEach((a) => {
+    const esperado = v.dias_de_uso !== null && v.dias_de_uso >= 90 ? Math.round(a.linhas * 365 / v.dias_de_uso) : null;
+    if (a.por_ano !== esperado || (a.por_ano === null) !== (a.motivo_por_ano === 'DADOS_INSUFICIENTES')) ruim('RITMO', a.tabela + ': ' + a.por_ano + ' (' + a.motivo_por_ano + ') × ' + esperado);
+  });
+  if (!out.length) contar('volumetria: verificação conferida com a planilha');
+  return out;
+}
+/**
+ * Fase 5, E5.5 (CONTRATOS, seção 76): a presença em várias datas num leitor só (a série mensal do painel e os rateios do alerta:
+ * InventoryService.presentes com as linhas da fonte agrupadas e ordenadas por animal uma vez, Timeline.grupos) = a regra de cada data
+ * feita aqui sem esse agrupamento (as linhas de cada animal na ordem em que vieram e Timeline.situacaoEm em D, como antes da E5.5) =
+ * um leitor novo por data; a lista de todas as linhas da fonte é a mesma nas chamadas seguintes, com um só agrupamento guardado no
+ * leitor. As datas: os fins de mês do marco zero até hoje, a véspera do marco zero e as datas do lançamento do passo.
+ */
+function oraculoPresencaAgrupada(sis, S, datas) {
+  if (!S.marco) return [];
+  const { G, gas } = sis;
+  const out = [];
+  const ds = mesesEntre(S.marco <= HOJE ? S.marco : HOJE, HOJE).map((m) => (fimDoMes(m) < HOJE ? fimDoMes(m) : HOJE));
+  ds.push(somaDias(S.marco, -1));
+  (datas || []).forEach((d) => { if (/^\d{4}-\d{2}-\d{2}$/.test(d) && ds.indexOf(d) < 0) ds.push(d); });
+  const r = js(gas.exec(() => G.UnitOfWork.read(G.Api.contexto({ usuario: USUARIO }), {
+    rota: 'teste.presenca', reads: G.AnimalService.leituras(), acessoCru: true,
+    tratador: (tx) => {
+      const L = G.AnimalService.leitor(tx);
+      const forma = (p) => ({ motivo: p.motivo, itens: p.itens && p.itens.map((x) => [x.registro ? x.registro.animal_id : x.animal_id, x.pasture_id, x.no_rebanho_desde, x.no_pasto_desde]).filter((x) => L.repo.porId('ANIMAIS', x[0])).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)) });
+      const serie = ds.map((d) => forma(G.InventoryService.presentes(L, d)));
+      const linhas = L.f.todasAsLinhas();
+      // A regra de cada data, sem o agrupamento do sistema (Timeline.grupos): as linhas de cada animal na ordem em que vieram e a
+      // situação de cada um em D (Timeline.situacaoEm, a regra única do replay), como a presença era feita antes da E5.5.
+      const porAnimal = new Map();
+      linhas.forEach((l) => { if (!porAnimal.has(l.animal_id)) porAnimal.set(l.animal_id, []); porAnimal.get(l.animal_id).push(l); });
+      const ids = Array.from(porAnimal.keys()).sort();
+      const regraEm = (d) => {
+        if (!L.marcoZero) return { motivo: 'DADOS_INSUFICIENTES', itens: null };
+        if (d < L.marcoZero) return { motivo: 'ANTERIOR_AO_MARCO_ZERO', itens: null };
+        const itens = [];
+        ids.forEach((id) => { const x = G.Timeline.situacaoEm(porAnimal.get(id), d, L.marcoZero); if (x.presente) itens.push(Object.assign({ animal_id: id }, x)); });
+        return { motivo: null, itens };
+      };
+      const regra = ds.map((d) => forma(regraEm(d)));
+      const avulsos = ds.map((d) => forma(G.InventoryService.presentes(G.AnimalService.leitor(tx), d)));
+      const grupos = Object.keys(L.memo).filter((c) => L.memo[c] && L.memo[c].linhas === linhas).length;
+      return { serie, regra, avulsos, mesma: linhas === L.f.todasAsLinhas(), grupos, com: serie.filter((p) => p.itens).length };
+    },
+  }).dados));
+  ds.forEach((d, i) => {
+    if (out.length >= 3) return;
+    const a = JSON.stringify(r.serie[i]);
+    if (a !== JSON.stringify(r.regra[i])) out.push(falha('PRESENCA:REGRA', 'presença em ' + d + ' pela série ' + a.slice(0, 300) + ' × regra ' + JSON.stringify(r.regra[i]).slice(0, 300)));
+    else if (a !== JSON.stringify(r.avulsos[i])) out.push(falha('PRESENCA:LEITOR', 'presença em ' + d + ' num leitor só × um leitor por data: ' + a.slice(0, 300)));
+  });
+  if (!r.mesma) out.push(falha('PRESENCA:FONTE', 'a fonte refez a lista de todas as linhas'));
+  if (r.com && r.grupos !== 1) out.push(falha('PRESENCA:GRUPOS', r.grupos + ' agrupamentos guardados no leitor (esperado 1)'));
+  if (!out.length) contar('presença agrupada = regra (datas conferidas)', ds.length);
+  return out;
+}
 /**
  * Fase 5, E5.1 (CONTRATOS, seção 73): o painel (dashboard.obter) com o período e os filtros sorteados pelo passo (Df hoje ou uma
  * data dos fatos; Di no padrão, 2 meses antes, no marco zero ou antes dele; Pr, Pa, S e C), depois de todo passo que gravou:

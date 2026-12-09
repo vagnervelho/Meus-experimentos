@@ -130,6 +130,7 @@ JSON):
 npx.cmd @google/clasp@3.4.1 --user erp-run --json run setup
 npx.cmd @google/clasp@3.4.1 --user erp-run --json run runDiagnostics
 npx.cmd @google/clasp@3.4.1 --user erp-run --json run runAcceptanceTests    # repita até vir "completo": true
+npx.cmd @google/clasp@3.4.1 --user erp-run --json run runPerformanceCheck   # repita até vir "completo": true
 ```
 
 - **O clasp sai com código 0 mesmo quando a função lança erro.** Confira sempre o campo `error` do JSON antes de dizer que
@@ -145,6 +146,17 @@ npx.cmd @google/clasp@3.4.1 --user erp-run --json run runAcceptanceTests    # re
   no registro como aviso (`console.warn`), não em `ERROS_LOG`.
 - Pausa entre cenários (opcional): a propriedade do script `TEST_PAUSA_MS` (0 a 60000 ms) espera esse tempo antes de cada
   cenário.
+- **Medição de desempenho (`runPerformanceCheck`, Fase 5, E5.5; CONTRATOS, seção 76).** Só consultas, na base de produção
+  (nada é gravado na planilha): a abertura do app (`sistema.bootstrap` e o painel com os alertas numa ida, como a tela Início
+  pede), o painel com 60 meses, o relatório de pesagens e o patrimônio com a série de 36 meses, cada consulta **duas vezes** (a
+  primeira fria), com o tempo em ms, as leituras e gravações da Sheets API e o tamanho da resposta; e a volumetria (linhas de
+  cada aba do sistema × o limiar de arquivamento, células da planilha × 10 milhões). Gasta umas 22 leituras da cota, com pausa
+  de 5 s entre as medições e a espera da janela de 1 minuto antes de cada uma; se o tempo da execução apertar, devolve
+  `"completo": false` e guarda o cursor (`DESEMPENHO_CURSOR`): rode de novo até vir `"completo": true`. Para medir a base de teste, passe o
+  parâmetro: `npx.cmd @google/clasp@3.4.1 --user erp-run --json run runPerformanceCheck --params '[\"TESTE\"]'`. O relatório
+  final também fica na pasta `ERP Pecuário/Testes` do Drive (`ERP Pecuário — desempenho <instante>.json`). Ele não leva nome,
+  e-mail, ID de arquivo nem dado do rebanho (só rotas, números e nomes de aba), mas confira antes de gravar em `resultados`
+  como na seção 6. Feche o app no navegador enquanto mede: ele disputa a mesma cota e muda os tempos.
 
 Se `clasp run` falhar por permissão ou configuração, mostre ao dono a mensagem exata e o passo da seção 5.1 que a resolve. Se
 não houver como, use o caminho manual: o dono escolhe a função no editor e clica em **Executar** (guia, seções 4 a 6), e você

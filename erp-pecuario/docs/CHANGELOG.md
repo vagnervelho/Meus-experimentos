@@ -3764,3 +3764,40 @@ nova (`relatorio.obter` serve os 17).
 - Executado nesta etapa, com o código final: `npm test` **1.255 testes, 1.255 aprovados, 0 falhas** (1.224,5 s). `npm run ui:check`:
   estática verde (página inicial montada com 389 KB de 450 KB; Reports 18 KB de 150 KB) e **296 testes de navegador, 296 aprovados,
   0 falhas** (660,9 s).
+
+## 09/12/2026 — Fase 5, E5.4: os alertas consolidados
+
+- **O que mudou**: `alerta.listar` devolve a lista única dos alertas de todos os módulos (cadastro, sanidade, reprodução, peso, pastos,
+  estoque, financeiro e sistema), cada um com o tipo, o título, a gravidade (ALTA, MÉDIA, BAIXA), a data de referência, a contagem, o
+  texto do módulo e a ação (a tela e o filtro que resolvem), em ordem de gravidade e data, mais a `contagem` dos pendentes (o número
+  do contador do menu). Cada alerta continua calculado no seu módulo, pela conta da tela que o explica; nenhuma regra mudou
+  (`AlertService` só junta, cataloga e ordena; CONTRATOS, seção 77).
+- **Por quê**: cada alerta tinha nascido no seu módulo, com o texto e a ação espalhados no aparelho (o mapa de ações do Início), sem
+  gravidade, sem data e sem como dizer "já vi"; o desenho-base (seção 6) pedia ainda o animal sem pesagem, o pasto acima da
+  capacidade e o estoque abaixo do mínimo.
+- **Alertas novos** (pelas funções de domínio que já fazem a conta da tela): `SEM_PESAGEM` (o parâmetro `alerta_sem_pesagem_dias`, que
+  existia sem uso; a referência é a última pesagem depois da entrada no rebanho, ou a entrada), `PASTO_ACIMA_DA_CAPACIDADE` (a lotação
+  dos cartões de `pasto.listar`, RN-027) e `ESTOQUE_ABAIXO_DO_MINIMO` (a marca da tela de produtos).
+- **Não avaliado**: o que não pôde ser avaliado aparece com o motivo e a ação de informar o que falta, nunca some calado; novo: o
+  sanitário sem o marco zero (antes a agenda vazia escondia o vencido), o sem pesagem e a lotação sem o marco zero ou sem a área.
+- **Ciência** (`alerta.ciencia`, rota de manutenção nova): "Já vi" e "Mostrar de novo", guardados nas propriedades do script, fora da
+  planilha (não muda a versão dos dados); o alerta visto volta sozinho quando muda (outros animais, outros títulos); gravidade alta não
+  aceita; a guardada ilegível dá a lista inteira com o aviso.
+- **Leituras**: a consulta lê cada aba uma vez; o Início pede o painel e os alertas numa ida e numa leitura só (`dashboard.obter` com
+  `com_alertas`); antes eram duas consultas em paralelo. Orçamento de cota com folga zero para as duas consultas novas.
+- **Tela**: a faixa Pendências do Início com o ícone da gravidade, o título, o texto e a ação do servidor (o Rebanho filtrado pelos
+  animais do alerta ou pelo atalho; o link para as outras telas), "Já vi", "Já vistos (n)" com "Mostrar de novo", os "não avaliados"
+  (o do saldo também, com o "Já vi"); o contador de pendências no item Início do menu lateral e da barra inferior (a contagem do
+  servidor, sem conta no aparelho); o filtro "animais do alerta" no Rebanho, com "Tirar o filtro".
+- **Testes**: `tests/alertas.consolidados.test.js` (novo, 14 testes, escrito antes do código e conferido falhando: por tipo, aparece,
+  some quando resolvido, ciência, não avaliado, sem duplicata; a fonte única; a regra de tempo; o catálogo), `tests/ui/alertas.test.js`
+  (novo, 5 testes de navegador a 1280 e 360 px), `oraculoAlertasConsolidados` no teste aleatório e as duas entradas novas em
+  `tests/cota.orcamento.test.js`.
+- **Teste aleatório**: 100 sementes novas (14540000 a 14540099) × 60 passos com `oraculoAlertasConsolidados`, 0 falhas no código
+  final (14540079 a 14540099 rodadas de novo: na primeira passada caíram no preparo, INVENTARIO:FALHOU INTERNAL, enquanto a etapa de
+  desempenho gravava `InventoryService` e `Timeline` ao mesmo tempo; na segunda, 0 falhas); a lista consolidada conferida 3.820 vezes,
+  o painel com os alertas = `alerta.listar` 990 vezes (CONTRATOS, 77.12).
+- **Testes com a expectativa mudada de propósito** (CONTRATOS, 77.11): `tests/maintenance.test.js` (`alertas_estado.ciencia`),
+  `tests/ui/fase4.fechamento.test.js` (o "não avaliado" do saldo agora também no Início, com o "Já vi"), `tests/ui/interface.test.js`
+  (o contador no item Início do menu e da barra, três expectativas) e `tests/ui/painel.test.js` (o "Atualizar" é uma ida só, uma
+  falha de rede em vez de duas).

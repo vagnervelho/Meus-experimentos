@@ -37,6 +37,7 @@ var TelaInicio = (function () {
     var k = chave(filtros);
     var painel = forcar ? null : cache.paineis[k] || null;
     var alertas = forcar ? null : cache.alertas;
+    var doServidor = !alertas;
     var r;
     if (!painel && !alertas) {
       var x = (await Cliente.consulta('dashboard.obter', Object.assign(Util.clonar(filtros), { com_alertas: true }))).data;
@@ -53,7 +54,7 @@ var TelaInicio = (function () {
     if (Object.keys(cache.paineis).length >= MAX_GUARDADAS) cache.paineis = {};
     cache.paineis[k] = r[0];
     cache.alertas = r[1];
-    Store.definirAlertas(r[1]);
+    if (doServidor) Store.definirAlertas(r[1]);
     return { painel: r[0], alertas: r[1] };
   }
 

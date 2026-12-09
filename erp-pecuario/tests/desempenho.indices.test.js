@@ -119,3 +119,55 @@ test('índices em memória: depois de cada mudança, as respostas são as de um 
   assert.deepEqual(r.falhas, []);
   assert.equal(r.vigenteNovo.status, 'CONFIRMADO', 'o evento da operação confirmada passou a valer na memória');
 });
+
+/** Rebanho com movimento: 30 vacas, a transferência de 10, a morte de uma em maio e a venda de duas em agosto. */
+function comMovimento() {
+  const { s, animais } = comEventos();
+  const ok = (rota, dados) => {
+    const r = js(s.gas.exec(() => s.G.api({ rota, dados, idempotencyKey: 'mov-' + Math.random(), avisosAceitos: ['POSSIVEL_DUPLICIDADE'] })));
+    assert.equal(r.ok, true, rota + ': ' + JSON.stringify(r.error));
+    return r.data;
+  };
+  ok('evento.registrar', { tipo: 'MORTE', campos: { event_date: '2026-05-10', causa: 'DOENCA' }, animais: [{ animal_id: animais[20] }] });
+  ok('evento.registrar', { tipo: 'TRANSFERENCIA', campos: { event_date: '2026-07-01', pasto_origem_id: PASTOS.B, pasto_destino_id: PASTOS.A }, animais: animais.slice(0, 3).map((a) => ({ animal_id: a })) });
+  return { s, animais };
+}
+const FINS_DE_MES = ['2025-12-31', '2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30', '2026-05-31', '2026-06-30', '2026-07-31', '2026-08-31', '2026-09-30', '2026-10-31', '2026-11-13'];
+
+test('linha do tempo: a fonte monta todas as linhas uma vez (a mesma lista nas chamadas seguintes, também na fonte de uma data)', () => {
+  const { s } = comMovimento();
+  const r = s.read({
+    rota: 'teste.fonte', reads: s.G.AnimalService.leituras(), acessoCru: true,
+    tratador: (tx) => {
+      const f = s.G.Timeline.fonte(tx, {});
+      const g = s.G.Timeline.fonteAte(f, '2026-06-30');
+      return { mesma: f.todasAsLinhas() === f.todasAsLinhas(), mesmaNaData: g.todasAsLinhas() === g.todasAsLinhas(), n: f.todasAsLinhas().length, nData: g.todasAsLinhas().length };
+    },
+  });
+  assert.deepEqual([r.mesma, r.mesmaNaData], [true, true]);
+  assert.ok(r.n > r.nData && r.nData > 0);
+});
+
+test('presença em várias datas (a série mensal): as linhas são agrupadas por animal uma vez por leitor, com a mesma resposta de presentesEm', () => {
+  const { s } = comMovimento();
+  const r = s.read({
+    rota: 'teste.presenca', reads: s.G.AnimalService.leituras(), acessoCru: true,
+    tratador: (tx) => {
+      const L = s.G.AnimalService.leitor(tx);
+      const novo = () => s.G.AnimalService.leitor(tx);
+      const datas = FINS_DE_MES.concat(['2025-11-30']);
+      const pelaSerie = datas.map((d) => s.G.InventoryService.presentes(L, d));
+      const grupos = Object.keys(L.memo).filter((k) => L.memo[k] && L.memo[k].linhas === L.f.todasAsLinhas());
+      // O oráculo: a regra de sempre (Timeline.presentesEm sobre as linhas, sem grupo guardado) e um leitor novo por data.
+      const pelaRegra = datas.map((d) => s.G.Timeline.presentesEm(L.f.todasAsLinhas(), d, L.marcoZero));
+      const avulsos = datas.map((d) => s.G.InventoryService.presentes(novo(), d));
+      const forma = (p) => ({ motivo: p.motivo, itens: p.itens && p.itens.map((x) => [x.animal_id || x.registro.animal_id, x.pasture_id, x.no_rebanho_desde, x.no_pasto_desde]) });
+      return { grupos: grupos.length, serie: JSON.stringify(pelaSerie.map(forma)), avulsos: JSON.stringify(avulsos.map(forma)), regra: JSON.stringify(pelaRegra.map(forma)), contagem: pelaSerie.map((p) => (p.itens ? p.itens.length : p.motivo)) };
+    },
+  });
+  assert.equal(r.grupos, 1, 'um agrupamento guardado no leitor, das linhas da fonte');
+  assert.equal(r.serie, r.avulsos);
+  assert.equal(r.serie, r.regra);
+  // O marco zero da base de teste é 01/01/2026: dezembro e novembro de 2025 ficam sem número, com o motivo; a morte de maio tira uma.
+  assert.deepEqual(r.contagem, ['ANTERIOR_AO_MARCO_ZERO', 30, 30, 30, 30, 29, 29, 29, 29, 29, 29, 29, 'ANTERIOR_AO_MARCO_ZERO']);
+});

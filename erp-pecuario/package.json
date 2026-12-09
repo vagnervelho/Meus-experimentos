@@ -12,7 +12,8 @@
     "gen:schema": "node scripts/gen-schema.js",
     "ui:check": "node scripts/ui-check.js",
     "gas:push": "node scripts/push-gas.js",
-    "trava:medir": "node scripts/medir-trava.js"
+    "trava:medir": "node scripts/medir-trava.js",
+    "desempenho:medir": "node scripts/medir-desempenho.js"
   },
   "devDependencies": {
     "@types/google-apps-script": "2.0.15"
