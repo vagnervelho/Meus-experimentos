@@ -543,6 +543,46 @@ const CASOS = [
       assert.deepEqual(F.oraculoGlobal(sis, F.estado(F.tabelas(sis)), []).map((f) => f.assinatura + ': ' + f.mensagem), [], 'integridade, projeção e as três visões depois da correção');
     },
   },
+  {
+    // Semente 13750055 da leva da Fase 5, relatórios 10 a 17 (RELATORIO:UMA_FONTE_CUSTOS_PASTO; CONTRATOS, seção 75): o estorno da
+    // entrada inicial de base, um touro novo no Pasto B e a correção de localização para o Pasto C, que não tem área. Só o Pasto C
+    // teve animal no período: a tela dos custos por pasto (`Custos.listaPastos`) dava 0 ha no total e no próprio, e o relatório 15,
+    // vazio. A regra ficou no domínio: o grupo com pasto e sem nenhum pasto com área tem a área vazia (nunca 0 ha); o grupo sem pasto
+    // nenhum (o arrendado), 0 ha de verdade.
+    nome: 'custos por pasto com só o pasto sem área no período: a área do total e da posse vazia na tela e no relatório 15 (SEM_AREA), nunca 0 ha',
+    opcoes: { ordem: 'reverse', reuso: false, vazio: false },
+    comandos: [
+      passo(6, 'evento.estornar', { event_id: '00000000-0000-4000-8000-0000000000b6', justificativa: 'Lançado errado' }),
+      passo(8, 'evento.registrar', { tipo: 'ENTRADA_INICIAL', campos: { event_date: '2026-01-01', valor_abertura_origem: 'TABELA_PRECOS' }, animais: [{ sexo: 'M', pasto_destino_id: '@p:B', origem: 'DESCONHECIDA', brinco: 'A28', idade_meses: 73, castrado: false, reprodutor: true, peso: 510.1, metodo_pesagem: 'BALANCA' }] }),
+      passo(16, 'evento.registrar', { tipo: 'AJUSTE_INVENTARIO', subtipo: 'CORRECAO_LOCALIZACAO', campos: { event_date: '2026-01-01', justificativa: 'Achado em outro pasto' }, animais: [{ animal_id: '@8.a0', pasto_destino_id: '@p:C' }] }),
+    ],
+    esperado: { 6: 'OK', 8: 'OK', 16: 'OK' },
+    depois: (sis) => {
+      const filtro = { de: '2026-01-01', data: '2026-10-19' };
+      const tela = sis.api('financeiro.custosAnimal', Object.assign({ visao: 'PASTOS' }, filtro));
+      assert.equal(tela.ok, true, JSON.stringify(tela.error));
+      assert.deepEqual([tela.data.total.pastos, tela.data.total.sem_area, tela.data.total.area_hectares, tela.data.total.custo_ha], [1, 1, null, null]);
+      assert.deepEqual(tela.data.por_posse.map((p) => [p.posse, p.pastos, p.area_hectares]), [['PROPRIO', 1, null], ['ARRENDADO', 0, 0]]);
+      const rel = sis.api('relatorio.obter', { id: 'custos_pasto', filtros: { data_inicio: filtro.de, data_fim: filtro.data } });
+      assert.equal(rel.ok, true, JSON.stringify(rel.error));
+      const total = (id) => rel.data.totais.find((x) => x.id === id);
+      assert.deepEqual(['area_ha', 'custo_ha', 'animais_dia'].map((id) => [id, total(id).valor, total(id).motivo]), [['area_ha', null, 'SEM_AREA'], ['custo_ha', null, 'SEM_AREA'], ['animais_dia', 292, null]]);
+    },
+  },
+  {
+    // Semente 13750049 da mesma leva (TEMPO:rel3:fluxo_financeiro; achado no oráculo, não no sistema): na base vazia, a mudança do
+    // marco zero mudava o fluxo financeiro numa data passada — por desenho, o período conta do marco zero em diante (seção 71, o
+    // aviso PERIODO_PARCIAL). A impressão dos cadastros do grupo `rel3:fluxo_financeiro` passou a ter o marco zero, como os outros
+    // sete (pelos parâmetros do inventário). O item de lista reservado é recusado (CODIGO_RESERVADO), como no teste aleatório; o
+    // retrato da viagem no tempo é o do passo 2 (em 07/02/2026).
+    nome: 'fluxo financeiro e a mudança do marco zero: o oráculo da viagem no tempo conta o marco zero entre os cadastros que o relatório 16 lê',
+    opcoes: { ordem: 'alpha', reuso: false, vazio: true },
+    comandos: [
+      passo(2, 'lista.salvar', { lista_id: '@l:TIPO_DEDUCAO_VENDA:FRETE', ativo: false, justificativa: 'Lista revista' }, { avisos: [], tempo: { D: '2026-02-07', avanco: 200 } }),
+      passo(11, 'config.salvar', { valores: { data_marco_zero: '2025-12-01' } }, { avisos: [] }),
+    ],
+    esperado: { 2: 'VALIDATION:CODIGO_RESERVADO', 11: 'OK' },
+  },
 ];
 
 CASOS.forEach((caso) => {
