@@ -1,4 +1,6 @@
-7ef1dee
-# Commit a implantar no Apps Script: a entrega da Fase 4 (Financeiro). Verificado de forma independente pela sessão de nuvem em 29/11/2026,
-# numa cópia limpa: npm test 1.090/1.090 (36 min) e npm run ui:check 258/258, ambos com saída 0.
-# Versões anteriores: 48ac987, 955a76e. A sessão de nuvem atualiza esta linha quando houver versão nova verificada.
+d3aaaf8
+# Commit a implantar no Apps Script: a Fase 4 (Financeiro) depois da convergência da revisão (rodadas 4 a 6, a última sem achado alto)
+# e da etapa da cota da Sheets API (cache do meta, nova tentativa só para cota, código QUOTA, plano ACEITACAO que pausa, executionApi).
+# Verificado de forma independente pela sessão de nuvem em 09/12/2026, numa cópia limpa: npm test 1.155/1.155 (22 min) e
+# npm run ui:check 276/276 (12 min), ambos com saída 0.
+# Versões anteriores: 7ef1dee, 48ac987, 955a76e. A sessão de nuvem atualiza esta linha quando houver versão nova verificada.
