@@ -18,7 +18,7 @@ const F = require('./apoio-fuzz');
 // mudam com a idade e o marco zero antes do período padrão (escolhida entre as da leva da seção 80 pela cobertura dos quatro).
 const SEMENTE = __SEMENTE__;
 const PASSOS = __PASSOS__;
-// Os sorteios conferidos (o sorteio de datas e filtros de cada oráculo depende só do passo).
+// Os sorteios conferidos (o sorteio de datas e filtros de cada oráculo depende da semente e do número do sorteio: `sorteadorF5`).
 const SORTEIOS = Array.from({ length: __SORTEIOS__ }, (_, k) => k);
 
 let base = null;

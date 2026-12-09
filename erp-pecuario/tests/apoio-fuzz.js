@@ -7562,7 +7562,8 @@ function opcoesDaSemente(semente) {
  * recebe o sistema (`fora.sis`), para os testes que conferem os oráculos sobre a base final (tests/fase5.fuzz.regressoes.test.js).
  */
 function rodar(semente, passos, fora) {
-  const opcoes = opcoesDaSemente(semente);
+  // A semente nas opções: o sorteio dos oráculos da Fase 5 (`sorteadorF5`) é o mesmo na reprodução e no encolhimento.
+  const opcoes = Object.assign(opcoesDaSemente(semente), { semente });
   const sis = montar(opcoes);
   if (fora) fora.sis = sis;
   const rnd = aleatorio(semente);
@@ -11634,10 +11635,14 @@ function inicioDoMesModelo(d, n) {
   while (mes < 1) { mes += 12; ano--; }
   return ano + '-' + String(mes).padStart(2, '0') + '-01';
 }
-/** O sorteio determinístico do passo (a reprodução e o encolhimento sorteiam o mesmo): pelo passo e por um sal. */
-function sorteadorF5(S, k, sal) {
-  let semente = ((k + 1) * 7907 + sal * 104723) % 2147483647 || 1;
-  return (n) => { semente = (semente * 48271) % 2147483647; return n > 0 ? semente % n : 0; };
+/**
+ * O sorteio determinístico do passo (a reprodução e o encolhimento sorteiam o mesmo): pela semente (gravada nas opções), pelo passo e
+ * por um sal, misturados pelo gerador do fuzz (`aleatorio`: o primeiro número de um gerador congruente semeado com o passo andava junto
+ * com ele, e a data do painel quase nunca era hoje).
+ */
+function sorteadorF5(sis, k, sal) {
+  const rnd = aleatorio((((sis.o && sis.o.semente) || 0) ^ Math.imul(k + 1, 0x9e3779b1) ^ Math.imul(sal, 0x85ebca6b)) >>> 0);
+  return (n) => (n > 0 ? Math.floor(rnd() * n) : 0);
 }
 /** Os filtros do painel sorteados (cada um com o tratamento dele: E, A ou N), com a propriedade, o pasto, o sexo e a categoria. */
 function filtrosSorteadosF5(S, sorteio, codigos) {
@@ -11661,7 +11666,7 @@ function oraculoPainelModelo(sis, S, k) {
   if (!S.marco || S.marco > HOJE) return [];
   const out = [];
   const ruim = (cod, msg) => { if (out.length < 6) out.push(falha('PAINEL5:' + cod, msg)); };
-  const sorteio = sorteadorF5(S, k, 11);
+  const sorteio = sorteadorF5(sis, k, 11);
   const Dp = dataDoCustoPassado(sis, S, k);
   const x = sorteio(6);
   const Df = x === 0 && Dp ? Dp : x === 1 ? somaDias(S.marco, -1 - sorteio(45)) : x === 2 ? somaDias(HOJE, -sorteio(220)) : HOJE;
@@ -11737,6 +11742,19 @@ function oraculoPainelModelo(sis, S, k) {
     const etC = vazioF5(f.category_id) ? [] : [ETIQUETA_PAINEL.CATEGORIA];
     conf('ITEM16', 'item 16 (por categoria, E da categoria)', [(it.por_categoria.valor || []).map((c) => [c.category_id, c.cabecas]), it.por_categoria.sem_categoria, it.por_categoria.n, it.por_categoria.etiquetas],
       [cc.por_categoria.map((c) => [c.category_id, c.cabecas]), cc.sem_categoria, cc.cabecas, [posEm].concat(etC)]);
+    // G2, G3 e G4 = os itens 2 e 3, 16 e 15 (a mesma posição em Df, com as mesmas etiquetas); G5 = a evolução do peso de
+    // peso.desempenho no mesmo período e com os mesmos filtros (a mesma regra, `WeightService.evolucao`; a tela de pesagens não
+    // tem o filtro de propriedade).
+    const sr = d.series;
+    conf('G2_G4', 'G2, G3 e G4 = os itens 2 e 3, 16 e 15', [sr.sexo.valor, sr.sexo.etiquetas, sr.categoria.valor, sr.categoria.sem_categoria, sr.categoria.etiquetas, sr.pasto.valor, sr.pasto.sem_pasto, sr.pasto.etiquetas],
+      [{ M: it.machos.valor, F: it.femeas.valor }, it.machos.etiquetas, it.por_categoria.valor, it.por_categoria.sem_categoria, it.por_categoria.etiquetas, it.por_pasto.valor, it.por_pasto.sem_pasto, it.por_pasto.etiquetas]);
+    if (vazioF5(f.property_id)) {
+      const filtrosPeso = {};
+      ['pasture_id', 'sexo', 'category_id'].forEach((c) => { if (!vazioF5(f[c])) filtrosPeso[c] = f[c]; });
+      const pd = sis.api('peso.desempenho', Object.assign({ de: ini, ate: Df }, filtrosPeso));
+      if (!pd.ok) ruim('RECUSA', rot + ': peso.desempenho recusado: ' + pd.error.code + ' ' + pd.error.message);
+      else conf('UMA_FONTE_G5', 'G5 = a evolução do peso de peso.desempenho', sr.peso.pontos.filter((x) => x.motivo !== 'ANTERIOR_AO_MARCO_ZERO').map((x) => [x.mes, x.valor, x.motivo, x.n]), pd.data.evolucao.map((x) => [x.mes, x.valor, x.motivo, x.n]));
+    }
     // A fonte única do item 15 (sem filtro de sexo nem de categoria): os cartões da lista de pastos na mesma data.
     if (vazioF5(f.sexo) && vazioF5(f.category_id)) {
       const pl = sis.api('pasto.listar', { data: Df, incluir_inativos: true });
@@ -11945,7 +11963,7 @@ function oraculoRelatoriosFiltrados(sis, S, k) {
   const cat = sis.api('relatorio.catalogo', {});
   if (!cat.ok) return [falha('RELATORIO5:CATALOGO', 'o catálogo foi recusado: ' + JSON.stringify(cat.error).slice(0, 400))];
   const max = cat.data.tamanho.maximo;
-  const sorteio = sorteadorF5(S, k, 23);
+  const sorteio = sorteadorF5(sis, k, 23);
   const escritas0 = sis.gas.falhas.escritas();
   const dv0 = sis.versao();
   if (!sis.clienteF5) sis.clienteF5 = require('./apoio-telas').cliente(sis);
