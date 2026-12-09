@@ -7309,6 +7309,21 @@ Cada relatório: 2 leituras da Sheets API (a estrutura e o lote; cada aba no má
   passou do número 7 para o 17 (o 7 agora é Vendas), com o título "17. Relatório de teste" e o arquivo
   `relatorio-17-teste-2026-11-13.csv`.
 
+### 72.12 Números
+
+- **Teste aleatório com os relatórios 2 a 9**: **106 sementes novas × 100 passos** (15720000 a 15720105): 6.636 aceitos, 3.002 recusados,
+  **0 falhas nos oráculos dos relatórios**; cobertura: 12.562 conferências de cada relatório 2, 3, 5, 6, 7 e 9 com a tela que faz a mesma
+  conta (pastos × `pasto.listar` e a posição; movimentações × a posição; nascimentos, compras e vendas × os lançamentos e o detalhe;
+  desempenho × `peso.desempenho`), 6.281 das pesagens com a curva de peso da ficha (só hoje), 6.281 do histórico pelos oráculos
+  genéricos, 26.559 paginações conferidas e 10.815 comparações da viagem no tempo dos relatórios 2 a 9 em D. Seis sementes (15720042,
+  15720046, 15720050, 15720077, 15720098 e 15720100) pararam no oráculo do painel da etapa E5.1 (`DASHBOARD:PARTICAO`: em
+  `custos_operacionais`, fêmeas + machos + não atribuído difere do total por 1 a 7 centavos, por exemplo 14.409 + 14.409 + 0 ≠ 28.819 com
+  a propriedade no filtro); é da outra etapa (seção 73) e não foi mexido aqui. As outras 100 rodaram inteiras.
+- **`npm test`** (a última execução, com o código desta etapa): **1.201 testes, 1.201 passaram, 0 falharam** (1.684,4 s).
+- **`npm run ui:check`** (a última execução): estática verde (a página inicial montada com **389 KB** de 450 KB; sob demanda, Import 48
+  KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 89 KB, **Reports 15 KB**, Events 31 KB e Settings 41 KB, de 150 KB cada)
+  e **289 testes de navegador, 289 passaram, 0 falharam** (789,0 s).
+
 ## 73. Fase 5, E5.1: o painel completo da tela Início (os 16 itens, as 9 séries e os 6 filtros do dashboard) — `DashboardService` (novo), `Api` (`dashboard.obter` → `DashboardService.consultar`), `InventoryService` (`visaoGeral` e `consultaVisaoGeral` saíram; `presentes` com a memória do leitor; exportadas `casa`, `propriedadeDe`, `contarCategorias`, `porPasto`, `meses`, `fluxos`, `somarFluxos`), `Conciliacao` (`recorte`), `Patrimonio` (`estimado` exportado), `WeightService` (`evolucao`; `pesagensNoFiltro_` e `evolucaoMensal_`, a regra única com `peso.desempenho`), `TestRunner` (`t.titulos` pelos totais de `financeiro.titulos`), `Dashboard` (a tela, reescrita), `Components` (`UI.grafico` com `insuficiente`), `Styles` (as faixas do painel); `scripts/medir-painel.js` (novo); `tests/dashboard.test.js` (novo), `tests/ui/painel.test.js` (novo), `tests/ui/apoio-painel.js` (novo), `tests/apoio-fuzz.js` (`oraculoDashboard`), `tests/cota.orcamento.test.js` e os testes com a expectativa mudada de propósito (73.10); os achados do teste aleatório (73.11): `Conciliacao` (`recorte`, a parte do mês pelo maior resto), `HealthService` (`carenciaEm`, o empate pela ordem do dia), `EventService` (o aviso CARENCIA_ATIVA da venda) e `tests/fase4.fuzz.regressoes.test.js`
 
 ### 73.1 A rota
@@ -7539,3 +7554,21 @@ final (73.12).
   venda a do `m.f`. Sem a ordem, vale a primeira das linhas, como antes; sem correção, a ordem do dia é a das linhas e nada muda.
   Regressão em `tests/fase4.fuzz.regressoes.test.js` (a agenda de 02/01 e de 20/01 antes e depois da correção sem mudança, com o
   oráculo global).
+
+### 73.12 Execução (código final)
+
+- `npm test`: **1.203 testes, 1.203 aprovados, 0 falhas** (22 min 11 s; as 46 sementes fixas × 60 passos do teste aleatório: 1.773
+  aceitos, 782 recusados, 0 falhas).
+- `npm run ui:check`: **289 testes de navegador, 289 aprovados, 0 falhas** (10 min 18 s); 15 arquivos .html dentro do orçamento — a
+  página inicial montada com 389 KB de 450 KB, os módulos sob demanda até 89 KB de 150 KB.
+- Teste aleatório da etapa, com o `oraculoDashboard`: **100 sementes novas × 100 passos** (16740000 a 16740099, 2 processos de 50, cerca
+  de 41 min cada; numa cópia com `src/` e o teste aleatório idênticos aos do repositório, conferidos por `diff`): 6.328 aceitos, 3.017
+  recusados, **0 falhas**. O oráculo do painel conferiu 5.978 painéis (3.970 pedidos em hoje e 2.008 numa data passada), os itens de
+  posição e o item 11 e o G9 nos 5.978, o G1 de um mês em 5.252, os itens 12 a 14, o caixa e o G8 contra `financeiro.resultado` em
+  1.524 e a partição do tratamento A pelo sexo em 2.037 painéis × 3 itens. As sementes 16730050 a 16730052 (as duas da 73.11), de
+  novo no código final: 189 aceitos, 94 recusados, 0 falhas.
+- As seis sementes da leva dos relatórios que pararam no oráculo do painel (72.12: 15720042, 15720046, 15720050, 15720077, 15720098 e
+  15720100, `DASHBOARD:PARTICAO`) são o achado da semente 16730052 (73.11; a 15720042 falha no código de antes do conserto, com a
+  diferença de alguns centavos): no código final, rodam inteiras (100 passos, `F.rodar` como a leva delas), 400 aceitos, 166
+  recusados, 0 falhas.
+- Sem commit nem push; sem mudança em `docs/fase-0/`; nenhum escopo OAuth novo.

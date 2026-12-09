@@ -3603,6 +3603,11 @@ Detalhe em `docs/CONTRATOS.md`, seção 73. Sem commit nem push; sem mudança em
   sanitária (código da Fase 3) — duas aplicações no mesmo dia com o mesmo fim de carência: a correção sem mudança de uma trocava a
   carência mostrada; `HealthService.carenciaEm` desempata pela ordem do dia (a cadeia de substituição), na agenda, na ficha e no aviso
   CARENCIA_ATIVA da venda.
+- **Executado com o código final**: `npm test` **1.203 testes, 1.203 aprovados, 0 falhas** (22 min 11 s); `npm run ui:check` **289
+  testes, 289 aprovados, 0 falhas** (10 min 18 s; a página inicial com 389 KB de 450 KB); teste aleatório da etapa com o oráculo do
+  painel, **100 sementes novas × 100 passos** (16740000 a 16740099): 6.328 aceitos, 3.017 recusados, **0 falhas** (5.978 painéis
+  conferidos, 2.037 partições por sexo); as sementes dos dois achados, de novo: 0 falhas; as seis sementes da leva dos relatórios
+  que pararam no oráculo do painel (CONTRATOS, 72.12; o mesmo achado do centavo) rodam inteiras no código final: 0 falhas.
 
 ## 09/12/2026 — Fase 5, relatórios 2 a 9 (E5.2, primeira metade)
 
@@ -3640,6 +3645,9 @@ nova (`relatorio.obter` serve os nove).
   com a curva de peso da ficha, 10.815 comparações da viagem no tempo dos relatórios 2 a 9 em D). Seis sementes (15720042, 15720046,
   15720050, 15720077, 15720098 e 15720100) pararam no oráculo do painel da outra etapa (`DASHBOARD:PARTICAO`: em
   `custos_operacionais`, fêmeas + machos + não atribuído difere do total por 1 a 7 centavos, por exemplo 14.409 + 14.409 + 0 ≠
-  28.819); não é desta etapa e não foi mexido aqui (CONTRATOS, seção 72.9). As outras 100 rodaram inteiras.
+  28.819); não é desta etapa e não foi mexido aqui (CONTRATOS, seção 72.12). As outras 100 rodaram inteiras.
 - **Testes com a expectativa mudada de propósito**: `tests/ui/relatorios.test.js` (a lista com os nove relatórios; o relatório de teste
   injetado passou do número 7, agora Vendas, para o 17).
+- Executado nesta etapa, com o código final: `npm test` **1.201 testes, 1.201 aprovados, 0 falhas** (1.684,4 s). `npm run ui:check`:
+  estática verde (página inicial montada com 389 KB de 450 KB; Reports 15 KB; os outros módulos sob demanda sem mudança, de 150 KB cada)
+  e **289 testes de navegador, 289 aprovados, 0 falhas** (789,0 s).
