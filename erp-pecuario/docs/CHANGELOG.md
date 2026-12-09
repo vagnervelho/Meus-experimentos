@@ -3713,6 +3713,9 @@ pelo Drive v3 no `drive.file`, os bytes vão e vêm pela rota REST com o token d
 - **Limitações**: a abertura do arquivo no celular pelo link e a fidelidade do PDF convertido (F-38) só se conferem na conta do dono (SP-07
   e CT-16 nível 2; o passo 4 fica PENDENTE se o PDF vier com as páginas comprimidas); o arquivo exportado fica 7 dias na pasta
   Exportações e a limpeza diária o leva para a lixeira (o link deixa de abrir depois disso).
+- **Executado com o código final** (o `src/` e os testes com os relatórios 10 a 17 da etapa em paralelo já no catálogo): `npm test`
+  **1.255 testes, 1.255 aprovados, 0 falhas** (1.459,2 s); `npm run ui:check`: estática verde (página inicial montada com 389 KB de 450
+  KB; Reports 18 KB; os outros módulos sob demanda de 150 KB cada) e **296 testes de navegador, 296 aprovados, 0 falhas** (650,6 s).
 
 ## 09/12/2026 — Fase 5, relatórios 10 a 17 (E5.2, segunda metade)
 
