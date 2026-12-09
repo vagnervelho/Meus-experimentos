@@ -3708,6 +3708,54 @@ pelo Drive v3 no `drive.file`, os bytes vão e vêm pela rota REST com o token d
   `tests/financeiro.caixa.test.js` (`relatorio.exportar` passou de FUTURA/NOT_FOUND a consulta que responde; sem formato → VALIDATION no
   campo `formato`); `tests/acceptance.test.js` (o CT-16 na lista, depois do PATRIMONIO; o título das Fases 1 a 5; o SP-07);
   `tests/regras.fase2.test.js`, `tests/regras.fase3.test.js` e `tests/regras.fase4.test.js` (a citação da aceitação "das Fases 1 a 5").
+- **Teste aleatório com a exportação**: **110 sementes novas × 100 passos** (17530000 a 17530109), 7.138 aceitos, 3.210 recusados, **0
+  falhas**; 3.388 exportações XLSX e 3.368 PDF conferidas contra `relatorio.obter` pelo oráculo 7, com os 17 relatórios no catálogo.
 - **Limitações**: a abertura do arquivo no celular pelo link e a fidelidade do PDF convertido (F-38) só se conferem na conta do dono (SP-07
   e CT-16 nível 2; o passo 4 fica PENDENTE se o PDF vier com as páginas comprimidas); o arquivo exportado fica 7 dias na pasta
   Exportações e a limpeza diária o leva para a lixeira (o link deixa de abrir depois disso).
+
+## 09/12/2026 — Fase 5, relatórios 10 a 17 (E5.2, segunda metade)
+
+Detalhe em `docs/CONTRATOS.md`, seção 75. Sem commit nem push; sem mudança em `docs/fase-0/`; nenhum escopo OAuth novo; nenhuma rota
+nova (`relatorio.obter` serve os 17).
+
+- **Oito relatórios novos no catálogo**, cada um com a fonte na função de domínio que já faz a conta para a tela (uma fonte só; a que
+  faltava foi criada no serviço de domínio e a tela passou a usá-la): 10 Desempenho por pasto (P, Pr, S, C; o ganho atribuído por pasto
+  de `WeightService.ganhosDoPeriodo`, o geral contando cada animal uma vez), 11 Histórico sanitário (P, Pr, Pa, C, An; o item da ficha
+  por `HealthService.aplicacoesNoPeriodo`), 12 Reprodução (E ou P, Pr; as fêmeas e os indicadores da 8.3 por
+  `ReproductionService.femeasDaEstacao` e `indicadoresDasEstacoes`, o subtotal por estação, a prenhez entre as diagnosticadas com a
+  cobertura e o "parcial"), 13 Mortalidade (P, Pr, Pa, S, C; `InventoryService.mortalidade`, a taxa com numerador e denominador, por
+  causa), 14 Custos por animal (P, Pr, Pa, S, C; as colunas da seção 6 do 07 com o critério de cada alocação e o custeio NÃO ALOCADO do
+  período), 15 Custos por pasto (P, Pr; R$/ha, R$/animal-dia, alocado × não alocado, total por posse), 16 Fluxo financeiro (P, Pr; mês a
+  mês, o saldo só com o saldo inicial, o zero escrito) e 17 Patrimônio pecuário (D, Pr, Pa, S, C, G; por categoria ou por pasto, a
+  cobertura, SEM_VALOR_DE_REFERENCIA e ANTERIOR_AO_MARCO_ZERO).
+- **Catálogo**: os filtros E (estação de monta) e G (agrupamento, com as opções no catálogo); o total FONTE `por_grupo` (o subtotal da
+  fonte, sem zero inventado); 26 motivos novos de célula vazia.
+- **Regra mudada de propósito**: o "parcial" da reprodução (na tela e no relatório) vale também antes do diagnóstico, enquanto a exposta
+  sem desfecho tem a janela de parto aberta — a parição de 0% antes do diagnóstico não é final (CONTRATOS, seção 40, com a nota, e 75.8).
+- **Achados no caminho** (o teste escrito antes, falhando sem o conserto): o pasto cadastrado depois do fim do período aparecia nos custos
+  por pasto do período (relatório 15 e tela); a estação criada depois de D mudava o relatório 12 em D; antes do diagnóstico, a parição
+  vinha como final; a matriz com a cria ainda ao pé aparecia com 0 desmamados no relatório 12 (agora vazio, CRIA_AO_PE, pela regra
+  única da cria ao pé em `ReproductionService`); o custo sanitário vazio do relatório 11 dizia "sem custo lançado no evento" também
+  quando o custo foi rateado entre outros animais (agora "nenhum custo do evento alocado ao animal"); e, pelo teste aleatório (semente
+  13750055), o grupo de pastos sem nenhum pasto com área tinha 0 ha na tela e vazio no relatório — agora vazio nos dois, pela regra do
+  domínio (`Custos.listaPastos`).
+- **Tela** (`Reports.html`): o filtro E com as estações do cadastro e o G com as opções do catálogo; teste de navegador do Fluxo
+  financeiro, do Patrimônio pecuário, da Reprodução e da Mortalidade a 1280 e a 360 px.
+- **Testes**: `tests/relatorios.10a17.test.js` (novo, 30 testes: o valor esperado à mão de cada relatório, os filtros, a consistência
+  com a tela que faz a mesma conta — o fluxo também × `financeiro.conciliacao` —, a viagem no tempo com o rateio que vale na data e o período fechado, a R-14, os oráculos genéricos e
+  a fonte declarada), `tests/apoio-relatorios-10a17.js` (novo, a massa), `tests/ui/relatorios.10a17.test.js` (novo, 4). Cota com
+  folga zero: cada relatório, 2 leituras e 0 gravações.
+- **Teste aleatório**: `ESPECIFICOS_RELATORIO` dos oito (cada um × a tela; o fluxo também × `financeiro.conciliacao`) e os grupos
+  `rel3:<id>` na viagem no tempo e no b4; a área do pasto (cadastro sem vigência, 03a 4.2) e os dois campos derivados dela (`sem_area`,
+  `custo_com_area`) isentos por desenho, como já eram `area_hectares` e `custo_ha` (sementes 13750104 e 13750107, achado no oráculo).
+  Três sequências mínimas novas em `tests/fase4.fuzz.regressoes.test.js` (13750055, 13750049, 13750104).
+  Leva final, no código e no oráculo finais: **100 sementes novas (13760000 a 13760099) × 100 passos, 6.419 comandos aceitos e 2.932
+  recusados, 0 falhas**; cada relatório conferido com a tela 12.076 vezes (o histórico sanitário × ficha 2.069; o fluxo ×
+  conciliação 6.038; a reprodução × `reproducao.indicadores` só 37, pela raridade da estação no período sorteado) e a viagem no tempo
+  dos oito comparada em D 11.172 vezes.
+- **Testes com a expectativa mudada de propósito**: `tests/relatorios.test.js` (os filtros do catálogo com E e G),
+  `tests/ui/relatorios.test.js` (a lista com os 17; o relatório de teste injetado passou para o número 18) e
+  `tests/financeiro.custos.test.js` (a margem por arroba vazia diz também a `causa`); em `tests/relatorios.10a17.test.js`, desta etapa,
+  o texto do vazio SEM_CUSTO do relatório 11 e os desmamados da matriz com cria ao pé (vazio com CRIA_AO_PE).
+- NUMEROS_SUITE

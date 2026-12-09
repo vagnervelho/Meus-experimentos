@@ -281,6 +281,10 @@ por relatório), gravada em `ERP Pecuário/Exportações` (escopo `drive.file`, 
 células tipadas, exportada pela rota REST com o token do script e mandada para a lixeira (também na falha); o PDF por HTML em paisagem;
 o saneamento só no arquivo; teto de 10 MB oferecendo o CSV; nada gravado na planilha-banco. `Api.rotas()` tem 79 rotas: 51 canônicas
 (nenhuma de fase futura; o tipo FUTURA saiu) e 28 extras.
+Fase 5, relatórios 10 a 17 (seção 75): os oito relatórios que faltavam da tabela do 07, seção 10 (Desempenho por pasto, Histórico
+sanitário, Reprodução, Mortalidade, Custos por animal, Custos por pasto, Fluxo financeiro e Patrimônio pecuário), pela mesma
+`relatorio.obter`, cada número da função de domínio que faz a conta para a tela (uma fonte só); os filtros E (estação de monta) e G
+(agrupamento) no catálogo; o total FONTE por grupo; célula vazia com o motivo (R-14). Nenhuma rota nova: `Api.rotas()` continua com 79.
 
 ## 1. Regras que valem para todo arquivo de `src/`
 
@@ -7813,3 +7817,256 @@ o cliente não calcula nada do arquivo. `Reports` servido com 18 KB (de 150 KB);
   pelo começo do nome, que passou de "aceitação das Fases 1 a 4 no fake" para "aceitação das Fases 1 a 5 no fake" (as sete citações; as
   RN continuam no mesmo teste).
 - `tests/relatorios.exportacao.test.js`: o leitor de XLSX ganhou o caso do apóstrofo no estilo (`quotePrefix` → `prefixo`).
+
+### 74.14 A execução da etapa (retomada depois do reinício do contêiner)
+
+A etapa foi retomada sobre o código já gravado (commits `2912985`, `c3725f4` e `6f063a0`); a leitura contra o pedido não achou o que
+faltasse no servidor, na tela nem nos testes — faltavam a entrada do CHANGELOG, o teste aleatório da etapa e as suítes inteiras.
+
+- **Arquivos da etapa, rodados um a um**: `tests/relatorios.exportacao.test.js` 19 de 19; `tests/relatorios.test.js` 11 de 11 (os sete
+  oráculos, com a exportação, em todo relatório do catálogo); `tests/cota.orcamento.test.js` 2 de 2; `tests/acceptance.test.js` 6 de 6
+  (o CT-16 nível 2 e o SP-07 no fake); `tests/api.test.js` 14 de 14; `tests/files.test.js` 5 de 5; `tests/maintenance.test.js` 5 de 5;
+  `tests/cliente.naocalcula.test.js` 3 de 3; `tests/static.test.js` 19 de 19; `tests/telas.sobdemanda.test.js` 6 de 6;
+  `tests/financeiro.caixa.test.js` 15 de 15; `tests/regras.fase4.test.js` 2 de 2; `tests/ui/relatorios.exportacao.test.js` 3 de 3.
+- **A lição h de novo, numa cópia do repositório** (o `src/` de verdade intacto): tirar o saneamento (`neutralizar` devolvendo o texto)
+  faz 4 dos 19 testes de `tests/relatorios.exportacao.test.js` falharem; mandar a temporária para a lixeira só no sucesso, 6 dos 19.
+- **Teste aleatório com a exportação** (`oraculoRelatorios`: um relatório do catálogo por passo que grava, XLSX e PDF alternados, pelo
+  oráculo 7): **110 sementes novas × 100 passos** (17530000 a 17530109, dois processos de 55), 7.138 aceitos, 3.210 recusados, **0
+  falhas**; 3.388 exportações XLSX e 3.368 PDF conferidas contra `relatorio.obter`, com os 17 relatórios do catálogo (os 10 a 17 da etapa
+  em paralelo já registrados).
+
+## 75. Fase 5, relatórios 10 a 17 (E5.2, segunda metade) — `ReportCatalog` (as entradas 10 a 17; os filtros E e G; o total FONTE `por_grupo`; 26 motivos novos), `ReportService` (`lerFiltros` com E e G, a ordem dos filtros, os subtotais FONTE da fonte, `deReportSources2_`), `ReportSources` (`apoio`), `ReportSources2` (novo: as oito fontes), `WeightService` (`ganhosDoPeriodo` por pasto), `HealthService` (`aplicacoesNoPeriodo`, `itemAplicacao_`), `ReproductionService` (`femeasDaEstacao` com `crias_ao_pe`, `indicadoresDasEstacoes`; o "parcial" de `calcular_`; `aoPe_` e `corteDesmama_`, a regra única da cria ao pé), `InventoryService` (`mortalidade`), `Custos` (`criterios` da passagem, a `causa` da margem vazia, `listaPastos` com a propriedade, o alocado e o não alocado por conta, o R$/ha, a área vazia do grupo sem pasto com área e o pasto cadastrado depois do período), `Caixa` (o fluxo por propriedade, os vencidos e o acumulado de cada período), `Patrimonio` (`grupos`, `inicioDoMes`), `Reports` (as opções do filtro E e as do catálogo para o G); `tests/relatorios.10a17.test.js` (novo), `tests/apoio-relatorios-10a17.js` (novo: `massa1017`), `tests/ui/relatorios.10a17.test.js` (novo), `tests/apoio-relatorios.js` (o subtotal FONTE conferido pela forma), `tests/apoio-fuzz.js` (`ESPECIFICOS_RELATORIO` dos oito e o fluxo × `financeiro.conciliacao`, os grupos `rel3:<id>` da viagem no tempo e do b4, a área do pasto por desenho em `foraPorDesenho`), `tests/fase4.fuzz.regressoes.test.js` (as sequências mínimas das sementes 13750055, 13750049 e 13750104), `tests/cota.orcamento.test.js`, `tests/relatorios.test.js`, `tests/ui/relatorios.test.js` e `tests/financeiro.custos.test.js` (expectativas mudadas de propósito, 75.11)
+
+### 75.1 O que entrou
+
+Os oito relatórios que faltavam da tabela do 07, seção 10, cada um uma entrada no catálogo e uma fonte em `ReportSources2`, pela mesma
+consulta `relatorio.obter` (nenhuma rota nova; nenhum escopo OAuth novo; a tela é a mesma `Reports.html`). Cada número vem da função
+de domínio que já faz a conta para a tela (uma fonte só); a função que faltava foi criada no serviço de domínio puro e a tela passou a
+usá-la (75.4). Célula vazia vem `null` com o motivo (R-14); dinheiro em centavos inteiros, com a regra de arredondamento do servidor.
+
+| Nº | id | Filtros | Uma linha é | Colunas | Totais (regra) | Fonte |
+|---|---|---|---|---|---|---|
+| 10 | `desempenho_pasto` | P, Pr, S, C | um pasto em que algum animal teve ganho medido no período (e "Sem pasto") | propriedade, pasto, animais com ganho medido (n), dias-animal, ganho atribuído (kg), GMD | n, ganho, GMD (FONTE: o geral conta cada animal uma vez), dias (SOMA) | `WeightService.ganhosDoPeriodo` (`por_pasto`: o ganho de cada intervalo repartido pelos dias em cada pasto), a conta dos pastos de `peso.desempenho` |
+| 11 | `sanitario` | P, Pr, Pa, C, An | um registro sanitário de um animal | data, animal, procedimento (com o protocolo), produto, lote, dose, unidade, fim da carência, custo | aplicações (CONTAGEM), animais (CONTAGEM_DISTINTA), custo (SOMA; o vazio fora, com o aviso de cobertura) | `HealthService.aplicacoesNoPeriodo` (o mesmo item do bloco F da ficha, `itemAplicacao_`, no fim do período) |
+| 12 | `reproducao` | P, Pr, E | uma fêmea exposta numa estação | estação, matriz, exposição, diagnóstico e a data dele, parto, crias nascidas vivas, desmamados, IEP | expostas (CONTAGEM); cobertura do diagnóstico, prenhez, parição, natalidade, perda gestacional, desmama, mortalidade até a desmama, IEP (FONTE `por_grupo`); subtotal por estação | `ReproductionService.femeasDaEstacao` e `indicadoresDasEstacoes` (a conta da 8.3 da tela Reprodução) |
+| 13 | `mortalidade` | P, Pr, Pa, S, C | a morte de um animal | data, animal, categoria no dia, causa, pasto, custo acumulado | mortes (CONTAGEM), custo acumulado (SOMA), cabeças expostas e taxa (FONTE `por_grupo`); subtotal por causa | `InventoryService.mortalidade` (as mortes do item 7 do painel) e `Custos.listaAnimais` (quem saiu) |
+| 14 | `custos_animal` | P, Pr, Pa, S, C | a passagem de um animal | as colunas da seção 6 do 07 (aquisição e a origem, sanitário, alimentação, adicionais, custeio, custo acumulado, custo diário, receitas, despesas de venda, resultado, margem por arroba) e o critério de cada alocação | animais (CONTAGEM), cada coluna de dinheiro (SOMA), resultado e custeio NÃO ALOCADO do período (FONTE) | `Custos.listaAnimais` (a tela Financeiro: custos, ANIMAIS) e `Conciliacao.custeioNaoAlocado` |
+| 15 | `custos_pasto` | P, Pr | uma conta de um pasto (o pasto sem custo no período, uma linha só) | pasto, posse, conta, valor, alocado, não alocado, área, animais-dia, R$/ha, R$/animal-dia | valor, alocado, não alocado (SOMA); área, animais-dia, R$/ha, R$/animal-dia (FONTE `por_grupo`); subtotal por posse | `Custos.listaPastos` (a tela Financeiro: custos, PASTOS) |
+| 16 | `fluxo_financeiro` | P, Pr | um mês do período | mês, recebido, pago, a receber, a pagar, vencido a receber, vencido a pagar, líquido, acumulado, saldo no fim do mês | as sete colunas de dinheiro (SOMA), saldo (FONTE: o de D, só com o saldo inicial) | `Caixa.fluxo` por mês (a tela do fluxo de caixa) |
+| 17 | `patrimonio` | D, Pr, Pa, S, C, G | uma categoria (ou um pasto) do rebanho no fim do dia | categoria ou pasto, cabeças, peso vivo, valor estimado, cobertura, custo de aquisição, negociado | cabeças (SOMA); peso, estimado, cobertura, custo, negociado (FONTE) | `Patrimonio.grupos` (a valoração da tela Financeiro: patrimônio) |
+
+### 75.2 O catálogo: os filtros E e G e o total FONTE por grupo
+
+- **E (estação de monta, relatório 12: "E ou P")**: `estacao_id`; inexistente → NOT_FOUND; vazio → as estações que começaram no
+  período. Lê `ESTACOES_MONTA` no mesmo lote. A tela lista as estações do cadastro com o início.
+- **G (agrupamento, relatório 17: "categoria ou pasto")**: `agrupar` com as opções do próprio catálogo (`opcoes`: CATEGORIA, PASTO);
+  fora delas → VALIDATION VALOR_FORA_DA_LISTA; vazio → a primeira. A tela monta as opções do catálogo (o aparelho não sabe a lista).
+- A ordem dos filtros na resposta e na tela: P, D, E, Pr, Pa, S, C, G, An, Pc.
+- **FONTE `por_grupo`**: o total da fonte também no subtotal; a fonte devolve `subtotais: {valor do grupo: {id do total: indicador}}`
+  (a chave `'\u0000'` para o grupo vazio). O indicador que a fonte não deu é erro de programação (INTERNAL), nunca um zero. O
+  oráculo de totais (`tests/apoio-relatorios.js`) confere a forma do subtotal FONTE ({valor, motivo, n}; o vazio com motivo) e a
+  regra das linhas nos outros.
+- 26 motivos novos de célula vazia (SEM_PRODUTO, SEM_LOTE, SEM_DOSE, SEM_CARENCIA, SEM_CUSTO, SEM_ESTACAO, SEM_DIAGNOSTICO,
+  SEM_DESFECHO, PARTO_PENDENTE, SEM_PARTO, ABORTO, VAZIA, SAIU_SEM_DESFECHO, PRIMEIRO_PARTO, CRIA_AO_PE, SEM_CAUSA, NO_REBANHO,
+  SO_NA_VENDA, SEM_RESULTADO, SEM_PESO_NA_VENDA, SEM_SALDO_INICIAL, SEM_LANCAMENTO, SEM_ANIMAIS_DIA, SEM_PESO, SEM_ALOCACAO e SEM_CONTA),
+  cada um com o texto na linguagem do pecuarista (`ReportCatalog.MOTIVOS`: 64 no total).
+
+### 75.3 As regras de cada relatório
+
+- **10, Desempenho por pasto**: o ganho de cada intervalo de pesagens do período repartido pelos dias que o animal passou em cada
+  pasto (a regra dos pastos de `peso.desempenho`); GMD do pasto = ganho ÷ dias-animal, vazio abaixo do n mínimo
+  (`indicador_n_minimo`, DADOS_INSUFICIENTES). O geral é da fonte: o animal que passou por dois pastos conta uma vez.
+- **11, Histórico sanitário**: uma linha por animal e registro que vale; o custo é o que coube ao animal pelas alocações do evento que
+  valem no fim do período; sem nenhum custo do evento alocado ao animal (o evento sem lançamento, ou o lançamento rateado entre outros
+  animais), vazio (SEM_CUSTO, "nenhum custo do evento alocado ao animal") e fora da soma, com o aviso "N registros sem custo do evento
+  alocado ao animal" (75.8).
+  O pasto, a propriedade e a categoria do filtro são os do animal no dia da aplicação.
+- **12, Reprodução**: D é o fim do período. As estações são a do filtro E ou as que começaram no período e têm fêmea exposta até D
+  (a estação vazia, ou criada depois de D, não aparece: viagem no tempo). O total é das estações juntas
+  (`indicadoresDasEstacoes`); o subtotal, de cada estação (as de mesmo nome juntas). Com a cobertura do diagnóstico abaixo do mínimo,
+  a prenhez é entre as diagnosticadas e o aviso PRENHEZ_ENTRE_DIAGNOSTICADAS diz a cobertura (só com ao menos uma diagnosticada).
+  Estação aberta → aviso PARCIAL (75.8). Os desmamados da matriz com cria ainda ao pé (nascida viva, presente em D, sem desmama e
+  antes da idade de desmama do parâmetro) ficam vazios com CRIA_AO_PE, nunca o 0 de quem ainda vai desmamar; a cria que morreu ou saiu
+  antes da desmama não está ao pé (aí o 0 é o desfecho). Nenhuma estação → o relatório vazio com SEM_ESTACAO e o aviso que aponta a forma anual da
+  tela Reprodução.
+- **13, Mortalidade**: as mortes do período no recorte (as do item 7 do painel); a categoria do dia da morte; o custo acumulado da
+  passagem que a morte fechou (a lista de quem saiu, no fim do período). Taxa = mortes ÷ (cabeças no início do período + entradas no
+  período) × 100, com o numerador e o denominador no aviso TAXA; o marco zero dentro do período → ANTERIOR_AO_MARCO_ZERO; a categoria no
+  filtro → FILTRO_NAO_APLICAVEL (a categoria muda com a idade, sem entrada que se conte); denominador zero → DADOS_INSUFICIENTES. A soma
+  do custo de zero mortes é 0 (a regra SOMA do catálogo); o subtotal por causa leva a taxa de cada causa sobre o mesmo denominador.
+- **14, Custos por animal**: a passagem de cada animal pela conta da tela (`Custos.listaAnimais`, no fim do período, pelo rateio que
+  vale nele), com o critério de cada alocação por conta ("Compra de animais: pelo peso vivo; ..."). O custeio NÃO ALOCADO do período é
+  o da fazenda inteira (rodada 6 da Fase 4): com Pr, Pa, S ou C no filtro, FILTRO_NAO_APLICAVEL. A aquisição desconhecida é vazia
+  (SEM_AQUISICAO), nunca zero; a margem por arroba vazia diz a causa (`margem.causa`: SEM_RESULTADO, SO_NA_VENDA, SEM_PESO_NA_VENDA,
+  SEM_PARAMETROS_DA_VENDA, PARAMETROS_QUEBRADOS).
+- **15, Custos por pasto**: por pasto e conta, o valor, o alocado e o não alocado; R$/ha = valor ÷ área (o pasto sem área: SEM_AREA,
+  fora do R$/ha do total, com aviso); R$/animal-dia = valor ÷ animais-dia (sem animal no período: SEM_ANIMAIS_DIA). O pasto sem
+  lançamento tem uma linha com zero de verdade (SEM_LANCAMENTO na conta). O custeio sem pasto no lançamento fica fora, com o valor no
+  aviso SEM_PASTO. Total por posse (próprio, arrendado) no subtotal.
+- **16, Fluxo financeiro**: mês a mês, o realizado (os pagamentos até D), o previsto em aberto, os vencidos de cada mês, o líquido e o
+  acumulado; o zero é informação (o mês sem movimento escreve R$ 0,00). O saldo no fim de cada mês é o realizado; no último mês, que
+  termina em D, o saldo em D (o mesmo do total; a tela, no mês corrente, projeta até o fim do mês: outra pergunta). Sem o saldo inicial
+  informado: o saldo vazio (SEM_SALDO_INICIAL) e o movimento continua. Com Pr: o movimento da propriedade gravada no lançamento e o
+  saldo vazio (FILTRO_NAO_APLICAVEL: o caixa é da fazenda inteira). Os vencidos antes do período vão no aviso VENCIDOS_ANTES.
+- **17, Patrimônio pecuário**: a valoração em D da tela (o preço pela ordem da seção 7, o peso vigente); por categoria ou por pasto (G);
+  o total com a cobertura (cabeças valoradas ÷ cabeças) no aviso COBERTURA; o grupo sem valor: o estimado vazio com o motivo
+  (SEM_VALOR_DE_REFERENCIA, SEM_PESO) e a cobertura de 0% — nunca R$ 0,00. Negociado = as vendas de max(primeiro dia do mês 11 meses antes
+  de D, marco zero) até D (aviso PERIODO_NEGOCIADO); D antes do marco zero → ANTERIOR_AO_MARCO_ZERO.
+
+### 75.4 Uma fonte só (as funções de domínio, usadas também pela tela)
+
+- `WeightService.ganhosDoPeriodo` ganhou o `por_pasto` (o ganho atribuído, os dias e o GMD de cada pasto); `peso.desempenho` responde
+  os mesmos números por pasto.
+- `HealthService.aplicacoesNoPeriodo` usa `itemAplicacao_`, o item da ficha (bloco F): a ficha e o relatório 11 dão o mesmo produto,
+  lote, dose, fim da carência e custo.
+- `ReproductionService.femeasDaEstacao` e `indicadoresDasEstacoes`: a mesma conta de `reproducao.indicadores` (o subtotal de cada
+  estação = os indicadores da tela, valor, motivo e n); a cria ao pé da matriz (`crias_ao_pe`) e a do "parcial" da estação saem da
+  mesma regra (`aoPe_`, com o corte da idade de desmama em `corteDesmama_`).
+- `InventoryService.mortalidade`: as mortes do item 7 do painel e a taxa.
+- `Custos.listaPastos` (a propriedade, o alocado e o não alocado por conta, o R$/ha) e os `criterios` da passagem: a tela de custos por
+  pasto e por animal usa os mesmos.
+- `Caixa.fluxo` (a propriedade, os vencidos e o acumulado de cada período): a tela do fluxo de caixa.
+- `Patrimonio.grupos` e `inicioDoMes`: a tela Financeiro: patrimônio.
+Os testes de consistência (75.7) conferem cada relatório com a tela, na mesma data.
+
+### 75.5 A viagem no tempo (seção 46)
+
+Os oito são datados (10 a 16 pelo fim do período; 17 em D) e só leem fatos até a data e o cadastro como a seção 46 manda; no 14, 15 e 16,
+o rateio que vale na data e o período fechado. Caminhos achados com o teste escrito antes (falhando sem o conserto):
+- **o pasto cadastrado depois do fim do período** (sem custo e sem animal nele) aparecia nos custos por pasto do período (no relatório 15
+  e na tela, `Custos.listaPastos`): agora não aparece (`cadastradoDepois`, o dia do cadastro no fuso da fazenda);
+- **a estação vazia criada depois de D** mudava os avisos do relatório 12 em D: agora só entram as estações com fêmea exposta até D.
+Teste (`R.oraculoTempo` e `R.oraculoTempoDepois`): pasto, propriedade, estação, preço, vacinação, morte, transferência, pesagem,
+lançamento, re-rateio e baixa depois de D não mudam nenhum dos oito em D; o relógio adiantado também não; hoje com e sem a data dão o
+mesmo. O fato retroativo (a vacinação de março registrada depois) muda só o histórico sanitário, os custos por animal, o fluxo e o aviso
+do custeio sem pasto dos custos por pasto. Com junho fechado (`financeiro.fechamento`), o rateio retroativo no mês pede
+PERIODO_BLOQUEADO e, recusado, nada muda; o re-rateio de agosto muda só dali em diante (em 30/06 a cerca de junho é inteira não
+alocada; em 31/07, por cabeça; hoje, pelo peso vivo).
+
+### 75.6 A tela
+
+A mesma `Reports.html`: os filtros saem do catálogo (E com as estações do cadastro; G com as opções do catálogo); os subtotais por
+estação, causa e posse na tabela própria; o aparelho só formata (o lint `cliente.naocalcula` passa). Nenhum gráfico novo.
+
+### 75.7 Os testes
+
+- `tests/relatorios.10a17.test.js` (novo, 30 testes) sobre `massa1017` (em `tests/apoio-relatorios-10a17.js`, descrita fato a fato: a
+  massa dos relatórios 2 a 9 com a vacina de abril por cabeça, a vermifugação digitada sem custo, a "Estação 26" com exposição e
+  diagnóstico, o preço geral por kg vivo, o saldo inicial e o recebimento da venda) e uma safra própria para a reprodução (15 fêmeas
+  em duas estações, partos com gêmeos, aborto, morte de cria e desmama): o valor esperado à mão de cada relatório (linhas, totais,
+  subtotais, cada vazio com o motivo), os filtros, a consistência com a tela (10 × `peso.desempenho` por pasto; 11 × a ficha; 12 ×
+  `reproducao.indicadores`; 13 × o item 7 do painel e os custos de quem saiu; 14 × `financeiro.custosAnimal` ANIMAIS, hoje e em D; 15 ×
+  PASTOS; 16 × `financeiro.fluxoCaixa` e × `financeiro.conciliacao` (o recebido e o pago de cada mês = o caixa do mês na conciliação,
+  hoje, numa data do meio do ano e num período que termina em julho; o saldo = o inicial + o caixa do período); 17 × `financeiro.patrimonio` por categoria e por pasto, em três datas), a viagem no tempo e o
+  período fechado (75.5), a R-14 (nenhum zero inventado: o GMD abaixo do n mínimo, a prenhez de duas expostas, o estimado sem preço, o
+  saldo sem o saldo inicial, a parição antes do diagnóstico, os desmamados da matriz com cria ao pé — e o 0 de verdade quando a cria
+  morreu antes da desmama —, o custo sanitário que não coube ao animal), os oráculos genéricos de `tests/apoio-relatorios.js` em 22 casos e na safra
+  e a fonte declarada que existe no código.
+- `tests/ui/relatorios.10a17.test.js` (novo, 4 testes de navegador, a 1280 e a 360 px): Fluxo financeiro (o zero escrito, o líquido
+  negativo, o saldo vazio com a propriedade e o aviso) e Patrimônio pecuário (os seis filtros, o estimado vazio com o motivo e a cobertura
+  de 0%, o agrupamento por pasto pelo servidor, o CSV = `relatorio.obter`); Reprodução (a estação no filtro, o desfecho vazio com o
+  motivo, os indicadores vazios abaixo do n mínimo, o subtotal por estação, o aviso "parcial") e Mortalidade (a taxa com o numerador e o
+  denominador, o subtotal por causa); sem rolagem lateral da página, alvos de toque no celular, nenhum erro no console.
+- Achado do teste aleatório (semente 13750055, 75.9): o grupo de pastos (a posse ou o total) sem nenhum pasto com área tinha 0 ha na
+  tela (`Custos.listaPastos`) e vazio no relatório; a regra passou para o domínio — a área do grupo com pasto e sem nenhum pasto com área
+  é `null` (SEM_AREA no relatório), nunca 0 ha; o grupo sem pasto nenhum tem 0 ha de verdade. O teste de caminho ("o grupo sem nenhum
+  pasto com área tem a área vazia nos dois") foi escrito antes e falhou (a tela dava 0).
+- Achado da auditoria da retomada (o teste escrito antes, falhando sem o conserto): no relatório 12, a matriz com a cria ainda ao pé
+  aparecia com 0 desmamados (um zero inventado: a desmama ainda não aconteceu); agora vazio com CRIA_AO_PE (75.3, 75.8).
+- `tests/cota.orcamento.test.js` (folga zero): `consulta relatorio.obter (<id>)` = 2 leituras, 0 gravações para os oito, cada um com um
+  filtro.
+
+### 75.8 Decisões
+
+- **Os filtros E e G entraram no catálogo** (eram "E ou P" e "categoria ou pasto" na tabela do 07): filtros como os outros, com a
+  validação no servidor; o G com as opções no catálogo (a tela não decide a lista).
+- **O "parcial" da reprodução vale também antes do diagnóstico** (`ReproductionService.calcular_`, na tela e no relatório): a exposta
+  ainda sem desfecho com a janela de parto aberta pode parir, e a parição de 0% antes do diagnóstico não é final. Antes, "parcial" só com
+  prenha de janela aberta ou cria ao pé (seção 40, a regra da Fase 3, com a nota desta seção). O teste falhou antes (vinha `parcial: null`).
+- **A taxa de mortalidade do período** = mortes ÷ (cabeças no início + entradas), não sobre a média do rebanho: é a conta que o
+  pecuarista refaz com os números do aviso.
+- **O custeio não alocado é da fazenda inteira**: com qualquer recorte, FILTRO_NAO_APLICAVEL (nunca o da fazenda como se fosse do
+  recorte).
+- **O pasto sem lançamento nos custos por pasto** tem uma linha com zero de verdade (o custo dele foi zero, informação), enquanto o R$/ha
+  sem área e o R$/animal-dia sem animal ficam vazios.
+- **A área do grupo de pastos sem nenhum pasto com área é vazia** (a posse ou o total; `Custos.listaPastos`, na tela e no relatório 15):
+  nunca 0 ha, que diria "pasto sem área nenhuma"; o grupo sem pasto nenhum tem 0 ha de verdade (achado da semente 13750055, 75.7).
+- **O saldo do último mês do fluxo é o de D** (o fim do período), igual ao total; a tela projeta o mês corrente até o fim (outra
+  pergunta), e o relatório não projeta.
+- **A propriedade do fluxo é a gravada no lançamento** (como no recorte da conciliação); o saldo, da fazenda inteira, fica vazio com Pr.
+- **O negociado do patrimônio** nos últimos 12 meses até D (do primeiro dia do mês 11 meses antes), a partir do marco zero; o grupo sem
+  categoria ou sem pasto: negociado FILTRO_NAO_APLICAVEL (a venda não diz o grupo de quem não está nele).
+- **Os desmamados da matriz com cria ao pé ficam vazios** (CRIA_AO_PE), pela mesma regra da cria ao pé do "parcial" da estação
+  (`ReproductionService.aoPe_`): nascida viva, presente em D, sem desmama lançada e antes da idade de desmama do parâmetro
+  (`idade_desmama_padrao_meses`; sem o parâmetro, ao pé enquanto presente e sem desmama). A cria que morreu ou saiu antes da desmama não
+  está ao pé, e o 0 é o desfecho. O total da desmama da estação não muda (já era a conta da 8.3 da tela, com o "parcial").
+- **O custo sanitário vazio diz só o que se sabe** (SEM_CUSTO, "nenhum custo do evento alocado ao animal"): o mesmo vazio vale para o
+  evento sem lançamento e para o lançamento rateado entre outros animais (o escopo LISTA, PASTO ou CATEGORIA sem ele); o texto antigo
+  ("sem custo lançado no evento") era falso no segundo caso. Não se criou um segundo motivo: a ficha (bloco F) mostra o mesmo vazio ("—"), e o
+  detalhe do rateio está no lançamento.
+- **O numerador, o denominador e o "parcial" vão nos avisos** (o catálogo não tem coluna para eles; o CSV, o XLSX e o PDF levam os
+  avisos).
+
+### 75.9 O teste aleatório
+
+- `ESPECIFICOS_RELATORIO` ganhou os oito, cada um × a tela que faz a mesma conta sobre a base sorteada, hoje e numa data passada:
+  desempenho por pasto × `peso.desempenho` (os pastos com ganho e o geral); histórico sanitário × a ficha de até dois animais ativos (só
+  hoje); reprodução × `reproducao.indicadores` da estação de nome único na data; mortalidade × o item 7 do painel no mesmo período, a soma
+  por causa e o custo acumulado de até três mortos × a tela de custos de quem saiu; custos por animal × `financeiro.custosAnimal` ANIMAIS
+  (cada passagem e os totais); custos por pasto × PASTOS (cada pasto e conta e os totais); fluxo × `financeiro.fluxoCaixa` por mês (cada
+  mês, os saldos dos meses passados e o da data) e, hoje, × `financeiro.conciliacao` (o recebido e o pago de cada mês inteiro do período
+  = o caixa do mês na conciliação; o mês fora dela, 0); patrimônio × `financeiro.patrimonio` (cada categoria e os totais). Contadores:
+  "relatórios: desempenho por pasto × peso.desempenho", "relatórios: histórico sanitário × ficha", "relatórios: reprodução ×
+  reproducao.indicadores", "relatórios: mortalidade × painel e custos", "relatórios: custos por animal × financeiro.custosAnimal",
+  "relatórios: custos por pasto × financeiro.custosAnimal (pastos)", "relatórios: fluxo financeiro × financeiro.fluxoCaixa", "relatórios: fluxo financeiro × financeiro.conciliacao",
+  "relatórios: patrimônio × financeiro.patrimonio".
+- A viagem no tempo (oráculo da seção 46): um grupo por relatório, `rel3:<id>` (`RELATORIOS_10A17_TEMPO`, bloco 16 de `bateriaTempo`),
+  cada um com os cadastros que lê (`CADASTROS_TEMPO['rel3:<id>']`: o sanitário, os nomes do produto, do protocolo e das listas; a
+  reprodução, as estações; a mortalidade, as listas e as contas; os custos, as contas; o fluxo, o saldo inicial e o marco zero, e está em
+  `GRUPOS_DO_CAIXA`, os pagamentos; o patrimônio, os preços com início até D), também no b4 (`GRUPOS_B4`: a correção sem mudança não muda
+  nenhum dos oito). Contador: "viagem no tempo: relatórios 10 a 17 comparados em D".
+- Achados da primeira leva (sementes 13750000 a 13750099; 75.12): a semente 13750055, no código (o grupo sem nenhum pasto com área, 75.7); as sementes 13750019, 13750049 e
+  13750072, no oráculo: a impressão dos cadastros do `rel3:fluxo_financeiro` não tinha o marco zero, e a mudança dele muda o início efetivo do
+  período (seção 71: o período conta do marco zero em diante, com o aviso PERIODO_PARCIAL) — por desenho, como nos outros sete, que já o
+  tinham pelos parâmetros do inventário. As quatro sequências mínimas passam no código final e as quatro sementes da leva que falharam (a 13750055 e as três do
+  oráculo: 13750019, 13750049, 13750072) foram rodadas de novo, sem falha. Duas sequências mínimas ficaram como regressão em
+  `tests/fase4.fuzz.regressoes.test.js` (a 13750055 com a tela e o relatório 15 conferidos à mão; a 13750049 com o retrato da viagem
+  no tempo), cada uma conferida falhando numa cópia com o código de antes (o `Custos.listaPastos` antigo; a impressão sem o marco zero).
+- Achados da segunda leva (interrompida na semente 13750107 para consertar o oráculo): as sementes 13750104 e 13750107, no oráculo — a
+  área medida de novo de um pasto (`pasto.salvar`, só cadastro) mudava `sem_area` e `custo_com_area` dos custos por pasto de uma data
+  passada. É por desenho: a área e a posse do pasto são cadastro sem vigência (03a, seção 4.2), lidas do cadastro de hoje, e o oráculo já
+  as isentava (`area_hectares`, `custo_ha`); os dois campos derivados da área entraram na mesma isenção (`foraPorDesenho`). A sequência
+  mínima ficou como regressão (a área do pasto editada; a tela sem nenhum pasto sem área depois), conferida falhando com o oráculo de antes
+  e passando com o de agora; as duas sementes rodadas de novo, sem falha.
+
+### 75.10 A cota
+
+Cada um dos oito: 2 leituras da Sheets API (a estrutura e o lote; cada aba no máximo uma vez), 0 gravações, medido com folga zero
+(75.7) e no teste aleatório (o oráculo de cota de `oraculoRelatorios`).
+
+### 75.11 Testes com a expectativa mudada de propósito
+
+- `tests/relatorios.test.js`: a lista dos filtros do catálogo tem também E e G (eram os oito do 07, seção 10).
+- `tests/ui/relatorios.test.js`: a lista da tela tem os 17 relatórios (eram os nove); o relatório de teste injetado passou do número 17
+  (agora o Patrimônio pecuário) para o 18, com o título "18. Relatório de teste" e o arquivo `relatorio-18-teste-2026-11-13.csv`.
+- `tests/financeiro.custos.test.js`: a margem por arroba vazia traz também a `causa` (SEM_RESULTADO), que o relatório 14 mostra como o
+  motivo da célula.
+- `ReproductionService` (75.8): o "parcial" mudou de propósito; nenhum teste anterior dependia do "parcial" vazio antes do diagnóstico.
+- `tests/relatorios.10a17.test.js` (desta etapa): o texto do aviso e do motivo SEM_CUSTO do relatório 11 (75.8), escrito antes do
+  conserto e conferido falhando com o texto antigo; os desmamados da matriz com cria ao pé passaram de 0 para vazio com CRIA_AO_PE
+  (o teste novo falhou antes do conserto).
+
+### 75.12 Números
+
+- Primeira leva (no código de antes dos consertos de 75.9): 100 sementes novas (13750000 a 13750099) × 100 passos, 6.333 comandos aceitos
+  e 2.841 recusados, 4 falhas (1 no código, a 13750055; 3 no oráculo, 13750019, 13750049 e 13750072), consertadas como diz 75.9.
+- Segunda leva: interrompida na semente 13750107 (as 13750104 e 13750107 no oráculo, 75.9).
+- Leva final, no código e no oráculo finais: **100 sementes novas (13760000 a 13760099) × 100 passos, 6.419 comandos aceitos e 2.932
+  recusados, 0 falhas** (3.103 s e 2.970 s em dois processos). Contadores (`F.COBERTURA`) dos oito: desempenho por pasto ×
+  `peso.desempenho` 12.076; histórico sanitário × ficha 2.069; reprodução × `reproducao.indicadores` 37 (só quando o relatório do período
+  sorteado tem uma estação de nome único com fêmea exposta, o que o gerador raramente monta; a reprodução tem a cobertura de caminho em
+  `tests/relatorios.10a17.test.js`, e o oráculo pelo filtro E de cada estação fica como pendência);
+  mortalidade × painel e custos 12.076; custos por animal × `financeiro.custosAnimal` 12.076; custos por pasto × PASTOS 12.076; fluxo
+  financeiro × `financeiro.fluxoCaixa` 12.076 e × `financeiro.conciliacao` 6.038; patrimônio × `financeiro.patrimonio` 12.076; os
+  oráculos genéricos (`<id> conferido`) 12.076 em cada um dos oito; viagem no tempo, relatórios 10 a 17 comparados em D: 11.172.
+NUMEROS_SUITE
