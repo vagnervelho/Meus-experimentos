@@ -3553,3 +3553,47 @@ Detalhe em `docs/CONTRATOS.md`, seção 71. Sem commit nem push; sem mudança em
   Reports 14 KB; os outros módulos sob demanda sem mudança, de 150 KB cada) e **281 testes de navegador, 281 aprovados, 0 falhas**
   (695,3 s). Teste aleatório com o relatório: **120 sementes novas × 60 passos** (15000000 a 15000119), 4.536 aceitos, 2.067 recusados,
   0 falhas.
+
+## 09/12/2026 — Fase 5, E5.1: o painel completo da tela Início (16 itens, 9 gráficos e 6 filtros)
+
+Detalhe em `docs/CONTRATOS.md`, seção 73. Sem commit nem push; sem mudança em `docs/fase-0/`; nenhum escopo OAuth novo.
+
+- **`dashboard.obter` pelo `DashboardService`** (novo; a "Visão geral" do `InventoryService` saiu): os 16 itens e as 9 séries (G1 a G9) da
+  matriz do 07, seção 9, com os 6 filtros (Di, Df, Pr, Pa, S, C) e o tratamento de cada item quando o filtro não se aplica — E (ignora e
+  diz: "todos os sexos", "todos os pastos", "todas as categorias"), A (o financeiro pelas alocações aos animais do filtro, com o não
+  atribuído ao lado) e N (o caixa líquido com filtro de animal: null com FILTRO_NAO_APLICAVEL). Cada item no P9 (`{valor | null, motivo,
+  n, etiquetas}`), com os tipos P (posição em Df, "posição em dd/mm/aaaa"), F (fluxo no período) e Pm/Fm nas séries; `geradoEm`.
+- **Regras de tempo**: Df antes do marco zero → todo item e todo ponto null com ANTERIOR_AO_MARCO_ZERO e a mensagem; o período que começa
+  antes do marco zero conta dele em diante, com a etiqueta; o mês antes dele é null nas séries (nunca zero, R-14); G5 com o n de cada mês
+  e null abaixo do mínimo (5); G9 pelo replay × o preço vigente em cada fim de mês (SEM_VALOR_DE_REFERENCIA sem preço); o item 8 com o %
+  estimado; o item 11 com a cobertura; o item 14 com o caixa líquido ao lado e o "parcial". As linhas com menos de 2 pontos trazem a frase
+  "Dados insuficientes desde dd/mm/aaaa…".
+- **Fonte única**: a posição pelo `InventoryService` (a mesma da posição do rebanho e do painel do pasto), o valor estimado e o G9 pelo
+  `Patrimonio`, o financeiro por `Conciliacao.recorte` (novo: o demonstrativo só com o que o filtro alcança; sem filtro, igual ao
+  demonstrativo coluna a coluna), o G5 por `WeightService.evolucao` (a mesma média de `peso.desempenho`). Uma leitura de cada aba, num
+  lote só: 2 leituras da Sheets API com e sem filtro, de 12 e de 60 meses.
+- **Tela Início** (`Dashboard.html`, reescrita; 08, seção 11): Topo com os 6 filtros (no desktop, a barra com "Aplicar"; no celular, a
+  folha "Filtros" com "Aplicar", uma ida ao servidor), "Dados de dd/mm/aaaa hh:mm" no fuso da fazenda e "Atualizar"; as faixas
+  Pendências (os alertas como vêm e os rascunhos), Rebanho (7 cartões), Movimento (4), Financeiro (3, com o caixa líquido ao lado e o não
+  atribuído com filtro), Distribuição (por pasto e por categoria, barras horizontais) e Gráficos (os 9, cada um uma vez, linha nas
+  evoluções e barras no resto, com "Ver tabela"); "—" com o motivo ao toque (botão de 48 px); cartões em 4 colunas e gráficos em 2 no
+  desktop, 2 colunas e gráficos empilhados no celular. A resposta fica guardada por (versão dos dados, filtros); o cliente não calcula.
+  Saíram do Início, por não estarem nas faixas do 08: "Contas a pagar e a receber" (os vencidos e a vencer seguem nas Pendências, pelos
+  alertas) e o cartão "Sem pasto" (o alerta ATIVO_SEM_PASTO). `UI.grafico` aceita `insuficiente` (a frase do servidor).
+- **Página inicial**: 389 KB de 450 KB (era 375 KB); `Dashboard` servido com 28 KB. O Início continua na página inicial (é a tela da
+  abertura); a meta da etapa passou de 380 para 395 KB.
+- **Tempo** (`scripts/medir-painel.js`, novo; 500 cabeças × 5 anos): numa base de 546 cabeças, 237 comandos e 6.145 pesagens, a mediana de CPU do Node foi de 462 ms no pedido padrão (12 meses) e de
+  1.456 ms com 60 meses, sempre com 2 leituras da Sheets API; o tempo no Apps Script fica a medir na conta do dono.
+- **Testes**: `tests/dashboard.test.js` (novo, 12 testes: os 16 itens e as 9 séries contados à mão, os filtros E/A/N, Di/Df, Df antes do
+  marco zero, R-14, a viagem no tempo, a fonte única, o recorte × o demonstrativo, as leituras); `tests/cota.orcamento.test.js` (o painel
+  com filtros e com 60 meses: 2 leituras); `oraculoDashboard` no teste aleatório (o painel com Df, Di e filtros sorteados a cada passo
+  que grava: a cota, a pureza, R-14, a fonte única e a partição do tratamento A); `tests/ui/painel.test.js` (novo, Playwright a 1280 e
+  360 px: os números, as colunas, os 9 gráficos com "Ver tabela" = o desenho, os filtros na barra e na folha com uma ida, as etiquetas, o
+  "—" com o motivo ao toque, Df antes do marco zero, a série de um ponto, a memória, "Atualizar", a falha de rede e a QUOTA).
+- **Testes com a expectativa mudada de propósito**: `tests/graficos.test.js` (9 gráficos no Início; eram 5), `tests/telas.sobdemanda.test.js`
+  (a meta de 380 para 395 KB), `tests/ui/compra.test.js` (o vencido pelo alerta nas Pendências, a compra no Movimento),
+  `tests/ui/lotacao.test.js` (o período pelos filtros do painel; o aviso do marco zero no alto e a etiqueta na faixa), e a forma nova do
+  painel (`itens`, `series`; os títulos por `financeiro.titulos`) em `tests/lotacao.test.js`, `tests/inventory.test.js`,
+  `tests/jornada.fase1.test.js`, `tests/jornada.fase2.test.js`, `tests/financeiro.rateio.test.js`, `tests/revisao1.financeiro.test.js`,
+  `tests/relatorios.test.js`, `tests/compra.test.js`, `tests/venda.test.js`, `tests/api.test.js`, `tests/fase2.adversarial.test.js` e
+  `src/TestRunner.js` (`t.titulos`). Os números de antes continuam os mesmos.

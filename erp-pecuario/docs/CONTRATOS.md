@@ -7142,3 +7142,372 @@ relatorio.catalogo` = 0 (não abre a planilha). Na tabela da seção 69.1, a lin
   KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 89 KB, **Reports 14 KB**, Events 31 KB e Settings 41 KB, de 150 KB cada)
   e **281 testes de navegador, 281 passaram, 0 falharam** (695,3 s).
 - **Tamanho de uma página de 1000 linhas** (medido no harness, nomes de 25 letras): 310.214 bytes de envelope (303 KB).
+
+## 72. Fase 5, relatórios 2 a 9 (E5.2, primeira metade) — `ReportCatalog` (as entradas 2 a 9; as regras CONTAGEM com `se`, CONTAGEM_DISTINTA, MEDIA e FONTE com `explicacao`; `subtotais`; `estimavel`; `calcularTotal`; os motivos novos; `conferir()`), `ReportService` (`totalDe_`, `subtotais_`, `ESCOLHA_O_ANIMAL`), `ReportSources` (novo: as oito fontes), `PastureService` (`pastosEm`, `leiturasConsulta`), `Timeline` (`passos`), `AnimalService` (`eventosDoAnimal`), `WeightService` (`permanencias`, `gmdDaPesagem`, `ganhosDoPeriodo`), `FinancialService` (`precosMedios`), `EventService` (`totaisDaVenda`; `resumoVenda_` pela regra única), `InventoryService` (`propriedadeDe`, `compor` reaproveitados), `Reports` (os subtotais, a explicação do total da fonte); `tests/relatorios.2a9.test.js` (novo), `tests/ui/relatorios.2a9.test.js` (novo), `tests/apoio-relatorios.js` (`esperadoDoTotal` com as regras novas, `massaRelatorios`), `tests/apoio-fuzz.js` (`ESPECIFICOS_RELATORIO`, o grupo `rel2` da viagem no tempo e do b4), `tests/cota.orcamento.test.js`, `tests/ui/relatorios.test.js`
+
+### 72.1 O que entrou
+
+Oito relatórios da tabela do 07, seção 10, cada um uma entrada no catálogo (seção 71.3) e uma fonte em `ReportSources`, pela mesma
+consulta `relatorio.obter` (nenhuma rota nova: `Api.rotas()` continua com 79; nenhum escopo OAuth novo; a tela é a mesma
+`Reports.html`). Cada número vem da função de domínio que já faz aquela conta para outra tela (uma fonte só); o que a função não dá
+pronto sai das linhas pela regra do catálogo (`ReportCatalog.calcularTotal`, uma regra de arredondamento: a conta crua e um
+arredondamento no fim). Só os eventos que valem entram: o estornado, o substituído e o próprio estorno ficam fora; o corrigido vem na
+versão de hoje. Célula vazia vem `null` com o motivo (R-14); dinheiro em centavos inteiros.
+
+| Nº | id | Filtros | Uma linha é | Colunas | Totais (regra) | Fonte |
+|---|---|---|---|---|---|---|
+| 2 | `pastos` | D, Pr | um pasto ao fim do dia; e, por propriedade, os animais sem pasto | propriedade, pasto, área (ha), machos, fêmeas, cabeças, peso vivo (kg), peso estimado (% das cabeças com peso), UA, UA/ha, ocupação, ocupação por (UA/ha ou cabeças) | área, machos, fêmeas, cabeças, peso vivo (SOMA; o peso `estimavel`), UA (RAZAO: Σ peso ÷ `ua_peso_kg`, `estimavel`); subtotais por propriedade | `PastureService.pastosEm` (os cartões de `pasto.listar` e do painel do pasto: `InventoryService.compor` e `PastureService.lotacao`); os sem pasto por `InventoryService.compor` |
+| 3 | `movimentacoes` | P, Pr, Pa, An | uma movimentação de um animal (entrada, saída ou mudança de pasto) | data, tipo, animal, origem, destino, efeito (+1, −1, 0 no recorte) | entradas (CONTAGEM `se` efeito = 1), saídas (CONTAGEM `se` efeito = −1), saldo (SOMA do efeito) | `Timeline.passos` (o replay da linha do tempo, a regra do inventário em D) |
+| 4 | `historico` | An | um evento do animal (ou um lançamento rateado a ele sem evento próprio) | data, evento, detalhe (em palavras), peso (kg), valor do animal | linhas (CONTAGEM), custo acumulado (FONTE) | `AnimalService.eventosDoAnimal` (o bloco I da ficha) e `Custos.blocoFicha` (o bloco H) |
+| 5 | `nascimentos` | P, Pr, Pa, S | uma cria de um parto (viva ou natimorta) | data, mãe, pai, cria, nasceu (Vivo/Natimorto), sexo, peso ao nascer (kg) | partos (CONTAGEM_DISTINTA pelo evento), nascidos vivos e natimortos (CONTAGEM `se`) | os partos vigentes (REPRODUCAO) e as crias da linha do tempo |
+| 6 | `compras` | P, Pr, Pc | uma compra (o evento, na versão que vale) | data, fornecedor, cabeças, peso vivo, forma do preço, base do peso, valor dos animais, frete, outros custos, custo total, preço médio por cabeça e por kg vivo | compras (CONTAGEM), cabeças, valor dos animais, frete, custo total (SOMA) | COMPRAS (a negociação gravada) e `FinancialService.precosMedios` |
+| 7 | `vendas` | P, Pr, Pc | uma venda (o evento, na versão que vale) | data, comprador, cabeças, peso vivo, carcaça, rendimento e o tipo dele, valor bruto, receita, deduções, R$/@ e a base do R$/@ | vendas (CONTAGEM), cabeças, valor bruto, receita, deduções (SOMA) | VENDAS, `EventService.totaisDaVenda` (a conta do detalhe do evento: `FinancialService.totaisVenda`) e `FinancialService.precosMedios` com a arroba GUARDADA na venda |
+| 8 | `pesagens` | P, Pr, Pa, S, C, An | uma pesagem de um animal | data, animal, peso (kg), método, ganho (kg), dias, GMD (kg/dia) | pesagens (CONTAGEM), animais (CONTAGEM_DISTINTA pelo animal), peso médio (MEDIA) | `WeightService.serie` (a curva de peso da ficha) e `WeightService.gmdDaPesagem` (o GMD da ficha e do modo curral) |
+| 9 | `desempenho` | P, Pr, Pa, S | uma categoria | categoria, animais com ganho medido, cabeças e peso médio no início, cabeças e peso médio no fim, GMD | n geral, peso médio inicial e final gerais e GMD geral (FONTE); cabeças no início e no fim (SOMA) | `WeightService.ganhosDoPeriodo` (a conta dos grupos de `peso.desempenho`) e `InventoryService.compor` no início e no fim |
+
+### 72.2 O catálogo: as regras novas
+
+- **CONTAGEM com `se: {coluna, valor}`**: só as linhas com aquele valor na coluna (as entradas, as saídas, os nascidos vivos).
+- **CONTAGEM_DISTINTA**: os grupos distintos das linhas (o `grupo` que a fonte põe em cada linha: o parto no relatório 5, o animal no 8).
+- **MEDIA**: a soma ÷ o número de valores da coluna, arredondada uma vez; nenhum valor → `null` com o motivo.
+- **FONTE com `explicacao`**: o número que só a função de domínio sabe fazer e que não sai das linhas (o custo acumulado do bloco H; o
+  GMD geral, que conta um animal que mudou de categoria uma vez; o peso médio geral do recorte inteiro). A tela mostra a explicação no
+  `title` do rótulo; os oráculos conferem a forma, e o valor é conferido pelos testes de consistência (72.7).
+- **`subtotais: {por, rotulo}`**: os mesmos totais por grupo de linhas (o valor da coluna `por`), pela mesma regra, na ordem da primeira
+  linha de cada grupo; um total FONTE não entra num relatório com subtotais (o subtotal sai das linhas). A resposta ganhou `subtotais:
+  {por, rotulo, grupos: [{valor, n_linhas, totais: [{id, valor, motivo, n, estimado}]}]}` (null sem subtotais).
+- **`estimavel`**: o total vem `estimado: true` quando alguma linha somada tem parte estimada (o peso vivo e a UA do relatório 2).
+- **`conferir()`** acusa ainda: total repetido ou não numérico, `se` em regra que não é CONTAGEM ou em coluna que não existe, FONTE sem
+  `explicacao`, FONTE com subtotais, subtotais sem coluna de texto ou sem rótulo. O teste exige a lista vazia.
+- **Motivos novos** (`MOTIVOS`): ESCOLHA_O_ANIMAL, SEM_PROPRIEDADE, SEM_AREA, SEM_CAPACIDADE, FORA_DO_REBANHO, SEM_DETALHE,
+  SEM_PESO_NO_EVENTO, SEM_VALOR_NO_EVENTO, NATIMORTO, SEM_PAI, SEM_PESO_AO_NASCER, SEM_PARCEIRO, SEM_PESO_NA_NEGOCIACAO, SEM_CARCACA,
+  SEM_RENDIMENTO, SEM_ARROBAS, SEM_PARAMETROS_DA_VENDA, PARAMETROS_QUEBRADOS, PESAGEM_ESTIMADA, PRIMEIRA_PESAGEM, OUTRA_NO_MESMO_DIA,
+  INTERVALO_CURTO, N_MINIMO, SEM_GANHO_MEDIDO, SEM_AQUISICAO, NAO_SE_APLICA, SEM_CABECAS ("nenhuma cabeça na data") e SEM_PESO_DA_UA
+  ("sem o peso da UA nas configurações"), cada um com a frase do produtor.
+- O texto `fonte` de cada relatório nomeia funções que existem: um teste extrai cada `Objeto.funcao` do texto e confere que é uma
+  função no código (achado ao escrever esta seção: o relatório 9 citava `WeightService.desempenhoNoPeriodo`, nome que não existe; o
+  certo é `ganhosDoPeriodo`; o teste falhou antes do conserto).
+
+### 72.3 As regras de cada relatório
+
+- **2, Inventário por pasto (D, Pr)**: os cartões da lista de pastos em D (as mesmas cabeças, machos, fêmeas, peso vivo, UA, UA/ha e
+  ocupação de `pasto.listar` e de `pasto.painel`); o pasto vazio em D tem peso 0 de verdade (zero cabeças pesam zero) e a parte
+  estimada vazia com SEM_CABECAS; cabeças sem peso nenhum → peso, UA e UA/ha vazios com SEM_VALOR_DE_REFERENCIA (não "dados
+  insuficientes"); UA sem `ua_peso_kg` → SEM_PESO_DA_UA; pasto sem área → UA/ha e área vazias com SEM_AREA; sem capacidade → ocupação
+  vazia com SEM_CAPACIDADE. Os animais sem pasto em D entram numa linha por propriedade (a da entrada deles,
+  `InventoryService.propriedadeDe`), com SEM_PASTO nas colunas do pasto. Avisos COBERTURA (linhas com peso estimado em parte) e PARCIAL
+  (cabeças sem peso fora do peso vivo e da UA). Subtotais por propriedade.
+- **3, Histórico de movimentações (P, Pr, Pa, An)**: cada passo do replay (`Timeline.passos`) com data no período que muda a presença ou
+  o pasto do animal; efeito no recorte (+1 quando passa a estar no rebanho, na propriedade ou no pasto do filtro; −1 quando deixa; 0 no
+  movimento dentro do recorte). O saldo do período = as cabeças do recorte no fim − as da véspera do início (teste e fuzz). A
+  transferência estornada não aparece.
+- **4, Histórico individual (An)**: sem o animal no filtro, nenhuma linha, o motivo ESCOLHA_O_ANIMAL e o aviso "Escolha o animal no
+  filtro para ver o histórico dele."; com ele, os eventos do bloco I da ficha (o estornado e o estorno fora; o corrigido na versão de
+  hoje), o peso registrado no evento e o valor do animal no evento (as alocações dele, pelo rateio de hoje, sem as despesas de venda), e
+  os lançamentos rateados a ele sem evento próprio. O **detalhe em palavras**: o subtipo; o parto ("cria da 101" na cria; "pariu: 1 cria
+  viva (401) e 1 natimorto" na mãe); o pasto ("pasto: Pasto A", "pasto: Pasto B → Pasto A", "saiu do pasto: Pasto C"); as correções de
+  cadastro com o rótulo do campo e os valores legíveis ("Mudar a categoria · Categoria: automática → Boi"; "Certeza do nascimento:
+  Confirmada → Estimada"), nunca o identificador; a descrição. O custo acumulado é o do bloco H (FONTE); com a entrada sem valor, vazio
+  e o aviso PARCIAL; o rateio depois da saída traz o aviso RATEIO_DEPOIS_DA_SAIDA (a nota do bloco H).
+- **5, Nascimentos (P, Pr, Pa, S)**: uma linha por cria viva (as linhas CRIA da linha do tempo, com o sexo e o peso da pesagem do parto)
+  e uma por natimorto (REPRODUCAO, `qtd_natimortos`; sem cadastro: cria vazia com NATIMORTO); o pasto e a propriedade são os da cria no
+  nascimento (o natimorto, o das crias vivas do parto ou o da mãe naquele dia); com o filtro de sexo, os natimortos (sem sexo) ficam fora.
+- **6, Compras (P, Pr, Pc)**: a negociação gravada (COMPRAS) da compra que vale; o frete e os outros custos vazios na planilha são zero
+  de verdade (o custo total os soma); os preços médios por cabeça e por kg vivo pela regra única (`FinancialService.precosMedios` sobre o
+  valor dos animais). **A compra não tem R$/@**: a compra não guarda os parâmetros da arroba do dia como a venda (72.8).
+- **7, Vendas (P, Pr, Pc)**: o bruto, a receita (bruto − desconto) e as deduções são os de `totais_venda` do detalhe do evento
+  (`EventService.totaisDaVenda`, as mesmas funções); o R$/@ é o de `FinancialService.precosMedios` com a arroba e o rendimento padrão
+  **guardados na venda** (`parametros_arroba` do payload; seção 68), nunca os de hoje: mudar a arroba nas configurações não muda a venda
+  (teste). Base do R$/@: "@ de carcaça", "@ negociada a N%", "@ estimada a N%" ou "@ estimada pelo rendimento padrão de N% (só
+  referência)". Venda sem os parâmetros guardados → R$/@ vazio com SEM_PARAMETROS_DA_VENDA; mexidos à mão →
+  PARAMETROS_QUEBRADOS; sem arrobas → SEM_ARROBAS. A tela de venda (`resumoVenda_`) passou a usar a mesma `precosMedios` (antes, a conta
+  estava escrita lá).
+- **8, Pesagens (P, Pr, Pa, S, C, An)**: as pesagens da curva de peso da ficha (`WeightService.serie`) sobre os fatos até o fim do
+  período; o ganho, os dias e o GMD do intervalo que termina nela por `WeightService.gmdDaPesagem` (só entre pesagens individuais da
+  mesma permanência, a última de cada dia, com o intervalo mínimo; nunca antes do marco zero); o vazio diz por quê (PESAGEM_ESTIMADA,
+  PRIMEIRA_PESAGEM, OUTRA_NO_MESMO_DIA, INTERVALO_CURTO). O pasto, a propriedade e a categoria do filtro são os do animal no dia da
+  pesagem (o pasto antes das saídas do dia).
+- **9, Desempenho por categoria (P, Pr, Pa, S)**: por categoria (a categoria do animal no início de cada intervalo), o n com ganho
+  medido e o GMD de `WeightService.ganhosDoPeriodo` (a mesma conta dos grupos de `peso.desempenho`, com o n mínimo: abaixo dele, GMD vazio
+  com N_MINIMO), e as cabeças e o peso médio no início e no fim (`InventoryService.compor`: SEM_CABECAS sem cabeça;
+  SEM_VALOR_DE_REFERENCIA com cabeças sem peso). O geral (FONTE) conta o animal que mudou de categoria uma vez.
+
+### 72.4 As funções de domínio reaproveitadas (uma fonte só)
+
+`PastureService.pastosEm(L, data, {property_id})` → `{presentes, cartoes}` (a lista de pastos passou a chamar a mesma função) e
+`leiturasConsulta()`; `Timeline.passos(linhasDoAnimal)` → `[{linha, antes, depois}]` (o estado do animal antes e depois de cada linha);
+`AnimalService.eventosDoAnimal` (o bloco I); `WeightService.permanencias`, `gmdDaPesagem` (exportadas) e `ganhosDoPeriodo(L, de, ate,
+f)`; `FinancialService.precosMedios(o, pa)` (a regra única dos preços médios: a prévia e o resumo da venda, os relatórios 6 e 7);
+`EventService.totaisDaVenda(repo, ev)` (os totais do detalhe do evento numa leitura). Nenhuma conta nova de domínio foi escrita para os
+relatórios: as fontes só montam as linhas.
+
+### 72.5 A viagem no tempo (seção 46)
+
+Os relatórios com data (2 em D; 3, 5 a 9 com o fim do período) usam só fatos até a data e o cadastro como a seção 46 manda: o pasto
+vazio cadastrado depois de D não aparece no relatório 2 em D; a venda usa os parâmetros da arroba guardados nela. Teste (oráculo
+`R.oraculoTempo` e o "depois"): pasto, parceiro, compra, pesagem e transferência registrados depois de D não mudam nenhum dos sete em D;
+a transferência retroativa (data antes de D, registrada depois) muda só o Inventário por pasto e o Histórico de movimentações. No fuzz,
+o grupo `rel2` compara os sete em D antes e depois dos fatos sorteados (72.9).
+
+### 72.6 A tela
+
+A mesma `Reports.html` (seção 71.7): os filtros de cada relatório saem do catálogo (o período em dois campos, De e Até); os subtotais
+do servidor numa tabela própria (`[data-subtotais-relatorio]`, uma linha `tr[data-grupo]` por grupo, a primeira coluna fixa, rola de lado
+no celular), "(sem propriedade)" no grupo vazio; o total FONTE com a explicação no `title`; o CSV ganhou o bloco "Subtotais por
+<rótulo>" depois dos totais. O aparelho só formata (o lint `cliente.naocalcula` passa).
+
+### 72.7 Os testes
+
+- `tests/relatorios.2a9.test.js` (novo, 23 testes) sobre `massaRelatorios` (em `tests/apoio-relatorios.js`, descrita fato a fato: dois
+  pastos e uma propriedade a mais, dois partos com natimorto, pesagens com intervalo curto, estimada, corrigida e estornada, duas compras
+  com uma corrigida, a transferência estornada, um rateio, uma venda por arroba de carcaça com Funrural, uma morte): para cada relatório o
+  valor esperado calculado à mão (linhas, totais, subtotais, cada célula vazia com o motivo), os filtros, o estornado e o substituído fora
+  e o corrigido na versão de hoje; a consistência com a tela que faz a mesma conta (2 × `pasto.listar`, `pasto.painel` e
+  `inventario.posicao`; 3 × a posição no fim e na véspera; 4 × a ficha, blocos I e H e a curva de peso; 5 × o parto e a ficha da cria;
+  6 × `evento.listar`, `evento.obter` e o custo de aquisição da ficha; 7 × `totais_venda`; 8 × a série e os intervalos da ficha; 9 ×
+  `peso.desempenho`); a viagem no tempo (72.5); os seis oráculos genéricos em 20 casos (com e sem filtros, hoje e numa data passada); a
+  fonte declarada (72.2).
+- `tests/ui/relatorios.2a9.test.js` (novo, 4 testes de navegador, a 1280 e a 360 px): Inventário por pasto (os filtros D e Pr, os
+  totais do servidor, o vazio com o motivo, os subtotais por propriedade, o filtro de propriedade, o CSV = `relatorio.obter` com os
+  subtotais) e Pesagens e Vendas (o período, o GMD vazio com o motivo, os totais; o R$/@ com a base), sem rolagem lateral da página.
+- `tests/cota.orcamento.test.js` (folga zero): `consulta relatorio.obter (pastos|movimentacoes|historico|nascimentos|compras|vendas|
+  pesagens|desempenho)` = 2 leituras, 0 gravações, cada uma com um filtro.
+
+### 72.8 Decisões
+
+- **Os motivos de vazio mais precisos que "dados insuficientes"**: SEM_CABECAS (o pasto ou a categoria sem cabeça na data),
+  SEM_VALOR_DE_REFERENCIA (cabeças sem pesagem e sem peso de referência) e SEM_PESO_DA_UA (a UA sem o parâmetro), pela função
+  `motivoDoPeso_` sobre o motivo da composição; o teste falhou antes (vinha DADOS_INSUFICIENTES).
+- **O detalhe do histórico em palavras** (os nomes do pasto, da categoria e do animal; datas em dd/mm/aaaa; listas pelo rótulo),
+  nunca o identificador; o teste falhou antes (vinha "categoria_manual_id: — → <identificador>" e o parto sem detalhe).
+- **A compra sem R$/@**: a compra não guarda os parâmetros da arroba; calcular com os de hoje mudaria o passado (seção 46). Fica para
+  quando a compra os guardar.
+- **O frete vazio da compra é zero** (o custo total o soma; a planilha grava vazio quando não há frete), enquanto o peso vazio é
+  SEM_PESO_NA_NEGOCIACAO.
+- **Os animais sem pasto no relatório 2** numa linha por propriedade, para que a soma das cabeças feche com a posição do rebanho.
+
+### 72.9 O teste aleatório
+
+- `oraculoRelatorios` (seção 71.9) já percorre o catálogo inteiro; ganhou `ESPECIFICOS_RELATORIO`, a conferência de cada relatório com a
+  tela que faz a mesma conta sobre a base sorteada: pastos × cartões de `pasto.listar` e × a posição; saldo das movimentações × posição
+  no fim − véspera; partos, compras e vendas × os lançamentos que valem do período (`evento.listar`), o custo total da compra e os totais
+  da venda × `evento.obter`; hoje, as pesagens de dois animais × a curva de peso da ficha; o desempenho geral e por categoria ×
+  `peso.desempenho`. Contadores de cobertura: "relatórios: pastos × pasto.listar e × posição", "relatórios: movimentações × posição",
+  "relatórios: nascimentos × lançamentos", "relatórios: compras × lançamentos e detalhe", "relatórios: vendas × lançamentos e detalhe",
+  "relatórios: pesagens × curva de peso da ficha", "relatórios: desempenho × peso.desempenho".
+- O grupo `rel2` da viagem no tempo (`bateriaTempo`, bloco 15; `CADASTROS_TEMPO.rel2`) e do b4 (`GRUPOS_B4`): os sete relatórios com
+  data em D, todas as páginas, comparados antes e depois dos fatos de depois de D ("viagem no tempo: relatórios 2 a 9 comparados em D").
+
+### 72.10 A cota
+
+Cada relatório: 2 leituras da Sheets API (a estrutura e o lote; cada aba no máximo uma vez), 0 gravações, medido com folga zero
+(72.7). Na tabela da seção 69.1, a linha "consulta" vale para os oito (até 2).
+
+### 72.11 Testes com a expectativa mudada de propósito
+
+- `tests/ui/relatorios.test.js`: a lista da tela tem os nove relatórios (`TODOS`) em vez de só o 1; o relatório de teste injetado
+  passou do número 7 para o 17 (o 7 agora é Vendas), com o título "17. Relatório de teste" e o arquivo
+  `relatorio-17-teste-2026-11-13.csv`.
+
+## 73. Fase 5, E5.1: o painel completo da tela Início (os 16 itens, as 9 séries e os 6 filtros do dashboard) — `DashboardService` (novo), `Api` (`dashboard.obter` → `DashboardService.consultar`), `InventoryService` (`visaoGeral` e `consultaVisaoGeral` saíram; `presentes` com a memória do leitor; exportadas `casa`, `propriedadeDe`, `contarCategorias`, `porPasto`, `meses`, `fluxos`, `somarFluxos`), `Conciliacao` (`recorte`), `Patrimonio` (`estimado` exportado), `WeightService` (`evolucao`; `pesagensNoFiltro_` e `evolucaoMensal_`, a regra única com `peso.desempenho`), `TestRunner` (`t.titulos` pelos totais de `financeiro.titulos`), `Dashboard` (a tela, reescrita), `Components` (`UI.grafico` com `insuficiente`), `Styles` (as faixas do painel); `scripts/medir-painel.js` (novo); `tests/dashboard.test.js` (novo), `tests/ui/painel.test.js` (novo), `tests/ui/apoio-painel.js` (novo), `tests/apoio-fuzz.js` (`oraculoDashboard`), `tests/cota.orcamento.test.js` e os testes com a expectativa mudada de propósito (73.10)
+
+### 73.1 A rota
+
+`dashboard.obter` (consulta canônica; era a "Visão geral" da E2.8, seção 46) passa a ser `DashboardService.consultar(ctx, dados)` =
+`UnitOfWork.read` com `acessoCru` e todas as abas num lote só (`DashboardService.leituras()`: as da posição, as da `Conciliacao`, as do
+`Patrimonio` e as das pesagens): **2 leituras da Sheets API** (a estrutura e o lote), cada aba uma vez, nenhuma gravação — com e sem
+filtro, de 12 e de 60 meses (`tests/cota.orcamento.test.js`, folga zero: `consulta dashboard.obter`, `(filtros)` e `(60 meses)`; e
+`tests/dashboard.test.js`). Nenhum escopo OAuth novo.
+
+`dados`: `{data_inicio?, data_fim?, property_id?, pasture_id?, sexo?, category_id?}` — os 6 filtros do 07, seção 9 (Di, Df, Pr, Pa, S, C).
+Padrão: Df = hoje; Di = o dia 1 do mês 11 meses antes de Df (os últimos 12 meses, 08, seção 11). Recusas (as mesmas da posição e da visão
+geral: `InventoryService.periodo` e `lerFiltros`): data inválida ou depois de hoje, Di depois de Df, mais de 120 meses
+(`VALOR_FORA_DA_FAIXA`, o limite do demonstrativo) e sexo fora de M/F → VALIDATION no campo; pasto, propriedade ou categoria que não
+existe → NOT_FOUND.
+
+Resposta: `{geradoEm, marco_zero, motivo, mensagem, periodo: {inicio, fim, inicio_efetivo, parcial, motivo, meses, etiqueta}, filtros,
+itens: {16 itens}, series: {9 séries}}`. Cada item segue o P9: `{numero, tipo ('P' posição em Df | 'F' fluxo no período), valor (null com
+o motivo), motivo, n, etiquetas, data | de e ate, ...}`; valor null sem motivo é `DADOS_INSUFICIENTES`. Os títulos a pagar e a receber e a
+contagem por situação cadastral (que a Visão geral trazia) saíram: não são itens da matriz; os títulos estão em `financeiro.titulos` (aba
+"A pagar e a receber") e os vencidos e a vencer, nos alertas (`alerta.listar`). Isto substitui a linha `TelaInicio` da seção 27.
+
+### 73.2 Os 16 itens (07, seção 9: a matriz inteira)
+
+| N.º | Item (`itens.<chave>`) | Tipo | Fonte | Filtro que não se aplica (tratamento) | Além do valor |
+|---|---|---|---|---|---|
+| 1 | `cabecas` | P | `InventoryService.presentes` + `casa` (a posição do rebanho) | — | `data` |
+| 2 | `machos` | P | idem, sem o filtro de sexo | S: E ("todos os sexos") | `n` = as cabeças dos outros filtros |
+| 3 | `femeas` | P | idem | S: E | idem |
+| 4 | `nascimentos` | F | `InventoryService.fluxos` (nascidos vivos) | — | `n` = eventos |
+| 5 | `compras` | F | idem (o pasto do dia: o de destino) | — | `reais` (valor dos animais pelas alocações do lançamento principal) |
+| 6 | `vendas` | F | idem (o pasto de origem) | — | `reais`, `descartes` (à parte) |
+| 7 | `mortes` | F | idem | — | `baixas_divergencia` (à parte) |
+| 8 | `ua` | P | `InventoryService.compor` | — | `pct_estimado` (a parte estimada do peso), `sem_peso`, `estimado`, `partes` |
+| 9 | `peso_medio` | P | idem | — | `pct_estimado` |
+| 10 | `peso_vivo_total` | P | idem | — | `n` |
+| 11 | `valor_estimado` | P | `Patrimonio.valoracao` + `estimado` | — | `cobertura` (`valoradas`, `cabecas`, `rotulo` "412 de 430 cabeças valoradas"), `parcial`; sem preço vigente: SEM_VALOR_DE_REFERENCIA |
+| 12 | `receita_vendas` | F | `Conciliacao.recorte` | Pa, S, C: A | `base` (LANCAMENTOS ou ALOCACOES), `nao_atribuida` |
+| 13 | `custos_operacionais` | F | idem (custeio + despesas de venda) | Pa, S, C: A | `grupos` [{grupo, rotulo, valor}], `despesas_venda`, `nao_atribuida` |
+| 14 | `resultado` | F | idem (receita − custo de aquisição de quem saiu − custeio − despesas ± juros e descontos) | Pa, S, C: A | `linhas`, `parcial` (a frase da seção 6 do 07) e `parcial_cabecas`, `caixa_liquido` {valor, motivo, entradas, saidas} (Pa, S, C: N, FILTRO_NAO_APLICAVEL), `nao_atribuida` |
+| 15 | `por_pasto` | P | `InventoryService.compor` por pasto (a do painel do pasto) | Pa: E ("todos os pastos") | [{pasture_id, nome, cabecas, ua {valor, motivo, n, estimado}}], `sem_pasto` |
+| 16 | `por_categoria` | P | `InventoryService.contarCategorias` | C: E ("todas as categorias") | [{category_id, codigo, nome, cabecas}], `sem_categoria` |
+
+Etiquetas (a tela mostra o texto como vem): todo item de posição leva "posição em dd/mm/aaaa" (o cartão não é lido como total do período);
+os fluxos de um período que começa antes do marco zero levam "desde dd/mm/aaaa (marco zero)"; os financeiros com Pa, S ou C, "pelas
+alocações aos animais do filtro"; o tratamento E, "todos os sexos", "todos os pastos" ou "todas as categorias". Pr vale para todos: na
+posição e nos fluxos, a propriedade do pasto do animal no dia (sem pasto, a da entrada: `propriedadeDe`); no financeiro, a propriedade
+gravada no lançamento (o custo de aquisição de quem saiu, pela do lançamento da compra).
+
+### 73.3 As 9 séries (07, seção 9: G1 a G9)
+
+| Série (`series.<chave>`) | Tipo | O que é |
+|---|---|---|
+| G1 `rebanho` | Pm (linha) | `pontos` [{mes, data, valor, motivo}]: as cabeças no fim de cada mês (no mês de Df, em Df), com os filtros, pelo replay; o mês que termina antes do marco zero é null ANTERIOR_AO_MARCO_ZERO; o último ponto = o item 1 |
+| G2 `sexo` | P (barras) | `valor` {M, F} em Df, sem o filtro de sexo (E, com a etiqueta) |
+| G3 `categoria` | P (barras) | o item 16 |
+| G4 `pasto` | P (barras) | o item 15, com a UA de cada pasto e o `sem_pasto` |
+| G5 `peso` | Fm (linha) | `WeightService.evolucao`: a média das pesagens individuais do mês (uma por animal e dia, as que entram no GMD), com o `n` e os `animais`; n abaixo de `indicador_n_minimo` (`n_minimo`, padrão 5) → null DADOS_INSUFICIENTES com a `explicacao`; a projeção e os pesos estimados nunca entram |
+| G6 `nascimentos_mortes` | Fm (barras) | os itens 4 e 7 de cada mês; `parcial` no mês do marco zero |
+| G7 `compras_vendas` | Fm (barras) | os itens 5 e 6 de cada mês, com `valor_compras` e `valor_vendas` |
+| G8 `receitas_custos` | Fm (linha) | as colunas do `recorte`: receitas (venda + outras) e custos (o item 13) por competência; com A, `nao_atribuida` de cada mês |
+| G9 `valor_estimado` | Pm (linha) | `Patrimonio.serie`: o rebanho de cada fim de mês pelo replay × o preço vigente naquela data (a série do Financeiro); sem preço, SEM_VALOR_DE_REFERENCIA; `parcial` com `valoradas` e `cabecas` |
+
+As séries de linha (G1, G5, G8 e G9) trazem `insuficiente`: com menos de 2 pontos com valor, a frase "Dados insuficientes desde dd/mm/aaaa
+para desenhar a linha (só um mês com valor)." (08, seção 11), que a tela mostra no lugar da linha. Nos fluxos, zero é informação; null nunca
+vira zero (R-14).
+
+### 73.4 Tempo e dado ausente
+
+- **Df antes do marco zero**: `motivo` ANTERIOR_AO_MARCO_ZERO, a `mensagem` "O período termina antes do marco zero (dd/mm/aaaa): o rebanho
+  só é controlado a partir dele." e todo item e todo ponto null com o motivo. Sem marco zero: DADOS_INSUFICIENTES, com a mensagem de
+  definir o marco zero.
+- **Di antes do marco zero**: os fluxos contam dele em diante (`inicio_efetivo`, `parcial: true`, a etiqueta); os meses inteiros antes
+  dele são null nas séries.
+- **Viagem no tempo** (seção 46): o painel pedido com Df = D não muda com o que é gravado depois com data posterior (venda, morte,
+  arrendamento, re-rateio, preço novo, pesagem), em cada filtro; o fato retroativo muda o que a regra manda (o replay).
+- **Puro**: lê pelo leitor do `AnimalService` e pelos fatos da `Conciliacao`; a segunda leitura é igual à primeira (menos `geradoEm`).
+  A presença de cada fim de mês é feita uma vez por consulta (`L.memoPresentes`, ligada só pelo painel: o G1, o G9 e a posição em Df
+  leem a mesma).
+
+### 73.5 Fonte única (nenhum número é recontado)
+
+Cada número do painel é o da tela dele, com os mesmos filtros: os itens 1 a 3, 8 a 10 e 16 = `inventario.posicao` em Df; o item 15 = os
+cartões de `pasto.listar` (cabeças e UA); o item 11 e o G9 = `financeiro.patrimonio` (o estimado, a cobertura e a série); os itens 12 a 14,
+o caixa líquido, o "parcial" e o G8, sem filtro de animal nem de propriedade, = `financeiro.resultado` do período; o G5 = a evolução de
+`peso.desempenho`; o G1 de cada mês = a posição no fim dele. `Conciliacao.recorte` sem filtro = `Conciliacao.demonstrativo` coluna a
+coluna. Conferido em `tests/dashboard.test.js` (fonte única; recorte × demonstrativo) e, a cada passo do teste aleatório, pelo
+`oraculoDashboard` (73.10).
+
+### 73.6 `Conciliacao.recorte(fx, de, ate, f)` (o tratamento A)
+
+As linhas do demonstrativo (receita de venda, outras receitas, despesas de venda, custeio por grupo, custo de aquisição de quem saiu,
+juros, descontos e o resultado, por mês e no período) pelas mesmas regras dele (a competência, `competenciaEntre`; o alocado em D,
+`alocadasEm`; as aquisições), só com o que o filtro alcança. `f.lancamento(l)`: Pr pela propriedade gravada. `f.atribuir` (Pa, S, C): cada
+lançamento conta pela parte alocada a animais do filtro, pelos atributos deles na data de competência (o pasto do dia — na venda, o de
+origem —, o sexo e a categoria do dia); no filtro de pasto, o lançamento com pasto conta inteiro para o pasto dele (com sexo ou categoria,
+pela parte alocada aos animais deles). O que não está alocado a animal nenhum (e os juros e descontos das baixas) vai para
+`nao_atribuida`; o caixa fica null (a parcela não tem animal: tratamento N). `f.saida(animalId, saida)`: o custo de aquisição de quem saiu
+e a contagem do "parcial", pelos atributos no dia da saída. Partição (o teste e o oráculo conferem centavo a centavo): com o filtro de
+sexo, fêmeas + machos + não atribuído = o valor + o não atribuído sem o filtro de sexo.
+
+### 73.7 A tela Início (`Dashboard.html`; 08, seção 11)
+
+- **Topo**: "Início", "Dados de dd/mm/aaaa hh:mm" (`geradoEm` por `Fmt.instante`, no fuso da fazenda) e "Atualizar" (pede de novo o painel
+  e os alertas). Os 6 filtros: no desktop, a barra (`data-filtros-painel="barra"`, campos `#ini-de`, `#ini-ate`, `#ini-pr`, `#ini-pa`,
+  `#ini-sx`, `#ini-ct`) com "Aplicar" e "Limpar"; no celular, o botão "Filtros" ("Filtros (n)" com n filtros de seleção) abre a folha
+  "Filtros do painel" com os mesmos campos (`#fol-*`), "Limpar" e "Aplicar" — uma ida ao servidor. Embaixo, o resumo do que vale
+  (`data-resumo-filtros`: o período, os nomes dos filtros e "fluxos desde dd/mm/aaaa (marco zero)"). Os campos de data mostram o período
+  que o servidor aplicou (o padrão, quando nada foi escolhido).
+- **Faixas** (`section.faixa-painel`, `data-secao`): Pendências (`pendencias`: os alertas de `alerta.listar` como vêm, cada um com a ação;
+  os não avaliados fora do financeiro; os rascunhos e o curral/tronco não concluídos; a pré-carga das telas de Pesagens e Reprodução),
+  Rebanho (`rebanho`, 7 cartões), Movimento (`movimento`, 4: cabeças · valor nas compras e vendas), Financeiro (`financeiro`, 3, com
+  "Caixa líquido: …" ao lado do resultado, `data-caixa`), Distribuição (`distribuicao`: G4 e G3 em barras horizontais) e Gráficos
+  (`graficos`: G1, G2, G5 a G9). Cada cartão tem `data-indicador` (`cabecas`, `machos`, `femeas`, `ua`, `peso-medio`, `peso`,
+  `valor-estimado`, `nascimentos`, `compras`, `vendas`, `mortes`, `receita-vendas`, `custos`, `resultado`) e as notas do servidor (o %
+  estimado, a cobertura, os grupos de custo, o "parcial", "Não atribuídos: R$ …"). A etiqueta comum a todos os cartões da faixa vai uma vez,
+  embaixo do título (`data-etiquetas-faixa`).
+- **Sem valor**: "—" é um botão (alvo de 48 px, `aria-expanded`) que abre o motivo embaixo (`#mot-<item>`; também no `title`):
+  ANTERIOR_AO_MARCO_ZERO com a data, FILTRO_NAO_APLICAVEL ("tire o filtro de pasto, sexo e categoria para ver o caixa"),
+  SEM_VALOR_DE_REFERENCIA (o preço em Financeiro › Patrimônio; a UA, em Configurações › Parâmetros), DADOS_INSUFICIENTES com o n. O cartão
+  sem valor tem `data-sem-valor` = o motivo.
+- **Gráficos**: os 9, cada um uma vez, por `UI.grafico` (com `data-grafico-id` G1 a G9 e "Ver tabela" com os mesmos números): linha nas
+  evoluções (G1, G5, G8, G9), barras no resto. A linha com menos de 2 pontos não é desenhada; `insuficiente` (a frase do servidor)
+  substitui a nota genérica do kit (`Components`). G5 em kg com "n = X" na tabela; G8 e G9 em R$ (o eixo em reais, a tabela com
+  `Fmt.dinheiro`); G7 com o valor de cada mês na tabela. Desktop: cartões em 4 colunas e gráficos em 2 (≥ 900 px); celular: cartões em 2
+  colunas e gráficos empilhados.
+- **Memória**: a resposta fica guardada por (versão dos dados, os 6 filtros), até 8 combinações por versão; os alertas, por versão. Ir e
+  voltar ou "Limpar" para um filtro já visto não pedem de novo; dado gravado muda a versão e o próximo pedido vai ao servidor; "Atualizar"
+  força. O cliente não calcula (seção 51: o detector de `tests/cliente.naocalcula.test.js` não acha nada em `Dashboard.html`).
+- **Estados**: "Calculando o painel…"; sem rede, o erro TRANSPORTE com "Tentar de novo"; na cota, a consulta espera 10, 20 e 30 s com a
+  faixa "O Google limitou o ritmo; tentando de novo em N s (k de 3)" (seção 69) e, esgotada, o erro QUOTA com "Tentar de novo"; os
+  filtros continuam na tela. Sem filtro e com 0 cabeças, o estado vazio com "Registrar o rebanho".
+- **Saíram do Início** (não estão nas faixas do 08, seção 11): "Contas a pagar e a receber" (seção 27; os vencidos e a vencer aparecem
+  nas Pendências, pelos alertas PARCELA_VENCIDA e PARCELA_A_VENCER, que levam ao Financeiro) e o cartão "Sem pasto" (o alerta
+  ATIVO_SEM_PASTO nas Pendências, com "Ver os animais sem pasto").
+
+### 73.8 Página inicial
+
+`Dashboard` servido: 28.299 bytes (era 14.760). A página inicial montada passa de 375 KB (base da Fase 5) para 398.592 bytes (389 KB) de
+450 KB; a meta de `tests/telas.sobdemanda.test.js` passa de 380 KB para 395 KB (expectativa mudada de propósito, 73.10). O Início continua
+na página inicial: é a tela da abertura (sob demanda seria uma ida a mais ao servidor em toda abertura) e a injeção da tela sob demanda é
+hipótese NV do R-31; um arquivo de tela novo mexeria na lista do 01, seção 6.2 (`docs/fase-0`). Efeito no R-31: a contingência de voltar
+uma tela sob demanda ao `Index` ainda cabe para Events (31 KB) ou Settings (41 KB), não para as duas juntas (461 KB) — a registrar no
+`11-riscos-e-premissas.md` na entrega da fase.
+
+### 73.9 Tempo do painel (500 cabeças × 5 anos)
+
+`node scripts/medir-painel.js [--vezes N]` monta pela `api()` uma base de cerca de 500 cabeças e 5 anos (entrada inicial em 01/12/2021, 8
+pastos; a cada ano nascimentos, compras, vendas, mortes, duas pesagens do rebanho, transferências, um lançamento de custeio por mês
+rateado por cabeça a cada três meses e o preço geral) e mede `dashboard.obter` (mediana de N vezes; CPU do Node sobre a planilha falsa — a
+leitura das abas no Google, um lote só de 2 requisições, não entra):
+
+Medido nesta etapa (09/12/2026, `--vezes 5`; a máquina de 4 núcleos com carga de 8 a 10 — outros testes rodando —, por isso o
+relógio aparece ao lado do tempo de CPU do processo, o número estável). A base: 546 cabeças hoje, 237 comandos, 7.069 linhas de
+EVENTO_ANIMAIS, 6.145 pesagens e 10.400 alocações (montada em 57 s).
+
+| Pedido | Relógio (mediana; mín.–máx.) | CPU (mediana) | Leituras da Sheets API |
+|---|---|---|---|
+| Padrão (12 meses), sem filtro | 694 ms (479–817) | 462 ms | 2 |
+| 12 meses, pasto e fêmeas | 475 ms (323–623) | 380 ms | 2 |
+| 60 meses, sem filtro | 2.181 ms (1.876–2.537) | 1.456 ms | 2 |
+| 60 meses, fêmeas e categoria VACA | 1.633 ms (1.396–1.748) | 1.273 ms | 2 |
+
+O tempo cresce com meses × cabeças: no perfil do pedido de 60 meses, quase todo o tempo está nas séries — a presença de cada fim de mês
+(G1, feita uma vez e reaproveitada pelo G9 e pela posição em Df) e a valoração de cada fim de mês (G9: a categoria e o peso vigente de
+cada cabeça × o preço vigente), cerca de metade cada. O tempo no Apps Script (o V8 do Google, mais lento que o Node desta máquina) e a
+leitura das abas no Google continuam a medir na conta do dono (NV); o pedido padrão do painel é o de 12 meses.
+
+### 73.10 Testes
+
+- `tests/dashboard.test.js` (novo, 12 testes; base de 01/01 a 10/07/2026 contada à mão no cabeçalho): os 16 itens sem filtro; as 9
+  séries mês a mês (o mês antes do marco zero null, o mês sem preço SEM_VALOR_DE_REFERENCIA, G5 com o n); o filtro de sexo (E, A com o
+  não atribuído, N no caixa); o de pasto (fluxos pelo pasto do dia, o lançamento com pasto inteiro para ele, por pasto E); o de categoria
+  e o de propriedade; Di e Df (período curto, posição em Df, recusas); Df antes do marco zero e sem marco zero; R-14 em todo item, ponto
+  e filtro; a viagem no tempo (o painel em 30/04 igual depois de gravar o resto, em cada filtro); a fonte única; `recorte` ×
+  `demonstrativo` em 7 meses; 2 leituras, cada aba uma vez, sem gravar (12 e 60 meses, com e sem filtro).
+- `tests/cota.orcamento.test.js`: `consulta dashboard.obter`, `(filtros)` e `(60 meses)` = [2, 0, 0, 0].
+- `tests/apoio-fuzz.js`, `oraculoDashboard` (depois de todo passo que grava): o painel com Df e Di sorteados (hoje ou uma data dos fatos;
+  Di no padrão, 2 meses antes, no marco zero ou antes dele) e os filtros sorteados; no máximo 2 leituras, cada aba uma vez, nada gravado,
+  a segunda leitura igual; R-14 em cada item e ponto; os itens de posição = `inventario.posicao`; o G1 do último mês = o item 1 e o de um
+  mês sorteado = a posição no fim dele; o item 11 e o G9 = `financeiro.patrimonio`; sem filtro de animal nem de propriedade, os itens 12
+  a 14, o caixa, o "parcial" e o G8 = `financeiro.resultado`; a partição do tratamento A pelo sexo.
+- `tests/ui/painel.test.js` (novo, Playwright; base em `tests/ui/apoio-painel.js`): a 1280 px, as faixas na ordem, 7 + 4 + 3 cartões
+  com os números contados à mão, "Dados de 13/11/2026 10:00" (o fuso da fazenda), o período padrão nos campos, cartões em 4 colunas e
+  gráficos em 2, os 9 gráficos com o tipo certo e "Ver tabela" = o desenho (cada marca na célula da série), o G1 e o G9 = a resposta do servidor
+  e o G4 e o G8 com os números à mão, o
+  filtro de sexo pela barra (uma ida, "todos os sexos", o financeiro pelas alocações com "Não atribuídos: R$ 120,00", o caixa "—" com o
+  motivo ao toque), a memória (Limpar e ir e voltar sem pedido) e "Atualizar" (uma ida; a morte gravada em outro aparelho aparece); a
+  360 px, a folha dos filtros (Pasto B e maio: uma ida com os filtros, o resumo, "Filtros (1)"), cartões em 2 colunas, gráficos
+  empilhados, o "—" do caixa ao toque, sem rolagem horizontal e alvos de 48 px; Df antes do marco zero (os 14 cartões "—" com
+  ANTERIOR_AO_MARCO_ZERO, o motivo ao toque, a mensagem e "Dados insuficientes desde 01/01/2025" nas linhas) e a série de um ponto (G5:
+  sem linha, a frase, "n = 5"); falha de rede e QUOTA (as três esperas, a mensagem, "Tentar de novo").
+- **Testes com a expectativa mudada de propósito** (o painel mudou de forma, de dono e de tela): `tests/graficos.test.js` (o Início com
+  9 gráficos; eram 5); `tests/telas.sobdemanda.test.js` (a meta da página inicial de 380 para 395 KB, 73.8); `tests/ui/compra.test.js` (o
+  Início sem "Contas a pagar e a receber": o vencido pelo alerta PARCELA_VENCIDA nas Pendências e a compra no Movimento);
+  `tests/ui/lotacao.test.js` (o período pelos filtros do painel, na barra com "Aplicar" ou na folha; o aviso do período antes do marco
+  zero no alto do painel e a etiqueta na faixa Movimento); `tests/lotacao.test.js`, `tests/inventory.test.js`, `tests/jornada.fase1.test.js`,
+  `tests/jornada.fase2.test.js`, `tests/financeiro.rateio.test.js`, `tests/revisao1.financeiro.test.js` e `tests/relatorios.test.js` (os
+  mesmos números na forma `itens.<nome>.valor` e `series.<nome>.pontos`; o painel pelo `DashboardService`); `tests/compra.test.js`,
+  `tests/venda.test.js` e `tests/jornada.fase2.test.js` (os títulos pelos totais de `financeiro.titulos`); `tests/api.test.js` (a falha
+  interna simulada em `DashboardService.consultar`); `tests/fase2.adversarial.test.js` (a leitura do painel pelo `DashboardService`);
+  `src/TestRunner.js` (`t.titulos` pelos totais de `financeiro.titulos`).
