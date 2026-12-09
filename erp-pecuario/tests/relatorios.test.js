@@ -298,7 +298,7 @@ test('o catálogo inteiro pelos seis oráculos (totais, paginação, tempo, pure
 // ------------------------------------------------------------------ os oráculos acusam ----
 /**
  * Troca o ReportService.obter do servidor por `defeito(original, ctx, dados)` durante `fn` (a rota relatorio.obter chama o
- * global ReportService a cada pedido). Um oráculo que não acusa um relatório errado não serve para os relatórios que virão.
+ * global ReportService a cada pedido; o original devolve o resultado do UnitOfWork.read, com a resposta em `dados`). Um oráculo que não acusa um relatório errado não serve para os relatórios que virão.
  */
 function comDefeito(s, defeito, fn) {
   const original = s.G.ReportService;
@@ -323,35 +323,33 @@ test('os oráculos acusam o relatório errado: total adulterado, célula vazia s
   // 2. Paginação: a página 2 com as linhas invertidas.
   const invertida = comDefeito(s, (obter0, ctx, dados) => {
     const r = obter0(ctx, dados);
-    if (dados.pagina === 2) r.linhas = r.linhas.slice().reverse();
+    if (dados.pagina === 2) r.dados.linhas = r.dados.linhas.slice().reverse();
     return r;
   }, () => R.oraculoPaginacao(s, 'inventario', {}, [4]));
   assert.match(invertida.join('\n'), /tamanho 4: as páginas juntas não dão as mesmas linhas na mesma ordem/);
   // 3. Tempo: a data de hoje vazando na resposta de uma data passada.
   const vazando = comDefeito(s, (obter0, ctx, dados) => {
     const r = obter0(ctx, dados);
-    r.descricao += ' (consultado em ' + s.G.Utils.hoje() + ')';
+    r.dados.descricao += ' (consultado em ' + new Date(s.gas.clock.now).toISOString().slice(0, 10) + ')';
     return r;
   }, () => R.oraculoTempo(s, 'inventario', {}, { D: D_PASSADO }));
   assert.match(vazando.join('\n'), /em 2026-06-15, a resposta mudou com o relógio adiantado/);
-  // 4 e 5. Orçamento: a mesma consulta lida duas vezes por pedido (o dobro das leituras).
-  const dobrada = comDefeito(s, (obter0, ctx, dados) => {
-    s.G.Api.rotas['relatorio.obter'] && 0;
-    const antes = obter0(ctx, dados);
-    return Object.assign(antes, { n_linhas: antes.n_linhas });
+  // 4. Pureza: a consulta que escreve na planilha (uma aba de rascunho) é acusada.
+  const banco = s.banco();
+  let n = 0;
+  const suja = comDefeito(s, (obter0, ctx, dados) => {
+    n += 1;
+    s.G.SpreadsheetApp.openById(banco).insertSheet('RASCUNHO_' + n).getRange(1, 1).setValue('x');
+    return obter0(ctx, dados);
   }, () => R.oraculoPurezaEOrcamento(s, 'inventario', {}));
-  assert.deepEqual(dobrada, [], 'o mesmo obter uma vez por pedido: dentro do orçamento');
-  const leituraExtra = comDefeito(s, (obter0, ctx, dados) => {
-    const r = obter0(ctx, dados);
-    // Uma segunda consulta inteira no mesmo pedido (outra execução lê a planilha de novo).
-    s.G.ReportService.consultaObter ? 0 : 0;
-    return r;
-  }, () => s.gas.requisicoes.medir(() => {
-    const a = chamar(s, 'relatorio.obter', { id: 'inventario' });
-    const b = chamar(s, 'relatorio.obter', { id: 'inventario' });
-    return [a.ok, b.ok];
-  }));
-  assert.ok(leituraExtra.leituras > 2, 'dois pedidos leem mais que o teto de um (o medidor conta por pedido): ' + leituraExtra.leituras);
+  assert.match(suja.join('\n'), /a consulta escreveu na planilha/);
+  // 5. Orçamento: a mesma consulta lida duas vezes no mesmo pedido (cada aba lida duas vezes).
+  const dobrada = comDefeito(s, (obter0, ctx, dados) => {
+    obter0(ctx, dados);
+    return obter0(ctx, dados);
+  }, () => R.oraculoPurezaEOrcamento(s, 'inventario', {}));
+  assert.match(dobrada.join('\n'), /leituras da Sheets API \(o teto da consulta é 2/);
+  assert.match(dobrada.join('\n'), /a aba ANIMAIS foi lida 2 vezes \(no máximo uma\)/);
   // 6. CSV: a célula "=" sem o apóstrofo; uma linha a menos.
   const m2 = S.sistema();
   R.massaCt08(m2, { ct16: true });

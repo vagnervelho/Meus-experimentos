@@ -1,4 +1,4 @@
-# Contratos entre módulos (Fases 1 a 4)
+# Contratos entre módulos (Fases 1 a 5)
 
 Interfaces que cada etapa entrega para as seguintes. Uma seção curta por módulo: funções públicas, parâmetros,
 retorno e erros. Quem acrescenta um módulo acrescenta a seção dele aqui. O desenho está em `docs/fase-0/`; este
@@ -270,6 +270,12 @@ registro, o período fechado comparado como a tela o mostra (os animais-dia e o 
 patrimônio por categoria e por pasto), a parte sem passagem marcada na ficha e no detalhe do lançamento, o rateio antigo sem a composição
 com a parte sem passagem, a data do alocado na lista, os trechos da mesma passagem fora do rateio desatualizado e o dinheiro inteiro nas
 tabelas a 1280 px; a tabela B passou a ter 34 valores (20 COPIA: entrou `COMPRA.parametros_arroba`).
+Fase 5, etapa BASE (seção 71): `FASE_ATUAL = 5` (nenhum tipo de evento novo), o módulo Relatórios sob demanda e no menu, o catálogo
+declarativo de relatórios (`ReportCatalog`), a consulta única `relatorio.obter` (`ReportService`: a página pedida, os totais de todas as
+linhas, os filtros aplicados com rótulo, os avisos, a hora no fuso da fazenda e a versão dos dados), a rota extra `relatorio.catalogo`, o
+relatório 1 (Inventário atual) de ponta a ponta com o CSV montado no aparelho em partes de 1000 linhas, os seis oráculos reutilizáveis
+(`tests/apoio-relatorios.js`) e o relatório no teste aleatório. `relatorio.exportar` continua de fase futura. `Api.rotas()` tem 79 rotas:
+51 canônicas (1 de fase futura: `relatorio.exportar`) e 28 extras.
 
 ## 1. Regras que valem para todo arquivo de `src/`
 
@@ -1117,7 +1123,7 @@ achados_antes}` ou a recusa `VALIDATION`/`CONFLICT` com `INTEGRIDADE_<CHECAGEM>`
 ## 12. `EventCatalog` (puro, só dados)
 
 Definição declarativa dos eventos (04, seção 7). Os 21 tipos estão no catálogo com `fase`; só passam pelo motor os
-entregues na fase corrente E com campos (`FASE_ATUAL = 4`, desde a etapa BASE da Fase 4 — seção 55; era 3 desde a etapa BASE da Fase 3; os tipos dela ficam inativos
+entregues na fase corrente E com campos (`FASE_ATUAL = 5`, desde a etapa BASE da Fase 5 — seção 71, sem tipo novo; era 4 desde a etapa BASE da Fase 4 — seção 55; era 3 desde a etapa BASE da Fase 3; os tipos dela ficam inativos
 até terem campos — desde a E3.1, PESAGEM é ativa; desde a E3.2 e a E3.3, SANIDADE e ESTOQUE; REPRODUCAO, DESMAMA, CASTRACAO
 e OCORRENCIA seguem inativos; desde a E4.1, LANCAMENTO_FINANCEIRO, seção 56): ENTRADA_INICIAL, OUTRA_ENTRADA, NASCIMENTO, COMPRA, VENDA, PESAGEM, SANIDADE (VACINACAO,
 VERMIFUGACAO, MEDICACAO, TRATAMENTO, EXAME, DOENCA), ESTOQUE (ENTRADA, AJUSTE),
@@ -1819,7 +1825,8 @@ banco/DENIED/rascunho), appVersion (= package.json), serverTime (ISO UTC)}`; em 
 **Rotas.** As 51 canônicas; as de fase futura respondem `NOT_FOUND` "Esta função faz parte do módulo X, que chega na fase N"
 (`produto.salvar`, `protocolo.salvar` e `sanidade.agenda` entraram na E3.2 e na E3.3; `estacao.salvar` e
 `reproducao.indicadores`, na E3.4; `conta.salvar`, `preco.salvar`, `parcela.*`, `financeiro.*` 4;
-`relatorio.*` 5); rota desconhecida → `NOT_FOUND`. Cada uma chama o serviço da seção correspondente com
+`relatorio.obter` entrou na etapa BASE da Fase 5; `relatorio.exportar` 5, com a mensagem própria da etapa que falta — seção 71.2);
+rota desconhecida → `NOT_FOUND`. Cada uma chama o serviço da seção correspondente com
 `pedido = {idempotencyKey, dados, avisosAceitos, dataVersionEsperada}` (comando) ou `dados` (consulta). Particularidades:
 
 | Rota | O que faz |
@@ -1827,6 +1834,8 @@ banco/DENIED/rascunho), appVersion (= package.json), serverTime (ISO UTC)}`; em 
 | `sistema.bootstrap` | `dados.dataVersion` = versão em cache: igual à atual e sem marcador → `{atual: true, dataVersion, appVersion, ambiente}` (só Script Properties). Senão, numa leitura validada: `{atual: false, configuracoes, listas, categorias, cobertura, parceiros (Config.cadastros), propriedades, pastos (cartões de hoje, inclusive inativos), animais (ATIVOS + EXTERNOS em colunas), alertas, catalogo (EventCatalog.serializar), modulos, produtos e protocolos (Fase 3: `HealthService.cadastros`, todos, inclusive os desativados, o produto com `estoque_atual` e `abaixo_do_minimo`), dataVersion, appVersion, ambiente: {codigo, base_de_teste, faixa: 'BASE DE TESTE' \| null}, usuario, sistema: {primitiva, ultimo_backup, integridade, gatilhos}}` |
 | `sistema.estado` | `Maintenance.estado` (backups, forma de gravação, integridade, gatilhos) — tela de sistema e lista para restaurar |
 | `sistema.tela` | Consulta extra (Fase 3, etapa BASE; 01, seção 6.2; risco R-31): `{nome}` (o arquivo, como o catálogo o declara em `tela`) → `{nome, modulo, conteudo, bytes}`, com `conteudo` = o arquivo compactado como o doGet entrega os includes (`incluir`) e `bytes` em UTF-8. Guarda de dono como toda rota; não abre a planilha-banco (`semBanco`: sem contexto, `meta.dataVersion = null`, funciona sem o banco do ambiente). Nome fora de `TELAS_SOB_DEMANDA` (inclusive as telas da página inicial) → `VALIDATION` (campo `nome`, "Tela desconhecida para esta versão do app…", sem o nome do arquivo); módulo da tela ainda não entregue (sem `tela`/`sob_demanda` no catálogo) → `NOT_FOUND` "Esta tela faz parte do módulo X, que chega na fase N e ainda não foi entregue."; arquivo ausente do projeto do Apps Script → `NOT_FOUND` com a instrução de enviar o projeto de novo (causa no log) |
+| `relatorio.obter` | Consulta (Fase 5, etapa BASE; seção 71): `ReportService.obter(ctx, dados)` — `{id, filtros?, pagina?, tamanho?}` → a página das linhas, os totais de todas, os filtros aplicados, os avisos, `geradoEm`/`gerado_em_local` e `dataVersion`; `acessoCru`, 2 leituras, nada gravado; o pedido conferido antes de abrir a planilha (seção 71.4) |
+| `relatorio.catalogo` | Consulta extra, `semBanco` (Fase 5, etapa BASE; seção 71.2): `ReportCatalog.serializar()` — os relatórios entregues com o número, os filtros aceitos, as colunas tipadas e os totais; o tamanho padrão e máximo da página; os motivos. Não abre a planilha-banco |
 | `peso.desempenho` | Consulta (Fase 3, E3.1; módulo PESAGENS): `WeightService.desempenho(ctx, dados)` (seção 38); `acessoCru`, nada gravado; filtros inválidos → `VALIDATION`, pasto, categoria ou animal inexistentes → `NOT_FOUND` |
 | `produto.salvar`, `protocolo.salvar` | Comandos (Fase 3, E3.2; módulo SANIDADE): `HealthService.salvarProduto` e `salvarProtocolo` (seção 39), com chave, avisos e versão esperada como todo cadastro |
 | `sanidade.agenda` | Consulta (Fase 3, E3.3): `HealthService.agenda(ctx, dados)` (seção 39); `{data?, periodo_inicio?, periodo_fim?}`; data futura ou inválida → `VALIDATION` |
@@ -6939,3 +6948,186 @@ a tela do custo por animal na base de demonstração.
   `importacao.linhas` responder ("Buscando as linhas…"), uma corrida do próprio teste que a carga expôs (passa sozinho, também sob a carga).
   Ele e o da pesagem do mesmo arquivo passaram a esperar o servidor antes de ler as linhas (`A.esperarServidor`, a mesma espera de
   `tests/ui/pastos-importacao.test.js`); nenhuma asserção mudou.
+
+## 71. Fase 5, etapa BASE: o catálogo de relatórios e o Inventário atual de ponta a ponta — `ReportCatalog` (novo), `ReportService` (novo), `EventCatalog` (`FASE_ATUAL = 5`, o módulo RELATORIOS), `Api` (`relatorio.obter`, `relatorio.catalogo`, `relatorio.exportar` com a mensagem da etapa que falta, `futura_` com `mensagem`), `InventoryService` (`inventarioEm`, `FILTROS`, `leiturasPosicao`, `conferirData`, `lerFiltros`, `periodo`), `Utils` (`instanteNoFuso`), `Components` (`Exportar.csv` com `rodape`), `Reports` (a tela, sob demanda), `Styles`; `tests/relatorios.test.js`, `tests/apoio-relatorios.js` (novo: os seis oráculos), `tests/ui/relatorios.test.js`, `tests/apoio-fuzz.js` (`oraculoRelatorios`, o grupo `rel` da viagem no tempo e do b4), `tests/cota.orcamento.test.js`, `tests/harness.js` e `tests/fakes/planilha.js` (`porAba` no medidor), `tests/api.test.js`, `tests/events.test.js`, `tests/financeiro.caixa.test.js`, `tests/telas.sobdemanda.test.js`, `tests/ui/interface.test.js`, `tests/ui/sobdemanda.test.js`
+
+### 71.1 A fase e o módulo
+
+`EventCatalog.FASE_ATUAL = 5`. A Fase 5 não traz tipo de evento: `tiposAtivos()` é o mesmo de `tiposAtivos(4)` (o teste confere). O
+módulo `RELATORIOS` (rótulo "Relatórios", ordem 9, fase 5) passa a estar ativo, com `menu: true`, `tela: 'Reports'`, `sob_demanda: true`
+e `rotas: ['relatorios']` (seção 37): no menu lateral, entre Financeiro e Configurações, e na folha "Mais" do celular. A tela vem por
+`sistema.tela` na primeira vez que a rota `relatorios` ou `relatorios/<id>` abre (`Api.TELAS_SOB_DEMANDA` já tinha `Reports` →
+RELATORIOS). Nenhum escopo OAuth novo: os relatórios só leem a planilha pelo mesmo caminho das outras consultas e o CSV é montado no
+aparelho.
+
+### 71.2 As rotas
+
+| Rota | Tipo | O que faz |
+|---|---|---|
+| `relatorio.obter` | Consulta (canônica) | `ReportService.obter(ctx, dados)`, abaixo. Uma leitura validada (`UnitOfWork.read`, `acessoCru`): 2 leituras da Sheets API (a estrutura e o lote), cada aba no máximo uma vez, nenhuma gravação |
+| `relatorio.catalogo` | Consulta extra, `semBanco` | `ReportCatalog.serializar()`: `{relatorios: [{id, numero, titulo, descricao, fonte, linha, ordem, datado, agrupamento, colunas, totais, filtros: [definições]}], filtros, tamanho: {padrao, maximo}, motivos}`. Não abre a planilha-banco (0 leituras): o catálogo é do código, igual em todo ambiente |
+| `relatorio.exportar` | FUTURA | `NOT_FOUND` com a mensagem da etapa que falta: "A exportação de relatórios pelo servidor (PDF e planilha no Drive) ainda não foi entregue. Por enquanto, use o botão "Baixar CSV" na tela do relatório." (`futura_(fase, modulo, mensagem)`: a rota futura pode ter a mensagem própria). Continua assim, com teste, até a etapa da exportação |
+
+`Api.rotas()` tem 79 rotas: 51 canônicas (1 ainda de fase futura: `relatorio.exportar`) e 28 extras (entrou `relatorio.catalogo`).
+
+### 71.3 `ReportCatalog` (puro, declarativo)
+
+- **Os oito filtros** (07, seção 10), com o campo do pedido, o rótulo e o padrão do 08, seção 13: P (`data_inicio`, `data_fim`; "os últimos
+  12 meses até hoje"), D (`data`; "hoje"), Pr (`property_id`; "todas"), Pa (`pasture_id`; "todos"), S (`sexo`; "machos e fêmeas"), C
+  (`category_id`; "todas"), An (`animal_id`; "todos"), Pc (`partner_id`; "todos"). `filtro(codigo)`, `filtroDoCampo(campo)`.
+- **Cada relatório**: `id`, `numero` (a numeração do 08, seção 13, de 1 a 17; só os que existem aparecem: a lista é do catálogo e cada
+  relatório tem fonte em `ReportService`, conferido por teste — nada aparece sem função, §20), `titulo`, `descricao`, `fonte` (a função de
+  domínio), `linha` (o que é uma linha), `ordem`, `datado` ('D', 'P' ou null), `agrupamento` (null quando a linha é um registro; `{por,
+  rotulo}` quando é um grupo), `filtros` (os códigos aceitos), `colunas` (`{id, rotulo, tipo, casas?}`, tipo ∈ texto, data, inteiro,
+  centavos, kg, percentual, razao) e `totais` (`{id, rotulo, tipo, casas, regra}`: CONTAGEM; SOMA com `coluna`; RAZAO com `numerador` e
+  `divisor: {parametro, rotulo}`, um parâmetro da configuração).
+- `TAMANHO_PADRAO = 50`, `TAMANHO_MAXIMO = 1000`; `MOTIVOS` (o texto de cada motivo de célula vazia).
+- `obter(id)`, `listar()`, `serializar()`, `conferir()` (a lista de problemas: id e número únicos, filtros conhecidos e um só de data,
+  colunas com tipo conhecido e id único, totais com regra conhecida apontando para colunas numéricas; o teste exige a lista vazia).
+
+### 71.4 `ReportService` (a consulta)
+
+`obter(ctx, dados)` = `UnitOfWork.read(ctx, consultaObter(dados))`. `consultaObter` confere o pedido ANTES de abrir a planilha
+(`conferirPedido_`): `id` vazio → VALIDATION `CAMPO_OBRIGATORIO` no campo `id`; relatório fora do catálogo ou sem fonte → NOT_FOUND;
+`filtros` que não é objeto → VALIDATION; chave de filtro desconhecida → VALIDATION `CAMPO_DESCONHECIDO` em `filtros.<campo>`; `pagina`
+inteira ≥ 1 (padrão 1); `tamanho` inteiro de 1 a 1000 (padrão 50; fora → `FAIXA_INVALIDA`). As abas (`leituras_`) são as do leitor dos
+animais, as da fonte e as dos filtros aceitos (PROPRIEDADES com Pr, PARCEIROS com Pc), num lote só.
+
+`lerFiltros(L, def, filtros)`: os filtros aceitos pelas mesmas regras das outras consultas (`InventoryService.lerFiltros`, `conferirData`,
+`periodo`): data inválida ou futura e sexo fora de M/F → VALIDATION (no campo `data`, `data_inicio`/`data_fim` ou `sexo`); pasto,
+propriedade, categoria, animal ou parceiro inexistente → NOT_FOUND. Filtro preenchido que o relatório não aceita fica de fora, com o aviso
+`FILTRO_NAO_APLICAVEL` (um por filtro). Cada aceito volta em `filtros` com `{codigo, rotulo, valores, texto}`, o texto legível (a data em
+dd/mm/aaaa, o nome do pasto, "todos"…), na ordem P, D, Pr, Pa, S, C, An, Pc.
+
+**A resposta**: `{id, numero, titulo, descricao, linha, ordem, agrupamento, colunas, linhas (só a página pedida: [{chave, valores:
+{coluna: valor | null}, motivos: {coluna: motivo}}]), totais (de TODAS as linhas: [{id, rotulo, tipo, casas, regra, valor, motivo, n,
+estimado, coluna | numerador e divisor: {parametro, rotulo, valor}}]), n_linhas, pagina, tamanho, n_paginas, filtros, avisos: [{codigo,
+mensagem}], motivo, motivos (a legenda dos motivos usados na página e nos totais), geradoEm (instante ISO UTC), gerado_em_local
+("dd/MM/yyyy HH:mm" no fuso da fazenda, `Utils.instanteNoFuso`), fuso, dataVersion}`. Página depois da última → VALIDATION
+`FAIXA_INVALIDA` (a consulta sem linha tem 1 página). Os avisos: o do motivo do relatório (`ANTERIOR_AO_MARCO_ZERO`, `SEM_MARCO_ZERO`:
+nenhuma linha, todos os totais vazios com o motivo), os dos filtros e os da fonte (no inventário, `COBERTURA` — peso e UA estimados em
+parte — e `PARCIAL` — cabeças sem peso fora do peso vivo e da UA). Os totais vêm da fonte (a mesma função de domínio que já faz aquela
+conta: uma fonte só para cada número); a célula vazia vem `null` com o motivo (R-14), nunca zero. A soma de nenhuma linha é 0 (zero
+cabeças pesam zero), não "vazio".
+
+### 71.5 O relatório 1, Inventário atual
+
+- **Fonte**: `InventoryService.inventarioEm(L, D, filtros)`, a mesma composição da posição do rebanho (`inventario.posicao`) e da Visão
+  geral (`dashboard.obter`) — o relatório não refaz conta: os animais no rebanho ao fim do dia D (D padrão hoje; antes do marco zero →
+  motivo), com o pasto, a categoria e a idade daquele dia e o peso vigente (`AnimalService.pesoVigente`: PESADO, ESTIMATIVA_VISUAL,
+  PESAGEM_VENCIDA — o maior entre a referência da categoria e a última pesagem —, SEM_PESAGEM — a referência —, SEM_PESO).
+- **Filtros**: D, Pr, Pa, S e C (08, seção 13). **Ordem**: o código do animal. **Linha**: um animal.
+- **Colunas**: Código, Brinco, Nome, Sexo, Categoria, Idade (meses, inteiro), Pasto, Peso vigente (kg, 1 casa), Data do peso, Origem do
+  peso ("Pesagem", "Estimativa visual", "Pesagem vencida (estimado)", "Referência da categoria (estimado)", "Sem peso"). Vazias com o
+  motivo: o brinco e o nome que o cadastro não tem, a idade sem data de nascimento, o peso e a data do peso sem pesagem nem referência.
+- **Totais**: Cabeças (CONTAGEM), Peso vivo total (kg, SOMA de `peso_kg`, 1 casa, `estimado` quando parte do peso é estimada) e UA
+  (RAZAO: o peso ÷ `ua_peso_kg`, 2 casas; vazio quando nenhum peso). São os números da posição do rebanho, com o mesmo arredondamento.
+- **Os nomes**: o do animal vem do cadastro (sem histórico, seção 46); os da categoria e do pasto são os de hoje (o cadastro renomeado
+  muda o rótulo de uma data passada; a linha e o número, não).
+
+### 71.6 A paginação e o CSV com todas as linhas
+
+A resposta de `google.script.run` tem de ficar pequena e o servidor não pode montar o arquivo (a exportação no Drive é outra etapa). O
+cliente obtém TODAS as linhas assim (`TelaRelatorios.todasAsLinhas`): pede as páginas de `tamanho.maximo` (1000) linhas, uma por vez, e
+confere a `dataVersion` de cada uma com a da primeira. Se mudou no meio (alguém gravou), recomeça UMA vez do começo; mudando de novo,
+desiste com CONFLICT "Os dados mudaram enquanto o arquivo era montado (alguém gravou no meio). Tente de novo." e "Tentar de novo". Os
+totais do arquivo são os da primeira página (de todas as linhas); a legenda dos motivos junta a de todas as páginas. Medida no harness,
+uma página de 1000 linhas do Inventário (nomes de 25 letras) é um envelope de cerca de **303 KB** (310 bytes por linha); a prévia usa
+páginas de 50. O teste do navegador força o tamanho máximo para 40 (pelo servidor de teste) e confere as 3 partes, a volta e a desistência.
+
+**O arquivo** (`TelaRelatorios.csv`, por `Exportar.csv`): BOM, ";" e CRLF; o preâmbulo — o título, "Filtros: <rótulo>: <texto>; …",
+"Dados de dd/mm/aaaa hh:mm" (o `gerado_em_local`) e uma linha "Aviso: …" por aviso —, uma linha em branco, os rótulos das colunas, uma linha
+por linha da consulta (a data em dd/mm/aaaa, o dinheiro em reais com vírgula, o número cru com vírgula decimal, o texto como está; célula
+vazia vazia) e, depois de uma linha em branco, o rodapé (`Exportar.csv` ganhou `o.rodape`): "Totais" e uma linha por total do servidor
+(`rótulo;valor`, com "estimado" na terceira célula, ou vazio com "(motivo)") e, se houver célula vazia, a legenda "Células vazias;Por quê"
+com a coluna e o motivo. O saneamento contra fórmula (`=`, `+`, `-`, `@`, tabulação, retorno, salvo número) é SÓ no arquivo
+(`Exportar.celula`, apóstrofo na frente): a tela e o banco ficam com o texto como é. "0012" vai como o texto `0012` (o Excel em pt-BR abre
+o CSV como texto por coluna só com importação; a célula não vira fórmula `="0012"`, que seria o que o saneamento existe para impedir).
+Nome do arquivo: `relatorio-<NN>-<id>-<aaaa-mm-dd>.csv`.
+
+### 71.7 A tela (`Reports.html`, sob demanda, 14 KB)
+
+- `relatorios`: a lista do catálogo (`relatorio.catalogo`, guardado na memória da página), cada um com o número do 08, seção 13, o título
+  e a descrição. Só os relatórios que existem.
+- `relatorios/<id>`: os filtros que o relatório aceita (datas para D e P — De/Até —, listas do `Store` para Pr, Pa, S, C, An e Pc, com o
+  desativado marcado), o padrão do 08 escrito ("Vazio = hoje.", "Todos (todas)"); "Ver relatório" pede a página 1 de 50; a prévia mostra
+  os filtros aplicados (o texto do servidor), os avisos, os totais do servidor (`dd[data-total]`, "(estimado)" ou "— (motivo)"), a tabela
+  com a primeira coluna fixa (`position: sticky`) que rola de lado dentro da caixa dela (`.tabela-relatorio-rolagem`, `position:
+  relative` para conter o texto oculto das células), a célula vazia como "— (motivo)", e "Anterior"/"Próxima" pelo servidor. "Baixar CSV"
+  (desligado sem linhas) monta o arquivo com todas as linhas (71.6), com o progresso por parte, e diz "Arquivo <nome> com N linhas (dados
+  de …)". Os filtros escolhidos ficam enquanto a página está aberta (a URL leva só a tela e o id, §17).
+- Estados: carregando (o esqueleto), vazio ("Nenhuma linha com estes filtros." ou o motivo do relatório; o CSV desligado), recusa (o
+  campo do detalhe marcado com `aria-invalid` e o foco nele), falha de rede, QUOTA (a espera de 10, 20 e 30 s da `Cliente.consulta` e a
+  mensagem da consulta), relatório fora da lista (sem pedir nada ao servidor). O aparelho não calcula: só formata, pagina pelo servidor e
+  monta o arquivo (o lint `cliente.naocalcula` passa).
+
+### 71.8 Os oráculos reutilizáveis (`tests/apoio-relatorios.js`)
+
+Para qualquer id do catálogo, sem saber nada do relatório além do catálogo e da resposta:
+
+1. **Totais** (`oraculoTotais`): `n_linhas` = as linhas das páginas; CONTAGEM = o número de linhas; SOMA = a soma da coluna arredondada nas
+   casas do total (vazio quando há linha e nenhum valor; 0 sem linha); RAZAO = a soma ÷ o divisor da resposta; total vazio só com o
+   motivo, nunca com valor e motivo; célula vazia só com o motivo (R-14); número onde a coluna é numérica, inteiro em inteiro e centavos,
+   data em aaaa-mm-dd.
+2. **Paginação** (`oraculoPaginacao`): com os tamanhos 1, 2, 3, 7 e 50 (os que dão até 40 páginas), as páginas juntas = a consulta inteira
+   na mesma ordem e com o mesmo conteúdo, `n_paginas` certo, cada página ≤ tamanho, os mesmos totais em toda página, a página depois da
+   última recusada com VALIDATION, e a mesma consulta de novo dá o mesmo.
+3. **Viagem no tempo** (`oraculoTempo`, `oraculoTempoDepois`): em D, o relógio adiantado 400 dias não muda a resposta (sem a hora); em D =
+   hoje, sem a data e com a data dão o mesmo; fatos com data depois de D (pesagem, transferência, morte) e cadastro novo (pasto) não mudam
+   D.
+4. **Pureza** e 5. **orçamento de leituras** (`oraculoPurezaEOrcamento`): cada página medida — no máximo 2 leituras da Sheets API, cada aba
+   lida no máximo uma vez (`porAba`, que o medidor do harness ganhou), nenhuma gravação da Sheets API nem do Drive, nenhuma escrita na
+   planilha e a mesma versão dos dados.
+6. **CSV × obter** (`oraculoCsv`): BOM e CRLF; o preâmbulo (título, filtros, "Dados de", avisos); os rótulos; uma linha do arquivo por linha
+   da consulta, cada célula = o valor do servidor no formato do tipo; os totais e o motivo; nenhuma célula que o Excel leria como fórmula.
+
+`todosOsOraculos(s, id, filtros, o)` roda os seis. `tests/relatorios.test.js` percorre o catálogo inteiro com eles (sem e com filtro, hoje e
+numa data passada) e, num teste à parte, prova que cada um acusa o relatório errado (`comDefeito` troca o `ReportService.obter` do
+servidor): uma cabeça a mais no total, a célula vazia sem o motivo, a página 2 invertida, a data de hoje na resposta de uma data passada,
+a consulta que escreve uma aba, a consulta lida duas vezes no mesmo pedido, o CSV com a célula "=" sem o apóstrofo, com uma linha a menos
+ou sem o BOM. O relatório novo entra nos oráculos sem teste novo: basta estar no catálogo.
+
+### 71.9 O teste aleatório
+
+`tests/apoio-fuzz.js`: `oraculoRelatorios(sis, S, k)`, depois de todo passo que grava (e no primeiro), com marco zero: para cada relatório
+do catálogo, hoje e na data passada do passo (`dataDoCustoPassado`), todas as páginas de 1000 medidas (falhas `RELATORIO:RECUSA`,
+`RELATORIO:COTA` — mais de 2 leituras, gravação ou aba repetida), os totais (`RELATORIO:TOTAIS`, o oráculo 1), os mesmos totais em toda
+página e, num dos dias, as páginas de outro tamanho (2 a 4 páginas) juntas = a consulta inteira (`RELATORIO:PAGINAS`); no Inventário, o
+replay do modelo (`presenca`) — os animais no rebanho em D e o nome do pasto — (`RELATORIO:INVENTARIO_REPLAY`), a ordem do código
+(`RELATORIO:ORDEM`) e os totais = os da posição do rebanho (`RELATORIO:UMA_FONTE`); e a pureza (`RELATORIO:PUREZA`). Na viagem no
+tempo e no b4 da correção sem mudança, o grupo `rel` (as unidades `rel`, `rel:F` e `rel:P` sem a hora e a legenda; as linhas por animal
+`rel|<id>`), com `CADASTROS_TEMPO.rel` = categoria, pasto e o leitor do inventário.
+
+### 71.10 A cota
+
+`tests/cota.orcamento.test.js` (folga zero): `consulta relatorio.obter` = 2 leituras, 0 gravações (com o filtro de pasto); `consulta
+relatorio.catalogo` = 0 (não abre a planilha). Na tabela da seção 69.1, a linha "consulta" vale para `relatorio.obter` (até 2) e
+`relatorio.catalogo` fica fora (0).
+
+### 71.11 Decisões
+
+- **Uma consulta para todos os relatórios** (`relatorio.obter`), com o catálogo declarativo e uma fonte por relatório; o relatório novo é
+  uma entrada no catálogo e uma função de fonte, e os oráculos o cobrem sozinhos.
+- **O catálogo por rota própria e sem banco** (`relatorio.catalogo`), em vez de ir no `sistema.bootstrap`: não pesa na carga inicial
+  nem na página inicial, e a tela sob demanda o pede quando abre.
+- **O CSV no aparelho, em partes de 1000 linhas com a versão conferida**, em vez de uma resposta única: cada resposta fica em cerca de
+  300 KB, e o arquivo nunca mistura linhas de dois estados do banco.
+- **O saneamento só no arquivo** e "0012" como texto simples (não `="0012"`).
+- **Os totais do servidor**, também no arquivo; a soma de nenhuma linha é 0, e o total sem dado é vazio com o motivo.
+- **`relatorio.exportar` segue FUTURA**, com a mensagem que manda usar o "Baixar CSV".
+
+### 71.12 Testes com a expectativa mudada de propósito
+
+- `tests/api.test.js`: o exemplo de rota futura passou a ser `relatorio.exportar` (com a mensagem nova); a lista de módulos inclui
+  RELATORIOS; `catalogo.fase` = 5.
+- `tests/events.test.js`: `FASE_ATUAL` = 5 (e `tiposAtivos()` = `tiposAtivos(4)`); `modulosAtivos()` inclui RELATORIOS
+  (`modulosAtivos(4)` é a lista antiga); RELATORIOS com tela, sob demanda e rotas.
+- `tests/financeiro.caixa.test.js`: `relatorio.obter` sem id → VALIDATION, com `{id: 'inventario'}` responde; `relatorio.exportar`
+  NOT_FOUND.
+- `tests/telas.sobdemanda.test.js`: `Reports` servida (as rotas `relatorios` e `relatorios/:id`), na lista dos módulos entregues, fora da
+  página inicial; o bootstrap traz RELATORIOS.
+- `tests/ui/interface.test.js`: o menu lateral e a folha "Mais" com "Relatórios" antes de "Configurações"; a rota de módulo inativo
+  ("ainda não foi entregue") passou a ser a de uma tela de teste de um módulo fora do catálogo (nenhum módulo do catálogo ficou inativo).
+- `tests/ui/sobdemanda.test.js`: "Relatórios" no menu; a rota sem tela é uma rota desconhecida; a dos relatórios pede `Reports` uma vez.
+
+### 71.13 Números

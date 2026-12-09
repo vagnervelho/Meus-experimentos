@@ -3506,3 +3506,45 @@ durante ela, só com documentos.
   `npm run ui:check`: estática verde (página inicial montada com 373 KB de 450 KB; sob demanda, Financial 89 KB, Reproduction 67 KB,
   Weights 64 KB, Import 48 KB, Settings 41 KB, Events 31 KB e Health 24 KB, de 150 KB cada) e **276 testes de navegador, 276
   aprovados, 0 falhas** (783,7 s).
+
+## 09/12/2026 — Fase 5, etapa BASE: o catálogo de relatórios e o Inventário atual de ponta a ponta
+
+Detalhe em `docs/CONTRATOS.md`, seção 71. Sem commit nem push; sem mudança em `docs/fase-0/`; nenhum escopo OAuth novo.
+
+- **Fase 5 aberta**: `EventCatalog.FASE_ATUAL = 5`, sem tipo de evento novo (`tiposAtivos()` = `tiposAtivos(4)`, com teste). O módulo
+  Relatórios fica ativo, sob demanda (`Reports`, 14 KB) e no menu, entre Financeiro e Configurações.
+- **`ReportCatalog`** (novo, declarativo): os oito filtros (P, D, Pr, Pa, S, C, An, Pc) com o campo, o rótulo e o padrão do 08; cada
+  relatório com o número do 08, seção 13, título, descrição, fonte, linha, ordem, filtros aceitos, colunas tipadas (texto, data, inteiro,
+  centavos, kg, percentual, razão) e totais com regra (CONTAGEM, SOMA, RAZAO pelo parâmetro); `conferir()` vazio por teste.
+- **`ReportService`** (novo): a consulta única `relatorio.obter({id, filtros, pagina, tamanho})`, com o pedido conferido antes de abrir a
+  planilha, os filtros pelas regras das outras consultas (os não aceitos ficam de fora com o aviso), a página pedida, os totais de TODAS
+  as linhas vindos da fonte, os filtros aplicados com rótulo, os avisos, `geradoEm` e `gerado_em_local` (no fuso da fazenda,
+  `Utils.instanteNoFuso`) e `dataVersion`; célula vazia `null` com o motivo. Uma leitura validada: 2 leituras da Sheets API, cada aba uma
+  vez, nenhuma gravação.
+- **Rotas**: `relatorio.obter` entregue; `relatorio.catalogo` (extra, sem abrir a planilha); `relatorio.exportar` continua NOT_FOUND, agora
+  com a mensagem da etapa que falta (`futura_` aceita a mensagem). `Api.rotas()`: 79 (51 canônicas, 1 de fase futura; 28 extras).
+- **Relatório 1, Inventário atual**: pela mesma composição da posição do rebanho e da Visão geral (`InventoryService.inventarioEm`), um
+  animal por linha com código, brinco, nome, sexo, categoria, idade, pasto, peso vigente, data e origem do peso; totais de cabeças, peso
+  vivo e UA. Teste de valores à mão (hoje: 6 cabeças, 1.520 kg, 3,38 UA; em 15/06/2026: 7, 1.270 kg, 2,82 UA; com os filtros), de
+  consistência com a lista de animais, a posição e a Visão geral, e o CT-16 nível 1 na massa do CT-08 com o animal "=SOMA(A1)" de brinco
+  "0012": 97 linhas, CSV = `relatorio.obter`, a célula "=" neutralizada só no arquivo e intacta no banco.
+- **Tela Relatórios** (`Reports.html`): a lista com a numeração do §13 (só os que existem); os filtros aceitos com os padrões; a prévia
+  paginada pelo servidor (no celular, a tabela rola de lado com a primeira coluna fixa, sem rolar a página); os totais do servidor; o CSV
+  montado no aparelho com todas as linhas (partes de 1000 linhas, a versão dos dados conferida entre elas, recomeça uma vez e desiste com
+  "Os dados mudaram"), com BOM e ";", o título, os filtros, "Dados de", os avisos, os totais e a legenda das células vazias; estados de
+  carregando, vazio, recusa (o campo marcado), falha de rede e QUOTA. `Exportar.csv` ganhou o rodapé.
+- **Oráculos reutilizáveis** (`tests/apoio-relatorios.js`, novo): totais, paginação, viagem no tempo, pureza, orçamento de leituras (cada
+  aba no máximo uma vez: o medidor do harness ganhou `porAba`) e CSV × obter, para qualquer id do catálogo. Um teste percorre o catálogo
+  inteiro com os seis; outro prova que cada um acusa o relatório adulterado.
+- **Teste aleatório**: `oraculoRelatorios` depois de cada passo que grava (todas as páginas medidas, os totais, as páginas de outro
+  tamanho, o replay do inventário pelo modelo, a ordem, os totais = a posição do rebanho, a pureza) e o grupo `rel` na viagem no tempo e
+  no b4 da correção sem mudança.
+- **Cota**: `consulta relatorio.obter` = 2 leituras e `consulta relatorio.catalogo` = 0 em `tests/cota.orcamento.test.js` (folga zero).
+- **Testes com a expectativa mudada de propósito** (a fase e o módulo novos): `tests/api.test.js` (o exemplo de rota futura passou a ser
+  `relatorio.exportar`; RELATORIOS na lista; fase 5), `tests/events.test.js` (`FASE_ATUAL` 5, RELATORIOS ativo e sob demanda),
+  `tests/financeiro.caixa.test.js` (`relatorio.obter` responde; `relatorio.exportar` NOT_FOUND), `tests/telas.sobdemanda.test.js`
+  (`Reports` servida e fora da página inicial), `tests/ui/interface.test.js` (o menu e a folha "Mais" com Relatórios; a rota de módulo
+  inativo passou a ser a de um módulo fora do catálogo) e `tests/ui/sobdemanda.test.js` (Relatórios no menu; rota desconhecida sem
+  pedir tela).
+- Achado no caminho, pelo teste do navegador a 360 px: o texto oculto das células (`.oculto-visual`, absoluto) escapava da caixa da
+  tabela e esticava a página para 1000 px; a caixa ganhou `position: relative`.
