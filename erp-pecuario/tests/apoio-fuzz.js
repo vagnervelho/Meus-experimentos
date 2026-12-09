@@ -291,7 +291,7 @@ function simbolizar(sis, v) {
 }
 /** Resolve os símbolos; símbolo sem dono (o passo que o criou ficou fora) → null. */
 function resolver(sis, v, faltou) {
-  if (typeof v === 'string' && /^@(\d+\.[aeipcflrnms]\d+|[bpfcrvq]:\w+|l:\w+:\w+|x|conta)$/.test(v)) { if (!sis.uuid.has(v)) { faltou.push(v); return v; } return sis.uuid.get(v); }
+  if (typeof v === 'string' && /^@(\d+\.[aeipcflrnmsq]\d+|[bpfcrvq]:\w+|l:\w+:\w+|x|conta)$/.test(v)) { if (!sis.uuid.has(v)) { faltou.push(v); return v; } return sis.uuid.get(v); }
   if (Array.isArray(v)) return v.map((x) => resolver(sis, x, faltou));
   if (v && typeof v === 'object') { const o = {}; Object.keys(v).forEach((k) => { o[k] = resolver(sis, v[k], faltou); }); return o; }
   return v;
@@ -299,7 +299,10 @@ function resolver(sis, v, faltou) {
 /** Dá nome aos registros que o passo k criou (animais, eventos, importações), na ordem das linhas. */
 function nomear(sis, k, antes, depois) {
   // Passada 3: também os cadastros criados no meio (pasto, categoria, parceiro, item de lista).
-  [['ANIMAIS', 'animal_id', 'a'], ['EVENTOS', 'event_id', 'e'], ['IMPORTACOES', 'import_id', 'i'], ['PASTOS', 'pasture_id', 'p'], ['CATEGORIAS', 'category_id', 'c'], ['PARCEIROS', 'partner_id', 'f'], ['LISTAS', 'lista_id', 'l'], ['PROPRIEDADES', 'property_id', 'r'], ['ANEXOS', 'anexo_id', 'n'], ['FINANCEIRO', 'financial_id', 'm'], ['ESTACOES_MONTA', 'estacao_id', 's']].forEach(([aba, pk, l]) => {
+  // Fuzz das Fases 1 a 5, passada 2 (CONTRATOS, 81.6): também as parcelas — a baixa e a divisão citam a parcela pelo identificador, e
+  // o cru só se repete igual quando a repetição gera os mesmos identificadores (a prévia da abertura pela tabela, no sorteio, gasta
+  // identificadores que a repetição não gasta): a semente 14860151 divergia no passo 39, e o encolhimento não andava.
+  [['ANIMAIS', 'animal_id', 'a'], ['EVENTOS', 'event_id', 'e'], ['IMPORTACOES', 'import_id', 'i'], ['PASTOS', 'pasture_id', 'p'], ['CATEGORIAS', 'category_id', 'c'], ['PARCEIROS', 'partner_id', 'f'], ['LISTAS', 'lista_id', 'l'], ['PROPRIEDADES', 'property_id', 'r'], ['ANEXOS', 'anexo_id', 'n'], ['FINANCEIRO', 'financial_id', 'm'], ['ESTACOES_MONTA', 'estacao_id', 's'], ['PARCELAS', 'parcela_id', 'q']].forEach(([aba, pk, l]) => {
     const velhos = new Set(antes[aba].map((x) => x[pk]));
     let n = 0;
     depois[aba].forEach((x) => {

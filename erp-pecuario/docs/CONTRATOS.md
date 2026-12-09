@@ -9163,12 +9163,14 @@ inicial montada com 394 KB de 450 KB; o maior sob demanda, o Financeiro, com 89 
 aprovados, 0 falhas** (703,2 s). Os dois rodaram ao mesmo tempo.
 
 ## 81. Fuzz das Fases 1 a 5, passada 2 — `tests/apoio-fuzz.js` (os modelos dos relatórios 2, 3, 5 a 9 e 11 com os filtros sorteados, o modelo do G5, a fonte única do caixa do item 14; `lugarNoDiaModelo`, `negociacoesModelo`, `evolucaoPesoModelo`, `pesagensIndividuaisTodas`, `negociacaoModelo_`; a segunda propriedade na montagem:
-`opcoesDaSemente`, `montar`), `src/WeightService.js` (`pesagensNoFiltro_` e a lista das pesagens de `peso.desempenho`: o pasto e a propriedade do dia da pesagem pelo pasto antes da saída), `tests/fase5.fuzz.g5.test.js` (novo), `tests/fase5.fuzz.regressoes.test.js` (6 testes novos)
+`opcoesDaSemente`, `montar`; o dia da divisão do modelo do caixa em D, `diaDaDivisaoModelo`; o nome das parcelas para a repetição, `nomear` e `resolver`), `src/WeightService.js` (`pesagensNoFiltro_` e a lista das pesagens de `peso.desempenho`: o pasto e a propriedade do dia da pesagem pelo pasto antes da saída), `src/Caixa.js` (`diaDoDesdobramento` e `parcelasEm`: o dia da divisão com os pagamentos de toda a descendência), `tests/fase5.fuzz.g5.test.js` (novo), `tests/fase5.fuzz.caixa.test.js` (novo), `tests/fase5.fuzz.regressoes.test.js` (9 testes novos)
 
 A segunda passada do teste aleatório sobre as consultas da Fase 5 fecha as lacunas que a passada 1 deixou (seção 80.8 e o que a
 leitura do `apoio-fuzz.js` mostrou): os relatórios que tinham filtros sorteados só com a conferência da forma ganham um modelo das
 linhas cruas, o G5 ganha o modelo dele e o caixa do item 14 ganha a fonte única. O modelo do G5 achou uma falha do sistema: a pesagem do
-dia da venda saía do pasto de onde o animal saiu no G5 e na tela das pesagens, e ficava nele no relatório 8 (81.5, achado 1).
+dia da venda saía do pasto de onde o animal saiu no G5 e na tela das pesagens, e ficava nele no relatório 8 (81.5, achado 1). A leva
+2 achou a segunda: o pagamento de uma parcela que nasceu de outra dividida duas vezes saía do fluxo de caixa de uma data passada, e
+o painel o contava (81.5, achado 2).
 
 ### 81.1 O que a passada 1 deixou de fora
 
@@ -9259,6 +9261,17 @@ na base da semente 14869000.
   entrarem no `apoio-fuzz.js` (20:07), que cada processo carrega uma vez; foram parados e retomados da semente seguinte, com os oráculos
   completos. As 57 primeiras contam nas sementes rodadas, sem o G5 × o modelo nem o caixa.
 - **O G5 com a propriedade agora tem modelo** (revoga a decisão da seção 80.7 "O G5 com a propriedade fica só na forma").
+- **O dia da divisão conta os pagamentos de toda a descendência** (81.5, achado 2; seção 56.4): a parcela paga em 15/09 que nasceu
+  de uma filha dividida diz que a avó já estava dividida em 15/09 — a filha existia e foi paga em parte nesse dia. Só o pagamento
+  desce a cadeia: o dia do registro continua o das filhas (o congelado pela correção, quando há), que é o primeiro de toda a cadeia
+  abaixo. `diaDoRegistroDaDivisao` (o que a correção congela e a integridade confere) não muda.
+- **As parcelas ganham nome no registro do teste aleatório** (`nomear`, letra `q`; `resolver`): a baixa, a divisão e o desfazer citam
+  a parcela pelo identificador, e o identificador cru só se repete igual quando a repetição gera os mesmos identificadores — a prévia
+  da abertura pela tabela (`preco.simularAbertura`), sorteada fora do comando, gasta identificadores que a repetição não gasta. A
+  semente 14860151 divergia no passo 39 (NOT_FOUND na baixa em lote): a repetição da sequência inteira não falhava, e o encolhimento
+  rodou mais de 40 minutos sem terminar (foi parado); com o nome, a repetição dá a mesma falha e o encolhimento levou pouco mais de
+  um minuto (53 comandos → 5, com a conferência da Fase 5 do passo 54 pela marca `fim`). O nome só muda o registro: o sorteio, os
+  comandos e os oráculos das sementes não mudam, e as sequências gravadas antes (com o identificador cru) repetem como antes.
 - **A segunda propriedade na montagem, só nas sementes novas.** Com a opção `duasPropriedades` (sorteada num gerador à parte para
   metade das sementes a partir de 14850000, `SEMENTE_DUAS_PROPRIEDADES`), a montagem cria, **por último** (os identificadores do
   resto não mudam), a "Fazenda do Retiro" com o Pasto R e uma entrada inicial de três animais nele (uma vaca com peso, um macho
@@ -9284,13 +9297,28 @@ na base da semente 14869000.
    a regressão fixa em `tests/fase5.fuzz.regressoes.test.js` (o sorteio 1022 limpo; com `WeightService.evolucao` remendada para o lugar
    do fim do dia, `PAINEL5:G5_MODELO`).
 
-«ACHADOS_LEVAS»
+2. **O pagamento de uma neta fora do caixa de uma data passada** (MÉDIA; do sistema). Achado na leva 2, semente 14860151, passo 54
+   (`PAINEL5:UMA_FONTE_CAIXA`: no caixa de 01/01 a 07/11, R$ 51,23 de saídas no item 14 do painel e R$ 49,11 no realizado de
+   `financeiro.fluxoCaixa`). `Caixa.parcelasEm` (o fluxo de caixa, os títulos, o relatório 16 e a tela do Financeiro numa data D)
+   decide se a parcela dividida ainda vale em D pelo dia da divisão: o primeiro pagamento entre **as filhas** ou o dia do registro
+   delas. Quando uma filha é dividida de novo (a baixa em parte com a data do pagamento no passado, ou outra divisão) e a neta é paga
+   com data anterior ao registro, esse pagamento ficava de fora: a avó valia inteira até o registro das filhas, o pagamento da neta
+   saía do realizado de D e a avó aparecia vencida (R$ 4,99 vencidos em 07/11, em vez de R$ 0,64), enquanto o painel (item 14) e o
+   resultado gerencial, que contam a parcela paga na data do pagamento, o tinham. A mesma data dava dois caixas (regra da fonte única) e
+   contra a regra de tempo (o fato de 15/09 vale em toda D desde 15/09). **Conserto**: o dia da divisão conta o primeiro pagamento em
+   qualquer geração abaixo (`Caixa.diaDoDesdobramento` recebe as que nasceram de cada parcela; seção 56.4). O modelo do caixa em D do
+   teste aleatório (`diaDaDivisaoModelo`) tinha a mesma lacuna — por isso a falha veio do painel × o fluxo, sistema × sistema, e não do
+   oráculo do caixa em D — e foi acertado junto. O caminho: `tests/fase5.fuzz.caixa.test.js` (1 teste, escrito antes do conserto: o
+   título de R$ 900,00 dividido em 20/03 e a primeira metade paga em parte com data de 10/03; falhava com [0, 0] no realizado de 16/03,
+   contra [0, 10000]); a regressão fixa: a sequência mínima de 5 comandos da semente 14860151 em
+   `tests/fase5.fuzz.regressoes.test.js` (conferida falhando com a regra antiga numa cópia do código, `PAINEL5:UMA_FONTE_CAIXA` no
+   passo 54).
 
-`tests/fase5.fuzz.regressoes.test.js` ganhou 8 testes (14 ao todo): cada mutação pega da seção 81.3 na base da semente 14830003 (as
+`tests/fase5.fuzz.regressoes.test.js` ganhou 9 testes (15 ao todo): cada mutação pega da seção 81.3 na base da semente 14830003 (as
 pesagens pelo pasto de hoje e pela categoria de hoje, o desempenho pela categoria de hoje, e os nascimentos sem o sexo, as
 movimentações sem o pasto e as compras sem o parceiro num teste só), a cobertura (os modelos novos conferiram de fato na base final:
-nenhum passa por falta de dado), o achado 1, e, na base da semente 14869000 com a segunda propriedade, os oráculos limpos em todos os
-sorteios (com animais no rebanho das duas propriedades) e as três mutações de propriedade pegas.
+nenhum passa por falta de dado), o achado 1, na base da semente 14869000 com a segunda propriedade os oráculos limpos em todos os
+sorteios (com animais no rebanho das duas propriedades) e as três mutações de propriedade pegas, e a sequência mínima do achado 2.
 
 ### 81.6 Pendências
 

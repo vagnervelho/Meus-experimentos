@@ -3950,7 +3950,7 @@ nova; nenhum número mudou.
   run ui:check`: estática verde (página inicial montada com 394 KB de 450 KB; Financeiro, o maior sob demanda, 89 KB de 150 KB) e
   **310 testes de navegador, 310 aprovados, 0 falhas** (703,2 s).
 
-## 09/12/2026 — Fuzz das Fases 1 a 5, passada 2: os relatórios com filtros × o modelo, o G5 pelo modelo e a pesagem do dia da saída
+## 09/12/2026 — Fuzz das Fases 1 a 5, passada 2: os relatórios com filtros × o modelo, o G5 pelo modelo, a pesagem do dia da saída e o caixa da parcela dividida duas vezes
 
 - **O que mudou nos testes**: o teste aleatório (`tests/apoio-fuzz.js`) ganhou o modelo das linhas cruas dos relatórios 2 (Pastos), 3
   (Movimentações: o saldo pelo replay), 5 (Nascimentos), 6 e 7 (Compras e Vendas), 8 (Pesagens), 9 (Desempenho) e 11 (Sanitário) com
@@ -3964,14 +3964,23 @@ nova; nenhum número mudou.
   a propriedade de uma pesagem com o filtro de pasto ou de propriedade são os do dia da pesagem **antes da saída** do animal (o de
   origem, 07, seção 9), como no relatório 8 — antes, o do fim do dia, e a pesagem do animal pesado e vendido no mesmo dia sumia da
   média do pasto de onde ele saiu. Nenhuma rota nova; o G5 e a tela das pesagens com o filtro de pasto mudam só nesse caso.
+  E `src/Caixa.js`: numa data passada, a parcela dividida dá lugar às que nasceram dela desde o primeiro pagamento **em qualquer
+  geração abaixo** (antes, só entre as filhas) ou do registro da divisão (CONTRATOS, 56.4): o pagamento com data passada de uma parcela
+  que nasceu de outra dividida duas vezes (a baixa em parte de uma das que nasceram da divisão) entra no realizado do fluxo de caixa,
+  dos títulos e do relatório 16 na data dele, como no painel e no resultado, e a parcela de origem deixa de aparecer vencida inteira.
 - **Por quê**: o erro de um filtro na fonte de um relatório (o filtro ignorado, ou avaliado hoje em vez de na data do fato) passava na
   forma e na fonte única, porque nenhuma outra tela repete essas fontes com os mesmos filtros; e o G5 era conferido só contra a tela das
   pesagens, que usa a mesma conta. O modelo do G5 achou a pesagem do dia da venda contada num lugar no painel e em outro no relatório 8.
 - **Achados** (CONTRATOS, 81.5): (1) a pesagem do dia da saída fora do pasto de origem no G5 e na tela das pesagens (do sistema;
-  consertado).«ACHADOS_CHANGELOG»
+  consertado); (2) o pagamento de uma neta (a parcela dividida, e a que nasceu dela dividida de novo) fora do fluxo de caixa de uma
+  data passada, com o painel contando-o (do sistema, e a mesma lacuna no modelo do teste aleatório; consertado nos dois). E, do lado
+  do teste: o filtro de propriedade que nunca separava nada (a montagem com uma propriedade só; a segunda propriedade nas sementes
+  novas) e a repetição que divergia na baixa que cita parcelas (as parcelas ganharam nome no registro; o encolhimento da semente
+  14860151 passou a andar).
 - **Testes novos**: `tests/fase5.fuzz.g5.test.js` (2 testes, escritos antes do conserto; o primeiro falhava com [300, 2] no G5 do
-  Pasto A, contra [313,3, 3]); `tests/fase5.fuzz.regressoes.test.js` (8 testes novos, 14 ao todo: as mutações das fontes dos
+  Pasto A, contra [313,3, 3]); `tests/fase5.fuzz.regressoes.test.js` (8 testes novos com o achado 1: as mutações das fontes dos
   relatórios 3, 5, 6, 8 e 9 pegas pelos modelos novos, a cobertura dos modelos na base final, o achado 1 e, numa base com a segunda
-  propriedade, os oráculos limpos e as vendas, os pastos e o caixa sem o filtro de propriedade pegos).«TESTES_CHANGELOG» Nenhuma
-  expectativa existente mudou.
+  propriedade, os oráculos limpos e as vendas, os pastos e o caixa sem o filtro de propriedade pegos); depois, mais 1 (15 ao todo): a
+  sequência mínima da semente 14860151 (5 comandos, encolhida de 53). `tests/fase5.fuzz.caixa.test.js` (1 teste, escrito antes do
+  conserto do caixa: falhava com [0, 0] no realizado de 16/03, contra [0, 10000]). Nenhuma expectativa existente mudou.
 - «NUMEROS_CHANGELOG»

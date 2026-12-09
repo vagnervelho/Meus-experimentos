@@ -266,3 +266,41 @@ test('fuzz F5, passada 2: com duas propriedades, as vendas e os pastos sem o fil
     assert.equal(f.assinatura, assinatura, nome);
   });
 });
+
+// A sequência mínima da semente 14860151 (leva 2 da seção 81.7; `PAINEL5:UMA_FONTE_CAIXA` no passo 54, achado 2 da seção 81.5),
+// encolhida de 53 comandos para 5 e a conferência da Fase 5 no passo 54: o avulso de R$ 9,99 em duas parcelas (R$ 5,00 paga em 06/08
+// e R$ 4,99 para 05/09), a de R$ 4,99 dividida hoje (13/11) em R$ 0,01, R$ 2,49 e R$ 2,49, a primeira de R$ 2,49 dividida de novo
+// (R$ 1,25 e R$ 1,24), a venda com a parcela de R$ 2.500,00 e a baixa em lote de 15/09 — a de R$ 1,25 (com R$ 0,01 de juros e
+// R$ 1,00 de desconto: R$ 0,26 pagos), a da venda e R$ 1,86 da outra de R$ 2,49 (a baixa em parte: R$ 1,86 pagos e R$ 0,63 em aberto).
+// Os pagamentos de 15/09 são de netas da parcela de R$ 4,99: a divisão dela só olhava as filhas (nenhuma paga) e ficava para 13/11.
+// No caixa de 01/01 a 07/11, o painel (o pagamento na data dele) dava R$ 51,23 de saídas e o fluxo de caixa R$ 49,11, sem os R$ 2,12
+// das netas, e R$ 4,99 vencidos em vez de R$ 0,64. Antes da passada 2, a repetição desta sequência divergia no passo 39 (a baixa citava
+// as parcelas pelos identificadores crus; desde então, o teste aleatório dá nome às parcelas: seção 81.6).
+const OPCOES_14860151 = {"ordem":"alpha","reuso":true,"vazio":false,"semente":14860151};
+const COMANDOS_14860151 = [
+  {"k":5,"rota":"evento.registrar","dados":{"tipo":"LANCAMENTO_FINANCEIRO","campos":{"event_date":"2026-08-06","conta_id":"00000000-0000-4000-8000-000000000051","valor":999,"descricao":"Parcelado Tratamentos"},"parcelas":[{"data_vencimento":"2026-08-06","valor":500,"pago_em":"2026-08-06"},{"data_vencimento":"2026-09-05","valor":499}]},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"spec":{"tipo":"LANCAMENTO_FINANCEIRO","data":"2026-08-06","conta":"00000000-0000-4000-8000-000000000051","valor":999,"descricao":"Parcelado Tratamentos","parcelas":[{"venc":"2026-08-06","valor":500,"pago":"2026-08-06"},{"venc":"2026-09-05","valor":499}]},"rotulo":"fase 4: avulso em parcelas com os valores digitados"},
+  {"k":18,"rota":"parcela.desdobrar","dados":{"parcela_id":"@5.q1","parcelas":[{"data_vencimento":"2026-09-05","valor":1},{"data_vencimento":"2026-11-04"},{"data_vencimento":"2026-11-04"}],"justificativa":"Renegociado"},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"correcao":{"semente":694543032,"b4":false},"rotulo":"dividir parcela"},
+  {"k":32,"rota":"parcela.desdobrar","dados":{"parcela_id":"@18.q1","parcelas":[{"data_vencimento":"2026-11-04"},{"data_vencimento":"2026-12-04"}],"justificativa":"Renegociado"},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"rotulo":"fase 4: divisão da parcela no dia fechado"},
+  {"k":38,"rota":"evento.registrar","dados":{"tipo":"VENDA","campos":{"event_date":"2026-06-24","partner_id":"@f:comprador","finalidade":"ABATE","valor_bruto":250000,"modalidade":"CABECA","preco_unitario":250000},"animais":[{"animal_id":"@b:3"}],"parcelas":[{"data_vencimento":"2026-07-24","valor":250000}],"deducoes":[{"tipo":"FUNRURAL","valor":4411,"retida_pelo_comprador":true}]},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"spec":{"tipo":"VENDA","data":"2026-06-24","ids":["@b:3"],"neg":{"parcelas":{"n":1,"modo":"explicitas"},"pesos":[328.4,356.1,261.4,449.4],"carcacas":[253.8,167.1,129.6,257.6],"valores":[1,2,2,306000],"manual":[2.5,33.3333,2.5,0.0001],"mod":"CABECA","preco":250000,"finalidade":"ABATE","deducoes":[{"tipo":"FUNRURAL","valor":4411,"retida":true}]}},"rotulo":"fase 4: preparo, a venda com a retida"},
+  {"k":39,"rota":"parcela.baixar","dados":{"data_pagamento":"2026-09-15","itens":[{"parcela_id":"@32.q0","juros_multa":1,"desconto":100,"forma_pagamento":"DINHEIRO"},{"parcela_id":"@38.q0"},{"parcela_id":"@18.q2","valor":186}]},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"simular":true,"rotulo":"fase 4: baixa em lote mista no período fechado"},
+  {"k":54,"fim":true},
+];
+
+test('fuzz F5, passada 2: semente 14860151 — os pagamentos de netas (a parcela dividida e a que nasceu dela dividida de novo) entram no caixa de uma data passada (achado 2)', () => {
+  const fora = {};
+  const falha = F.reproduzir(OPCOES_14860151, JSON.parse(JSON.stringify(COMANDOS_14860151)), fora);
+  assert.equal(falha, null, falha ? 'passo ' + falha.k + ' [' + falha.assinatura + ']: ' + falha.mensagem : '');
+  assert.deepEqual(fora.resultados, { 5: 'OK', 18: 'OK', 32: 'OK', 38: 'OK', 39: 'OK' });
+  const sis = fora.sis;
+  // O caso está na base: a parcela dividida, sem filha paga, com netas pagas em 15/09.
+  const P = F.estado(F.tabelas(sis)).t.PARCELAS;
+  const filhas = (p) => P.filter((q) => q.parcela_origem_id === p.parcela_id);
+  const avos = P.filter((p) => p.status === 'CANCELADA' && !filhas(p).some((q) => q.status === 'LIQUIDADA') && filhas(p).some((q) => filhas(q).some((y) => y.status === 'LIQUIDADA' && y.data_pagamento === '2026-09-15')));
+  assert.equal(avos.length, 1, 'a avó com netas pagas em 15/09 e nenhuma filha paga');
+  const d = sis.api('dashboard.obter', { data_inicio: '2026-01-01', data_fim: '2026-11-07' });
+  const f = sis.api('financeiro.fluxoCaixa', { data: '2026-11-07', de: '2026-01-01', ate: '2026-11-07', agrupar: 'MES' });
+  const caixa = d.data.itens.resultado.caixa_liquido;
+  assert.deepEqual([f.data.realizado.entradas, f.data.realizado.saidas], [caixa.entradas, caixa.saidas], 'o realizado do fluxo = o caixa do painel');
+  assert.equal(f.data.realizado.saidas, 5123, 'as saídas com os R$ 2,12 das netas pagas em 15/09');
+  assert.equal(f.data.vencidos.a_pagar, 64, 'vencidos em 07/11: a de R$ 0,01 (05/09) e o resto de R$ 0,63 (04/11), não a avó de R$ 4,99');
+});
