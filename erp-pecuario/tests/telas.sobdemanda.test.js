@@ -107,7 +107,11 @@ test('página inicial: sem as telas sob demanda, com o carregador (Modulos), den
   assert.doesNotMatch(html, /var TelaRelatorios =/, 'os relatórios não vêm na página inicial');
   // Folga da etapa BASE da Fase 4: a página inicial era de ~428 KB; com os Eventos e as Configurações sob demanda, fica até
   // 380 KB (a meta da etapa), para as telas da Fase 4 que precisam da abertura não estourarem o orçamento de 450 KB.
-  assert.ok(kb <= 380 * 1024, 'página inicial acima da meta de 380 KB: ' + Math.round(kb / 1024) + ' KB');
+  // Fase 5, E5.1 (expectativa mudada de propósito; CONTRATOS, seção 73): o painel completo do Início (as 6 faixas, os 6 filtros
+  // com a folha do celular e os 9 gráficos) leva a página inicial a 389 KB; a meta passa a 395 KB. O Início continua na página
+  // inicial (é a tela da abertura: sob demanda seria uma ida a mais ao servidor em toda abertura e dependeria da injeção, que
+  // é hipótese NV do R-31); o orçamento de 450 KB continua acima.
+  assert.ok(kb <= 395 * 1024, 'página inicial acima da meta de 395 KB: ' + Math.round(kb / 1024) + ' KB');
   assert.doesNotMatch(html, /var TelaEventos =/, 'os eventos não vêm na página inicial');
   assert.doesNotMatch(html, /var TelaConfig =/, 'as configurações não vêm na página inicial');
   assert.doesNotMatch(html, /var TelaFinanceiro =/, 'o financeiro não vem na página inicial');

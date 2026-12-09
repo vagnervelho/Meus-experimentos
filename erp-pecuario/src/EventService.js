@@ -5051,10 +5051,6 @@ var EventService = (function () {
     return Timeline.LEITURAS.concat(['PROPRIEDADES', 'BAIXAS', 'COMPRAS', 'VENDAS', 'ANEXOS', 'PLANO_CONTAS'], EventCatalog.LEITURAS_INSUMOS);
   }
   /**
-   * Totais de uma venda gravada (FinancialService.totaisVenda sobre a linha de VENDAS e os lançamentos de dedução do
-   * evento, com o tipo de cada um pelo papel e a retenção pelo lançamento); null fora da venda.
-   */
-  /**
    * Os totais da venda gravada (o evento que vale), pelas mesmas funções do detalhe do evento (`papeisGravados_`,
    * `totaisDaVendaGravada_`, FinancialService.totaisVenda): a fonte do relatório 7, Vendas (CONTRATOS, seção 72). repo: o
    * repositório da leitura (as linhas vigentes). null quando o evento não tem a linha de VENDAS.
@@ -5064,6 +5060,10 @@ var EventService = (function () {
     var papeis = papeisGravados_({ repo: repo }, ev, fins);
     return totaisDaVendaGravada_({ VENDAS: repo.por('VENDAS', 'event_id', ev.event_id), FINANCEIRO: fins }, papeis);
   }
+  /**
+   * Totais de uma venda gravada (FinancialService.totaisVenda sobre a linha de VENDAS e os lançamentos de dedução do
+   * evento, com o tipo de cada um pelo papel e a retenção pelo lançamento); null fora da venda.
+   */
   function totaisDaVendaGravada_(detalhes, papeis) {
     var vd = (detalhes.VENDAS || [])[0];
     if (!vd) return null;

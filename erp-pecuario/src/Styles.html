@@ -159,6 +159,24 @@ body.tela-cheia .barra-inferior { display: none; }
 .indicador-valor { font-size: 1.5rem; font-weight: 700; color: var(--texto-dado); }
 .indicador-nota { color: var(--texto-suave); font-size: 0.875rem; }
 @media (min-width: 900px) { .grade-cartoes { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* O painel da tela Início (Fase 5, E5.1): as faixas, o "—" que mostra o motivo ao toque, o caixa ao lado e os gráficos em 2 colunas. */
+.faixa-painel { margin-bottom: 16px; }
+.faixa-painel > h2 { font-size: 1.125rem; margin: 0 0 8px; }
+.faixa-painel .indicador-valor { overflow-wrap: break-word; }
+.faixa-etiquetas { margin: -4px 0 8px; font-size: 0.875rem; }
+.indicador-sem-valor { min-width: var(--alvo); min-height: var(--alvo); padding: 0 8px; font: inherit; color: var(--texto-dado); background: transparent; border: 1px dashed var(--borda); border-radius: var(--raio); cursor: pointer; }
+.indicador-motivo { margin: 4px 0; font-size: 0.875rem; color: var(--texto); }
+.indicador-lado { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; font-weight: 600; }
+.indicador-lado .indicador-sem-valor { font-size: 1.125rem; }
+.filtros-painel { margin-bottom: 8px; }
+.filtros-painel-acoes { margin-top: 0; grid-column: 1 / -1; }
+.grade-graficos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; }
+@media (min-width: 900px) {
+  .grade-graficos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grade-graficos .grafico-area svg { max-width: 100%; }
+}
+.grafico-etiquetas { margin: -8px 0 16px; font-size: 0.875rem; }
+@media (max-width: 899.98px) { .faixa-painel .indicador-valor { font-size: 1.125rem; } }
 .lista-simples { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--respiro); }
 .linha-acao { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--respiro); padding: 8px 0; border-top: 1px solid var(--borda-suave); }
 .linha-acao:first-child { border-top: 0; }

@@ -46,14 +46,27 @@ for (const largura of [1280, 360]) {
     assert.match(await textoTela(page, '[data-indicador="vendas"]'), /Vendas\s*1 · R\$ 4\.000,00/);
     assert.match(await textoTela(page, '[data-indicador="mortes"]'), /Mortes\s*1/);
     assert.match(await textoTela(page, '[data-indicador="receita-vendas"]'), /Receita de vendas\s*R\$ 4\.000,00/);
-    assert.match(await textoTela(page, '[data-secao="movimento"]'), /O período começa antes do marco zero \(01\/01\/2026\)/);
+    // Fase 5, E5.1 (expectativa mudada de propósito; CONTRATOS, seção 73): o aviso do período que começa antes do marco zero
+    // fica no alto do painel (vale para o Movimento, o Financeiro e os gráficos) e a faixa Movimento leva a etiqueta.
+    assert.match(await textoTela(page, '#conteudo'), /O período começa antes do marco zero \(01\/01\/2026\)/);
+    assert.equal(await textoTela(page, '[data-secao="movimento"] [data-etiquetas-faixa]'), 'desde 01/01/2026 (marco zero)');
     assert.match(await textoTela(page, '[data-indicador="cabecas"]'), /Cabeças\s*4/);
     assert.ok(await page.locator('figure[data-grafico="linha"]').count() >= 1, 'evolução do rebanho em linha');
     await semProblemasDeLeiaute(page, largura, 'início com movimento');
     // Só maio: a venda; a posição é a do fim do período (31/05).
-    await page.fill('#ini-de', '2026-05-01');
-    await page.fill('#ini-ate', '2026-05-31');
-    await page.click('[data-periodo] button:has-text("Ver")');
+    // Fase 5, E5.1 (expectativa mudada de propósito): o período é dos 6 filtros do painel; no desktop, na barra com "Aplicar";
+    // no celular, na folha "Filtros" com "Aplicar" (uma ida ao servidor).
+    if (largura >= 900) {
+      await page.fill('#ini-de', '2026-05-01');
+      await page.fill('#ini-ate', '2026-05-31');
+      await page.click('[data-filtros-painel="barra"] button:has-text("Aplicar")');
+    } else {
+      await page.click('[data-abrir-filtros]');
+      await page.waitForSelector('[role=dialog] [data-filtros-painel="folha"]');
+      await page.fill('#fol-de', '2026-05-01');
+      await page.fill('#fol-ate', '2026-05-31');
+      await page.click('[role=dialog] button:has-text("Aplicar")');
+    }
     await page.waitForFunction(() => /em 31\/05/.test((document.querySelector('[data-indicador="cabecas"]') || {}).textContent || ''));
     assert.match(await textoTela(page, '[data-indicador="compras"]'), /Compras\s*0 · R\$ 0,00/, 'no fluxo, zero é informação');
     assert.match(await textoTela(page, '[data-indicador="vendas"]'), /Vendas\s*1/);

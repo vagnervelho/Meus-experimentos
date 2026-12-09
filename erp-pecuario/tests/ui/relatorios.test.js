@@ -26,6 +26,7 @@ const { S } = A;
 test.after(() => A.fecharBrowser());
 
 const HOJE = Date.parse('2026-11-13T14:00:00Z');
+const TODOS = ['1 Inventário atual', '2 Inventário por pasto', '3 Histórico de movimentações', '4 Histórico individual', '5 Nascimentos', '6 Compras', '7 Vendas', '8 Pesagens', '9 Desempenho por categoria'];
 const telas = (a) => a.pedidos('sistema.tela').map((p) => p.dados.nome);
 /** Os pedidos de tela sem os do curral e do tronco, que a Início traz em segundo plano (revisão da Fase 3, rodada 2, achado 18). */
 const pedidas = (a) => telas(a).filter((n) => n !== 'Weights' && n !== 'Reproduction');
@@ -71,7 +72,8 @@ test('Relatórios sob demanda: o menu pede a tela uma vez; a lista com o número
     await page.waitForSelector('.lista-relatorios [data-relatorio="inventario"]');
     assert.deepEqual(pedidas(a), ['Reports'], 'um pedido de tela só');
     assert.equal(await page.locator('script[data-modulo="Reports"]').count(), 1, 'injetada uma vez');
-    assert.deepEqual(await textos(page, '.lista-relatorios .relatorio-link'), ['1 Inventário atual'], 'só os relatórios entregues, com o número do 08, seção 13');
+    // Fase 5, relatórios 2 a 9 (CONTRATOS, seção 72): a lista cresceu de propósito (eram só o 1).
+    assert.deepEqual(await textos(page, '.lista-relatorios .relatorio-link'), TODOS, 'só os relatórios entregues, com o número do 08, seção 13');
     assert.equal(await page.getAttribute('#menu .menu-item[data-rota="relatorios"]', 'aria-current'), 'page');
     await semProblemasDeLeiaute(page, 1280, 'lista');
 
@@ -278,7 +280,7 @@ test('CSV em várias partes (tamanho máximo 40 pelo servidor de teste): uma par
  */
 function relatorioFalso(catalogoFiltros) {
   return {
-    id: 'teste', numero: 7, titulo: 'Relatório de teste', descricao: 'Só para o teste dos filtros genéricos.', linha: 'um lançamento', ordem: 'data', agrupamento: null, datado: 'P',
+    id: 'teste', numero: 17, titulo: 'Relatório de teste', descricao: 'Só para o teste dos filtros genéricos.', linha: 'um lançamento', ordem: 'data', agrupamento: null, datado: 'P',
     filtros: (catalogoFiltros || []).filter((f) => ['P', 'An', 'Pc'].indexOf(f.codigo) >= 0),
     colunas: [{ id: 'quando', rotulo: 'Data', tipo: 'data' }, { id: 'valor', rotulo: 'Valor', tipo: 'centavos' }, { id: 'parte', rotulo: 'Parte', tipo: 'percentual', casas: 1 }, { id: 'obs', rotulo: 'Obs.', tipo: 'texto' }],
     totais: [{ id: 'valor', rotulo: 'Valor total', tipo: 'centavos', regra: 'SOMA', coluna: 'valor' }, { id: 'media', rotulo: 'Parte média', tipo: 'percentual', casas: 1, regra: 'MEDIA', coluna: 'parte' }],
@@ -330,10 +332,11 @@ test('filtros genéricos (catálogo falso pelo servidor de teste): o período (D
   try {
     await A.esperarTela(page, 'Relatórios');
     await page.waitForSelector('.lista-relatorios [data-relatorio="teste"]');
-    assert.deepEqual(await textos(page, '.lista-relatorios .relatorio-link'), ['1 Inventário atual', '7 Relatório de teste'], 'o número do catálogo');
+    // Fase 5, relatórios 2 a 9: o falso passou do número 7 (hoje o de Vendas) para o 17, depois dos entregues.
+    assert.deepEqual(await textos(page, '.lista-relatorios .relatorio-link'), TODOS.concat(['17 Relatório de teste']), 'o número do catálogo');
     await semProblemasDeLeiaute(page, 360, 'lista');
     await page.click('.lista-relatorios a[data-rota="relatorios/teste"]');
-    await A.esperarTela(page, '7. Relatório de teste');
+    await A.esperarTela(page, '17. Relatório de teste');
     await esperarPrevia(page);
     // Só os filtros aceitos: o período em duas datas (De/Até) com o padrão, o animal e o parceiro.
     assert.deepEqual(await page.$$eval('[data-filtros-relatorio] [data-filtro]', (els) => els.map((e) => e.dataset.filtro + ':' + e.id)), ['P:rel-data_inicio', 'P:rel-data_fim', 'An:rel-animal_id', 'Pc:rel-partner_id']);
@@ -355,7 +358,7 @@ test('filtros genéricos (catálogo falso pelo servidor de teste): o período (D
     await semProblemasDeLeiaute(page, 360, 'relatório de teste');
     // O CSV: a data em dd/mm/aaaa, o dinheiro em reais com vírgula, "@nota" neutralizada, o total estimado e o vazio com o motivo.
     const { nome, texto } = await baixar(page);
-    assert.equal(nome, 'relatorio-07-teste-2026-11-13.csv');
+    assert.equal(nome, 'relatorio-17-teste-2026-11-13.csv');
     const ls = texto.slice(1).split('\r\n');
     assert.deepEqual(ls.slice(0, 5), ['Relatório de teste', '"Filtros: Período: de teste; Animal: um animal; Parceiro: um parceiro"', 'Dados de 13/11/2026 10:00', 'Aviso: Um lançamento sem preço.', '']);
     assert.deepEqual(ls.slice(5, 8), ['Data;Valor;Parte;Obs.', "10/03/2026;1234,56;12,5;'@nota", '01/04/2026;;;']);

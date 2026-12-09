@@ -84,6 +84,17 @@ var ReportSources = (function () {
   }
 
   // ------------------------------------------------------------------ 2. Inventário por pasto ----
+  /**
+   * O motivo do peso, da parte estimada e da UA vazios de um grupo pela composição (InventoryService.compor), na palavra do
+   * pecuarista: nenhuma cabeça no grupo (o peso é zero de verdade; a média e a parte estimada não existem), cabeças sem pesagem e
+   * sem peso de referência da categoria, ou a UA sem o peso da UA nas configurações.
+   */
+  function motivoDoPeso_(c, motivo, ehUa) {
+    if (!c || !c.cabecas) return 'SEM_CABECAS';
+    if (motivo === 'DADOS_INSUFICIENTES') return 'SEM_VALOR_DE_REFERENCIA';
+    if (ehUa && motivo === 'SEM_VALOR_DE_REFERENCIA') return 'SEM_PESO_DA_UA';
+    return motivo;
+  }
   /** O pasto já estava no cadastro no fim do dia D (o dia, no fuso da fazenda, em que foi cadastrado; sem o registro, sim). */
   function cadastradoAte_(L, p, data) {
     var fuso = L.tx && L.tx.ctx ? L.tx.ctx.fuso : null;
@@ -115,8 +126,8 @@ var ReportSources = (function () {
       linhas.push(linha_(c.pasture_id, {
         propriedade: [c.propriedade_nome, 'SEM_PROPRIEDADE'], pasto: [c.nome], area_ha: [semArea ? null : c.area_hectares, 'SEM_AREA'],
         machos: [c.machos], femeas: [c.femeas], cabecas: [c.cabecas],
-        peso_kg: [c.peso_vivo_total.valor, c.peso_vivo_total.motivo], estimado_pct: [c.peso_medio.pct_estimado, c.peso_medio.motivo],
-        ua: [c.ua.valor, c.ua.motivo], ua_ha: [c.ua_ha.valor, semArea ? 'SEM_AREA' : c.ua_ha.motivo],
+        peso_kg: [c.peso_vivo_total.valor, motivoDoPeso_(c, c.peso_vivo_total.motivo)], estimado_pct: [c.peso_medio.pct_estimado, motivoDoPeso_(c, c.peso_medio.motivo)],
+        ua: [c.ua.valor, motivoDoPeso_(c, c.ua.motivo, true)], ua_ha: [c.ua_ha.valor, semArea ? 'SEM_AREA' : c.ua.valor === null ? motivoDoPeso_(c, c.ua.motivo, true) : c.ua_ha.motivo],
         ocupacao_pct: [c.ocupacao_pct.valor, motivoOcup],
         base_ocupacao: [c.ocupacao_pct.base === 'UA_HA' ? 'UA/ha' : c.ocupacao_pct.base === 'CABECAS' ? 'Cabeças' : null, motivoOcup],
       }, { estimado: c.peso_vivo_total.estimado === true, ord_: [c.propriedade_nome, 0, c.nome, c.pasture_id] }));
@@ -136,8 +147,8 @@ var ReportSources = (function () {
       linhas.push(linha_('SEM_PASTO:' + k, {
         propriedade: [nome, 'SEM_PROPRIEDADE'], pasto: [null, 'SEM_PASTO'], area_ha: [null, 'SEM_PASTO'],
         machos: [c.machos], femeas: [c.femeas], cabecas: [c.cabecas],
-        peso_kg: [c.peso_vivo_total.valor, c.peso_vivo_total.motivo], estimado_pct: [c.peso_medio.pct_estimado, c.peso_medio.motivo],
-        ua: [c.ua.valor, c.ua.motivo], ua_ha: [null, 'SEM_PASTO'], ocupacao_pct: [null, 'SEM_PASTO'], base_ocupacao: [null, 'SEM_PASTO'],
+        peso_kg: [c.peso_vivo_total.valor, motivoDoPeso_(c, c.peso_vivo_total.motivo)], estimado_pct: [c.peso_medio.pct_estimado, motivoDoPeso_(c, c.peso_medio.motivo)],
+        ua: [c.ua.valor, motivoDoPeso_(c, c.ua.motivo, true)], ua_ha: [null, 'SEM_PASTO'], ocupacao_pct: [null, 'SEM_PASTO'], base_ocupacao: [null, 'SEM_PASTO'],
       }, { estimado: c.peso_vivo_total.estimado === true, ord_: [nome, 1, null, k] }));
     });
     linhas = Utils.ordenarPor(linhas, [function (l) { return l.ord_[0]; }, function (l) { return l.ord_[1]; }, function (l) { return l.ord_[2]; }, function (l) { return l.ord_[3]; }]);
@@ -192,13 +203,60 @@ var ReportSources = (function () {
   }
 
   // ------------------------------------------------------------------ 4. Histórico individual ----
-  /** O detalhe de um evento do animal (bloco I da ficha): o subtipo, a mudança de pasto, a descrição e as correções de cadastro. */
-  function detalhe_(L, x) {
+  var CONFIANCA = { CONFIRMADA: 'Confirmada', ESTIMADA: 'Estimada', DESCONHECIDA: 'Não se sabe' };
+  var ORIGEM = { NASCIDO: 'Nasceu na fazenda', COMPRADO: 'Comprado', DESCONHECIDA: 'Não se sabe' };
+  /** O nome de cada campo das correções de cadastro (o da tela de correção; os três dos outros ajustes, como na ficha). */
+  var CAMPO_AJUSTE = { categoria_manual_id: 'Categoria', pasto_atual_id: 'Pasto', brinco: 'Brinco' };
+  var LISTA_AJUSTE = { sexo: SEXOS, data_nascimento_confianca: CONFIANCA, mae_confianca: CONFIANCA, pai_confianca: CONFIANCA, data_entrada_confianca: CONFIANCA, origem: ORIGEM };
+  function dataBr_(d) {
+    return d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
+  }
+  /** O valor de uma correção em palavras (como Store.valorLegivel na ficha): o nome do pasto, da categoria e do animal, nunca o identificador. */
+  function valorAjuste_(L, campo, v, data) {
+    if (vazio_(v)) return campo === 'categoria_manual_id' ? 'automática' : '—';
+    if (campo === 'pasto_atual_id') return nomePasto_(L, v) || 'outro pasto';
+    if (campo === 'categoria_manual_id') { var c = L.categoriaPorId[v]; return c ? c.nome : 'outra categoria'; }
+    if (campo === 'mae_id' || campo === 'pai_id') return rotuloAnimal_(L, v, data) || 'outro animal';
+    if (v === 'S' || v === true) return 'sim';
+    if (v === 'N' || v === false) return 'não';
+    if (LISTA_AJUSTE[campo]) return LISTA_AJUSTE[campo][v] || String(v);
+    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return dataBr_(v);
+    return String(v);
+  }
+  function rotuloCampo_(campo) {
+    var def = EventCatalog.CAMPOS_CORRIGIVEIS[campo];
+    return CAMPO_AJUSTE[campo] || (def ? def.rotulo : campo);
+  }
+  /** O parto em palavras: na mãe, as crias vivas (com o brinco ou o código) e os natimortos; na cria, de quem é cria. */
+  function textoNascimento_(L, x, a) {
+    var r = L.repo.por('REPRODUCAO', 'event_id', x.event_id).filter(function (y) { return y.tipo_evento === 'PARTO'; })[0] || null;
+    if (x.papel === 'CRIA') {
+      var mae = r ? r.animal_id : a.mae_id;
+      var rm = rotuloAnimal_(L, mae, x.event_date);
+      return rm ? 'cria da ' + rm : null;
+    }
+    var vivas = L.repo.por('EVENTO_ANIMAIS', 'event_id', x.event_id).filter(function (l) { return l.papel === 'CRIA'; }).map(function (l) { return rotuloAnimal_(L, l.animal_id, x.event_date) || '?'; });
+    var natimortos = r && typeof r.qtd_natimortos === 'number' ? r.qtd_natimortos : 0;
+    var partes = [];
+    if (vivas.length) partes.push((vivas.length === 1 ? '1 cria viva' : vivas.length + ' crias vivas') + ' (' + vivas.join(', ') + ')');
+    if (natimortos) partes.push(natimortos === 1 ? '1 natimorto' : natimortos + ' natimortos');
+    return partes.length ? 'pariu: ' + partes.join(' e ') : null;
+  }
+  /**
+   * O detalhe de um evento do animal (bloco I da ficha), em palavras: o subtipo, o parto, o pasto (a entrada, a mudança e a saída),
+   * as correções de cadastro (o campo e os valores legíveis) e a descrição.
+   */
+  function detalhe_(L, x, a) {
     var partes = [];
     if (x.rotulo_subtipo) partes.push(x.rotulo_subtipo);
-    if (!vazio_(x.pasto_destino_id)) partes.push((vazio_(x.pasto_origem_id) ? '' : (nomePasto_(L, x.pasto_origem_id) || '?') + ' → ') + 'pasto ' + (nomePasto_(L, x.pasto_destino_id) || '?'));
-    if (x.efeito === -1 && !vazio_(x.pasto_origem_id)) partes.push('saiu do pasto ' + (nomePasto_(L, x.pasto_origem_id) || '?'));
-    (x.ajustes || []).forEach(function (j) { if (!vazio_(j.campo)) partes.push(j.campo + ': ' + (j.valor_anterior === null ? '—' : String(j.valor_anterior)) + ' → ' + (j.valor_novo === null ? '—' : String(j.valor_novo))); });
+    if (x.event_type === 'NASCIMENTO') { var tn = textoNascimento_(L, x, a); if (tn) partes.push(tn); }
+    var origem = vazio_(x.pasto_origem_id) ? null : nomePasto_(L, x.pasto_origem_id) || '?';
+    if (!vazio_(x.pasto_destino_id)) partes.push('pasto: ' + (origem ? origem + ' → ' : '') + (nomePasto_(L, x.pasto_destino_id) || '?'));
+    else if (x.efeito === -1 && origem) partes.push('saiu do pasto: ' + origem);
+    (x.ajustes || []).forEach(function (j) {
+      if (vazio_(j.campo) || j.campo === 'pasto_atual_id' && !vazio_(x.pasto_destino_id)) return;
+      partes.push(rotuloCampo_(j.campo) + ': ' + valorAjuste_(L, j.campo, j.valor_anterior, x.event_date) + ' → ' + valorAjuste_(L, j.campo, j.valor_novo, x.event_date));
+    });
     if (!vazio_(x.description)) partes.push(x.description);
     return partes.length ? partes.join(' · ') : null;
   }
@@ -228,7 +286,7 @@ var ReportSources = (function () {
     L.f.pesagens(a.animal_id).forEach(function (p) { if (typeof p.peso_kg === 'number') pesos[p.event_id] = p.peso_kg; });
     var linhas = evs.map(function (x, i) {
       return linha_(x.event_id, {
-        data: [x.event_date], evento: [rotuloEvento_(x.event_type, null)], detalhe: [detalhe_(L, x), 'SEM_DETALHE'],
+        data: [x.event_date], evento: [rotuloEvento_(x.event_type, null)], detalhe: [detalhe_(L, x, a), 'SEM_DETALHE'],
         peso_kg: [numero_(pesos[x.event_id]), 'SEM_PESO_NO_EVENTO'], valor: [x.event_id in valorDo ? valorDo[x.event_id] : null, 'SEM_VALOR_NO_EVENTO'],
       }, { ord_: [x.event_date, 0, i] });
     });
@@ -493,8 +551,8 @@ var ReportSources = (function () {
       var cat = k === 'SEM_CATEGORIA' ? null : L.categoriaPorId[k];
       return linha_(k, {
         categoria: [k === 'SEM_CATEGORIA' ? 'Sem categoria' : cat ? cat.nome : k], n: [ind ? ind.n : 0],
-        cabecas_inicio: [ci ? ci.cabecas : 0], peso_inicio: [ci ? ci.peso_medio.valor : null, ci ? ci.peso_medio.motivo : 'DADOS_INSUFICIENTES'],
-        cabecas_fim: [cf ? cf.cabecas : 0], peso_fim: [cf ? cf.peso_medio.valor : null, cf ? cf.peso_medio.motivo : 'DADOS_INSUFICIENTES'],
+        cabecas_inicio: [ci ? ci.cabecas : 0], peso_inicio: [ci ? ci.peso_medio.valor : null, motivoDoPeso_(ci, ci ? ci.peso_medio.motivo : null)],
+        cabecas_fim: [cf ? cf.cabecas : 0], peso_fim: [cf ? cf.peso_medio.valor : null, motivoDoPeso_(cf, cf ? cf.peso_medio.motivo : null)],
         gmd: [ind ? ind.valor : null, motivoGmd_(ind, L)],
       });
     });
@@ -507,8 +565,8 @@ var ReportSources = (function () {
       motivo: null, linhas: linhas, avisos: avisos,
       totais: {
         n: indicador_(g.geral.n, null, g.geral.n),
-        peso_inicio: indicador_(ini.geral.peso_medio.valor, ini.geral.peso_medio.motivo, ini.geral.peso_medio.n, { estimado: ini.geral.peso_medio.estimado === true }),
-        peso_fim: indicador_(fim.geral.peso_medio.valor, fim.geral.peso_medio.motivo, fim.geral.peso_medio.n, { estimado: fim.geral.peso_medio.estimado === true }),
+        peso_inicio: indicador_(ini.geral.peso_medio.valor, motivoDoPeso_(ini.geral, ini.geral.peso_medio.motivo), ini.geral.peso_medio.n, { estimado: ini.geral.peso_medio.estimado === true }),
+        peso_fim: indicador_(fim.geral.peso_medio.valor, motivoDoPeso_(fim.geral, fim.geral.peso_medio.motivo), fim.geral.peso_medio.n, { estimado: fim.geral.peso_medio.estimado === true }),
         gmd: indicador_(g.geral.valor, motivoGmd_(g.geral, L), g.geral.n),
       },
     };

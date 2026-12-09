@@ -8,8 +8,9 @@
  *
  * Uso: node scripts/medir-painel.js [--vezes N]
  *   --vezes N: quantas vezes cada pedido do painel é repetido (dá a mediana; padrão 5).
- * Saída: o tamanho da base e uma linha por pedido {pedido, ms (mediana), min, max, leituras}. É CPU do Node sobre a planilha
- * falsa: o tempo da leitura das abas no Google Sheets (um lote só, 2 requisições) não entra.
+ * Saída: o tamanho da base e uma linha por pedido {pedido, ms (mediana do relógio), min, max, cpu_ms (mediana do tempo de CPU do
+ * processo, que não depende da carga da máquina), leituras}. É CPU do Node sobre a planilha falsa: o tempo da leitura das abas no
+ * Google Sheets (um lote só, 2 requisições) não entra.
  */
 const path = require('node:path');
 
@@ -134,17 +135,22 @@ const pedidos = [
 ];
 pedidos.forEach(([nome, dados]) => {
   const tempos = [];
+  const cpus = [];
   let leituras = null;
   for (let i = 0; i < VEZES; i++) {
     const m = s.gas.requisicoes.medir(() => {
       const t = process.hrtime.bigint();
+      const c = process.cpuUsage();
       const r = S.js(s.gas.exec(() => s.G.api({ rota: 'dashboard.obter', dados })));
       tempos.push(Number(process.hrtime.bigint() - t) / 1e6);
+      const dc = process.cpuUsage(c);
+      cpus.push((dc.user + dc.system) / 1000);
       if (!r.ok) throw new Error(nome + ': ' + JSON.stringify(r.error));
       return r;
     });
     leituras = m.leituras;
   }
   tempos.sort((a, b) => a - b);
-  console.log(JSON.stringify({ pedido: nome, ms: Math.round(tempos[Math.floor(tempos.length / 2)]), min: Math.round(tempos[0]), max: Math.round(tempos[tempos.length - 1]), leituras }));
+  cpus.sort((a, b) => a - b);
+  console.log(JSON.stringify({ pedido: nome, ms: Math.round(tempos[Math.floor(tempos.length / 2)]), min: Math.round(tempos[0]), max: Math.round(tempos[tempos.length - 1]), cpu_ms: Math.round(cpus[Math.floor(cpus.length / 2)]), leituras }));
 });

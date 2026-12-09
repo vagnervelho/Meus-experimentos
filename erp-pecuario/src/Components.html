@@ -492,7 +492,8 @@ var UI = (function () {
    * tabela), rotuloValor (eixo dos valores, com a unidade), series: [{nome, pontos: [{x, y, nota?}]}] (y null = sem dado;
    * `nota` = o motivo, na tabela), formatar(y) (rótulos, dicas e tabela: o mesmo texto), rotuloEixo(v) (marcas do eixo),
    * totais {x: valor} (empilhadas: o total do servidor), vazio (texto do estado vazio), zero (linha a partir do zero), dado
-   * (data-grafico-id)}. Linha com menos de 2 pontos não é desenhada: "dados insuficientes".
+   * (data-grafico-id), insuficiente (a frase do servidor para a linha que não se desenha)}. Linha com menos de 2 pontos não é
+   * desenhada: "dados insuficientes".
    */
   function grafico(o) {
     var c = Object.assign({}, o, { formatar: o.formatar || function (v) { return Fmt.numero(v, 0); } });
@@ -510,9 +511,13 @@ var UI = (function () {
     if (vals.length) {
       fig.appendChild(area_(function (W) { return o.tipo === 'linha' ? linha_(c, xs, series, W, ponto, vals) : barras_(c, xs, series, W, ponto, o.tipo === 'empilhadas'); }));
       if (series.length > 1) fig.appendChild(legenda_(series.map(function (sr) { return sr.nome; })));
+      // `insuficiente`: a frase do servidor ("Dados insuficientes desde dd/mm/aaaa…"; o painel, CONTRATOS, seção 73), uma vez só.
+      var avisou = false;
       if (o.tipo === 'linha') series.forEach(function (sr) {
         var v = xs.filter(function (x) { return ponto(sr, x); });
-        if (v.length < 2) fig.appendChild(nota('Dados insuficientes para desenhar a linha de ' + sr.nome + (v.length === 1 ? ' (só um ponto, em ' + v[0] + ')' : '') + '.', 'info'));
+        if (v.length >= 2 || (o.insuficiente && avisou)) return;
+        avisou = true;
+        fig.appendChild(nota(o.insuficiente || 'Dados insuficientes para desenhar a linha de ' + sr.nome + (v.length === 1 ? ' (só um ponto, em ' + v[0] + ')' : '') + '.', 'info'));
       });
     }
     if (!xs.length) return fig;

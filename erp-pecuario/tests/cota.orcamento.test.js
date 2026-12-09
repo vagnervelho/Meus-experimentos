@@ -47,6 +47,15 @@ const ORCAMENTO = {
   // Base da Fase 5 (CONTRATOS, seção 71): a consulta dos relatórios lê cada aba uma vez, num lote só; o catálogo não abre a planilha.
   'consulta relatorio.obter': [2, 0, 0, 0],
   'consulta relatorio.catalogo': [0, 0, 0, 0],
+  // Fase 5, relatórios 2 a 9 (CONTRATOS, seção 72): cada um lê as abas da fonte dele e as dos filtros num lote só, cada aba uma vez.
+  'consulta relatorio.obter (pastos)': [2, 0, 0, 0],
+  'consulta relatorio.obter (movimentacoes)': [2, 0, 0, 0],
+  'consulta relatorio.obter (historico)': [2, 0, 0, 0],
+  'consulta relatorio.obter (nascimentos)': [2, 0, 0, 0],
+  'consulta relatorio.obter (compras)': [2, 0, 0, 0],
+  'consulta relatorio.obter (vendas)': [2, 0, 0, 0],
+  'consulta relatorio.obter (pesagens)': [2, 0, 0, 0],
+  'consulta relatorio.obter (desempenho)': [2, 0, 0, 0],
   // Fase 5, E5.1 (CONTRATOS, seção 73): o painel inteiro (16 itens e 9 séries) com os filtros e com 60 meses lê o mesmo lote único.
   'consulta dashboard.obter (filtros)': [2, 0, 0, 0],
   'consulta dashboard.obter (60 meses)': [2, 0, 0, 0],
@@ -116,6 +125,13 @@ function medirCenario() {
   ].forEach(([rota, dados]) => {
     const r = api('consulta ' + rota, rota, dados);
     assert.equal(r.ok, true, rota + ': ' + JSON.stringify(r.error));
+  });
+  [
+    ['pastos', { property_id: prop.property_id }], ['movimentacoes', { pasture_id: pa }], ['historico', { animal_id: ent.animais[0].animal_id }],
+    ['nascimentos', { sexo: 'F' }], ['compras', { partner_id: forn }], ['vendas', {}], ['pesagens', { pasture_id: pa }], ['desempenho', { property_id: prop.property_id }],
+  ].forEach(([id, filtros]) => {
+    const r = api('consulta relatorio.obter (' + id + ')', 'relatorio.obter', { id, filtros });
+    assert.equal(r.ok, true, id + ': ' + JSON.stringify(r.error));
   });
   [
     ['consulta dashboard.obter (filtros)', { property_id: prop.property_id, pasture_id: pa, sexo: 'F', data_inicio: '2026-01-01' }],

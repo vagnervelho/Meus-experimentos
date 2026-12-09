@@ -5015,6 +5015,9 @@ const CADASTROS_TEMPO = {
   // Fase 5, base (CONTRATOS, seção 71): o Inventário atual lê o nome e o peso de referência das categorias, o nome dos pastos e
   // da propriedade e os parâmetros do peso e da UA como estão hoje; o nome do animal entra pela impressão do animal (cadastro).
   rel: ['cat', 'pasto', P_INV],
+  // Fase 5, relatórios 2 a 9 (CONTRATOS, seção 72): os nomes das categorias, dos pastos, das propriedades e dos parceiros, as regras
+  // das categorias, as contas (o papel das deduções da venda) e os parâmetros do peso, da UA e do GMD como estão hoje.
+  rel2: ['cat', 'pasto', 'contas', P_INV.concat(P_GMD)],
 };
 /** Índices do estado para as impressões digitais (uma vez por estado). */
 function indiceTempo(S) {
@@ -5354,6 +5357,22 @@ function bateriaTempo(sis, T, opcoes) {
       if (chave === 'rel') porAnimal('rel', 'rel', r && !r.recusa ? r.linhas.map((l) => ({ animal_id: l.chave, valores: l.valores, motivos: l.motivos })) : null);
     });
   }
+  // 15. Fase 5, relatórios 2 a 9 (CONTRATOS, seção 72): os relatórios com data em D (o Inventário por pasto em D; os de período
+  // terminando em D), inteiros, sem a hora da leitura e sem a chave e o grupo das linhas (o lançamento e a pesagem que a correção
+  // sem mudança troca): os valores, os motivos, os totais, os subtotais e os avisos.
+  if (quer('rel2')) {
+    [['pastos', 'data'], ['movimentacoes', 'data_fim'], ['nascimentos', 'data_fim'], ['compras', 'data_fim'], ['vendas', 'data_fim'], ['pesagens', 'data_fim'], ['desempenho', 'data_fim']].forEach(([id, campo]) => {
+      const pags = [];
+      let recusa = null;
+      for (let p = 1; !recusa && (!pags.length || p <= pags[0].n_paginas); p++) {
+        const r = chamar('relatorio.obter', { id, filtros: dd(campo, {}), pagina: p, tamanho: 1000 });
+        if (!r || r.recusa) recusa = r; else pags.push(r);
+      }
+      if (recusa) { add('rel2', 'rel2:' + id, recusa); return; }
+      const linhas = pags.flatMap((x) => x.linhas).map((l) => ({ valores: l.valores, motivos: l.motivos }));
+      add('rel2', 'rel2:' + id, Object.assign(sem(pags[0], ['linhas', 'geradoEm', 'gerado_em_local', 'dataVersion', 'motivos']), { linhas }));
+    });
+  }
   // 9. A ficha de quem saiu do rebanho: os cálculos dela são da data da saída (as listas de hoje ficam fora: as crias, os
   // eventos, a genealogia, os anexos, o financeiro, o touro dos registros das fêmeas).
   if (quer('ficha')) {
@@ -5526,6 +5545,7 @@ function compararTempo(sis, A, S, cmd) {
     const u = m.get(chave);
     if (!u) return;
     comparadas++;
+    if (b.grupo === 'rel2') contar('viagem no tempo: relatórios 2 a 9 comparados em D');
     const d = primeiraDiferenca(b.valor, u.valor, chave);
     if (d && out.length < 3) {
       const porque = nat.ate ? nat.ate + ' fato(s) até ' + b.D + ' noutros animais' : nat.depois ? nat.depois + ' fato(s) depois de ' + b.D : 'só cadastro (' + (cmd.rotulo || cmd.rota) + ')';
@@ -5881,7 +5901,7 @@ function soContagemPosterior(r) {
   return !!r.error && r.error.code === 'CONFLICT' && det.length > 0 && det.every((d) => d.codigo === 'CONTAGEM_POSTERIOR');
 }
 /** As consultas da bateria da viagem no tempo em D (sem a lista dos lançamentos, conferida à parte pela lista dos que valem). */
-const GRUPOS_B4 = new Set(['pos', 'posA', 'eleg', 'pasto', 'pastos', 'painel', 'perm', 'agenda', 'ind', 'mat', 'matE', 'desemp', 'dash', 'ficha', 'conc', 'res', 'custo', 'custoP', 'alert', 'per', 'pat', 'fluxo', 'tit', 'rel']);
+const GRUPOS_B4 = new Set(['pos', 'posA', 'eleg', 'pasto', 'pastos', 'painel', 'perm', 'agenda', 'ind', 'mat', 'matE', 'desemp', 'dash', 'ficha', 'conc', 'res', 'custo', 'custoP', 'alert', 'per', 'pat', 'fluxo', 'tit', 'rel', 'rel2']);
 function bateriaCorrecao(sis, S, D) {
   const vivos = Array.from(S.animais.values()).filter((a) => a.situacao_cadastral !== 'EXTERNO').sort((a, b) => cmp(a.codigo_interno || '', b.codigo_interno || ''));
   const T = {
@@ -10595,6 +10615,119 @@ function oraculoDashboard(sis, S, k) {
 }
 
 /**
+ * Fase 5, relatórios 2 a 9 (CONTRATOS, seção 72): o número de cada relatório tem uma fonte só — a conferência com a tela que já faz
+ * a mesma conta, na mesma data, sobre a base sorteada: o Inventário por pasto = os cartões de pasto.listar (cabeças, machos,
+ * fêmeas, peso vivo e UA de cada pasto) e as cabeças = a posição do rebanho; o saldo do Histórico de movimentações = as cabeças no
+ * fim do período − as da véspera do início (inventario.posicao); os partos, as compras e as vendas = os lançamentos que valem do
+ * período (evento.listar), com o custo total de cada compra e o bruto, a receita e as deduções de cada venda do detalhe do evento
+ * (evento.obter); hoje, as pesagens de cada animal = a curva de peso da ficha, com o ganho, os dias e o GMD do intervalo; o geral e
+ * cada categoria do Desempenho = os indicadores de peso do mesmo período (peso.desempenho).
+ */
+const totaisDe_ = (p) => Object.fromEntries(p.totais.map((x) => [x.id, x.valor]));
+function periodoDe_(S, p) {
+  const f = p.filtros.find((x) => x.codigo === 'P').valores;
+  return { ini: f.data_inicio < S.marco ? S.marco : f.data_inicio, fim: f.data_fim };
+}
+function eventosDoPeriodo_(sis, tipo, per) {
+  const r = sis.api('evento.listar', { tipo, vigentes: true, de: per.ini, ate: per.fim, por_pagina: 500 });
+  return r.ok ? r.data.itens.filter((x) => !x.pre_marco_zero) : null;
+}
+const ESPECIFICOS_RELATORIO = {
+  pastos(sis, S, D, primeira, linhas, ruim) {
+    const cartoes = sis.api('pasto.listar', { data: D, incluir_inativos: true });
+    const pos = sis.api('inventario.posicao', { data: D });
+    if (!cartoes.ok || !pos.ok) { ruim('RECUSA', 'pasto.listar ou inventario.posicao recusados'); return; }
+    const porId = new Map(cartoes.data.map((c) => [c.pasture_id, c]));
+    for (const l of linhas) {
+      if (String(l.chave).indexOf('SEM_PASTO:') === 0) continue;
+      const c = porId.get(l.chave);
+      const a = [l.valores.cabecas, l.valores.machos, l.valores.femeas, l.valores.peso_kg, l.valores.ua];
+      const b = c ? [c.cabecas, c.machos, c.femeas, c.peso_vivo_total.valor, c.ua.valor] : null;
+      if (JSON.stringify(a) !== JSON.stringify(b)) { ruim('UMA_FONTE_PASTOS', 'o pasto ' + l.valores.pasto + ' no relatório ' + JSON.stringify(a) + ' × o cartão ' + JSON.stringify(b)); return; }
+    }
+    const faltam = cartoes.data.filter((c) => c.cabecas > 0 && !linhas.some((l) => l.chave === c.pasture_id));
+    if (faltam.length) ruim('UMA_FONTE_PASTOS', 'pastos com cabeças fora do relatório: ' + faltam.map((c) => c.nome).join(', '));
+    else if (totaisDe_(primeira).cabecas !== pos.data.cabecas) ruim('UMA_FONTE_PASTOS', 'as cabeças do relatório ' + totaisDe_(primeira).cabecas + ' × a posição ' + pos.data.cabecas);
+    else contar('relatórios: pastos × pasto.listar e × posição');
+  },
+  movimentacoes(sis, S, D, primeira, linhas, ruim) {
+    const per = periodoDe_(S, primeira);
+    const vespera = somaDias(per.ini, -1);
+    const fim = sis.api('inventario.posicao', { data: per.fim });
+    const antes = vespera < S.marco ? { ok: true, data: { cabecas: 0 } } : sis.api('inventario.posicao', { data: vespera });
+    if (!fim.ok || !antes.ok) { ruim('RECUSA', 'inventario.posicao recusada'); return; }
+    const saldo = totaisDe_(primeira).saldo;
+    if (saldo !== fim.data.cabecas - antes.data.cabecas) ruim('SALDO_MOVIMENTACOES', 'o saldo ' + saldo + ' × a posição em ' + per.fim + ' (' + fim.data.cabecas + ') − a de ' + vespera + ' (' + antes.data.cabecas + ')');
+    else contar('relatórios: movimentações × posição');
+  },
+  nascimentos(sis, S, D, primeira, linhas, ruim) {
+    const evs = eventosDoPeriodo_(sis, 'NASCIMENTO', periodoDe_(S, primeira));
+    if (evs === null) { ruim('RECUSA', 'evento.listar recusado'); return; }
+    if (totaisDe_(primeira).partos !== evs.length) ruim('UMA_FONTE_NASCIMENTOS', 'partos ' + totaisDe_(primeira).partos + ' × nascimentos que valem no período ' + evs.length);
+    else contar('relatórios: nascimentos × lançamentos');
+  },
+  compras(sis, S, D, primeira, linhas, ruim) {
+    const evs = eventosDoPeriodo_(sis, 'COMPRA', periodoDe_(S, primeira));
+    if (evs === null) { ruim('RECUSA', 'evento.listar recusado'); return; }
+    const t = totaisDe_(primeira);
+    const soma = evs.reduce((s, x) => s + (x.total_value || 0), 0);
+    if (t.compras !== evs.length || t.custo_total !== soma) { ruim('UMA_FONTE_COMPRAS', 'compras ' + t.compras + ' e custo ' + t.custo_total + ' × lançamentos ' + evs.length + ' e ' + soma); return; }
+    linhas.slice(0, 3).forEach((l) => {
+      const o = sis.api('evento.obter', { event_id: l.chave });
+      const c = o.ok ? o.data.detalhes.COMPRAS[0] : null;
+      const b = c ? [c.qtd_animais, c.valor_animais, c.frete, c.outros_custos, c.valor_total] : null;
+      const a = [l.valores.cabecas, l.valores.valor_animais, l.valores.frete, l.valores.outros_custos, l.valores.custo_total];
+      if (JSON.stringify(a) !== JSON.stringify(b)) ruim('UMA_FONTE_COMPRAS', 'a compra de ' + l.valores.data + ' ' + JSON.stringify(a) + ' × o detalhe ' + JSON.stringify(b));
+    });
+    contar('relatórios: compras × lançamentos e detalhe');
+  },
+  vendas(sis, S, D, primeira, linhas, ruim) {
+    const evs = eventosDoPeriodo_(sis, 'VENDA', periodoDe_(S, primeira));
+    if (evs === null) { ruim('RECUSA', 'evento.listar recusado'); return; }
+    if (totaisDe_(primeira).vendas !== evs.length) { ruim('UMA_FONTE_VENDAS', 'vendas ' + totaisDe_(primeira).vendas + ' × lançamentos ' + evs.length); return; }
+    linhas.slice(0, 3).forEach((l) => {
+      const o = sis.api('evento.obter', { event_id: l.chave });
+      const tv = o.ok ? o.data.totais_venda : null;
+      const b = tv ? [tv.valor_bruto, tv.receita, tv.deducoes] : null;
+      const a = [l.valores.valor_bruto, l.valores.receita, l.valores.deducoes];
+      if (JSON.stringify(a) !== JSON.stringify(b)) ruim('UMA_FONTE_VENDAS', 'a venda de ' + l.valores.data + ' ' + JSON.stringify(a) + ' × o detalhe ' + JSON.stringify(b));
+    });
+    contar('relatórios: vendas × lançamentos e detalhe');
+  },
+  pesagens(sis, S, D, primeira, linhas, ruim) {
+    if (D !== HOJE) return;
+    const per = periodoDe_(S, primeira);
+    Array.from(new Set(linhas.map((l) => l.grupo))).slice(0, 2).forEach((id) => {
+      const f = sis.api('animal.ficha', { animal_id: id });
+      if (!f.ok) { ruim('RECUSA', 'animal.ficha recusada: ' + f.error.code); return; }
+      const doAnimal = linhas.filter((l) => l.grupo === id);
+      const serie = f.data.peso.serie.filter((x) => x.data >= per.ini && x.data <= per.fim);
+      if (JSON.stringify(doAnimal.map((l) => [l.chave, l.valores.peso_kg])) !== JSON.stringify(serie.map((x) => [x.weight_id, x.peso_kg]))) { ruim('UMA_FONTE_PESAGENS', 'as pesagens do animal ' + id + ' × a curva de peso da ficha'); return; }
+      doAnimal.filter((l) => l.valores.gmd !== null).forEach((l) => {
+        const iv = f.data.peso.intervalos.find((x) => x.weight_ate === l.chave && x.conta);
+        if (!iv || iv.gmd_kg_dia !== l.valores.gmd || iv.dias !== l.valores.dias || iv.ganho_kg !== l.valores.ganho_kg) ruim('UMA_FONTE_PESAGENS', 'o GMD da pesagem de ' + l.valores.data + ' do animal ' + id + ' × o intervalo da ficha ' + JSON.stringify(iv || null));
+      });
+    });
+    contar('relatórios: pesagens × curva de peso da ficha');
+  },
+  desempenho(sis, S, D, primeira, linhas, ruim) {
+    const per = periodoDe_(S, primeira);
+    const d = sis.api('peso.desempenho', { de: per.ini, ate: per.fim });
+    if (!d.ok) { ruim('RECUSA', 'peso.desempenho recusado: ' + d.error.code); return; }
+    const t = totaisDe_(primeira);
+    const g = d.data.geral;
+    if (JSON.stringify([t.n, t.gmd, t.peso_fim, t.cabecas_fim]) !== JSON.stringify([g.gmd.n, g.gmd.valor, g.peso_medio.valor, g.cabecas])) { ruim('UMA_FONTE_DESEMPENHO', 'o geral ' + JSON.stringify([t.n, t.gmd, t.peso_fim, t.cabecas_fim]) + ' × peso.desempenho ' + JSON.stringify([g.gmd.n, g.gmd.valor, g.peso_medio.valor, g.cabecas])); return; }
+    for (const c of d.data.por_categoria) {
+      const l = linhas.find((x) => x.chave === (c.category_id || 'SEM_CATEGORIA'));
+      const a = l ? [l.valores.cabecas_fim, l.valores.peso_fim, l.valores.gmd, l.valores.n] : null;
+      const b = [c.cabecas, c.peso_medio.valor, c.gmd.valor, c.gmd.n];
+      if (JSON.stringify(a) !== JSON.stringify(b)) { ruim('UMA_FONTE_DESEMPENHO', 'a categoria ' + c.nome + ' ' + JSON.stringify(a) + ' × peso.desempenho ' + JSON.stringify(b)); return; }
+    }
+    contar('relatórios: desempenho × peso.desempenho');
+  },
+};
+
+/**
  * Fase 5, base (CONTRATOS, seção 71): os relatórios do catálogo (relatorio.catalogo) hoje e numa data dos fatos, depois de todo
  * passo que gravou, com os oráculos de tests/apoio-relatorios.js: os totais = a conta das linhas de todas as páginas pela regra de
  * cada total (sem zero inventado); as páginas de outro tamanho, juntas, = a consulta inteira (mesmas linhas, mesma ordem, os mesmos
@@ -10664,6 +10797,7 @@ function oraculoRelatorios(sis, S, k) {
         else if (tot.cabecas !== pos.data.cabecas || tot.peso_kg !== pos.data.peso_vivo_total.valor || tot.ua !== pos.data.ua.valor) ruim('UMA_FONTE', rot + ': os totais do relatório ' + JSON.stringify(tot) + ' × a posição do rebanho ' + JSON.stringify([pos.data.cabecas, pos.data.peso_vivo_total.valor, pos.data.ua.valor]));
         else contar('relatórios: inventário × replay e × posição do rebanho' + (D === HOJE ? ' (hoje)' : ' (data passada)'));
       }
+      if (!primeira.motivo && ESPECIFICOS_RELATORIO[def.id]) ESPECIFICOS_RELATORIO[def.id](sis, S, D, primeira, linhas, (cod, msg) => ruim(cod, rot + ': ' + msg));
       contar('relatórios: ' + def.id + ' conferido');
     });
   });

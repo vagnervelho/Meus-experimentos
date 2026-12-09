@@ -78,6 +78,8 @@ var ReportCatalog = (function () {
     SEM_GANHO_MEDIDO: 'nenhum animal com ganho medido no período',
     SEM_AQUISICAO: 'custo de aquisição desconhecido',
     NAO_SE_APLICA: 'não se aplica à forma do preço',
+    SEM_CABECAS: 'nenhuma cabeça na data',
+    SEM_PESO_DA_UA: 'sem o peso da UA nas configurações',
   };
 
   /**
@@ -303,7 +305,7 @@ var ReportCatalog = (function () {
     {
       id: 'desempenho', numero: 9, titulo: 'Desempenho por categoria',
       descricao: 'Por categoria, no período: os animais com ganho medido, as cabeças e o peso médio no início e no fim, e o GMD do grupo; e o geral.',
-      fonte: 'O desempenho do período (WeightService.desempenhoNoPeriodo, a mesma conta da tela de pesagens: o ganho de cada intervalo conta na categoria do animal no início dele, com o n mínimo) e a composição no início e no fim (InventoryService.compor, o peso vigente com a validade).',
+      fonte: 'O desempenho do período (WeightService.ganhosDoPeriodo, a mesma conta dos grupos da tela de pesagens: o ganho de cada intervalo conta na categoria do animal no início dele, com o n mínimo) e a composição no início e no fim (InventoryService.compor, o peso vigente com a validade).',
       filtros: ['P', 'Pr', 'Pa', 'S'],
       datado: 'P',
       linha: 'uma categoria',

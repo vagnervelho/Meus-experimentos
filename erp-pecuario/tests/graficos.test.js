@@ -150,7 +150,9 @@ test('todo gráfico passa pelo kit de Components: SVG com title e desc, tabela e
     }
   }
   assert.ok(chamadas >= 13, 'gráficos nas telas: ' + chamadas);
-  for (const [f, n] of [['Weights.html', 4], ['Reproduction.html', 2], ['Health.html', 2], ['Dashboard.html', 5]]) {
+  // Fase 5, E5.1 (expectativa mudada de propósito): o painel do Início desenha os 9 gráficos da matriz (G1 a G9; 07, seção 9;
+  // ESPECIFICACAO_MESTRE §12), cada um uma vez; eram 5.
+  for (const [f, n] of [['Weights.html', 4], ['Reproduction.html', 2], ['Health.html', 2], ['Dashboard.html', 9]]) {
     assert.equal([...ler(f).matchAll(/UI\.grafico\(\{/g)].length, n, f + ': gráficos com dados do servidor');
   }
   assert.match(ler('Animals.html'), /UI\.curvaPeso\(/, 'a ficha com a curva de peso');
