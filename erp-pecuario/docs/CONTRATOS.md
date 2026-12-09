@@ -8077,6 +8077,337 @@ Cada um dos oito: 2 leituras da Sheets API (a estrutura e o lote; cada aba no m�
   estática verde (página inicial montada com 389 KB de 450 KB; Reports 18 KB de 150 KB; os outros módulos sob demanda sem mudança) e
   **296 testes de navegador, 296 aprovados, 0 falhas** (660,9 s; `tests/ui/relatorios.10a17.test.js` 4 de 4).
 
+## 76. Fase 5, E5.5 (primeira parte): desempenho, volumetria e arquivamento — `Repository` (os índices por aba, `esquecerAba_`, `estatisticas`; a leitura de abas novas e a linha anexada fora das abas da vigência não refazem o resto), `Timeline` (`todasAsLinhas` uma vez por fonte; `grupos`, `presentesEmGrupos`), `InventoryService` (`gruposDePresenca_`, a presença pelas linhas agrupadas uma vez por leitor), `Database` (a decodificação sem cópia nem conta repetida: `ehData_`, `textoValido_`, `temDado_`; `gradeLida` e `io.grade`; `cota.contagem`), `AuditService` (`volumetria`, a checagem VOLUMETRIA, `resumoVolumetria_`; a grade lida antes dos cabeçalhos; a volumetria no resumo guardado), `Maintenance` (`alertas_estado.volumetria`), `TestRunner` (`runPerformanceCheck`, `MEDIDAS_DESEMPENHO`), `Code` (`runPerformanceCheck`, a nona função pública); `tests/apoio-volume.js` (novo: a base sintética e o medidor), `scripts/medir-desempenho.js` (novo; `npm run desempenho:medir`), `tests/desempenho.indices.test.js` (novo), `tests/volumetria.test.js` (novo), `tests/apoio-fuzz.js` (`oraculoVolumetria`, `oraculoPresencaAgrupada`), `tests/cota.orcamento.test.js`, `docs/implantacao/RUNBOOK_SESSAO_LOCAL.md` (5.4) e os testes com a expectativa mudada de propósito (76.12)
+
+### 76.1 O que entrou
+
+A revisão de desempenho e de volumetria da Fase 5 (10-plano, E5.5; 06, seção 11; R-18 e R-19), sem rota de API nova, sem escopo OAuth
+novo e sem mudar número nenhum:
+
+1. **Uma base grande de verdade e um medidor** (76.2): um gerador determinístico monta, pela `api()`, cinco anos de uso de um rebanho
+   de 500 cabeças (manejo de curral, sanidade, reprodução, compras, vendas e o financeiro com rateios), e o medidor dá, para cada
+   consulta de tela e para um comando de cada tipo, a CPU do Node, as leituras e as gravações da Sheets API e o tamanho da resposta.
+2. **Os gargalos achados e consertados com índices e memória dentro da execução** (76.3), provados sem mudança de número: as 40
+   consultas de tela antes e depois dos 14 comandos e as 34 abas depois deles, byte a byte, iguais no código de antes e no de depois,
+   na base de 1 ano e na de 5 anos; e a abertura com os alertas (`dashboard.obter` com `com_alertas`, da E5.4) antes e depois dos
+   comandos, igual nas duas árvores, na base de 5 anos (76.4 e 76.9).
+3. **A volumetria projetada e a decisão**: arquivamento **não** é preciso no horizonte do MVP; entra o alerta de volumetria (76.5 e
+   76.6).
+4. **A medição na conta real** (`runPerformanceCheck`, 76.7), pelo `clasp run` da opção B (RUNBOOK, 5.4).
+5. **A cota**: o orçamento com folga zero cobre as consultas medidas que não tinham entrada (76.8).
+
+### 76.2 A base sintética e o medidor
+
+- `tests/apoio-volume.js` (não é arquivo de teste): `montarBase({anos (1 a 5), cabecas (500), semente})`. Semente fixa, sem
+  `Math.random` nem relógio real; cada passo é um pedido à `api()` com a chave de idempotência e os avisos aceitos como a tela os
+  aceitaria — nada é escrito direto nas abas. O rebanho: o marco zero com ~90% das cabeças (vacas com partos anteriores, touros,
+  novilhas, garrotes e bezerros) em 10 pastos de duas propriedades (um arrendado); a estação de monta de cada ano, o diagnóstico, os
+  partos (uma cria por vaca prenhe, com brinco e peso), a desmama aos ~8 meses e a castração; três pesagens de curral por ano (o
+  rebanho inteiro em blocos de 20 animais, como a fila do modo curral envia); a vacinação semestral (com a compra das doses e o
+  estoque), a vermifugação da recria a cada pesagem e dois tratamentos por mês; compras de garrotes, vendas por arroba de carcaça, por
+  arroba viva e por kg vivo, transferências e mortes; e, todo mês, o preço de referência, o sal mineral rateado por cabeça no rebanho
+  inteiro, a energia, o diesel, os salários, o arrendamento rateado pelos dias de permanência, as baixas dos vencidos e o fechamento
+  do mês retrasado (a trava do período fechado vale em todo comando).
+- A base de 5 anos: marco zero em 01/12/2021, **2.255 comandos**, 450 cabeças no marco zero e **879 no fim** (588, 623, 709, 787 e 879
+  no fim de cada ano): 3.372 cabeças-ano, o uso de **6,7 anos de um rebanho de 500 cabeças** — a base mede mais do que o pedido, de
+  propósito. A de 1 ano: 589 cabeças no fim, 520 cabeças-ano.
+- `scripts/medir-desempenho.js` (`npm run desempenho:medir -- --anos 5 --base ARQUIVO --vezes 3`): carrega a base guardada (ou monta e
+  guarda), mede as 41 consultas de tela (a abertura, o painel com e sem filtros a 12 e a 60 meses, a lista e a ficha do animal, os
+  pastos, o inventário, o desempenho, a reprodução, a agenda sanitária, o fluxo, o resultado gerencial, o patrimônio com a série de 12
+  e de 36 meses, os custos, a conciliação, os títulos, os lançamentos e os 17 relatórios do catálogo) pela mediana de N vezes, e um
+  comando de cada tipo principal na data de hoje (pesagem de curral, tratamento, vermifugação de um pasto, nascimento, transferência,
+  morte, venda, compra, lançamento, rateio por cabeça do rebanho inteiro, baixa de parcela, preço, correção e estorno). `--raiz` mede
+  outra árvore do código com a mesma base (o "antes"). É CPU do Node sobre a planilha falsa; o tempo de rede da Sheets API fica para a
+  medição na conta real (76.7).
+
+### 76.3 Os gargalos e os consertos
+
+O perfil (`node --cpu-prof`) da base de 5 anos apontou três custos que cresciam com a base sem necessidade; cada conserto guarda, dentro
+da execução, o que já foi derivado, e nenhuma regra mudou:
+
+1. **A memória do repositório era jogada fora inteira a cada linha anexada e a cada aba lida no meio do comando** (`Repository`).
+   Agora os índices ficam por aba, fora da memória geral (sem montar uma chave de texto a cada consulta ao índice, o caminho mais
+   quente de um comando); a linha anexada numa aba que não decide a vigência das outras esquece só o que foi derivado dela (as abas
+   que decidem — OPERACOES, IMPORTACOES, EVENTOS, FINANCEIRO e RATEIOS, `CAMPOS_DA_VIGENCIA` — continuam refazendo tudo); e a leitura
+   de abas novas não esquece nada das já lidas (só se deriva de aba lida, e cada aba vem com as de que a vigência dela depende). Era
+   o custo maior dos comandos que anexam muitas linhas (a pesagem de curral, a vermifugação de um pasto, a transferência); no rateio
+   do rebanho inteiro e na baixa de parcela, o tempo está em outro lugar (76.4).
+2. **A presença em várias datas refazia e reordenava as ~28 mil linhas de animais a cada data** (`Timeline`, `InventoryService`): o
+   alerta de rateio desatualizado (`Caixa.alertas` → `basesDesatualizadas` → a base de cada um dos ~260 rateios) pedia a presença na
+   data de cada rateio, e a série mensal do painel e do patrimônio, num fim de mês por vez. Agora a fonte monta todas as linhas uma vez
+   (`todasAsLinhas`), e o leitor as agrupa e ordena por animal uma vez (`Timeline.grupos`, guardado no leitor por `gruposDePresenca_`);
+   cada data aplica a mesma regra (`situacaoEm`) sobre os grupos. Ordenar as linhas até D de um grupo já ordenado dá a mesma ordem
+   (a ordenação é estável): o oráculo do teste aleatório confere com a presença feita do jeito de antes (76.10).
+3. **A decodificação das células** (`Database`): `ehData_` pergunta `typeof` antes de `Object.prototype.toString` (texto e número, quase
+   toda célula, não viram objeto só para a pergunta: era 11% da CPU de um comando); a validade de uma data ou de um instante em texto
+   é lembrada por aba lida (a mesma data se repete em milhares de linhas; a conta é pura); e a linha em branco é achada sem copiar a
+   linha (`temDado_`).
+
+O que sobra no topo do perfil (o painel de 60 meses): a série do patrimônio, que valora cada animal presente em cada fim de mês (o peso
+vigente e a categoria do dia, `Patrimonio.valoracao` → `AnimalService.pesoVigente` e `categoriaEm`), e a leitura das datas. Fica como
+está: abaixo do orçamento (76.4) e já memorizado no leitor.
+
+### 76.4 Antes × depois
+
+Na base de 5 anos (76.2: 2.255 comandos, 879 cabeças, 50.237 linhas em ALOCACOES_FINANCEIRAS e 27.774 em EVENTO_ANIMAIS), com o
+mesmo medidor (`scripts/medir-desempenho.js --raiz`). **Antes**: o código desta etapa sem os três consertos de 76.3 (uma cópia da
+árvore com `Repository`, `Timeline`, `InventoryService` e `Database` como estavam). **Depois**: o código final. CPU do processo Node,
+em ms: cada consulta é a mediana de 3 repetições; cada comando, um de cada tipo na sequência da medição, a mediana de 3 rodadas (a
+base recarregada a cada rodada). A máquina (4 CPUs) estava dividida com as suítes da etapa paralela e com o teste aleatório: diferenças
+abaixo de uns 25% são ruído. Leituras e gravações da Sheets API iguais antes e depois em todas as medidas.
+
+| Medida | Antes (ms de CPU) | Depois (ms de CPU) | Leituras / gravações |
+|---|---:|---:|---:|
+| abertura: sistema.bootstrap | 5.674 | 2.131 | 2 / 0 |
+| abertura: dashboard.obter (padrão: 12 meses) | 1.560 | 1.265 | 2 / 0 |
+| abertura: alerta.listar | 5.474 | 1.731 | 2 / 0 |
+| abertura: dashboard.obter com os alertas (numa ida; o que o Início pede desde a E5.4) | 7.199 | 2.854 ¹ | 2 / 0 |
+| dashboard.obter (12 meses, pasto e fêmeas) | 1.495 | 1.083 | 2 / 0 |
+| dashboard.obter (60 meses) | 4.701 | 2.815 | 2 / 0 |
+| dashboard.obter (60 meses, propriedade, fêmeas e VACA) | 5.017 | 2.871 | 2 / 0 |
+| animal.listar | 408 | 375 | 2 / 0 |
+| animal.ficha (a vaca mais velha) | 799 | 782 | 2 / 0 |
+| pasto.listar | 482 | 488 | 2 / 0 |
+| pasto.painel | 423 | 332 | 2 / 0 |
+| evento.listar | 663 | 503 | 2 / 0 |
+| inventario.posicao | 592 | 371 | 2 / 0 |
+| peso.desempenho | 1.814 | 1.308 | 2 / 0 |
+| reproducao.indicadores | 470 | 341 | 2 / 0 |
+| sanidade.agenda | 834 | 809 | 2 / 0 |
+| financeiro.fluxoCaixa | 78 | 45 | 2 / 0 |
+| financeiro.resultado | 631 | 560 | 2 / 0 |
+| financeiro.patrimonio (série de 12 meses) | 1.720 | 1.340 | 2 / 0 |
+| financeiro.patrimonio (série de 36 meses) | 3.203 | 1.958 | 2 / 0 |
+| financeiro.custosAnimal | 897 | 788 | 2 / 0 |
+| financeiro.conciliacao | 637 | 554 | 2 / 0 |
+| financeiro.titulos | 73 | 47 | 2 / 0 |
+| financeiro.lancamentos | 535 | 529 | 2 / 0 |
+| relatorio.obter (inventario) | 468 | 361 | 2 / 0 |
+| relatorio.obter (pastos) | 432 | 455 | 2 / 0 |
+| relatorio.obter (movimentacoes) | 420 | 398 | 2 / 0 |
+| relatorio.obter (historico) | 845 | 567 | 2 / 0 |
+| relatorio.obter (nascimentos) | 535 | 419 | 2 / 0 |
+| relatorio.obter (compras) | 367 | 379 | 2 / 0 |
+| relatorio.obter (vendas) | 319 | 314 | 2 / 0 |
+| relatorio.obter (pesagens) | 1.249 | 940 | 2 / 0 |
+| relatorio.obter (desempenho) | 1.224 | 794 | 2 / 0 |
+| relatorio.obter (desempenho_pasto) | 902 | 641 | 2 / 0 |
+| relatorio.obter (sanitario) | 731 | 713 | 2 / 0 |
+| relatorio.obter (reproducao) | 421 | 478 | 2 / 0 |
+| relatorio.obter (mortalidade) | 917 | 1.014 | 2 / 0 |
+| relatorio.obter (custos_animal) | 1.130 | 967 | 2 / 0 |
+| relatorio.obter (custos_pasto) | 853 | 704 | 2 / 0 |
+| relatorio.obter (fluxo_financeiro) | 463 | 410 | 2 / 0 |
+| relatorio.obter (patrimonio) | 1.209 | 817 | 2 / 0 |
+| PESAGEM (curral, bloco de 20) | 2.632 | 2.055 | 3 / 4 |
+| SANIDADE (tratamento de um animal) | 1.325 | 831 | 3 / 4 |
+| SANIDADE (vermifugação de um pasto) | 3.527 | 2.902 | 3 / 4 |
+| NASCIMENTO | 1.397 | 1.355 | 3 / 4 |
+| TRANSFERENCIA (20 animais) | 1.518 | 1.251 | 3 / 4 |
+| MORTE | 1.217 | 871 | 3 / 4 |
+| VENDA (10 bois, kg vivo) | 1.089 | 1.587 | 3 / 4 |
+| COMPRA (10 garrotes) | 1.190 | 1.130 | 3 / 4 |
+| LANCAMENTO_FINANCEIRO | 867 | 566 | 3 / 4 |
+| RATEIO (por cabeça, rebanho inteiro) | 2.975 | 3.038 | 3 / 4 |
+| parcela.baixar (1 parcela) | 2.323 | 2.333 | 3 / 5 |
+| preco.salvar | 245 | 283 | 3 / 5 |
+| evento.corrigir (lançamento avulso) | 973 | 996 | 3 / 4 |
+| evento.estornar (transferência) | 1.981 | 1.751 | 3 / 4 |
+
+¹ A abertura com os alertas foi medida à parte, no código de antes e no de depois em seguida, com a mesma carga na máquina (na rodada
+inteira do depois, 2.242).
+
+- **A maior chamada de tela**: antes, 7.199 ms (a abertura com os alertas; o `sistema.bootstrap`, 5.674); depois, **2.871 ms** (o
+  painel de 60 meses com filtros) — toda consulta de tela abaixo de 3 s de CPU no Node. **O maior comando**: antes, 3.527 ms (a
+  vermifugação de um pasto); depois, **3.038 ms** (o rateio por cabeça do rebanho inteiro, umas 880 alocações). Nada perto do limite
+  de 6 minutos: a maior chamada é menos de 1% dele.
+- **O que mais caiu**: a abertura (o alerta de rateio desatualizado refazia a presença de todo o rebanho para cada um dos ~260 rateios:
+  `alerta.listar` de 5.474 para 1.731 ms, o `sistema.bootstrap` de 5.674 para 2.131), o painel de 60 meses (de 4.701 para 2.815) e a
+  série de 36 meses do patrimônio (de 3.203 para 1.958).
+- **O que não melhorou**: o rateio do rebanho inteiro, a baixa de parcela, a correção e o preço ficaram iguais, dentro do ruído; os
+  relatórios de mortalidade, reprodução, pastos e compras também. A **venda** mediu 1.089 ms antes e 1.587 depois dentro da sequência
+  dos comandos; medida sozinha (três vendas de 10 bois, duas rodadas alternadas), 1.087 a 1.687 ms antes e 913 a 1.272 depois. Ela lê
+  as mesmas abas nas duas árvores (conferido aba por aba, comando por comando) e não ganhou leitura; o perfil da venda dentro da
+  sequência mostra mais tempo na coleta de lixo e na decodificação das mesmas abas. Fica registrado (76.13), abaixo do orçamento.
+- O tempo da conta real é outro: a CPU do Apps Script e a rede da leitura das abas não se medem no Node — para isso, 76.7.
+
+### 76.5 A volumetria projetada e a decisão
+
+Medido nas duas bases sintéticas (76.2) e normalizado por **cabeça-ano** (as linhas de cada aba ÷ as cabeças médias de cada ano,
+somadas): a de 5 anos tem 3.372 cabeças-ano; a de 1 ano, 520. A projeção para um rebanho de **500 cabeças** multiplica o ritmo da base
+de 5 anos (a mais longa; a de 1 ano dá ritmos parecidos nas duas maiores abas: 15,2 e 8,6 linhas por cabeça-ano) por 500 e pelos
+anos:
+
+| Aba | Linhas na base de 5 anos | Por cabeça-ano | 500 cabeças: 1 ano | 5 anos | 10 anos | % do limiar (60 mil) em 10 anos | Estimativa do 06, seção 11 (linhas por ano) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ALOCACOES_FINANCEIRAS | 50.237 | 14,90 | 7.450 | 37.250 | 74.500 | 124% | 15.000 |
+| EVENTO_ANIMAIS | 27.774 | 8,24 | 4.120 | 20.600 | 41.200 | 69% | 10.000 |
+| PESAGENS | 11.817 | 3,50 | 1.750 | 8.750 | 17.500 | 29% | 3.000 |
+| SANIDADE | 10.792 | 3,20 | 1.600 | 8.000 | 16.000 | 27% | 4.000 |
+| REPRODUCAO | 3.605 | 1,07 | 535 | 2.675 | 5.350 | 9% | 600 |
+| OPERACOES | 2.288 | 0,68 | 340 | 1.700 | 3.400 | 6% | 2.000 |
+| AUDITORIA | 2.068 | 0,61 | 305 | 1.525 | 3.050 | 5% | 1.000 |
+| EVENTOS | 2.022 | 0,60 | 300 | 1.500 | 3.000 | 5% | 600 |
+| **Células da planilha** (todas as abas) | 1.304.905 | 387 | cerca de 0,2 milhão (2%) | 0,97 milhão (10%) | 1,94 milhão (19%) | — (limite: 10 milhões) | 4,7 milhões em 10 anos (47%) |
+
+As demais abas ficam abaixo de 2 mil linhas em 5 anos (ANIMAIS e IDENTIFICACOES, 1.636 cada, com o rebanho do marco zero; FINANCEIRO,
+500; PARCELAS, 394; RATEIOS, 262). A base de 1 ano mediu 227.477 células (2%).
+
+**Leitura.** A única aba que chega ao limiar no horizonte de 10 anos é ALOCACOES_FINANCEIRAS: passa de 80% (48 mil) em cerca de
+**6,4 anos** e de 60 mil em cerca de **8,1 anos**; EVENTO_ANIMAIS fica em 69% em 10 anos; as células, em 19% do limite. O ritmo da
+ALOCACOES vem quase todo do rateio por cabeça do rebanho inteiro (uma linha por animal a cada rateio: o sal de todo mês, na base); o
+dono que ratear mais lançamentos por cabeça (o diesel, os salários) cresce na mesma proporção — com dois rateios por cabeça por mês,
+perto de 13,5 mil linhas por ano (o planejamento estimou 15 mil) e o limiar em cerca de 4,5 anos. A estimativa do 06 é do lado alto em todas as abas (a de
+EVENTO_ANIMAIS, 2,4 vezes a medida), e mesmo ela fica em 47% das células em 10 anos.
+
+**E a aba cheia não para o sistema**: com 50 mil linhas em ALOCACOES_FINANCEIRAS e 28 mil em EVENTO_ANIMAIS (a base de 5 anos, 879
+cabeças), toda tela ficou abaixo de 3 s de CPU e todo comando abaixo de 3,1 s, com 2 leituras por consulta e 3 por comando (76.4).
+O limiar de 60 mil é um número de planejamento de desempenho, não um limite da planilha.
+
+**Decisão: não há arquivamento nesta fase.** No horizonte do MVP (os primeiros anos de uso), nenhuma aba passa de 62% do limiar
+(ALOCACOES_FINANCEIRAS em 5 anos), e as células ficam em 10% do limite. Um comando de arquivamento agora seria código sem uso e com
+risco: tirar fatos da fonte única muda a linha do tempo dos animais baixados, e toda consulta de histórico (a ficha, os relatórios de
+período, o custo por animal, a viagem no tempo) teria de ler o arquivo ou declarar o limite — uma decisão de desenho para quando
+houver necessidade medida. No lugar, entra o **alerta de volumetria** (76.6), que projeta pelo ritmo real da conta (não pela estimativa)
+e avisa a partir de 80% do limiar: no ritmo medido, com cerca de 1,6 ano de antecedência (12 mil linhas ÷ 7.450 por ano); no do
+planejamento, com cerca de 0,8 ano.
+
+### 76.6 O alerta de volumetria
+
+- `AuditService.volumetria(e)` (pura; a mesma conta da verificação de integridade e da medição na conta real): `e = {linhas: {aba:
+  linhas com chave}, grade: {aba: {linhas, colunas}} | null, limiar, marco_zero, hoje}` → `{limiar, aviso_pct, dias_de_uso, abas: [{tabela,
+  linhas, pct, situacao, por_ano, motivo_por_ano, anos_ate_limiar}] (da mais cheia; empate pelo nome), perto, celulas: {total, limite,
+  pct, situacao, motivo}}`. `situacao`: OK, PERTO (a partir de 80% — `VOLUME_AVISO_PCT` —, pela conta exata, n × 100 ≥ limite × 80,
+  nunca pelo percentual arredondado) ou ACIMA (a partir de 100%). O limiar é o parâmetro `arquivamento_limiar_linhas` (60.000; mínimo
+  1.000). As células somam a grade de **todas** as abas da planilha (célula vazia também conta; a aba do dono também), contra
+  `CELULAS_LIMITE` = 10 milhões (o número do planejamento, 06, seção 11). `por_ano` = linhas × 365 ÷ dias desde o marco zero; antes de
+  90 dias de uso (`VOLUME_DIAS_MIN`), sem marco zero ou com ele no futuro: `null` com `DADOS_INSUFICIENTES` (R-14: nada de ritmo
+  inventado). `anos_ate_limiar`: 0 quando já passou; `null` sem ritmo.
+- **A checagem VOLUMETRIA** (a 27ª da verificação de integridade, severidade ALERTA, nunca ERRO): um achado por aba PERTO ou ACIMA
+  ("A aba EVENTO_ANIMAIS tem 840 linhas e está com 84,0% do limiar de arquivamento (1.000 linhas). No ritmo de 970 linhas por ano,
+  chega ao limiar em cerca de 0,2 ano(s). Os comandos e as telas ficam mais lentos com a aba cheia: planeje o arquivamento dos fatos
+  antigos."; ACIMA: "… já passou do limiar … Cresce cerca de N linhas por ano.") e um para as células da planilha perto do limite.
+  Correção: "Planejar o arquivamento dos fatos antigos (06, seção 11) antes de a aba passar do limiar." A verificação semanal (gatilho)
+  e a sob demanda a executam.
+- O relatório da verificação leva `volumetria` (`resumoVolumetria_`: limiar, aviso, dias de uso, células, as cinco maiores abas e as
+  perto do limiar); o resumo guardado da última verificação (`INTEGRIDADE:<banco>`, nas propriedades do script) leva `{celulas_pct,
+  perto}`; e o estado da manutenção, `alertas_estado.volumetria = {verificado_em, perto, celulas_pct}` (ou `null` sem verificação).
+- A grade é lida **antes** dos cabeçalhos: pela Sheets API, `io.grade()` aproveita a leitura da estrutura que a porta acabou de
+  fazer, enquanto ela não gravou nada (`gradeLida`; depois de uma gravação, lê de novo, porque a gravação cresce a grade); e a leitura
+  da estrutura renova a guardada, que os cabeçalhos usam. A verificação continua com 3 leituras (76.8).
+
+### 76.7 A medição na conta real: `runPerformanceCheck`
+
+- **A nona função pública** (`Code.js`; a guarda do dono, o perfil de cota LONGA, `Api.executarNoEditor`), para o dono rodar pelo
+  `clasp run` (RUNBOOK, 5.4) ou no editor: `runPerformanceCheck()` mede a base de produção; `runPerformanceCheck('TESTE')`, a de
+  teste.
+- Pela mesma porta da tela (`Api.tratar`), só consultas — nada é gravado na planilha —, cada uma **duas vezes** (a primeira fria):
+  `ABERTURA` (o que a tela Início pede: `sistema.bootstrap` e `dashboard.obter` com `com_alertas`, o painel e os alertas numa ida),
+  `PAINEL_60_MESES` (o painel desde 59 meses antes do fim do período que a abertura devolveu, ou desde o marco zero, se for mais
+  recente; sem o fim do período, a medida vem com `motivo: DADOS_INSUFICIENTES` e a mensagem, nada inventado), `RELATORIO` (o de
+  pesagens, o mais pesado do catálogo na base de 5 anos) e `CONSULTA_PESADA` (o patrimônio com a série de 36 meses). De cada vez:
+  `ms` (o relógio da execução), `leituras` e `gravacoes` da Sheets API (pela porta Cota, `cota.contagem()`), `kb` da resposta, `ok` e o
+  código do erro. No fim, a volumetria da planilha pela mesma conta da verificação (76.6): a grade (sem leitura a mais) e a
+  configuração (1 leitura).
+- **A cota**: 2 leituras por consulta, 22 no total; pausa de 5 s entre as medições e a espera da janela de 1 minuto antes de cada uma
+  (`cota.esperaPara`). Sem tempo para a próxima medição antes do limite de execução (`LIMITE_MS`), guarda o cursor
+  (`DESEMPENHO_CURSOR`, nas propriedades do script) e devolve `{completo: false, pausa: 'TEMPO', mensagem, proxima, execucoes, medidas}`;
+  a execução seguinte continua de onde parou. O fim do período e o marco zero que a abertura devolveu ficam só no cursor.
+- **Sem dado sensível**: o relatório leva só rotas, números e nomes de aba do sistema (nenhum ID, nome, brinco ou e-mail;
+  `semSensiveis_`). Ele volta no JSON do `clasp run` e fica na pasta Testes do Drive (`ERP Pecuário — desempenho <instante>.json`,
+  `erp_tipo: DESEMPENHO`); o cursor é limpo no fim.
+
+### 76.8 A cota
+
+`tests/cota.orcamento.test.js`, com folga zero: 19 consultas medidas na base sintética que ainda não tinham orçamento (`animal.ficha`,
+`animal.resolver`, `evento.obter`, `inventario.posicao`, `inventario.elegiveis`, `peso.desempenho`, `reproducao.matrizes`,
+`reproducao.indicadores`, `financeiro.lancamento`, `financeiro.periodos`, `financeiro.resultado` do mês e do ano, `financeiro.conciliacao`,
+`financeiro.custosAnimal` dos animais e dos pastos, `financeiro.patrimonio` com a série de 12 e de 36 meses, `financeiro.fluxoCaixa` de 60
+meses e `auditoria.listar`), cada uma com 2 leituras (a estrutura e o lote: cada aba uma vez, a série mensal pela reprodução em memória,
+nunca uma leitura por mês) e nenhuma gravação; e `sistema.integridade` com 3 (a grade no lugar da estrutura, os cabeçalhos e o lote).
+Na base de 5 anos, toda consulta de tela custa 2 leituras e 0 gravações, e todo comando 3 leituras e 4 gravações (a baixa de parcela e
+o preço, 5).
+
+### 76.9 Testes
+
+- `tests/desempenho.indices.test.js` (novo, 4 testes), escrito **antes** dos consertos: no código de antes, 3 falham (os caminhos — a
+  leitura de abas novas e a linha anexada fora das abas da vigência não refazem os índices das outras; a fonte monta todas as linhas
+  uma vez; a presença em várias datas agrupa as linhas uma vez por leitor) e o quarto passa (o oráculo: depois de cada mudança, as
+  respostas do repositório são as de um repositório novo com as mesmas linhas); no código final, os 4 passam.
+- `tests/volumetria.test.js` (novo, 6 testes): a volumetria pura (PERTO pela conta exata a partir de 80%, ACIMA a partir de 100%, o
+  ritmo por ano, os anos até o limiar, `DADOS_INSUFICIENTES` antes de 90 dias); a checagem VOLUMETRIA na verificação de integridade (OK
+  na base pequena; com o limiar baixado, a aba perto e a acima viram alerta com o ritmo; o resumo guardado e o estado da manutenção);
+  a grade sem leitura a mais (a da estrutura já lida, se a porta não gravou; senão, lida de novo); o `runPerformanceCheck` (as quatro
+  medidas, duas vezes cada, 2 leituras por consulta, 0 gravações, a volumetria, nenhum dado sensível, a base intacta) e a pausa com o
+  cursor (`completo: false`, a chamada seguinte continua de onde parou); e a base sintética determinística (a mesma semente dá as
+  mesmas abas, byte a byte) com o medidor (2 leituras por consulta, 3 por comando).
+- `tests/cota.orcamento.test.js`: as 20 entradas novas com folga zero (76.8).
+- **A identidade dos números** (fora do `npm test`, pelo tamanho da base): as 40 consultas de tela e as 34 abas depois dos 14
+  comandos, byte a byte, no código de antes e no de depois, nas bases de 1 e de 5 anos; e a abertura com os alertas antes e depois
+  dos comandos, na de 5 anos. Dentro do `npm test`, o oráculo do repositório (acima) e, no teste aleatório, o da presença agrupada
+  (76.10).
+
+### 76.10 Teste aleatório
+
+- `oraculoVolumetria` (depois de todo passo; a verificação de integridade já roda no oráculo global): a volumetria da verificação por
+  conta independente — as cinco maiores abas pelas linhas com chave lidas da planilha falsa (empate pelo nome), o percentual do
+  limiar, as células = a grade da planilha (a de antes ou a de depois da verificação), OK e sem achado VOLUMETRIA na base pequena, os
+  dias desde o marco zero e o ritmo por ano (ou `null` com `DADOS_INSUFICIENTES` antes de 90 dias).
+- `oraculoPresencaAgrupada` (depois de todo passo que gravou e no primeiro): a presença pela série — um leitor só, muitas datas: os
+  fins de mês do marco zero até hoje, a véspera do marco zero e as datas do lançamento do passo — = a regra de cada data feita no
+  oráculo sem o agrupamento do sistema (as linhas de cada animal na ordem em que vieram e `Timeline.situacaoEm`) = um leitor novo por
+  data; a lista de todas as linhas da fonte é a mesma nas chamadas seguintes, com um agrupamento só guardado no leitor.
+- **Os oráculos mordem** (mutações numa cópia do código, nunca no repositório): o agrupamento montado só com as linhas até a primeira
+  data pedida (quebra só a série) → `PRESENCA:REGRA` (semente 14559900, passo 9; na ordem normal dos oráculos, o do relatório de
+  desempenho × `peso.desempenho` pegou antes, no mesmo passo); a fonte refazendo todas as linhas a cada chamada → `PRESENCA:FONTE`
+  (passo 0); o ritmo por ano com 366 dias → `VOLUMETRIA:RITMO` (passo 0); o agrupamento perdendo a última linha dos animais com mais de duas →
+  `INVENTARIO` (passo 10).
+- **Leva final, no código e nos oráculos finais: 100 sementes novas (14550000 a 14550099) × 100 passos, 6.416 comandos aceitos e 2.883
+  recusados, 0 falhas**; a volumetria da verificação conferida 9.138 vezes e a presença agrupada em 78.340 datas (com os oráculos
+  anteriores, também os dos alertas consolidados da E5.4: a lista conferida 6.083 vezes, o painel com os alertas = `alerta.listar`
+  1.558).
+
+### 76.11 Decisões
+
+- **Arquivamento: não agora** (76.5). O alerta de volumetria (76.6) avisa com tempo; o comando de arquivamento auditado e reversível
+  (06, seção 11: os fatos independentes — pesagens, sanidade, alocações — de animais baixados há anos numa planilha de arquivo) fica
+  para quando o alerta disser que uma aba se aproxima do limiar.
+- **A base sintética passa das 500 cabeças** (879 no fim, 6,7 anos de um rebanho de 500): as medidas e a projeção ficam do lado
+  conservador; a projeção normaliza por cabeça-ano.
+- **A nona função pública** (`runPerformanceCheck`) em vez de um parâmetro no `runDiagnostics`: a medição pausa e continua pelo cursor
+  (como o `runAcceptanceTests`) e não pode misturar-se ao diagnóstico de uma execução só.
+- **A grade sem leitura a mais**: a volumetria aproveita a estrutura que a porta acabou de ler, só enquanto ela não gravou (o
+  desenho de antes dizia que a grade nunca vinha da memória: continua valendo para gravar).
+- **O que sobra no perfil não foi otimizado** (a valoração mensal do patrimônio): está abaixo do orçamento, e cortar ali pediria uma
+  segunda forma de calcular o peso e a categoria do dia, contra a fonte única.
+- **A abertura medida é a da E5.4**: a etapa dos alertas, que corria ao mesmo tempo, passou o Início para `sistema.bootstrap` e
+  `dashboard.obter` com `com_alertas` (o painel e os alertas numa ida); a `ABERTURA` do `runPerformanceCheck`, a lista do medidor e o
+  teste seguem o que a tela pede agora (eram as três consultas da tela Início).
+
+### 76.12 Testes com a expectativa mudada de propósito
+
+- `tests/static.test.js` e `tests/harness.test.js`: a lista das funções públicas ganhou `runPerformanceCheck`.
+- `tests/integrity.fase2.test.js`: 27 checagens (a VOLUMETRIA). `tests/integrity.test.js`: o relatório da verificação tem a chave
+  `volumetria`, com `aviso_pct`, `celulas`, `dias_de_uso`, `limiar`, `maiores` e `perto`.
+- `tests/maintenance.test.js`: o resumo guardado da verificação tem `volumetria`, e `alertas_estado` ganhou `volumetria`.
+- `tests/cota.orcamento.test.js`: as 20 entradas novas (76.8).
+
+### 76.13 Pendências
+
+- **O alerta de volumetria no Início**: a aba perto do limiar aparece na verificação de integridade (Configurações › Sistema) e no
+  estado da manutenção (`alertas_estado.volumetria`), mas ainda não na lista consolidada de `alerta.listar` (o catálogo de alertas é da
+  etapa E5.4, que corria ao mesmo tempo; os dados já estão no estado que ela lê).
+- **A medição na conta real** depende do dono rodar `runPerformanceCheck` (RUNBOOK, 5.4) e devolver o JSON em
+  `docs/implantacao/resultados`: o tempo de rede da Sheets API e a CPU do Apps Script não se medem em Node.
+- **O comando de arquivamento** (76.11), quando o alerta disparar.
+- **A venda dentro da sequência de comandos** mediu mais CPU depois (1.089 → 1.587 ms; 76.4) sem ler aba a mais e sem ficar mais lenta
+  medida sozinha; fica abaixo do orçamento, e a medição na conta real dirá se aparece lá.
+- **O que sobra no perfil** (a valoração mensal do patrimônio, 76.3) não foi otimizado (76.11).
+
+### 76.14 Números
+
+«NUMEROS»
+
 ## 77. Fase 5, E5.4: os alertas consolidados — `AlertService` (novo), `InventoryService` (`alerta_` com a data de referência, `diaDo_`, `menor_`; o "não avaliado" SANITARIO_VENCIDO sem o marco zero), `Caixa` (`data_referencia` dos títulos), `Maintenance` (`alertas_estado.ciencia`, `cienciaDeAlerta`, `CHAVE_CIENCIA`), `Api` (`alerta.listar` pelo `AlertService`, `alerta.ciencia`, `dashboard.obter` com `com_alertas`, o `sistema.bootstrap` pela mesma consulta), `TestRunner` (a ciência na limpeza das bases de teste), `Dashboard` (a faixa Pendências), `JavaScript` (`Store.definirAlertas`, o contador do menu), `Animals` (o filtro `ids`), `Styles`; `tests/alertas.consolidados.test.js` (novo), `tests/ui/alertas.test.js` (novo), `tests/apoio-fuzz.js` (`oraculoAlertasConsolidados`), `tests/cota.orcamento.test.js` e os testes com a expectativa mudada de propósito (77.11)
 
 ### 77.1 O que entrou
@@ -8248,3 +8579,7 @@ do estado, como em `alerta.listar`); o painel com os alertas é conferido igual 
   tempo, gravava `InventoryService` e `Timeline` pela metade; na segunda, com os arquivos inteiros, 854 aceitos, 329 recusados, 0
   falhas). A lista consolidada conferida 3.820 vezes; o sanitário × `sanidade.agenda` 3.461; o sem pesagem 3.398; o painel com os
   alertas = `alerta.listar` 990; o pasto acima × `pasto.listar` 59 (raro: pede a área e a lotação acima no mesmo sorteio).
+- Executado nesta etapa, com o código final: `npm test` **1.279 testes, 1.279 aprovados, 0 falhas** (1.916,6 s, com a etapa de
+  desempenho rodando o teste aleatório ao mesmo tempo). `npm run ui:check`: estática verde (página inicial montada com 393 KB de 450
+  KB; o Início não é módulo sob demanda; o maior sob demanda, Financial, 89 KB de 150 KB) e **301 testes de navegador, 301
+  aprovados, 0 falhas** (672,9 s), os 5 de `tests/ui/alertas.test.js` entre eles.

@@ -3765,6 +3765,41 @@ nova (`relatorio.obter` serve os 17).
   estática verde (página inicial montada com 389 KB de 450 KB; Reports 18 KB de 150 KB) e **296 testes de navegador, 296 aprovados,
   0 falhas** (660,9 s).
 
+## 09/12/2026 — Fase 5, E5.5 (primeira parte): desempenho, volumetria e a medição na conta real
+
+Detalhe em `docs/CONTRATOS.md`, seção 76. Sem commit nem push; sem mudança em `docs/fase-0/`; nenhum escopo OAuth novo; nenhuma rota
+nova; nenhum número mudou.
+
+- **Uma base grande de verdade**: `tests/apoio-volume.js` monta, pela `api()` e com semente fixa, cinco anos de uso de um rebanho de
+  500 cabeças (manejo de curral, sanidade, reprodução, compras, vendas, o financeiro com rateios e o fechamento mensal): 2.255
+  comandos, 879 cabeças no fim, 50 mil linhas de alocação e 28 mil de movimentação de animais. `npm run desempenho:medir` mede a CPU, as
+  leituras e as gravações de 41 consultas de tela e de um comando de cada tipo, também numa outra árvore do código (o "antes").
+- **Os gargalos consertados, sem mudar número** (com índices e memória dentro da execução): o repositório não joga mais fora toda a
+  memória a cada linha anexada nem a cada aba lida no meio do comando; a presença em várias datas (a série do painel e do patrimônio,
+  o alerta de rateio desatualizado, que refazia a presença do rebanho inteiro para cada rateio) agrupa as linhas por animal uma vez;
+  a decodificação das células não refaz conta nem cópia. Na base de 5 anos, a maior consulta de tela caiu de 7,2 s para 2,9 s de CPU
+  no Node (a abertura com os alertas; o `sistema.bootstrap`, de 5,7 s para 2,1 s; o painel de 60 meses, de 4,7 s para 2,8 s) e o maior
+  comando, de 3,5 s para 3,0 s; leituras e gravações iguais (2 por consulta; 3 e 4 por comando). As 40 consultas, a abertura com os
+  alertas e as 34 abas, depois de 14 comandos, iguais byte a byte no código de antes e no de depois.
+- **Volumetria e a decisão**: projetada por cabeça-ano para 500 cabeças, só ALOCACOES_FINANCEIRAS chega ao limiar de 60 mil linhas
+  em 10 anos (80% em cerca de 6,4 anos, o limiar em cerca de 8,1); EVENTO_ANIMAIS fica em 69%; as células, em 19% do limite de 10
+  milhões. **Sem arquivamento nesta fase**; entra o **alerta de volumetria**: a checagem VOLUMETRIA (a 27ª da verificação de
+  integridade, alerta a partir de 80% do limiar, com o ritmo da conta e os anos até o limiar; também para as células), no relatório da
+  verificação, no resumo guardado e em `alertas_estado.volumetria`.
+- **A medição na conta real**: `runPerformanceCheck` (a nona função pública, pelo `clasp run` da opção B; RUNBOOK, 5.4) mede a
+  abertura, o painel de 60 meses, o relatório de pesagens e o patrimônio com a série de 36 meses, duas vezes cada, com o tempo, as
+  leituras e as gravações, mais a volumetria; só consultas, umas 22 leituras, pausas de 5 s, `completo: false` com o cursor perto do
+  limite de tempo, nenhum dado sensível no relatório (que fica na pasta Testes do Drive).
+- **Cota**: 20 entradas novas, com folga zero, em `tests/cota.orcamento.test.js`.
+- **Testes**: `tests/desempenho.indices.test.js` (novo, 4; escrito antes dos consertos: 3 falham no código de antes),
+  `tests/volumetria.test.js` (novo, 6); no teste aleatório, `oraculoVolumetria` e `oraculoPresencaAgrupada` (conferidos por mutação).
+  Leva final: **100 sementes novas (14550000 a 14550099) × 100 passos, 6.416 comandos aceitos e 2.883 recusados, 0 falhas**; a
+  volumetria conferida 9.138 vezes e a presença agrupada em 78.340 datas.
+- **Testes com a expectativa mudada de propósito** (CONTRATOS, 76.12): `tests/static.test.js` e `tests/harness.test.js` (a função
+  pública nova), `tests/integrity.fase2.test.js` (27 checagens), `tests/integrity.test.js` (a chave `volumetria` no relatório),
+  `tests/maintenance.test.js` (`volumetria` no resumo e em `alertas_estado`).
+- «NUMEROS»
+
 ## 09/12/2026 — Fase 5, E5.4: os alertas consolidados
 
 - **O que mudou**: `alerta.listar` devolve a lista única dos alertas de todos os módulos (cadastro, sanidade, reprodução, peso, pastos,
@@ -3801,3 +3836,6 @@ nova (`relatorio.obter` serve os 17).
   `tests/ui/fase4.fechamento.test.js` (o "não avaliado" do saldo agora também no Início, com o "Já vi"), `tests/ui/interface.test.js`
   (o contador no item Início do menu e da barra, três expectativas) e `tests/ui/painel.test.js` (o "Atualizar" é uma ida só, uma
   falha de rede em vez de duas).
+- Executado nesta etapa, com o código final: `npm test` **1.279 testes, 1.279 aprovados, 0 falhas** (1.916,6 s). `npm run ui:check`:
+  estática verde (página inicial montada com 393 KB de 450 KB; Financial, o maior sob demanda, 89 KB de 150 KB) e **301 testes de
+  navegador, 301 aprovados, 0 falhas** (672,9 s).
