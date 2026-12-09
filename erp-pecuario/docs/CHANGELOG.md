@@ -3798,7 +3798,9 @@ nova; nenhum número mudou.
 - **Testes com a expectativa mudada de propósito** (CONTRATOS, 76.12): `tests/static.test.js` e `tests/harness.test.js` (a função
   pública nova), `tests/integrity.fase2.test.js` (27 checagens), `tests/integrity.test.js` (a chave `volumetria` no relatório),
   `tests/maintenance.test.js` (`volumetria` no resumo e em `alertas_estado`).
-- «NUMEROS»
+- Executado nesta etapa, com o código final: `npm test` **1.279 testes, 1.279 aprovados, 0 falhas** (1.220,0 s). `npm run ui:check`:
+  estática verde (página inicial montada com 393 KB de 450 KB; Financeiro, a maior sob demanda, 89 KB de 150 KB) e **301 testes de
+  navegador, 301 aprovados, 0 falhas** (640,4 s).
 
 ## 09/12/2026 — Fase 5, E5.4: os alertas consolidados
 

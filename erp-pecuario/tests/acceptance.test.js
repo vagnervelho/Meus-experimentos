@@ -7,7 +7,9 @@
  * seção 4.7, e a aplicação única —, ESTOQUE — o exemplo de 03a, seção 4.7 — e REPRODUCAO — RN-060, 061, 064 e 066 e os
  * desfechos da estação), os da Fase 4 (CT-03 inteiro, CT-13 com os 1.000 sorteios, CT-15, CT-19 e os casos de 09, seção 4.1:
  * FINANCEIRO — RN-081 a RN-083 e o 082 — e PATRIMONIO — 085 a 087), o da Fase 5 (CT-16 nível 2: o XLSX e o PDF do Inventário
- * atual no Drive, na pasta Exportações, conferidos contra relatorio.obter, a temporária na lixeira; E5.3), CT-10, CT-11, CT-12 com a reconciliação, CT-20 e o ensaio de
+ * atual no Drive, na pasta Exportações, conferidos contra relatorio.obter, a temporária na lixeira; E5.3; na aceitação da Fase 5,
+ * também o TEXTO do PDF lido de volta pelo LeitorPdf) e o INDICADORES da aceitação da Fase 5 (R-14: null com o motivo antes do
+ * marco zero, sem preço, abaixo do mínimo de pesagens, sem o saldo inicial do caixa e com o filtro que não se aplica), CT-10, CT-11, CT-12 com a reconciliação, CT-20 e o ensaio de
  * restauração, com a nota do "cenário que usa peça de fase posterior" (passos NAO_SE_APLICA). O lock disputado, que uma execução real não consegue provocar sozinha, entra por `injetar`. Também: a
  * base real não muda, o teste é retomável, falha de cenário aparece no relatório (e uma conta errada do servidor faz o
  * cenário falhar), a base de demonstração (só por comandos, sem recusa; desde a Fase 4, com o ano financeiro e a conciliação em
@@ -21,7 +23,7 @@ const S = require('./apoio-sistema');
 const FIXTURE = require('./fixtures/coercao.json');
 
 const { js, USUARIO } = S;
-const CENARIOS = ['PREPARO', 'CT-09', 'CT-01', 'CT-02', 'CT-03', 'CT-04', 'CT-05', 'CT-06', 'SANIDADE', 'ESTOQUE', 'REPRODUCAO', 'CT-07', 'CT-08', 'CT-13', 'CT-14', 'CT-17', 'CT-18', 'CT-15', 'CT-19', 'FINANCEIRO', 'PATRIMONIO', 'CT-16', 'CT-10', 'CT-12', 'RESTAURACAO', 'CT-20', 'CT-11', 'ISOLAMENTO'];
+const CENARIOS = ['PREPARO', 'CT-09', 'CT-01', 'CT-02', 'CT-03', 'CT-04', 'CT-05', 'CT-06', 'SANIDADE', 'ESTOQUE', 'REPRODUCAO', 'CT-07', 'CT-08', 'CT-13', 'CT-14', 'CT-17', 'CT-18', 'CT-15', 'CT-19', 'FINANCEIRO', 'PATRIMONIO', 'CT-16', 'INDICADORES', 'CT-10', 'CT-12', 'RESTAURACAO', 'CT-20', 'CT-11', 'ISOLAMENTO'];
 /**
  * Passos que ainda não rodam (só na conta do dono ou prova sobre o fake), com a situação esperada. O CT-09 roda inteiro desde a
  * venda e o CT-12 com a reconciliação (Fase 2); o CT-03 inteiro desde a Fase 4 (o resultado gerencial do mês da compra). O
@@ -103,7 +105,15 @@ test('aceitação das Fases 1 a 5 no fake: todos os cenários passam; só ficam 
   assert.ok(rel.limpeza.backups >= 3 && rel.limpeza.bancos === 1, JSON.stringify(rel.limpeza));
   // CT-16 nível 2 (E5.3): os dois arquivos conferidos e a temporária do XLSX foram para a lixeira; a pasta Exportações fica vazia.
   const ct16 = rel.cenarios.find((c) => c.id === 'CT-16');
-  assert.deepEqual(ct16.passos.map((x) => x.passo), ['massa', '1', '2', '3', '4', 'fim']);
+  assert.deepEqual(ct16.passos.map((x) => x.passo), ['massa', '1', '2', '3', '4', '5', 'fim']);
+  assert.match(ct16.passos.find((x) => x.passo === '5').detalhe, /^1 página\(s\); \d+ trechos conferidos na ordem$/, 'o texto do PDF lido de volta (LeitorPdf) conferido com relatorio.obter');
+  // Aceitação da Fase 5: os indicadores sem dado ficam null com o motivo, passo a passo.
+  const ind = rel.cenarios.find((c) => c.id === 'INDICADORES');
+  assert.deepEqual(ind.passos.map((x) => [x.passo, x.situacao]), [['massa', 'PASSOU'], ['antes', 'PASSOU'], ['preco', 'PASSOU'], ['minimo', 'PASSOU'], ['saldo', 'PASSOU'], ['filtro', 'PASSOU'], ['fim', 'PASSOU']]);
+  assert.match(ind.passos.find((x) => x.passo === 'antes').detalhe, /^16 itens e [34] meses null com o motivo/);
+  assert.match(ind.passos.find((x) => x.passo === 'preco').detalhe, /0 de 6 cabeças valoradas/);
+  assert.match(ind.passos.find((x) => x.passo === 'minimo').detalhe, /Só 3 pesagens no mês \(mínimo 5\)\./);
+  assert.match(ind.passos.find((x) => x.passo === 'filtro').detalhe, /O filtro pasto não vale para o relatório Fluxo financeiro e ficou de fora\. O filtro sexo não vale/);
   assert.match(ct16.passos.find((x) => x.passo === '2').detalhe, /^relatorio-01-inventario-\d{4}-\d{2}-\d{2}-\d{4}\.xlsx \(\d+ bytes\) em ERP Pecuário\/Exportações; 5 linhas e 3 totais conferidos; temporária na lixeira$/);
   assert.match(ct16.passos.find((x) => x.passo === '4').detalhe, /842 × 595 pt/);
   const exportacoes = js(s.gas.exec(() => s.G.FileService.porta().listar('exportacoes', {})));

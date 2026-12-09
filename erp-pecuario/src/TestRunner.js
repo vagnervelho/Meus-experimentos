@@ -491,6 +491,52 @@ var TestRunner = (function () {
       colunas: obtido.colunas, linhas: obtido.linhas, totais: obtido.totais,
     };
   }
+  /**
+   * O texto que o PDF exportado deve ter, na ordem em que o documento o desenha (ReportExport.html; CONTRATOS, seção 74): o título,
+   * o cabeçalho ("Filtros: ...", "Dados de ..." e os avisos), os rótulos das colunas, cada célula de cada linha como a tela a mostra
+   * (vazio = "—"), "Totais" com o rótulo, o valor e a nota de cada total (o motivo do vazio, "estimado"), os subtotais e a legenda
+   * das células vazias. obtido: relatorio.obter com todas as linhas numa página; exportado: o relatório que a exportação devolveu.
+   */
+  function sequenciaPdf(obtido, exportado) {
+    var motivo = function (c) { return (obtido.motivos && obtido.motivos[c]) || ReportCatalog.MOTIVOS[c] || c; };
+    var tx = ReportExport.textoPdf;
+    var seq = [obtido.titulo].concat(esperadoDoRelatorio_(obtido, exportado).cabecalho, obtido.colunas.map(function (c) { return c.rotulo; }));
+    obtido.linhas.forEach(function (l) { obtido.colunas.forEach(function (c) { seq.push(tx(c, l.valores[c.id])); }); });
+    seq.push('Totais');
+    obtido.totais.forEach(function (t) {
+      seq.push(t.rotulo, tx(t, t.valor));
+      if (t.valor === null) seq.push('(' + motivo(t.motivo) + ')');
+      else if (t.estimado) seq.push('estimado');
+    });
+    var sub = obtido.subtotais;
+    if (sub && sub.grupos.length) {
+      seq.push('Subtotais por ' + sub.rotulo.toLowerCase(), sub.rotulo);
+      obtido.totais.forEach(function (t) { seq.push(t.rotulo); });
+      sub.grupos.forEach(function (g) {
+        seq.push(g.valor === null || g.valor === undefined ? '(sem ' + sub.rotulo.toLowerCase() + ')' : String(g.valor));
+        obtido.totais.forEach(function (t, j) { seq.push(tx(t, g.totais[j].valor)); });
+      });
+    }
+    var legenda = [];
+    obtido.colunas.forEach(function (c) {
+      var vistos = [];
+      obtido.linhas.forEach(function (l) {
+        var m = l.motivos && l.motivos[c.id];
+        if (m && vistos.indexOf(m) < 0) { vistos.push(m); legenda.push(c.rotulo, motivo(m)); }
+      });
+    });
+    if (legenda.length) seq = seq.concat(['Células vazias', 'Coluna', 'Por quê'], legenda);
+    return seq;
+  }
+  /** O PDF lido (FileService.lerPdf) tem o texto do relatório na ordem? → [divergência] (vazio: confere). */
+  function divergenciasPdf(lido, obtido, exportado) {
+    var seq = sequenciaPdf(obtido, exportado);
+    var falta = LeitorPdf.faltaNaOrdem(lido.texto, seq);
+    var out = [];
+    if (falta) out.push('o PDF não tem ' + curto_(falta.esperado, 60) + ' (o ' + (falta.indice + 1) + 'º de ' + seq.length + ' trechos)' + (falta.depois_de !== null ? ' depois de ' + curto_(falta.depois_de, 40) : ''));
+    if (lido.sem_fonte || lido.sem_mapa) out.push(lido.sem_fonte + ' trecho(s) numa fonte sem mapa e ' + lido.sem_mapa + ' código(s) fora do mapa ToUnicode');
+    return out;
+  }
   /** O arquivo exportado está no Drive, fora da lixeira, em ERP Pecuário/Exportações, com o nome, o tipo e as marcas do app. */
   function conferirNaPasta_(files, a, formato, mime, relatorio) {
     var f = files.obter(a.id);
@@ -1875,7 +1921,7 @@ var TestRunner = (function () {
       },
     },
     {
-      id: 'CT-16', titulo: 'Exportação XLSX e PDF (nível 2; 09, CT-16 e SP-07): o Inventário atual do pasto do cenário vira arquivo na pasta ERP Pecuário/Exportações do Drive, com as linhas, as colunas e os totais de relatorio.obter; "0012" segue texto; "=SOMA(A1)" sai neutralizado no arquivo e intacto no banco; a planilha temporária vai para a lixeira; o PDF em paisagem',
+      id: 'CT-16', titulo: 'Exportação XLSX e PDF (nível 2; 09, CT-16 e SP-07): o Inventário atual do pasto do cenário vira arquivo na pasta ERP Pecuário/Exportações do Drive, com as linhas, as colunas e os totais de relatorio.obter; "0012" segue texto; "=SOMA(A1)" sai neutralizado no arquivo e intacto no banco; a planilha temporária vai para a lixeira; o PDF em paisagem e com o texto do relatório, lido de volta',
       executar: function (t) {
         var files = FileService.porta();
         var P = t.pastos('CT-16', ['Pasto']).Pasto;
@@ -1883,6 +1929,7 @@ var TestRunner = (function () {
         var obtido = null;
         var v0 = null;
         var pdf = null;
+        var pdfExportado = null;
         t.passo('massa', 'Cinco animais no pasto do cenário (D0+55): a fêmea "=SOMA(A1)" de brinco "0012", "+55 Mimosa", "@Touro" e "-5" (número escrito: não se neutraliza); em D0+60, dois pesos de balança e, em D0+61, um por estimativa; dois sem peso', function () {
           var ent = t.cmd('evento.registrar', outra_(t.dia(55), [
             bicho_(t, { brinco: '0012', nome: '=SOMA(A1)', pasto_destino_id: P, data_nascimento: t.dia(-800) }),
@@ -1928,6 +1975,7 @@ var TestRunner = (function () {
             conferirNaPasta_(files, a, 'PDF', 'application/pdf', 'inventario');
             igual_([d.temporaria, d.relatorio.n_linhas], [null, obtido.n_linhas], 'sem temporária; as linhas');
             pdf = files.lerPdf(a.id);
+            pdfExportado = d.relatorio;
             verificar_(pdf.versao !== null, 'o arquivo não começa com %PDF');
             igual_(pdf.tamanho, a.tamanho_bytes, 'o tamanho do PDF lido de volta');
             return a.nome + ' (' + a.tamanho_bytes + ' bytes, PDF ' + pdf.versao + ') em ' + a.pasta;
@@ -1945,11 +1993,114 @@ var TestRunner = (function () {
             return pdf.caixas.length + ' caixa(s) de página; a primeira com ' + pdf.caixas[0].largura + ' × ' + pdf.caixas[0].altura + ' pt';
           });
         }
+        var conteudo = 'O conteúdo do PDF (o texto lido de volta: o inflate das páginas e o mapa ToUnicode das fontes, LeitorPdf): o título, os filtros, "Dados de", as colunas, as 5 linhas como a tela as mostra ("=SOMA(A1)" e "0012" como estão no banco) e os totais de relatorio.obter, na ordem';
+        if (!pdf.legivel) {
+          t.pendente('5', conteudo, 'O texto do PDF não se lê (' + (pdf.problemas.length ? pdf.problemas.slice(0, 2).join('; ') : pdf.sem_fonte + ' trecho(s) numa fonte sem mapa ToUnicode') + '): abra um PDF exportado pela tela e confira as linhas com a prévia.');
+        } else {
+          t.passo('5', conteudo, function () {
+            var div = divergenciasPdf(pdf, obtido, pdfExportado);
+            verificar_(!div.length, 'o PDF diverge de relatorio.obter: ' + div.join('; '));
+            return pdf.paginas.length + ' página(s); ' + sequenciaPdf(obtido, pdfExportado).length + ' trechos conferidos na ordem';
+          });
+        }
         t.passo('fim', 'O banco intacto: a exportação não grava na planilha-banco (a versão dos dados não muda) e "=SOMA(A1)" segue como foi digitado; a integridade sem erro', function () {
           igual_(t.versao(), v0, 'a versão dos dados depois das duas exportações');
           igual_(t.tabela('ANIMAIS').filter(function (x) { return x.brinco === '0012'; }).map(function (x) { return x.nome; }), ['=SOMA(A1)'], 'o nome no banco');
           return t.integra('CT-16');
         });
+      },
+    },
+    {
+      id: 'INDICADORES', titulo: 'Indicadores sem dado (R-14; 07, seção 8; 08, seções 11 e 13): null com o motivo, nunca zero inventado — o período antes do marco zero (ANTERIOR_AO_MARCO_ZERO), o animal sem preço de referência (SEM_VALOR_DE_REFERENCIA), o mês com menos pesagens que o mínimo (DADOS_INSUFICIENTES com n e o mínimo), o fluxo sem o saldo inicial do caixa (SEM_SALDO_INICIAL; o alerta de saldo projetado "não avaliado") e o filtro que não se aplica (FILTRO_NAO_APLICAVEL); nos fluxos, zero é informação',
+      executar: function (t) {
+        var P = t.pastos('INDICADORES', ['Pasto']).Pasto;
+        var d0 = t.estado.d0;
+        var ids = null;
+        var painel = function (dados, rot) { return t.ok(t.api('dashboard.obter', dados), 'dashboard.obter ' + rot); };
+        var rel = function (id, filtros, rot) { return t.ok(t.api('relatorio.obter', { id: id, filtros: filtros, pagina: 1, tamanho: 1000 }), 'relatorio.obter ' + (rot || id)); };
+        var totais = function (r) { var o = {}; r.totais.forEach(function (x) { o[x.id] = x.valor === null ? x.motivo : x.valor; }); return o; };
+        var itens = function (d, nomes) { var o = {}; nomes.forEach(function (k) { o[k] = d.itens[k].valor === null ? d.itens[k].motivo : d.itens[k].valor; }); return o; };
+        var avisos = function (r) { return r.avisos.map(function (a) { return a.codigo; }); };
+        t.passo('massa', 'Seis animais no pasto do cenário em D0+3 (quatro fêmeas e dois machos, sem peso na entrada e sem preço de referência); em D0+40, só três pesados (menos que o mínimo de pesagens do mês)', function () {
+          var ent = t.cmd('evento.registrar', outra_(t.dia(3), [1, 2, 3, 4, 5, 6].map(function (i) {
+            return bicho_(t, { brinco: String(9300 + i), sexo: i <= 4 ? 'F' : 'M', pasto_destino_id: P, data_nascimento: t.dia(-700), data_nascimento_confianca: 'ESTIMADA' });
+          })), 'ind-massa').animais;
+          ids = mapa_(ent, 'brinco', 'animal_id');
+          t.cmd('evento.registrar', pesagem_(t.dia(40), [{ animal_id: ids['9301'], peso: 300 }, { animal_id: ids['9302'], peso: 302 }, { animal_id: ids['9305'], peso: 310 }]), 'ind-pesagem');
+          return '6 animais (' + Object.keys(ids).join(', ') + '); 3 pesagens em ' + t.dia(40);
+        });
+        t.passo('antes', 'Df antes do marco zero: o painel inteiro null com ANTERIOR_AO_MARCO_ZERO (os 16 itens, as séries mês a mês) e a mensagem; o Inventário atual na véspera e as Movimentações do trimestre anterior sem linhas, com os totais null com o motivo e o aviso — nenhum zero', function () {
+          var d = painel({ data_inicio: Utils.somaDias(d0, -90), data_fim: Utils.somaDias(d0, -1) }, 'antes do marco zero');
+          igual_([d.motivo, d.periodo.motivo], ['ANTERIOR_AO_MARCO_ZERO', 'ANTERIOR_AO_MARCO_ZERO'], 'o motivo do painel e do período');
+          verificar_(/antes do marco zero/.test(d.mensagem || ''), 'a mensagem do painel: ' + d.mensagem);
+          var errados = Object.keys(d.itens).filter(function (k) { return d.itens[k].valor !== null || d.itens[k].motivo !== 'ANTERIOR_AO_MARCO_ZERO'; });
+          igual_(errados, [], 'os itens que não ficaram null com ANTERIOR_AO_MARCO_ZERO');
+          ['rebanho', 'peso', 'valor_estimado'].forEach(function (g) {
+            var ruins = d.series[g].pontos.filter(function (x) { return x.valor !== null || x.motivo !== 'ANTERIOR_AO_MARCO_ZERO'; });
+            igual_(ruins.length, 0, 'os pontos da série ' + g + ' com valor antes do marco zero');
+          });
+          var inv = rel('inventario', { data: Utils.somaDias(d0, -1) }, 'inventário na véspera do marco zero');
+          igual_([inv.motivo, inv.n_linhas, totais(inv), avisos(inv)], ['ANTERIOR_AO_MARCO_ZERO', 0, { cabecas: 'ANTERIOR_AO_MARCO_ZERO', peso_kg: 'ANTERIOR_AO_MARCO_ZERO', ua: 'ANTERIOR_AO_MARCO_ZERO' }, ['ANTERIOR_AO_MARCO_ZERO']], 'o Inventário atual antes do marco zero');
+          var mov = rel('movimentacoes', { data_inicio: Utils.somaDias(d0, -90), data_fim: Utils.somaDias(d0, -1) }, 'movimentações antes do marco zero');
+          igual_([mov.motivo, mov.n_linhas, totais(mov)], ['ANTERIOR_AO_MARCO_ZERO', 0, { entradas: 'ANTERIOR_AO_MARCO_ZERO', saidas: 'ANTERIOR_AO_MARCO_ZERO', saldo: 'ANTERIOR_AO_MARCO_ZERO' }], 'as Movimentações antes do marco zero');
+          return Object.keys(d.itens).length + ' itens e ' + d.series.rebanho.pontos.length + ' meses null com o motivo; inventário e movimentações sem linhas';
+        });
+        t.passo('preco', 'Sem preço de referência em D0+10 (nenhum preço vale antes de D0+20): no painel com o pasto do cenário, as cabeças contadas (6) e o valor estimado null com SEM_VALOR_DE_REFERENCIA (nunca R$ 0,00); o peso vivo, o peso médio e a UA null (sem pesagem), não zero; o Patrimônio pecuário e financeiro.patrimonio com o mesmo vazio e a cobertura de 0 de 6', function () {
+          var D = t.dia(10);
+          var d = painel({ data_inicio: d0, data_fim: D, pasture_id: P }, 'sem preço');
+          igual_(itens(d, ['cabecas', 'machos', 'femeas', 'valor_estimado', 'peso_vivo_total', 'peso_medio', 'ua']), { cabecas: 6, machos: 2, femeas: 4, valor_estimado: 'SEM_VALOR_DE_REFERENCIA', peso_vivo_total: 'DADOS_INSUFICIENTES', peso_medio: 'DADOS_INSUFICIENTES', ua: 'DADOS_INSUFICIENTES' }, 'os itens do painel em D0+10');
+          var pat = rel('patrimonio', { data: D, pasture_id: P }, 'patrimônio sem preço');
+          var tp = totais(pat);
+          igual_([tp.cabecas, tp.estimado, tp.cobertura_pct], [6, 'SEM_VALOR_DE_REFERENCIA', 0], 'os totais do Patrimônio pecuário');
+          var fp = t.ok(t.api('financeiro.patrimonio', { data: D, pasture_id: P, serie_meses: 0 }), 'financeiro.patrimonio sem preço');
+          igual_([fp.estimado.valor, fp.estimado.motivo, fp.cobertura.cabecas, fp.cobertura.valoradas, fp.cobertura.sem_referencia], [null, 'SEM_VALOR_DE_REFERENCIA', 6, 0, 6], 'a valoração da tela do financeiro (a mesma fonte)');
+          return 'valor estimado vazio (SEM_VALOR_DE_REFERENCIA); ' + fp.cobertura.rotulo;
+        });
+        t.passo('minimo', 'O mês de D0+40 com 3 pesagens: o ponto do G5 (peso médio do mês) null com DADOS_INSUFICIENTES, n = 3 e a explicação com o mínimo do parâmetro; os meses sem pesagem null com "Nenhuma pesagem individual no mês."; nos fluxos do mesmo painel, zero é informação (nascimentos, compras, vendas e mortes 0, sem motivo)', function () {
+          var d = painel({ data_inicio: d0, data_fim: t.dia(70), pasture_id: P }, 'mês com poucas pesagens');
+          var min = d.series.peso.n_minimo;
+          verificar_(typeof min === 'number' && min > 3, 'o mínimo de pesagens do mês deveria passar de 3: ' + min);
+          var mes = t.dia(40).slice(0, 7);
+          var ponto = d.series.peso.pontos.filter(function (x) { return x.mes === mes; })[0];
+          igual_(ponto && [ponto.valor, ponto.motivo, ponto.n, ponto.explicacao], [null, 'DADOS_INSUFICIENTES', 3, 'Só 3 pesagens no mês (mínimo ' + min + ').'], 'o ponto de ' + mes);
+          var vazios = d.series.peso.pontos.filter(function (x) { return x.mes !== mes; });
+          verificar_(vazios.length && vazios.every(function (x) { return x.valor === null && x.motivo === 'DADOS_INSUFICIENTES' && x.n === 0 && x.explicacao === 'Nenhuma pesagem individual no mês.'; }), 'os meses sem pesagem: ' + curto_(vazios, 200));
+          igual_(itens(d, ['nascimentos', 'compras', 'vendas', 'mortes']), { nascimentos: 0, compras: 0, vendas: 0, mortes: 0 }, 'os fluxos zerados são informação');
+          var pes = rel('pesagens', { data_inicio: d0, data_fim: t.dia(70), pasture_id: P }, 'pesagens do pasto');
+          igual_([pes.n_linhas, totais(pes).n], [3, 3], 'o relatório de pesagens com as 3 pesagens do mês');
+          return 'G5 de ' + mes + ': ' + ponto.explicacao;
+        });
+        t.passo('saldo', 'Sem o saldo inicial do caixa nas configurações e com uma despesa a vencer (R$ 500,00 daqui a 20 dias): o Fluxo financeiro com o saldo null (SEM_SALDO_INICIAL) no total e em cada mês, o movimento com os números e o aviso; financeiro.fluxoCaixa sem saldo; o alerta "Caixa no vermelho" não avaliado (DADOS_INSUFICIENTES), nunca calculado a partir de um saldo zero', function () {
+          var conf = t.tabela('CONFIGURACOES').filter(function (c) { return c.chave === 'caixa_saldo_inicial'; })[0];
+          verificar_(!conf || vazio_(conf.valor), 'a base de aceitação não deveria ter o saldo inicial do caixa: ' + curto_(conf, 120));
+          var conta = t.tabela('PLANO_CONTAS').filter(function (c) { return c.codigo === 'OUTROS_GASTOS'; })[0].conta_id;
+          t.cmd('evento.registrar', { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: t.hoje(), conta_id: conta, valor: 50000, descricao: 'Despesa a vencer (INDICADORES)' }, parcelas: [{ data_vencimento: Utils.somaDias(t.hoje(), 20) }] }, 'ind-despesa');
+          var f = rel('fluxo_financeiro', { data_inicio: Utils.somaDias(t.hoje(), -60), data_fim: t.hoje() }, 'fluxo sem saldo inicial');
+          igual_(totais(f).saldo, 'SEM_SALDO_INICIAL', 'o saldo do período');
+          verificar_(f.n_linhas > 0 && f.linhas.every(function (l) { return l.valores.saldo === null && l.motivos.saldo === 'SEM_SALDO_INICIAL' && typeof l.valores.liquido === 'number'; }), 'cada mês com o movimento e o saldo vazio com o motivo: ' + curto_(f.linhas[0], 200));
+          verificar_(avisos(f).indexOf('SEM_SALDO_INICIAL') >= 0, 'o aviso SEM_SALDO_INICIAL: ' + avisos(f).join(', '));
+          var fc = t.ok(t.api('financeiro.fluxoCaixa', { data_inicio: Utils.somaDias(t.hoje(), -60), data_fim: t.hoje() }), 'financeiro.fluxoCaixa');
+          igual_(fc.saldo_inicial, null, 'o saldo inicial do fluxo de caixa');
+          var al = t.ok(t.api('alerta.listar', {}), 'alerta.listar');
+          var nao = al.nao_avaliados.filter(function (x) { return x.codigo === 'SALDO_PROJETADO_NEGATIVO'; });
+          igual_(nao.map(function (x) { return x.motivo; }), ['DADOS_INSUFICIENTES'], 'o saldo projetado não avaliado');
+          igual_(al.alertas.filter(function (x) { return x.codigo === 'SALDO_PROJETADO_NEGATIVO'; }).length, 0, 'nenhum alerta de saldo calculado sem o saldo inicial');
+          return f.n_linhas + ' meses sem saldo; ' + nao[0].mensagem;
+        });
+        t.passo('filtro', 'O filtro que não se aplica: no painel com o pasto do cenário, o caixa líquido do item 14 null com FILTRO_NAO_APLICAVEL (o caixa não se divide por pasto), sem filtro um número; relatorio.obter do Fluxo financeiro com pasto e sexo avisa FILTRO_NAO_APLICAVEL para cada um, deixa os dois de fora e responde o mesmo que sem eles', function () {
+          var com = painel({ data_inicio: d0, data_fim: t.dia(70), pasture_id: P }, 'com o pasto');
+          igual_([com.itens.resultado.caixa_liquido.valor, com.itens.resultado.caixa_liquido.motivo], [null, 'FILTRO_NAO_APLICAVEL'], 'o caixa líquido com o filtro de pasto');
+          var sem = painel({ data_inicio: d0, data_fim: t.dia(70) }, 'sem filtro');
+          verificar_(typeof sem.itens.resultado.caixa_liquido.valor === 'number', 'sem filtro, o caixa líquido é um número: ' + curto_(sem.itens.resultado.caixa_liquido, 80));
+          var filtros = { data_inicio: Utils.somaDias(t.hoje(), -60), data_fim: t.hoje() };
+          var f1 = rel('fluxo_financeiro', { data_inicio: filtros.data_inicio, data_fim: filtros.data_fim, pasture_id: P, sexo: 'F' }, 'fluxo com filtros que não valem');
+          var f0 = rel('fluxo_financeiro', filtros, 'fluxo sem eles');
+          igual_(f1.avisos.filter(function (a) { return a.codigo === 'FILTRO_NAO_APLICAVEL'; }).length, 2, 'um aviso FILTRO_NAO_APLICAVEL por filtro');
+          igual_(f1.filtros.map(function (x) { return x.codigo; }), ['P', 'Pr'], 'os filtros aplicados');
+          igual_([f1.n_linhas, JSON.stringify(f1.totais), JSON.stringify(f1.linhas)], [f0.n_linhas, JSON.stringify(f0.totais), JSON.stringify(f0.linhas)], 'o mesmo relatório sem os filtros que não valem');
+          return f1.avisos.filter(function (a) { return a.codigo === 'FILTRO_NAO_APLICAVEL'; }).map(function (a) { return a.mensagem; }).join(' ');
+        });
+        t.passo('fim', 'A integridade sem erro', function () { return t.integra('INDICADORES'); });
       },
     },
     {
@@ -2301,6 +2452,14 @@ var TestRunner = (function () {
   var CATEGORIAS_DEMO = ['BEZERRO', 'BEZERRA', 'TOURO', 'VACA'];
   /** Início das três estações de monta da demonstração (D0+30, D0+395, D0+760; 90 dias de touro cada). */
   var DEMO_ESTACOES = [30, 395, 760];
+  /** A gestação do plano dos partos (o parto cai 285 dias depois da concepção) e o pasto arrendado (o índice em PASTOS_DEMO). */
+  var DEMO_GESTACAO_DIAS = 285;
+  var DEMO_PASTO_ARRENDADO = 5;
+  var DEMO_CAPACIDADE_ARRENDADO = 25;
+  /** O saldo do caixa no marco zero da demonstração, em reais (o parâmetro caixa_saldo_inicial; aceitação da Fase 5). */
+  var DEMO_SALDO_INICIAL_REAIS = 150000;
+  /** Os grupos de alerta que a demonstração mostra nas pendências (aceitação da Fase 5; o de SISTEMA depende da conta). */
+  var DEMO_GRUPOS_ALERTA = ['REBANHO', 'SANIDADE', 'REPRODUCAO', 'PESAGENS', 'PASTOS', 'FINANCEIRO'];
   var DIAS_DESMAMA = 240;
   /** Menor intervalo entre dois partos da mesma vaca no plano: 285 dias de gestação e 55 de resguardo. */
   var INTERVALO_PARTOS = 340;
@@ -2805,7 +2964,9 @@ var TestRunner = (function () {
       no(ini + 150, 1, function () {
         var ficaram = expostas.filter(function (k) { return ativo[k]; });
         emitir('estacao-' + (y + 1) + '-diagnostico', { tipo: 'REPRODUCAO', subtipo: 'DIAGNOSTICO_GESTACAO', campos: { event_date: dia(ini + 150), estacao_id: '@s:' + y, metodo: 'PALPACAO' }, animais: ficaram.map(function (k) {
-          return { animal_id: ref(k), resultado: concebeu[y][k] !== undefined ? 'POSITIVO' : 'NEGATIVO' };
+          // Aceitação da Fase 5: o veterinário informa a idade da gestação na palpação (a previsão do parto fica no dia do
+          // plano; na última estação, os partos dos próximos dias entram nas pendências).
+          return concebeu[y][k] !== undefined ? { animal_id: ref(k), resultado: 'POSITIVO', idade_gestacional_dias: DEMO_GESTACAO_DIAS - (concebeu[y][k] - (ini + 150)) } : { animal_id: ref(k), resultado: 'NEGATIVO' };
         }) });
       });
     });
@@ -2931,6 +3092,9 @@ var TestRunner = (function () {
       });
     });
     for (var d = 1; d <= DEMO_FIM; d++) if (porDia[d]) porDia[d].forEach(function (classe) { classe.forEach(function (fn) { fn(); }); });
+    // Aceitação da Fase 5: o contrato do pasto do vizinho renovado no fim (o cadastro de hoje admite até 25 cabeças; o gado
+    // que já está lá passa disso — o pasto acima da capacidade nas pendências, sem nenhum lançamento antigo mudar).
+    emitir('pasto-arrendado-contrato', { pasture_id: '@p:' + DEMO_PASTO_ARRENDADO, campos: { capacidade_estimada_cabecas: DEMO_CAPACIDADE_ARRENDADO }, justificativa: 'Contrato renovado: o vizinho admite até ' + DEMO_CAPACIDADE_ARRENDADO + ' cabeças (demonstração)' }, { rota: 'pasto.salvar' });
     // O fechamento: o penúltimo mês do ano financeiro, conferido (nenhum comando do plano vem depois dele).
     var fechadoAte = ultimo(anoFin[10]);
     emitir('fechamento-' + anoFin[10].slice(0, 7), { acao: 'FECHAR', mes: anoFin[10].slice(0, 7), justificativa: 'Mês conferido com o extrato do banco (demonstração)' }, { rota: 'financeiro.fechamento' });
@@ -3103,6 +3267,55 @@ var TestRunner = (function () {
       a_pagar: tit.totais.a_pagar, a_receber: tit.totais.a_receber, patrimonio: pat.serie.map(function (x) { return [x.mes, x.valor, x.pct]; }),
     };
   }
+  /** Um ponto (ou a série de posição) com valor: sem motivo e com algum número (o G5 vazio tem motivo; o G6 a G8, os pares). */
+  function pontoComValor_(x) {
+    if (!x || x.motivo) return false;
+    return ['valor', 'receitas', 'custos', 'nascimentos', 'mortes', 'compras', 'vendas'].some(function (k) { return x[k] !== null && x[k] !== undefined && !(Array.isArray(x[k]) && !x[k].length); });
+  }
+  /**
+   * Aceitação da Fase 5 (09, seção 7; 08, seção 11): o painel da demonstração (os últimos 12 meses, sem filtro) com dados em todos
+   * os blocos — os 16 itens com valor (nenhum null) e cada série G1 a G9 com pontos com valor — e as pendências com alerta de
+   * cada grupo do domínio (DEMO_GRUPOS_ALERTA), nenhum deles "não avaliado". Lido do servidor; nada recalculado aqui. →
+   * {itens, series: {nome: pontos com valor}, alertas: {grupo: [código]}, nao_avaliados: [código]}.
+   */
+  function painelDemo_(t) {
+    var d = t.ok(t.api('dashboard.obter', {}), 'dashboard.obter');
+    var vazios = Object.keys(d.itens).filter(function (k) { return d.itens[k].valor === null; });
+    verificar_(!vazios.length, 'itens do painel da demonstração sem valor: ' + vazios.map(function (k) { return k + ' (' + d.itens[k].motivo + ')'; }).join(', '));
+    var series = {};
+    Object.keys(d.series).forEach(function (k) {
+      var x = d.series[k];
+      series[k] = x.pontos ? x.pontos.filter(pontoComValor_).length : pontoComValor_(x) ? 1 : 0;
+    });
+    var semDados = Object.keys(series).filter(function (k) { return !series[k]; });
+    verificar_(!semDados.length, 'séries do painel da demonstração sem nenhum ponto com valor: ' + semDados.join(', '));
+    var al = t.ok(t.api('alerta.listar', {}), 'alerta.listar');
+    var grupos = {};
+    al.alertas.forEach(function (a) { (grupos[a.grupo] = grupos[a.grupo] || []).push(a.codigo); });
+    var faltam = DEMO_GRUPOS_ALERTA.filter(function (g) { return !grupos[g]; });
+    verificar_(!faltam.length, 'grupos de alerta ausentes nas pendências da demonstração: ' + faltam.join(', ') + ' (há: ' + curto_(grupos, 200) + ')');
+    var nao = al.nao_avaliados.filter(function (x) { return DEMO_GRUPOS_ALERTA.indexOf(AlertService.tipo(x.codigo).grupo) >= 0; });
+    verificar_(!nao.length, 'alertas não avaliados na demonstração: ' + curto_(nao, 200));
+    return { itens: Object.keys(d.itens).length, series: series, alertas: grupos, nao_avaliados: al.nao_avaliados.map(function (x) { return x.codigo; }) };
+  }
+  /**
+   * Aceitação da Fase 5 (08, seção 13): cada relatório do catálogo com linhas na demonstração (o Histórico individual de um animal do
+   * rebanho) e nenhum total vazio — a página 1 com uma linha basta (os totais são de todas). → {id: n_linhas}.
+   */
+  function relatoriosDemo_(t) {
+    var cat = t.ok(t.api('relatorio.catalogo', {}), 'relatorio.catalogo');
+    var um = t.ok(t.api('animal.listar', {}), 'animal.listar').valores.animal_id[0];
+    var out = {};
+    var problemas = [];
+    cat.relatorios.forEach(function (def) {
+      var r = t.ok(t.api('relatorio.obter', { id: def.id, filtros: def.id === 'historico' ? { animal_id: um } : {}, pagina: 1, tamanho: 1 }), 'relatorio.obter ' + def.id);
+      out[def.id] = r.n_linhas;
+      if (!r.n_linhas) problemas.push(def.numero + '. ' + def.titulo + ' sem linhas' + (r.motivo ? ' (' + r.motivo + ')' : ''));
+      r.totais.filter(function (x) { return x.valor === null; }).forEach(function (x) { problemas.push(def.numero + '. ' + def.titulo + ': o total ' + x.rotulo + ' vazio (' + x.motivo + ')'); });
+    });
+    verificar_(!problemas.length, 'relatórios da demonstração sem dados: ' + problemas.slice(0, 6).join('; '));
+    return out;
+  }
   /** Os passos do seed: um por comando do plano (o cursor guarda o número), e a conferência no fim. */
   function passosDemo_(gen) {
     var passos = gen.comandos.map(function (c) {
@@ -3122,6 +3335,9 @@ var TestRunner = (function () {
       verificar_(pat.estimado.valor !== null && pat.cobertura.valoradas > 0, 'patrimônio da base de demonstração sem valor: ' + curto_(pat.cobertura, 200));
       t.estado.resultado = { cabecas: pos.cabecas, por_pasto: pos.por_pasto.length, saidas: saidas, totais: g.totais, comandos: g.comandos.length, comandos_por_tipo: g.comandos_por_tipo, integridade: 'sem erro', fora_desta_fase: DEMO_FORA, manejo: manejoDemo_(t), patrimonio: { estimado: pat.estimado.valor, cobertura: pat.cobertura.rotulo }, financeiro: financeiroDemo_(t, g) };
     } });
+    // Aceitação da Fase 5: o painel e os 17 relatórios com dados (passos à parte: cada um cabe numa execução).
+    passos.push({ nome: 'painel', executar: function (t) { t.estado.resultado.painel = painelDemo_(t); } });
+    passos.push({ nome: 'relatorios', executar: function (t) { t.estado.resultado.relatorios = relatoriosDemo_(t); } });
     return passos;
   }
   /** Preparo da demonstração: banco DEMO pelo setup (se ainda não existe), propriedade, 6 pastos, marco zero e os parceiros. */
@@ -3141,7 +3357,9 @@ var TestRunner = (function () {
       if (x.posse === 'ARRENDADO') campos.arrendador_id = arrendador;
       return t.ok(t.api('pasto.salvar', { campos: campos }, { chave: 'seed:pasto:' + i }), 'pasto ' + x.nome).pasture_id;
     });
-    t.ok(t.api('config.salvar', { valores: { data_marco_zero: d0, propriedade_padrao_id: prop.property_id } }, { chave: 'seed:config' }), 'marco zero');
+    // Aceitação da Fase 5: o saldo do caixa no marco zero (o Fluxo financeiro e o alerta de saldo projetado com o saldo; sem
+    // ele, a coluna do saldo ficaria vazia na demonstração).
+    t.ok(t.api('config.salvar', { valores: { data_marco_zero: d0, propriedade_padrao_id: prop.property_id, caixa_saldo_inicial: DEMO_SALDO_INICIAL_REAIS, caixa_saldo_inicial_data: d0 } }, { chave: 'seed:config' }), 'marco zero');
     t.estado.parceiros = {
       fornecedor: parceiro('Fazenda Vizinha (demonstração)', ['FORNECEDOR'], 'seed:parceiro'),
       comprador: parceiro('Recriador da Região (demonstração)', ['COMPRADOR'], 'seed:comprador'),
@@ -3711,5 +3929,7 @@ var TestRunner = (function () {
     MEDIDAS_DESEMPENHO: MEDIDAS_DESEMPENHO.map(function (m) { return m.id; }),
     paginaConcorrencia: paginaConcorrencia,
     geracaoDemo: geracaoDemo_,
+    sequenciaPdf: sequenciaPdf,
+    divergenciasPdf: divergenciasPdf,
   };
 })();

@@ -424,14 +424,15 @@ var FileService = (function () {
       return planilhaDoXlsx_(partes);
     }
     /**
-     * A geometria de um PDF gravado pelo app (a orientação no teste de aceitação, CT-16 nível 2, e no diagnóstico, SP-07): os
-     * bytes pela rota REST, lidos como Latin-1 (os marcadores do PDF são ASCII). → {versao: '1.4' | null, caixas: [{largura,
-     * altura}] (cada /MediaBox legível, em pontos e na ordem do arquivo; vazio quando o PDF guarda os objetos comprimidos),
-     * tamanho}.
+     * Lê de volta um PDF gravado pelo app (a conferência do conteúdo e da orientação no teste de aceitação, CT-16 nível 2, e no
+     * diagnóstico, SP-07): os bytes pela rota REST, lidos como Latin-1 (um caractere por byte) e abertos pelo LeitorPdf (o
+     * inflate das páginas comprimidas e o texto pelo mapa ToUnicode das fontes). → {versao: '1.4' | null, caixas: [{largura,
+     * altura}] (a /MediaBox de cada página, em pontos), paginas: [{largura, altura, texto}], texto, legivel, sem_fonte, sem_mapa,
+     * problemas, tamanho}.
      */
     function lerPdf(fileId) {
       var b = lerBytes(fileId);
-      var r = geometriaDoPdf_(Utilities.newBlob(Utilities.base64Decode(b.base64)).getDataAsString('ISO-8859-1'));
+      var r = LeitorPdf.ler(Utilities.newBlob(Utilities.base64Decode(b.base64)).getDataAsString('ISO-8859-1'));
       r.tamanho = b.tamanho;
       return r;
     }
@@ -486,15 +487,6 @@ var FileService = (function () {
   }
 
   // ------------------------------------------------------------------ leitura do PDF e do XLSX ----
-  /** O cabeçalho (%PDF-x.y) e as /MediaBox [x0 y0 x1 y1] legíveis de um PDF (texto Latin-1). → {versao, caixas}. */
-  function geometriaDoPdf_(texto) {
-    var v = /^%PDF-(\d+\.\d+)/.exec(texto);
-    var caixas = [];
-    var re = /\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/g;
-    var m;
-    while ((m = re.exec(texto))) caixas.push({ largura: Math.round(Number(m[3]) - Number(m[1])), altura: Math.round(Number(m[4]) - Number(m[2])) });
-    return { versao: v ? v[1] : null, caixas: caixas };
-  }
   function desescapar_(s) {
     return String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
       .replace(/&#x([0-9a-f]+);/gi, function (m, n) { return String.fromCharCode(parseInt(n, 16)); })

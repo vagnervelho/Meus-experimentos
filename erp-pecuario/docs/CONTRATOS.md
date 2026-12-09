@@ -8406,7 +8406,10 @@ o preço, 5).
 
 ### 76.14 Números
 
-«NUMEROS»
+Executado nesta etapa, com o código final e sem outra suíte rodando ao mesmo tempo: `npm test` **1.279 testes, 1.279 aprovados, 0
+falhas** (1.220,0 s). `npm run ui:check`: estática verde (a página inicial montada com 393 KB de 450 KB; a maior tela sob demanda, o
+Financeiro, com 89 KB de 150 KB) e **301 testes de navegador, 301 aprovados, 0 falhas** (640,4 s). Teste aleatório: 100 sementes novas
+× 100 passos, 0 falhas (76.10).
 
 ## 77. Fase 5, E5.4: os alertas consolidados — `AlertService` (novo), `InventoryService` (`alerta_` com a data de referência, `diaDo_`, `menor_`; o "não avaliado" SANITARIO_VENCIDO sem o marco zero), `Caixa` (`data_referencia` dos títulos), `Maintenance` (`alertas_estado.ciencia`, `cienciaDeAlerta`, `CHAVE_CIENCIA`), `Api` (`alerta.listar` pelo `AlertService`, `alerta.ciencia`, `dashboard.obter` com `com_alertas`, o `sistema.bootstrap` pela mesma consulta), `TestRunner` (a ciência na limpeza das bases de teste), `Dashboard` (a faixa Pendências), `JavaScript` (`Store.definirAlertas`, o contador do menu), `Animals` (o filtro `ids`), `Styles`; `tests/alertas.consolidados.test.js` (novo), `tests/ui/alertas.test.js` (novo), `tests/apoio-fuzz.js` (`oraculoAlertasConsolidados`), `tests/cota.orcamento.test.js` e os testes com a expectativa mudada de propósito (77.11)
 

@@ -42,6 +42,10 @@ function fromBytes(bytes) {
 }
 function decodeCharset(buf, charset) {
   const cs = String(charset || 'UTF-8').toLowerCase();
+  // ISO-8859-1 no Apps Script (Java) é o Latin-1 de verdade: cada byte vira o caractere de mesmo código (0x80 a 0x9F
+  // inclusive). O TextDecoder do navegador trata o rótulo como windows-1252, o que trocaria esses bytes (o leitor de PDF,
+  // LeitorPdf, lê os bytes do arquivo por este caminho).
+  if (cs === 'iso-8859-1' || cs === 'latin1') return buf.toString('latin1');
   try {
     return new TextDecoder(cs === 'latin1' ? 'iso-8859-1' : cs).decode(buf);
   } catch (e) {
@@ -72,12 +76,35 @@ function makeBlob(data, contentType, name) {
 }
 
 /**
- * O PDF que o fake de getAs('application/pdf') devolve para um HTML: cabeçalho %PDF, a página com a MediaBox de A4 em paisagem
- * (842 × 595 pontos) quando o @page pede "landscape" e em retrato (595 × 842) senão, e o HTML como veio.
+ * O PDF que o fake de getAs('application/pdf') devolve para um HTML, imitando o conversor do Apps Script no que o leitor
+ * (LeitorPdf) precisa: cabeçalho %PDF; o catálogo, a árvore /Pages e uma página com a MediaBox de A4 em paisagem (842 × 595
+ * pontos) quando o @page pede "landscape" e em retrato (595 × 842) senão; o texto do corpo (cada nó de texto do HTML, na ordem
+ * do documento) num fluxo de conteúdo COMPRIMIDO (FlateDecode), numa fonte composta (Type0, Identity-H) com o mapa ToUnicode
+ * também comprimido — como o conversor de verdade grava. Depois do %%EOF da parte PDF, o HTML como veio (o oráculo da
+ * exportação, apoio-relatorios, lê as tabelas dele).
  */
 function pdfDeHtml(html) {
+  const zlib = require('node:zlib');
   const paisagem = /@page\s*\{[^}]*size\s*:[^;}]*landscape/i.test(html);
-  return Buffer.from('%PDF-1.4\n%fake: HTML convertido pelo harness\n1 0 obj << /Type /Page /MediaBox [0 0 ' + (paisagem ? '842 595' : '595 842') + '] >> endobj\n%HTML\n' + html + '\n%%EOF\n', 'utf8');
+  const desescapar = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  const corpo = html.indexOf('<body') >= 0 ? html.slice(html.indexOf('<body')) : html;
+  const textos = [];
+  corpo.replace(/>([^<]+)</g, (m, t) => { const x = desescapar(t).trim(); if (x) textos.push(x); return m; });
+  const usados = new Set();
+  const hex = (t) => { let h = ''; for (let k = 0; k < t.length; k++) { const c = t.charCodeAt(k); usados.add(c); h += c.toString(16).padStart(4, '0'); } return h; };
+  const ops = textos.map((t, i) => 'BT /F1 8 Tf 20 ' + (570 - (i % 68) * 8) + ' Td <' + hex(t) + '> Tj ET').join('\n');
+  const codigos = [...usados].sort((a, b) => a - b).map((c) => '<' + c.toString(16).padStart(4, '0') + '> <' + c.toString(16).padStart(4, '0') + '>');
+  const blocos = [];
+  for (let k = 0; k < codigos.length; k += 100) blocos.push(Math.min(100, codigos.length - k) + ' beginbfchar\n' + codigos.slice(k, k + 100).join('\n') + '\nendbfchar');
+  const cmap = '/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CMapName /Adobe-Identity-UCS def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n' + blocos.join('\n') + '\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend';
+  const fluxo = (num, texto) => { const z = zlib.deflateSync(Buffer.from(texto, 'latin1')); return Buffer.concat([Buffer.from(num + ' 0 obj\n<< /Length ' + z.length + ' /Filter /FlateDecode >>\nstream\n', 'latin1'), z, Buffer.from('\nendstream\nendobj\n', 'latin1')]); };
+  return Buffer.concat([
+    Buffer.from('%PDF-1.4\n%fake: HTML convertido pelo harness\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n' +
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + (paisagem ? '842 595' : '595 842') + '] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n' +
+      '4 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /ArialMT /Encoding /Identity-H /ToUnicode 6 0 R >>\nendobj\n', 'latin1'),
+    fluxo(5, ops), fluxo(6, cmap),
+    Buffer.from('trailer\n<< /Root 1 0 R /Size 7 >>\n%%EOF\n%HTML\n' + html + '\n', 'utf8'),
+  ]);
 }
 
 // ------------------------------------------------------------ Utilities ----
