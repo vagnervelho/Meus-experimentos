@@ -11,6 +11,9 @@ rebanho (estimativa, ainda não medida na sua conta).
 >
 > **Já tem a Fase 3 implantada?** Vá direto à seção 11.3 (atualização para a Fase 4, com o roteiro do fechamento do mês).
 
+> **Já implantou e quer saber como usar?** O passo a passo de cada tarefa do dia a dia está no
+> [Guia do usuário](GUIA_DO_USUARIO.md).
+
 > Faça tudo com a **conta Google pessoal que será a dona do sistema**. Só essa conta abre o app; a planilha-banco,
 > os backups e as fotos ficam no Google Drive dela.
 
@@ -314,6 +317,10 @@ Na primeira abertura, o app mostra **Início** com a nota "Para começar". Ao fa
 também no celular os dois itens que só podem ser vistos lá: um formulário começado sobrevive a fechar e reabrir o
 navegador (SP-06), e o CSV exportado do **Rebanho** abre no aparelho (SP-07). Em **Configurações → Sistema → Rodar o
 diagnóstico**, a tela mostra também como este aparelho guarda rascunhos e navega.
+
+Para usar o app no dia a dia (registrar nascimento, morte, compra e venda, pesar no curral, fazer a rotina do mês, ler o
+painel e os relatórios, resolver os alertas, corrigir um registro), siga o [Guia do usuário](GUIA_DO_USUARIO.md). Ele
+pode ser passado a quem lança os dados na fazenda.
 
 ## 8. Marco zero e importação do rebanho
 

@@ -822,7 +822,9 @@ var Campos = (function () {
       focavel = function () { return controle.querySelector('input, button'); };
     } else if (ref && ref[1] === 'EVENTOS') {
       var rot = o.rotulos && atual ? o.rotulos[atual] : null;
-      controle = atual ? h('div', { class: 'escolhido', id: id }, h('span', { class: 'escolhido-texto', text: rot || 'Evento escolhido no histórico' })) : UI.nota('Abra o evento no histórico de eventos e use "Estornar" ou "Desfazer".', 'info');
+      // Sem evento escolhido: o estorno manda ao histórico; o "Refere-se ao registro" do lançamento avulso não se escolhe na tela.
+      controle = atual ? h('div', { class: 'escolhido', id: id }, h('span', { class: 'escolhido-texto', text: rot || 'Evento escolhido no histórico' }))
+        : UI.nota(def.id === 'event_id' ? 'Abra o evento no histórico de eventos e use "Estornar" ou "Desfazer".' : 'Não se escolhe por aqui. O gasto que faz parte de um registro (o frete da compra, o veterinário da vacinação) vai no próprio registro.', 'info');
       focavel = function () { return null; };
     } else if (ref && ref[1] === 'FINANCEIRO') {
       // O rateio parte do lançamento (Fase 4, E4.3): ele vem escolhido do detalhe do lançamento e não se troca aqui.
@@ -1714,8 +1716,8 @@ var Registro = (function () {
   /** Grupos repetíveis que começam com uma linha (o parto tem ao menos uma cria). */
   var GRUPO_COM_UMA_LINHA = { crias: true, parcelas: true };
   var ROTULO_GRUPO = { crias: ['Crias', 'Cria'], parcelas: ['Parcelas do valor dos animais', 'Parcela'], deducoes: ['Deduções (frete, comissão, impostos)', 'Dedução'], custos: ['Frete e outros custos', 'Custo'], animais_rateio: ['Animais do rateio', 'Animal'] };
-  /** Rótulo do grupo que muda com o tipo: na venda, as parcelas são o recebimento. */
-  var ROTULO_GRUPO_TIPO = { VENDA: { parcelas: ['Parcelas do recebimento', 'Parcela'] } };
+  /** Rótulo do grupo que muda com o tipo: na venda, as parcelas são o recebimento; no lançamento avulso, o pagamento ou o recebimento. */
+  var ROTULO_GRUPO_TIPO = { VENDA: { parcelas: ['Parcelas do recebimento', 'Parcela'] }, LANCAMENTO_FINANCEIRO: { parcelas: ['Parcelas do pagamento ou do recebimento', 'Parcela'] } };
   var ROTAS = { ESTORNO: 'evento.estornar' };
   var sessoes = {};
   var uidSeq = 0;

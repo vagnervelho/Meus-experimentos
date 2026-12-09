@@ -8821,3 +8821,97 @@ aleatório rodando ao mesmo tempo; eram 1.279 — os 13 novos de `tests/leitorpd
 de 450 KB; Relatórios sob demanda com 19 KB e o maior, o Financeiro, com 89 KB de 150 KB) e **308 testes de navegador, 308 aprovados,
 0 falhas** (648,1 s; eram 301 — os 3 de `tests/ui/fase5.exportacao.tela.test.js` e os 4 de `tests/ui/fase5.acessibilidade.test.js`).
 Teste aleatório: 110 sementes novas × 100 passos, 0 falhas (78.11).
+
+## 79. Fase 5, E5.5 (segunda parte): o guia do usuário — `docs/GUIA_DO_USUARIO.md` (novo), `Components` (no lançamento financeiro avulso: o título do bloco das parcelas e a nota do campo "Refere-se ao registro"), `README.md` e `docs/GUIA_DE_IMPLANTACAO.md` (os links para o guia); `tests/ui/guia.textos.test.js` (novo)
+
+O desenho: 10, a linha da E5.5 ("Revisão de desempenho, arquivamento se necessário, guia do usuário"; a primeira parte é a seção 76).
+Nenhuma rota, nenhum comando, nenhuma consulta, nenhum parâmetro e nenhum escopo OAuth novo. O código mudou em dois textos de tela,
+cada um com o teste escrito antes e visto falhando (79.3).
+
+### 79.1 O guia
+
+`docs/GUIA_DO_USUARIO.md` é para quem usa o app (o pecuarista, no curral, no escritório ou no celular), organizado pelo que se quer
+fazer e não pelas telas, com exemplos da fazenda (o Pasto do Açude, a vaca 0457, dois garrotes comprados a R$ 2.400,00 a cabeça, o sal
+mineral rateado). As 14 seções:
+
+| Seção | O que cobre |
+|---|---|
+| 1 Primeiros passos | abrir no computador e no celular; o menu (lateral a partir de 900 px, barra de baixo no celular); o Início; o primeiro uso |
+| 2 Como todo registro funciona | formulário → **Revisar** (a conta é do servidor) → gravar; a tela **Gravado** e o aviso curto; o rascunho guardado; enviar de novo não duplica |
+| 3 Rotina do dia | nascimento (parto), morte, transferência de pasto, compra, venda e os outros registros do rebanho |
+| 4 No curral | **Pesar no curral**, sanidade (agenda, aplicação, produtos e estoque, protocolos), reprodução e **Diagnóstico no tronco** |
+| 5 Rotina do mês | **Novo lançamento**, baixa (pagar e receber), rateio, conciliação e o fechamento do mês |
+| 6 O painel do Início | os filtros, as faixas, as etiquetas do filtro que não se aplica ("todos os sexos", "Não atribuído", o "—" do caixa) |
+| 7 Relatórios e exportação | os 17, **Baixar CSV** (no aparelho), **Gerar planilha (XLSX)** e **Gerar PDF** (Drive, `ERP Pecuário/Exportações`, 7 dias, 10 MB) |
+| 8 Alertas | uma linha por tipo do `AlertService` (o que fazer e o botão de ação), o **Já vi** e o "não avaliado" |
+| 9 Corrigir e estornar | **Corrigir**, **Estornar**, o **Desfazer** da tela Gravado, o registro posterior que impede, o cadastro do animal e o mês fechado |
+| 10 Importação | os 5 passos da **Nova importação**, a importação interrompida |
+| 11 Backup e restauração | o backup diário, **Fazer backup agora**, **Restaurar** (com **RESTAURAR**), a verificação de integridade |
+| 12 O que quer dizer | "—", "parcial", "estimativa"/"(estimado)"/"≈", "não atribuído", "não avaliado", "em dd/mm" e "posição em", "(vencido)", "Sem dado (…)" |
+| 13 Mensagens de erro | uma linha por estado de falha do cliente (`MSG` de `JavaScript.html`): o ritmo do Google (QUOTA), sistema ocupado (LOCKED), sem conexão, sem resposta (45 s), acesso, validação, conflito, regra, idempotência, versão nova, importação incompleta, 10 MB, configuração, inesperado |
+| 14 Celular ou computador? | o que é mais cômodo em cada um e o que muda no celular |
+
+Regra de escrita: **negrito** só para nomes como aparecem no app (menus, botões, campos, títulos, mensagens); exemplos e ênfases em
+itálico ou texto comum. Linguagem simples, sem nome de aba, rota, código de erro ou regra do desenho.
+
+### 79.2 Como os nomes foram conferidos
+
+- **Pelo código.** Cada rótulo veio de `src/*.html` (as telas, `Components`, `JavaScript` com as mensagens do cliente) ou de `src/*.js`
+  (o `EventCatalog` com os campos e opções dos formulários, o `AlertService` com os tipos e as ações, o `ReportCatalog` com os 17
+  relatórios, as mensagens do servidor). `03a` e `03b` não foram lidos inteiros (só busca e trechos).
+- **Pela tela, com um passeio próprio** (scripts Playwright fora do repositório, sobre o mesmo apoio de `tests/ui/apoio.js`: a página
+  real do `doGet` e o servidor real por trás do `google.script.run` falso): numa base com o rebanho de exemplo e o relógio em
+  13/11/2026, 18 fluxos do formulário à revisão e ao resultado — nascimento, morte, transferência, compra, venda, curral, sanidade,
+  tronco, lançamento, baixa, rateio, fechamento, estorno, relatório, alertas, backup, importação e filtros do painel —, a 1280 e a 360
+  px, mais as telas da base de demonstração (Início, Rebanho, ficha com as abas, Pastos, Pesagens, Sanidade, Reprodução, Financeiro,
+  Relatórios, Eventos, Configurações). O texto e a captura de cada tela ficaram fora do repositório. Os 18 fluxos passaram nas duas
+  larguras, sem erro no console.
+- **Pelo guia contra o app.** Um conferidor extrai os negritos do guia (530 trechos) e procura cada um no código e no texto das telas
+  capturadas: todos achados, salvo 16 em que o app monta o texto com um valor ("Enviar N pesagens", "Rebanho em dd/mm/aaaa", "Crias: 1
+  viva", "Restaurar o backup de …"), conferidos à mão pela parte fixa. As âncoras internas do guia e o link para a seção 10 do guia de implantação foram conferidos
+  pelo título.
+- **Pelo comportamento.** Afirmações do guia que dependem de regra foram conferidas no código: a tela **Gravado** aparece com mais de um
+  animal, nos tipos críticos (rebanho inicial, compra, venda, morte, descarte, estorno) e com anexo; o **Desfazer** abre o estorno já
+  preenchido; as novas tentativas automáticas (sistema ocupado: 2, 5 e 10 s; ritmo do Google: 10, 20 e 30 s); "sem resposta" depois de
+  45 s; a política da carência na venda para abate (**Bloqueia** ou **Avisa e pede confirmação**); o **Já vi** só nas gravidades média e
+  baixa; o fechamento que vale até o fim do mês e o **Reabrir** que volta à véspera; o arquivo exportado guardado 7 dias.
+
+### 79.3 Os dois textos consertados (o teste antes)
+
+Ao percorrer o **Novo lançamento** do Financeiro, dois textos estavam claramente errados para aquele formulário:
+
+1. O bloco das parcelas se chamava **Parcelas do valor dos animais** (o título da compra, o padrão de `ROTULO_GRUPO`). Agora
+   `ROTULO_GRUPO_TIPO.LANCAMENTO_FINANCEIRO` dá **Parcelas do pagamento ou do recebimento**. A compra continua com o título dela e a venda
+   com **Parcelas do recebimento**.
+2. O campo **Refere-se ao registro** (`ref_event_id`, referência a EVENTOS, que nenhuma tela preenche) mostrava a nota do estorno: *Abra o
+   evento no histórico de eventos e use "Estornar" ou "Desfazer".* — um convite a desfazer o registro, quando o campo só informa. Agora,
+   sem evento escolhido, a nota muda com o campo: no `event_id` do ESTORNO, a mesma de antes; nos outros (hoje só o `ref_event_id` do
+   lançamento avulso), *Não se escolhe por aqui. O gasto que faz parte de um registro (o frete da compra, o veterinário da vacinação) vai
+   no próprio registro.* A ajuda do campo ("só informa; não muda o registro") continua.
+
+`tests/ui/guia.textos.test.js` (2 testes de navegador, a 1280 e a 360 px): o título das parcelas e a nota do **Novo lançamento**; a
+compra, a venda e o estorno como eram; sem rolagem horizontal, alvos de toque a 360 px e nenhum erro no console. Foi visto falhando antes
+de cada conserto (primeiro o título, depois a nota) e passando depois dos dois. Nenhuma expectativa de teste existente mudou.
+
+### 79.4 Decisões
+
+- **Consertar só o texto claramente errado.** O pedido proíbe mexer no código fora disso; os dois textos acima contradiziam o próprio
+  formulário (falavam de animais e de estorno num lançamento de despesa). O resto do que pareceu estranho ficou como pendência (79.5),
+  e o guia descreve o app como ele é.
+- **"Visão geral" e "Início".** O item do menu do computador se chama **Visão geral** e a tela e a barra do celular, **Início**. O guia usa
+  os dois nomes onde cada um aparece, em vez de mudar o menu.
+- **O guia não substitui o de implantação.** Instalação, conta dona, atualização e o que nunca fazer na planilha ficam no
+  `GUIA_DE_IMPLANTACAO.md`; o guia do usuário começa com o app instalado e aponta para lá. O de implantação ganhou o aviso no topo e o
+  parágrafo na seção 7 (Abrir o aplicativo); o README, a linha em "Documentos" e a frase depois do resumo da implantação.
+- **Sem capturas no repositório.** As capturas do passeio ficaram fora do repositório (o pedido); o guia descreve as telas pelo texto.
+
+### 79.5 Pendências (não consertadas nesta etapa)
+
+- A ajuda de alguns parâmetros em **Configurações → Parâmetros** mostra referências do desenho ("(PR-02)", "(DV-17)", "(§7)",
+  "DADOS_INSUFICIENTES (§9)"). Os textos vêm do `Schema.js`, gerado dos dicionários de `docs/fase-0`; trocar pede mudar a fonte do
+  desenho e regenerar. O guia não manda o usuário a essas ajudas.
+- A 360 px, no navegador sem fontes do ambiente de teste, os rótulos da barra de baixo quebram no meio da palavra ("Rebanh/o",
+  "Registra/r"). Só aparência; os alvos de toque e a rolagem estão certos. A conferir no celular de verdade.
+- Um endereço de relatório inexistente (`#relatorios/<id errado>`) mostra "Não encontrado", mas também os botões de exportação.
+- O guia foi conferido contra o código e contra o app no ambiente de teste (o servidor real com o `google.script.run` falso), não numa
+  conta Google nem num celular de verdade: a conferir pelo dono, junto com o roteiro da implantação.

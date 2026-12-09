@@ -132,11 +132,15 @@ O passo a passo completo, para quem não é especialista em Apps Script, está e
 4. Abrir o app pela URL de desenvolvimento (`/dev`) ou pela publicada (`/exec`), cadastrar propriedade e pastos,
    informar a data do marco zero e importar o rebanho.
 
+Depois de implantado, o uso do dia a dia (registros, curral, rotina do mês, painel, relatórios, alertas, correções,
+importação, backup e as mensagens da tela) está em [`docs/GUIA_DO_USUARIO.md`](docs/GUIA_DO_USUARIO.md).
+
 Regras que valem sempre: o Web App executa como o dono e só o dono acessa; não se edita código no editor do
 navegador (o envio substitui tudo); a planilha-banco não é editada à mão (o guia lista o que nunca fazer).
 
 ## Documentos
 
+- [`docs/GUIA_DO_USUARIO.md`](docs/GUIA_DO_USUARIO.md) — para quem usa o app: o passo a passo de cada tarefa (nascimento, morte, transferência, compra, venda, curral, vacinação, reprodução, rotina do mês, painel, relatórios e exportação, alertas, correção e estorno, importação, backup), o que quer dizer cada sinal da tela e o que fazer com cada mensagem de erro.
 - [`docs/GUIA_DE_IMPLANTACAO.md`](docs/GUIA_DE_IMPLANTACAO.md) — implantação, atualização para as Fases 2 a 4 (com o roteiro do modo curral e o do fechamento do mês), diagnóstico, aceitação, rotina de backup e restauração.
 - [`docs/RELATORIO_FASE1.md`](docs/RELATORIO_FASE1.md), [`docs/RELATORIO_FASE2.md`](docs/RELATORIO_FASE2.md), [`docs/RELATORIO_FASE3.md`](docs/RELATORIO_FASE3.md) e [`docs/RELATORIO_FASE4.md`](docs/RELATORIO_FASE4.md) — o que foi entregue, resultados dos testes, pendências, decisões, limitações e (nas Fases 2 a 4) a revisão adversarial e o teste aleatório.
 - [`docs/CONTRATOS.md`](docs/CONTRATOS.md) — interfaces de cada módulo de `src/`.

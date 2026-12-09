@@ -3882,3 +3882,28 @@ nova; nenhum número mudou.
 - Executado nesta etapa, com o código final: `npm test` **1.292 testes, 1.292 aprovados, 0 falhas** (1.476,8 s). `npm run ui:check`:
   estática verde (página inicial montada com 394 KB de 450 KB; Relatórios 19 KB e Financeiro, o maior sob demanda, 89 KB de 150 KB) e
   **308 testes de navegador, 308 aprovados, 0 falhas** (648,1 s).
+
+## 09/12/2026 — Fase 5, E5.5 (segunda parte): o guia do usuário
+
+- **O que mudou**: novo `docs/GUIA_DO_USUARIO.md`, para quem usa o app no dia a dia, organizado por tarefa: primeiros passos (computador,
+  celular, menu, Início), como todo registro funciona (revisar, gravar, a tela Gravado, o rascunho), a rotina do dia (nascimento, morte,
+  transferência, compra, venda), o curral (pesagem coletiva, vacinação e tratamentos, reprodução e diagnóstico no tronco), a rotina do mês
+  (lançamento, baixa, rateio, conciliação, fechamento), o painel e os filtros, os relatórios e a exportação (CSV, XLSX, PDF), o que fazer
+  com cada alerta, corrigir e estornar (também no mês fechado), a importação, o backup e a restauração, o que quer dizer "—", "parcial",
+  "estimativa", "não atribuído", "não avaliado" e "em dd/mm", as mensagens de erro (também "O Google limitou o ritmo") e celular ×
+  computador. O README (em "Documentos" e depois do resumo da implantação) e o `GUIA_DE_IMPLANTACAO.md` (no topo e na seção 7) apontam
+  para ele (CONTRATOS, 79).
+- **Por quê**: a E5.5 do plano (10: "Revisão de desempenho, arquivamento se necessário, guia do usuário"); a primeira parte foi o
+  desempenho (CONTRATOS, 76).
+- **Como foi conferido**: cada nome de menu, botão, campo e mensagem saiu do código (`src/`) e foi visto na tela por um passeio
+  Playwright próprio, fora do repositório, sobre a página real e o servidor real do ambiente de teste: 18 fluxos (do formulário à revisão
+  e ao resultado) a 1280 e a 360 px, sem erro no console, mais as telas da base de demonstração. Um conferidor procurou os 530 negritos
+  do guia no código e no texto das telas: todos achados (16 montados com um valor, conferidos pela parte fixa).
+- **Dois textos de tela consertados** (no **Novo lançamento** do Financeiro, cada um com o teste escrito antes e visto falhando): o bloco
+  das parcelas se chamava "Parcelas do valor dos animais" (o título da compra) e passou a "Parcelas do pagamento ou do recebimento"; o
+  campo "Refere-se ao registro" mostrava a nota do estorno ("use Estornar ou Desfazer") e passou a dizer que ele não se escolhe ali e que
+  o gasto de um registro vai no próprio registro. A compra, a venda e o estorno continuam como eram. Teste novo:
+  `tests/ui/guia.textos.test.js` (2 de navegador, a 1280 e a 360 px). Nenhuma expectativa de teste existente mudou.
+- **Pendências** (CONTRATOS, 79.5): a ajuda de alguns parâmetros mostra referências do desenho ("(PR-02)", "(§7)"), vindas do
+  `Schema.js` gerado da Fase 0; a 360 px os rótulos da barra de baixo quebram no meio da palavra no navegador de teste; um endereço de
+  relatório inexistente mostra os botões de exportação; o guia não foi conferido numa conta Google nem num celular de verdade.
