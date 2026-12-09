@@ -7557,10 +7557,14 @@ function opcoesDaSemente(semente) {
   const rnd = aleatorio(semente ^ 0x5bd1e995);
   return { ordem: rnd() < 0.5 ? 'alpha' : 'reverse', reuso: rnd() < 0.5, vazio: rnd() < 0.12 };
 }
-/** Roda uma semente: gera e executa `passos` comandos. {semente, opcoes, comandos (simbólicos), falha, k, stats}. */
-function rodar(semente, passos) {
+/**
+ * Roda uma semente: gera e executa `passos` comandos. {semente, opcoes, comandos (simbólicos), falha, k, stats}. `fora` (opcional):
+ * recebe o sistema (`fora.sis`), para os testes que conferem os oráculos sobre a base final (tests/fase5.fuzz.regressoes.test.js).
+ */
+function rodar(semente, passos, fora) {
   const opcoes = opcoesDaSemente(semente);
   const sis = montar(opcoes);
+  if (fora) fora.sis = sis;
   const rnd = aleatorio(semente);
   // O retrato da viagem no tempo sai de um gerador à parte: as sequências de comandos de cada semente não mudam com ele.
   const rt = aleatorio((semente ^ 0x6c8e9cf5) >>> 0);
@@ -11947,6 +11951,7 @@ function oraculoRelatoriosFiltrados(sis, S, k) {
   if (!sis.clienteF5) sis.clienteF5 = require('./apoio-telas').cliente(sis);
   const defs = cat.data.relatorios;
   const exportar = defs[Math.floor(k / 5) % defs.length].id;
+  let aExportar = null;
   defs.forEach((def, iDef) => {
     const filtros = filtrosDoRelatorioF5(sis, S, def, sorteio, k);
     const rot = def.id + ' ' + JSON.stringify(filtros);
@@ -11983,16 +11988,17 @@ function oraculoRelatoriosFiltrados(sis, S, k) {
       if (primeira.motivo !== 'ANTERIOR_AO_MARCO_ZERO' || linhas.length) ruim('R14_ANTES_DO_MARCO', rot + ': a data é anterior ao marco zero e o relatório veio com o motivo ' + primeira.motivo + ' e ' + linhas.length + ' linha(s)');
       else contar('relatórios com filtros: antes do marco zero sem número');
     } else if (!primeira.motivo && FONTE_UNICA_FILTRADA[def.id] && (def.id !== 'historico' || filtros.animal_id)) FONTE_UNICA_FILTRADA[def.id](sis, S, filtros, primeira, linhas, (cod, msg) => ruim(cod, rot + ': ' + msg));
-    if (def.id === exportar) {
-      const formato = Math.floor(k / (5 * defs.length)) % 2 ? 'PDF' : 'XLSX';
-      R.oraculoExportacao(sis, def.id, filtros, primeira, linhas, { formatos: [formato] }).forEach((x) => ruim('EXPORTACAO', rot + ' ' + x));
-      contar('relatórios com filtros: exportação ' + formato + ' × obter');
-    }
+    if (def.id === exportar) aExportar = { id: def.id, filtros, primeira, linhas, rot };
     contar('relatórios com filtros: ' + def.id + ' conferido');
   });
-  // A pureza das consultas (a exportação grava só na planilha temporária, que o oráculo dela confere).
-  if (sis.versao() !== dv0) ruim('PUREZA', 'as consultas dos relatórios com filtros mudaram a versão dos dados (' + dv0 + ' → ' + sis.versao() + ')');
-  if (sis.gas.falhas.escritas() !== escritas0 && !defs.some((d) => d.id === exportar)) ruim('PUREZA', 'as consultas dos relatórios com filtros gravaram na planilha');
+  // A pureza das consultas (antes da exportação, que grava na planilha temporária e tem a conferência dela no oráculo 7).
+  if (sis.gas.falhas.escritas() !== escritas0 || sis.versao() !== dv0) ruim('PUREZA', 'as consultas dos relatórios com filtros gravaram na planilha (' + (sis.gas.falhas.escritas() - escritas0) + ' escrita(s); versão dos dados ' + dv0 + ' → ' + sis.versao() + ')');
+  // A exportação de um relatório por vez, com os filtros sorteados (XLSX e PDF alternados) × relatorio.obter.
+  if (aExportar) {
+    const formato = Math.floor(k / (5 * defs.length)) % 2 ? 'PDF' : 'XLSX';
+    R.oraculoExportacao(sis, aExportar.id, aExportar.filtros, aExportar.primeira, aExportar.linhas, { formatos: [formato] }).forEach((x) => ruim('EXPORTACAO', aExportar.rot + ' ' + x));
+    contar('relatórios com filtros: exportação ' + formato + ' × obter');
+  }
   return out;
 }
 /**
@@ -12055,5 +12061,5 @@ module.exports = {
   // do b1 depois do comando seguinte (achado 16), testados à parte.
   criadorUnico, parcelasDoEventoModelo,
   // Fuzz das Fases 1 a 5, passada 1 (CONTRATOS, seção 80): o modelo do painel e os oráculos da Fase 5.
-  categoriaModelo, pesoVigenteModelo, presentesModelo, comporModelo, fluxosModelo, recorteModelo, oraculosFase5,
+  categoriaModelo, pesoVigenteModelo, presentesModelo, comporModelo, fluxosModelo, recorteModelo, oraculosFase5, oraculoPainelModelo, oraculoRelatoriosFiltrados, oraculoAlertasModelo,
 };
