@@ -1,0 +1,390 @@
+{
+  "_implantacao": {
+    "funcao": "setup",
+    "commit": "7ef1dee",
+    "executadoEm": "2026-12-06T15:47:27Z",
+    "via": "clasp 3.4.1 --json run setup (devMode, Apps Script API)",
+    "observacao": "E-mails, IDs de arquivo/pasta/planilha/script/implantação, URLs com ID e tokens foram trocados por <omitido>."
+  },
+  "response": {
+    "backup": null,
+    "drive": {
+      "ok": true,
+      "passos": [
+        {
+          "erro": null,
+          "ok": true,
+          "passo": "criar"
+        },
+        {
+          "ok": true,
+          "passo": "copiar",
+          "erro": null
+        },
+        {
+          "erro": null,
+          "passo": "ler",
+          "ok": true
+        },
+        {
+          "erro": null,
+          "ok": true,
+          "passo": "listar"
+        },
+        {
+          "passo": "lixeira",
+          "erro": null,
+          "ok": true
+        },
+        {
+          "passo": "lixeira",
+          "erro": null,
+          "ok": true
+        }
+      ]
+    },
+    "sementes": {
+      "CATEGORIAS": 9,
+      "LISTAS": 69,
+      "CONFIGURACOES": 45,
+      "PLANO_CONTAS": 29
+    },
+    "abas": {
+      "removidas": [
+        "Página1"
+      ],
+      "colunas_acrescentadas": {},
+      "criadas": [
+        "PROPRIEDADES",
+        "PASTOS",
+        "ANIMAIS",
+        "IDENTIFICACOES",
+        "CATEGORIAS",
+        "PRODUTOS",
+        "MOVIMENTOS_ESTOQUE",
+        "PARCEIROS",
+        "PROTOCOLOS_SANITARIOS",
+        "ESTACOES_MONTA",
+        "LISTAS",
+        "CONFIGURACOES",
+        "PLANO_CONTAS",
+        "TABELA_PRECOS",
+        "EVENTOS",
+        "EVENTO_ANIMAIS",
+        "COMPRAS",
+        "VENDAS",
+        "PESAGENS",
+        "SANIDADE",
+        "REPRODUCAO",
+        "BAIXAS",
+        "AJUSTES",
+        "FINANCEIRO",
+        "PARCELAS",
+        "RATEIOS",
+        "ALOCACOES_FINANCEIRAS",
+        "ANEXOS",
+        "AUDITORIA",
+        "OPERACOES",
+        "IMPORTACOES",
+        "IMPORTACAO_LINHAS",
+        "ERROS_LOG",
+        "SCHEMA_META"
+      ]
+    },
+    "schema_meta": {
+      "criadas": 34,
+      "atualizadas": 0
+    },
+    "pastas": {
+      "exportacoes": "<omitido>",
+      "raiz": "<omitido>",
+      "testes": "<omitido>",
+      "criadas": [
+        "ERP Pecuário",
+        "ERP Pecuário/Backups",
+        "ERP Pecuário/Exportações",
+        "ERP Pecuário/Anexos",
+        "ERP Pecuário/Testes"
+      ],
+      "anexos": "<omitido>",
+      "backups": "<omitido>"
+    },
+    "gatilhos": {
+      "criados": [
+        "trgManutencaoDiaria",
+        "trgIntegridadeSemanal"
+      ],
+      "total": 2,
+      "removidos": 0
+    },
+    "fuso": "America/Porto_Velho",
+    "primitiva": {
+      "resultados": [
+        {
+          "ok": true,
+          "primitiva": "SHEETS_TYPED",
+          "divergencias": 0,
+          "erro": null
+        }
+      ],
+      "primitiva": "SHEETS_TYPED"
+    },
+    "protecoes": 34,
+    "contadores": {
+      "proximo_event_seq": 1,
+      "proximo_codigo_interno": 1
+    },
+    "integridade": {
+      "duracao_ms": 577,
+      "reparo_impedido": null,
+      "achados": [],
+      "banco": "<omitido>",
+      "truncado": false,
+      "checagens": [
+        {
+          "reparo": null,
+          "achados": 0,
+          "situacao": "OK",
+          "codigo": "PK",
+          "severidade": "ERRO",
+          "rotulo": "Chaves primárias únicas e preenchidas",
+          "correcao": "Restaurar backup ou corrigir a linha."
+        },
+        {
+          "achados": 0,
+          "reparo": null,
+          "correcao": "Evento de identificação ou ajuste.",
+          "severidade": "ERRO",
+          "situacao": "OK",
+          "codigo": "BRINCO",
+          "rotulo": "Brinco único entre os preenchidos"
+        },
+        {
+          "reparo": null,
+          "achados": 0,
+          "severidade": "ERRO",
+          "codigo": "IDENTIFICACOES_ATIVAS",
+          "correcao": "Evento de identificação ou ajuste; investigar edição manual.",
+          "rotulo": "Nenhum brinco ativo repetido nas identificações, nem em dois animais ao mesmo tempo",
+          "situacao": "OK"
+        },
+        {
+          "codigo": "FK",
+          "rotulo": "Referências apontam para registro existente e não anulado",
+          "situacao": "OK",
+          "reparo": null,
+          "severidade": "ERRO",
+          "achados": 0,
+          "correcao": "Ajuste; investigar edição manual."
+        },
+        {
+          "rotulo": "Cada animal ativo tem exatamente uma entrada em aberto",
+          "achados": 0,
+          "severidade": "ERRO",
+          "codigo": "ENTRADA_ABERTA",
+          "correcao": "Estorno ou ajuste.",
+          "situacao": "OK",
+          "reparo": null
+        },
+        {
+          "reparo": null,
+          "severidade": "ERRO",
+          "situacao": "OK",
+          "codigo": "LINHA_DO_TEMPO",
+          "correcao": "Estornar o evento conflitante.",
+          "achados": 0,
+          "rotulo": "Linha do tempo de todos os animais (com a ordem das identificações e das marcações)"
+        },
+        {
+          "severidade": "ERRO",
+          "correcao": "Estornar o evento posterior ou a saída.",
+          "codigo": "BAIXADO_SEM_POSTERIOR",
+          "rotulo": "Animal que saiu do rebanho sem evento valendo depois da saída",
+          "situacao": "OK",
+          "reparo": null,
+          "achados": 0
+        },
+        {
+          "correcao": "Corrigir o nascimento por evento substituto; investigar edição manual.",
+          "reparo": null,
+          "situacao": "OK",
+          "achados": 0,
+          "codigo": "PARTOS",
+          "rotulo": "Partos coerentes com a reprodução e com as crias",
+          "severidade": "ERRO"
+        },
+        {
+          "situacao": "OK",
+          "codigo": "GENEALOGIA",
+          "correcao": "Corrigir a mãe, o pai, o sexo ou o nascimento por correção de cadastro; investigar edição manual.",
+          "rotulo": "Genealogia coerente: mãe fêmea, pai macho (também o pai do parto), nascidos antes do filho, sem ciclo",
+          "achados": 0,
+          "severidade": "ERRO",
+          "reparo": null
+        },
+        {
+          "reparo": "RECONSTRUIR",
+          "correcao": "Reconstruir projeções.",
+          "situacao": "OK",
+          "codigo": "PROJECAO",
+          "rotulo": "Situação gravada × reconstrução pelos eventos",
+          "achados": 0,
+          "severidade": "ERRO"
+        },
+        {
+          "correcao": "Reconstruir.",
+          "rotulo": "Situação dos eventos × regra de vigência",
+          "situacao": "OK",
+          "achados": 0,
+          "codigo": "STATUS_EVENTOS",
+          "reparo": "RECONSTRUIR",
+          "severidade": "ERRO"
+        },
+        {
+          "achados": 0,
+          "correcao": "Reconstruir projeções; investigar edição manual.",
+          "reparo": null,
+          "situacao": "OK",
+          "rotulo": "Inventário pelos eventos = animais ativos (total e por pasto)",
+          "severidade": "ERRO",
+          "codigo": "INVENTARIO"
+        },
+        {
+          "severidade": "ERRO",
+          "situacao": "OK",
+          "reparo": null,
+          "correcao": "Novo rateio.",
+          "rotulo": "Alocações: soma ≤ lançamento, = total do rateio, 100% onde é obrigatório",
+          "achados": 0,
+          "codigo": "ALOCACOES"
+        },
+        {
+          "reparo": null,
+          "situacao": "OK",
+          "correcao": "Evento substituto.",
+          "codigo": "PARCELAS",
+          "achados": 0,
+          "rotulo": "Soma das parcelas = valor do lançamento",
+          "severidade": "ERRO"
+        },
+        {
+          "achados": 0,
+          "codigo": "FINANCEIRO",
+          "situacao": "OK",
+          "rotulo": "Invariantes do financeiro: valor, conta, parcelas pagas, caixa, rateio permitido, compra e venda × lançamentos, lançamento cancelado",
+          "correcao": "Corrigir pelo sistema (evento substituto ou estorno); investigar edição manual.",
+          "severidade": "ERRO",
+          "reparo": null
+        },
+        {
+          "rotulo": "Animal do lançamento ⇔ uma única alocação direta",
+          "codigo": "ALOCACAO_DIRETA",
+          "severidade": "ERRO",
+          "achados": 0,
+          "correcao": "Reconstruir.",
+          "reparo": "RECONSTRUIR",
+          "situacao": "OK"
+        },
+        {
+          "situacao": "OK",
+          "rotulo": "Custo de aquisição de cada animal = soma das alocações de aquisição da permanência atual",
+          "correcao": "Reconstruir projeções; se a alocação foi mexida, corrigir pelo sistema.",
+          "severidade": "ERRO",
+          "codigo": "CUSTO_AQUISICAO",
+          "reparo": "RECONSTRUIR",
+          "achados": 0
+        },
+        {
+          "achados": 0,
+          "reparo": null,
+          "severidade": "ALERTA",
+          "correcao": "Re-ratear, por decisão do dono.",
+          "situacao": "OK",
+          "codigo": "BASE_RATEIO",
+          "rotulo": "Rateio com base igual à recalculada hoje"
+        },
+        {
+          "rotulo": "Cópias × fonte (data do detalhe = data do evento; subtipo = tipo do detalhe; o detalhe e as linhas dos animais que o tipo grava existem, com o papel, o efeito e a marca de anterior ao marco zero certos)",
+          "situacao": "OK",
+          "codigo": "COPIAS",
+          "correcao": "Investigar edição manual.",
+          "reparo": null,
+          "severidade": "ERRO",
+          "achados": 0
+        },
+        {
+          "reparo": null,
+          "achados": 0,
+          "rotulo": "Células fora do formato do tipo",
+          "situacao": "OK",
+          "severidade": "ERRO",
+          "correcao": "Corrigir a célula; rever a forma de gravação.",
+          "codigo": "CELULAS"
+        },
+        {
+          "reparo": null,
+          "severidade": "ERRO",
+          "achados": 0,
+          "codigo": "OPERACOES_ORFAS",
+          "situacao": "OK",
+          "rotulo": "Operações interrompidas",
+          "correcao": "Recuperação."
+        },
+        {
+          "reparo": null,
+          "achados": 0,
+          "situacao": "OK",
+          "rotulo": "Linhas sem o registro de que dependem",
+          "severidade": "ALERTA",
+          "codigo": "FILHAS_SEM_PAI",
+          "correcao": "Limpeza auditada; investigar edição manual."
+        },
+        {
+          "severidade": "ERRO",
+          "situacao": "OK",
+          "reparo": null,
+          "correcao": "Executar a configuração (setup).",
+          "rotulo": "Cabeçalhos das abas × SCHEMA_META",
+          "achados": 0,
+          "codigo": "CABECALHOS"
+        },
+        {
+          "rotulo": "Fuso e localidade da planilha",
+          "codigo": "FUSO_LOCALE",
+          "situacao": "OK",
+          "severidade": "ERRO",
+          "reparo": null,
+          "correcao": "Executar a configuração (setup).",
+          "achados": 0
+        },
+        {
+          "codigo": "CONTADORES",
+          "severidade": "ERRO",
+          "rotulo": "Numeração de eventos e animais sem repetição",
+          "situacao": "OK",
+          "reparo": null,
+          "achados": 0,
+          "correcao": "Investigar edição manual."
+        },
+        {
+          "codigo": "PENDENCIAS",
+          "achados": 0,
+          "rotulo": "Animal ativo sem pasto, sem brinco ou sem categoria",
+          "correcao": "Pendência visível na ficha.",
+          "reparo": null,
+          "severidade": "ALERTA",
+          "situacao": "OK"
+        }
+      ],
+      "alertas": 0,
+      "gerado_em": "2026-12-06T15:48:37.894Z",
+      "reparavel": false,
+      "ok": true,
+      "erros": 0,
+      "abas_ausentes": [],
+      "data_version": 1
+    },
+    "banco": "<omitido>",
+    "banco_criado": true
+  }
+}

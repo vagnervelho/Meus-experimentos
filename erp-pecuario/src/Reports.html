@@ -1,0 +1,413 @@
+<script>
+'use strict';
+/*
+ * ERP Pecuário — Relatórios (Fase 5, base; 07, seção 10; 08, seção 13; CONTRATOS, seção 71), carregada sob demanda (01,
+ * seção 6.2). Uma tela só para todos os relatórios do catálogo (relatorio.catalogo): a lista (os relatórios entregues, com o
+ * número do 08, seção 13), os filtros que o relatório aceita (com os padrões do 08), a prévia paginada pelo servidor (no
+ * celular, a tabela rola de lado com a primeira coluna fixa) e o CSV montado no aparelho com TODAS as linhas da consulta.
+ *
+ * O aparelho não calcula (P5; CONTRATOS, seção 51): as linhas, os totais (de todas as linhas), os filtros aplicados com o
+ * rótulo, os avisos e a hora dos dados vêm de relatorio.obter. A tela só formata, pagina pelo servidor e monta o arquivo. O CSV
+ * pede as páginas de até `tamanho.maximo` linhas uma a uma (cada resposta fica pequena) e confere a versão dos dados entre
+ * elas: se os dados mudaram no meio, recomeça uma vez; o saneamento contra fórmula (=, +, -, @) é só no arquivo (Exportar.celula).
+ *
+ * A planilha (XLSX) e o PDF são gerados no SERVIDOR (Fase 5, E5.3; relatorio.exportar; CONTRATOS, seção 74), com todas as linhas,
+ * as colunas tipadas e os totais do servidor, na pasta ERP Pecuário/Exportações do Drive: a tela mostra "Gerando arquivo…", depois
+ * o link (abre em nova aba: o download dentro do iframe do Apps Script não funciona, 12, F-20) ou o erro (QUOTA e falha do Drive
+ * com "Tentar de novo"; acima de 10 MB, a oferta do CSV).
+ */
+var TelaRelatorios = (function () {
+  var h = Util.h;
+  var catalogo = null;
+  /** Os filtros escolhidos em cada relatório, enquanto a página está aberta (a URL leva só a tela e o id: §17). */
+  var escolhidos = {};
+  var NUMERICOS = ['inteiro', 'centavos', 'kg', 'percentual', 'razao'];
+
+  async function carregarCatalogo() {
+    if (!catalogo) catalogo = (await Cliente.consulta('relatorio.catalogo', {})).data;
+    return catalogo;
+  }
+  function link(rota, texto) { return h('a', { class: 'botao botao-texto', href: Roteador.href(rota), dataset: { rota: rota } }, texto); }
+  function motivoTexto(r, codigo) { return (r.motivos && r.motivos[codigo]) || (catalogo && catalogo.motivos[codigo]) || Fmt.rotulo('MOTIVO', codigo); }
+
+  // ------------------------------------------------------------------ formatação ----
+  /** O valor de uma célula na tela, pelo tipo da coluna (o número com as casas do catálogo). */
+  function textoTela(c, v) {
+    if (v === null || v === undefined) return '—';
+    if (c.tipo === 'data') return Fmt.data(v);
+    if (c.tipo === 'centavos') return Fmt.dinheiro(v);
+    if (c.tipo === 'percentual') return Fmt.numero(v, c.casas || 0) + '%';
+    if (NUMERICOS.indexOf(c.tipo) >= 0) return Fmt.numero(v, c.casas || 0);
+    return String(v);
+  }
+  /** O valor de uma célula no CSV: a data em dd/mm/aaaa, o dinheiro em reais com vírgula, o número cru (vírgula decimal pelo Exportar). */
+  function valorCsv(c, v) {
+    if (v === null || v === undefined) return null;
+    if (c.tipo === 'data') return Fmt.data(v);
+    if (c.tipo === 'centavos') return Fmt.centavosParaTexto(v);
+    if (NUMERICOS.indexOf(c.tipo) >= 0) return v;
+    return String(v);
+  }
+  function textoFiltros(r) { return r.filtros.map(function (f) { return f.rotulo + ': ' + f.texto; }).join('; '); }
+  /** O nome de um grupo dos subtotais (o valor da coluna do grupo; vazio = "(sem propriedade)"). */
+  function nomeGrupo(r, g) { return g.valor === null ? '(sem ' + r.subtotais.rotulo.toLowerCase() + ')' : String(g.valor); }
+  /** As células vazias da consulta (coluna e motivo), uma vez cada, na ordem das colunas: a legenda do arquivo. */
+  function vazias(r, linhas) {
+    var out = [];
+    r.colunas.forEach(function (c) {
+      var vistos = [];
+      linhas.forEach(function (l) {
+        var m = l.motivos && l.motivos[c.id];
+        if (m && vistos.indexOf(m) < 0) { vistos.push(m); out.push([c.rotulo, motivoTexto(r, m)]); }
+      });
+    });
+    return out;
+  }
+  /**
+   * O CSV do relatório (r: a resposta de relatorio.obter; linhas: TODAS as linhas da consulta, na ordem): o título, os filtros,
+   * "Dados de dd/mm/aaaa hh:mm" e os avisos; os rótulos das colunas; uma linha por linha; os totais do servidor (vazio com o
+   * motivo entre parênteses; "estimado" quando é), os subtotais do servidor (um grupo por linha; CONTRATOS, seção 72) e a
+   * legenda das células vazias.
+   */
+  function csv(r, linhas) {
+    var pre = [r.titulo, 'Filtros: ' + textoFiltros(r), 'Dados de ' + r.gerado_em_local].concat(r.avisos.map(function (a) { return 'Aviso: ' + a.mensagem; }));
+    var rod = [['Totais']].concat(r.totais.map(function (t) {
+      var nota = t.valor === null ? ['(' + motivoTexto(r, t.motivo) + ')'] : t.estimado ? ['estimado'] : [];
+      return [t.rotulo, valorCsv(t, t.valor)].concat(nota);
+    }));
+    if (r.subtotais && r.subtotais.grupos.length) {
+      rod = rod.concat([[''], ['Subtotais por ' + r.subtotais.rotulo.toLowerCase()], [r.subtotais.rotulo].concat(r.totais.map(function (t) { return t.rotulo; }))], r.subtotais.grupos.map(function (g) {
+        return [nomeGrupo(r, g)].concat(r.totais.map(function (t, j) { return valorCsv(t, g.totais[j].valor); }));
+      }));
+    }
+    var leg = vazias(r, linhas);
+    if (leg.length) rod = rod.concat([[''], ['Células vazias', 'Por quê']], leg);
+    var cols = r.colunas.map(function (c) { return { rotulo: c.rotulo, valor: function (l) { return valorCsv(c, l.valores[c.id]); } }; });
+    return Exportar.csv(cols, linhas, { preambulo: pre, rodape: rod });
+  }
+  /**
+   * Todas as linhas da consulta para o arquivo: as páginas de `tamanho.maximo` linhas, uma pedida por vez (cada resposta do
+   * google.script.run fica pequena), com a versão dos dados conferida entre elas; se mudou no meio, recomeça uma vez e, mudando
+   * de novo, desiste com "Os dados mudaram". → {relatorio (a primeira página, com a legenda dos motivos de todas), linhas}.
+   */
+  async function todasAsLinhas(id, filtros, aoProgresso) {
+    var max = (await carregarCatalogo()).tamanho.maximo;
+    for (var vez = 0; vez < 2; vez++) {
+      var primeira = null;
+      var linhas = [];
+      var motivos = {};
+      var mudou = false;
+      for (var pagina = 1; !primeira || pagina <= primeira.n_paginas; pagina++) {
+        var r = (await Cliente.consulta('relatorio.obter', { id: id, filtros: filtros, pagina: pagina, tamanho: max })).data;
+        if (primeira && r.dataVersion !== primeira.dataVersion) { mudou = true; break; }
+        if (!primeira) primeira = r;
+        linhas = linhas.concat(r.linhas);
+        Object.keys(r.motivos).forEach(function (k) { motivos[k] = r.motivos[k]; });
+        if (aoProgresso) aoProgresso(pagina, primeira.n_paginas);
+      }
+      if (!mudou) return { relatorio: Object.assign({}, primeira, { motivos: motivos }), linhas: linhas };
+    }
+    throw new Cliente.ErroApi('CONFLICT', 'Os dados mudaram enquanto o arquivo era montado (alguém gravou no meio). Tente de novo.');
+  }
+  function nomeArquivo(r) { return Exportar.nome('relatorio-' + String(r.numero).padStart(2, '0') + '-' + r.id); }
+
+  // ------------------------------------------------------------------ lista ----
+  function montarLista(el) {
+    var vivo = true;
+    var corpo = h('div', null, UI.carregando('Buscando os relatórios…'));
+    el.appendChild(h('div', { class: 'tela-cabecalho' }, h('h1', { text: 'Relatórios' })));
+    el.appendChild(corpo);
+    async function abrir() {
+      Util.limpar(corpo);
+      corpo.appendChild(UI.carregando('Buscando os relatórios…'));
+      try {
+        var cat = await carregarCatalogo();
+        if (!vivo) return;
+        Util.limpar(corpo);
+        if (!cat.relatorios.length) { corpo.appendChild(UI.vazio({ texto: 'Nenhum relatório entregue ainda.' })); return; }
+        corpo.appendChild(h('ul', { class: 'lista-relatorios', 'aria-label': 'Relatórios disponíveis' }, cat.relatorios.map(function (r) {
+          var rota = 'relatorios/' + r.id;
+          return h('li', { class: 'cartao-linha', dataset: { relatorio: r.id } },
+            h('a', { class: 'relatorio-link', href: Roteador.href(rota), dataset: { rota: rota } }, h('span', { class: 'relatorio-numero', text: String(r.numero) }), ' ', h('span', { text: r.titulo })),
+            h('p', { class: 'suave', text: r.descricao }));
+        })));
+      } catch (e) {
+        if (!vivo) return;
+        Util.limpar(corpo);
+        corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: abrir } }));
+      }
+    }
+    abrir();
+    return function () { vivo = false; };
+  }
+
+  // ------------------------------------------------------------------ filtros ----
+  /**
+   * As opções de um filtro: as fixas do catálogo (`opcoes`, ex.: o agrupamento do relatório 17) ou as do cadastro (o nome de hoje;
+   * o desativado entra com a marca, para a consulta de uma data passada).
+   */
+  function opcoes(f) {
+    var codigo = f.codigo;
+    if (f.opcoes) return f.opcoes.map(function (o) { return [o.valor, o.rotulo]; });
+    if (codigo === 'E') return Store.estacoes().map(function (e) { return [e.estacao_id, e.nome + ' (início em ' + Fmt.data(e.data_inicio) + ')']; });
+    if (codigo === 'Pr') return Store.propriedades({ todas: true }).map(function (p) { return [p.property_id, p.nome + (p.status === 'INATIVO' ? ' (desativada)' : '')]; });
+    if (codigo === 'Pa') return Store.pastos({ todos: true }).map(function (p) { return [p.pasture_id, p.nome + (p.status === 'INATIVO' ? ' (desativado)' : '')]; });
+    if (codigo === 'S') return [['M', 'Machos'], ['F', 'Fêmeas']];
+    if (codigo === 'C') return Store.categorias().map(function (c) { return [c.category_id, c.nome + (c.ativo === false ? ' (desativada)' : '')]; });
+    if (codigo === 'An') return Store.animais().map(function (a) { return [a.animal_id, Store.rotuloAnimal(a)]; });
+    if (codigo === 'Pc') return Store.parceiros({ todos: true }).map(function (p) { return [p.partner_id, p.nome]; });
+    return [];
+  }
+  /** Os controles dos filtros que o relatório aceita, com o padrão do 08 escrito ao lado. → {el, ler() → filtros}. */
+  function formularioFiltros(def, atuais) {
+    var hoje = Fmt.hoje();
+    var entradas = {};
+    var campos = def.filtros.map(function (f) {
+      if (f.tipo === 'data' || f.tipo === 'periodo') {
+        return f.campos.map(function (campo, i) {
+          var id = 'rel-' + campo;
+          var rot = f.tipo === 'periodo' ? (i === 0 ? 'De' : 'Até') : f.rotulo;
+          var inp = h('input', { type: 'date', id: id, max: hoje, value: atuais[campo] || '', dataset: { filtro: f.codigo } });
+          entradas[campo] = inp;
+          return h('div', { class: 'campo' }, h('label', { class: 'campo-rotulo', for: id, text: rot }), inp, i === f.campos.length - 1 ? h('p', { class: 'campo-ajuda', text: 'Vazio = ' + f.padrao + '.' }) : null);
+        });
+      }
+      var campo = f.campos[0];
+      var id = 'rel-' + campo;
+      var sel = h('select', { id: id, dataset: { filtro: f.codigo } }, h('option', { value: '', text: f.vazio || 'Todos (' + f.padrao + ')' }), opcoes(f).map(function (o) {
+        return h('option', { value: o[0], text: o[1], selected: atuais[campo] === o[0] });
+      }));
+      entradas[campo] = sel;
+      return h('div', { class: 'campo' }, h('label', { class: 'campo-rotulo', for: id, text: f.rotulo }), sel);
+    });
+    return {
+      el: h('div', { class: 'filtros-relatorio', dataset: { filtrosRelatorio: def.id } }, campos),
+      ler: function () {
+        var out = {};
+        Object.keys(entradas).forEach(function (k) { if (entradas[k].value) out[k] = entradas[k].value; });
+        return out;
+      },
+      marcarErro: function (campo) { var x = entradas[campo]; if (x) { x.setAttribute('aria-invalid', 'true'); x.focus(); } },
+      /** Um pedido novo: nenhum campo segue marcado inválido pelo erro do pedido anterior. */
+      limparErros: function () { Object.keys(entradas).forEach(function (k) { entradas[k].removeAttribute('aria-invalid'); }); },
+    };
+  }
+
+  // ------------------------------------------------------------------ prévia ----
+  function celulaTela(r, c, l) {
+    var v = l.valores[c.id];
+    var num = NUMERICOS.indexOf(c.tipo) >= 0;
+    if (v === null || v === undefined) {
+      var m = l.motivos && l.motivos[c.id] ? motivoTexto(r, l.motivos[c.id]) : null;
+      return num ? UI.semValor(m) : h('span', { class: 'suave', title: m || null }, '—', m ? h('span', { class: 'oculto-visual', text: ' (' + m + ')' }) : null);
+    }
+    return textoTela(c, v);
+  }
+  /** A tabela da página: rola de lado dentro da caixa dela, com a primeira coluna fixa (08, seção 13: a prévia no celular). */
+  function tabelaPrevia(r) {
+    return h('div', { class: 'tabela-rolagem tabela-relatorio-rolagem', tabindex: '0', role: 'region', 'aria-label': 'Prévia do relatório ' + r.titulo },
+      h('table', { class: 'tabela tabela-relatorio', dataset: { relatorioTabela: r.id } },
+        h('caption', { class: 'oculto-visual', text: r.titulo + ', página ' + r.pagina + ' de ' + r.n_paginas }),
+        h('thead', null, h('tr', null, r.colunas.map(function (c, i) {
+          var classes = [NUMERICOS.indexOf(c.tipo) >= 0 ? 'num' : null, i === 0 ? 'coluna-fixa' : null].filter(Boolean).join(' ');
+          return h('th', { scope: 'col', class: classes || null, text: c.rotulo });
+        }))),
+        h('tbody', null, r.linhas.map(function (l) {
+          return h('tr', { dataset: { chave: l.chave } }, r.colunas.map(function (c, i) {
+            return i === 0 ? h('th', { scope: 'row', class: 'coluna-fixa' }, celulaTela(r, c, l)) : h('td', { class: NUMERICOS.indexOf(c.tipo) >= 0 ? 'num' : null }, celulaTela(r, c, l));
+          }));
+        }))));
+  }
+  function blocoTotais(r) {
+    return h('dl', { class: 'resumo-revisao', dataset: { totaisRelatorio: r.id } }, r.totais.map(function (t) {
+      var v = t.valor === null ? '— (' + motivoTexto(r, t.motivo) + ')' : textoTela(t, t.valor) + (t.estimado ? ' (estimado)' : '');
+      return [h('dt', { text: t.rotulo, title: t.explicacao || null }), h('dd', { dataset: { total: t.id }, text: v })];
+    }));
+  }
+  /** Os subtotais do servidor (um grupo por linha; a tabela rola de lado no celular, com a primeira coluna fixa). */
+  function blocoSubtotais(r) {
+    return h('div', { class: 'tabela-rolagem tabela-relatorio-rolagem', tabindex: '0', role: 'region', 'aria-label': 'Subtotais por ' + r.subtotais.rotulo.toLowerCase() },
+      h('table', { class: 'tabela tabela-relatorio', dataset: { subtotaisRelatorio: r.id } },
+        h('caption', { class: 'oculto-visual', text: 'Subtotais por ' + r.subtotais.rotulo.toLowerCase() }),
+        h('thead', null, h('tr', null, [h('th', { scope: 'col', class: 'coluna-fixa', text: r.subtotais.rotulo })].concat(r.totais.map(function (t) { return h('th', { scope: 'col', class: 'num', text: t.rotulo }); })))),
+        h('tbody', null, r.subtotais.grupos.map(function (g) {
+          return h('tr', { dataset: { grupo: nomeGrupo(r, g) } }, [h('th', { scope: 'row', class: 'coluna-fixa', text: nomeGrupo(r, g) })].concat(r.totais.map(function (t, j) {
+            var x = g.totais[j];
+            return h('td', { class: 'num' }, x.valor === null ? UI.semValor(motivoTexto(r, x.motivo)) : textoTela(t, x.valor) + (x.estimado ? ' (estimado)' : ''));
+          })));
+        }))));
+  }
+
+  function montarRelatorio(el, p) {
+    var vivo = true;
+    var def = null;
+    var form = null;
+    var pedido = null;
+    var atual = null;
+    var titulo = h('h1', { text: 'Relatório' });
+    // "Dados de" e a região da exportação: vivas desde a montagem, o leitor de tela anuncia o relatório pronto, o vazio e o arquivo.
+    var marca = h('span', { class: 'suave', role: 'status', 'aria-live': 'polite', dataset: { geradoEm: '1' } });
+    var filtrosEl = h('div');
+    var corpo = h('div', { dataset: { relatorioCorpo: '1' } });
+    var status = h('div', { 'aria-live': 'polite' });
+    var ver = UI.botao('Ver relatório', { tipo: 'primario', aoClicar: function () { pedir(1); } });
+    var baixar = UI.botao('Baixar CSV', { desabilitado: true, aoClicar: function () { exportar(); } });
+    var gerarXlsx = UI.botao('Gerar planilha (XLSX)', { desabilitado: true, atributos: { dataset: { exportar: 'XLSX' } }, aoClicar: function () { gerarArquivo('XLSX'); } });
+    var gerarPdf = UI.botao('Gerar PDF', { desabilitado: true, atributos: { dataset: { exportar: 'PDF' } }, aoClicar: function () { gerarArquivo('PDF'); } });
+    var gerando = false;
+    el.appendChild(h('div', { class: 'tela-cabecalho' }, titulo, link('relatorios', 'Todos os relatórios')));
+    el.appendChild(filtrosEl);
+    el.appendChild(h('div', { class: 'acoes' }, ver, baixar, gerarXlsx, gerarPdf, marca));
+    el.appendChild(status);
+    el.appendChild(corpo);
+
+    async function pedir(pagina) {
+      pedido = { id: def.id, filtros: form.ler(), pagina: pagina, tamanho: catalogo.tamanho.padrao };
+      escolhidos[def.id] = pedido.filtros;
+      Util.limpar(corpo);
+      Util.limpar(status);
+      form.limparErros();
+      corpo.appendChild(UI.carregando('Montando o relatório…'));
+      baixar.disabled = true;
+      gerarXlsx.disabled = true;
+      gerarPdf.disabled = true;
+      var destravar = UI.travar(ver, 'Montando…');
+      try {
+        var r = (await Cliente.consulta('relatorio.obter', pedido)).data;
+        if (!vivo) return;
+        atual = r;
+        desenhar(r);
+      } catch (e) {
+        if (!vivo) return;
+        atual = null;
+        Util.limpar(corpo);
+        marca.textContent = '';
+        var campo = e && e.details && e.details[0] && e.details[0].campo;
+        if (campo) form.marcarErro(String(campo).replace(/^filtros\./, ''));
+        corpo.appendChild(UI.estadoErro(e, { detalhes: e && e.details, acao: { texto: 'Tentar de novo', aoClicar: function () { pedir(pagina); } } }));
+      } finally {
+        destravar('Ver relatório');
+      }
+    }
+    function desenhar(r) {
+      Util.limpar(corpo);
+      marca.textContent = 'Dados de ' + r.gerado_em_local;
+      baixar.disabled = r.n_linhas === 0;
+      gerarXlsx.disabled = gerarPdf.disabled = gerando || r.n_linhas === 0;
+      corpo.appendChild(h('p', { class: 'suave', dataset: { filtrosAplicados: '1' }, text: 'Filtros: ' + textoFiltros(r) }));
+      if (r.avisos.length) corpo.appendChild(h('div', { class: 'avisos-relatorio', dataset: { avisos: String(r.avisos.length) } }, r.avisos.map(function (a) {
+        var n = UI.nota(a.mensagem, a.codigo === 'FILTRO_NAO_APLICAVEL' ? 'info' : 'aviso');
+        n.dataset.aviso = a.codigo;
+        return n;
+      })));
+      corpo.appendChild(UI.secao('Totais', blocoTotais(r), { dado: 'totais' }));
+      if (r.subtotais && r.subtotais.grupos.length) corpo.appendChild(UI.secao('Subtotais por ' + r.subtotais.rotulo.toLowerCase(), blocoSubtotais(r), { dado: 'subtotais' }));
+      var vazio = r.motivo ? 'Sem dados para este relatório: ' + motivoTexto(r, r.motivo) + '.' : 'Nenhuma linha com estes filtros.';
+      status.appendChild(h('p', { class: 'oculto-visual', dataset: { anuncioRelatorio: '1' }, text: r.n_linhas ? 'Relatório pronto: ' + r.n_linhas + (r.n_linhas === 1 ? ' linha.' : ' linhas.') : vazio }));
+      if (!r.n_linhas) {
+        corpo.appendChild(UI.vazio({ texto: vazio }));
+        return;
+      }
+      corpo.appendChild(h('p', { class: 'suave', text: r.linha.charAt(0).toUpperCase() + r.linha.slice(1) + ' por linha, em ordem de ' + r.ordem + '.' }));
+      corpo.appendChild(tabelaPrevia(r));
+      corpo.appendChild(h('div', { class: 'paginacao', dataset: { paginacaoRelatorio: '1' } },
+        h('span', { class: 'suave', text: 'Página ' + r.pagina + ' de ' + r.n_paginas + ' · ' + r.n_linhas + (r.n_linhas === 1 ? ' linha' : ' linhas') }),
+        h('div', { class: 'acoes', style: 'margin-top:0' },
+          UI.botao('Anterior', { desabilitado: r.pagina <= 1, aoClicar: function () { pedir(r.pagina - 1); } }),
+          UI.botao('Próxima', { desabilitado: r.pagina >= r.n_paginas, aoClicar: function () { pedir(r.pagina + 1); } }))));
+    }
+    async function exportar() {
+      if (!atual) return;
+      var destravar = UI.travar(baixar, 'Montando o arquivo…');
+      Util.limpar(status);
+      try {
+        var t = await todasAsLinhas(def.id, pedido.filtros, function (pg, de) { if (de > 1) { Util.limpar(status); status.appendChild(UI.nota('Buscando as linhas: parte ' + pg + ' de ' + de + '…', 'info')); } });
+        if (!vivo) return;
+        var nome = Exportar.baixar(nomeArquivo(t.relatorio), csv(t.relatorio, t.linhas));
+        Util.limpar(status);
+        status.appendChild(UI.nota('Arquivo ' + nome + ' com ' + t.linhas.length + (t.linhas.length === 1 ? ' linha' : ' linhas') + ' (dados de ' + t.relatorio.gerado_em_local + ').', 'ok'));
+      } catch (e) {
+        if (!vivo) return;
+        Util.limpar(status);
+        status.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: function () { exportar(); } } }));
+      } finally {
+        destravar('Baixar CSV');
+      }
+    }
+    /** O bloco de estado da exportação pelo servidor (GERANDO, PRONTO, ERRO, GRANDE_DEMAIS), na região aria-live. */
+    function estadoArquivo(estado, no) { return h('div', { dataset: { exportacao: estado } }, no); }
+    /**
+     * Planilha (XLSX) ou PDF gerado no servidor (relatorio.exportar) com os filtros da consulta na tela. Sem prazo no aparelho: a
+     * conversão pelo Google pode passar dos 45 s de uma consulta comum. A resposta traz o link do arquivo no Drive, que abre em
+     * nova aba (target=_blank), nunca um download dentro do iframe. QUOTA (depois das novas tentativas do Cliente) e falha do Drive:
+     * o erro com "Tentar de novo"; acima de 10 MB (ARQUIVO_GRANDE_DEMAIS): a mensagem do servidor e o botão do CSV.
+     */
+    async function gerarArquivo(formato) {
+      if (!atual || gerando) return;
+      gerando = true;
+      var botao = formato === 'XLSX' ? gerarXlsx : gerarPdf;
+      var rotulo = formato === 'XLSX' ? 'Gerar planilha (XLSX)' : 'Gerar PDF';
+      var destravar = UI.travar(botao, 'Gerando arquivo…');
+      gerarXlsx.disabled = gerarPdf.disabled = true;
+      Util.limpar(status);
+      status.appendChild(estadoArquivo('GERANDO', UI.nota('Gerando ' + (formato === 'XLSX' ? 'a planilha (XLSX)' : 'o PDF') + ' no Google Drive com todas as linhas do relatório. Pode levar até um minuto.', 'info')));
+      try {
+        var d = (await Cliente.consulta('relatorio.exportar', { id: def.id, filtros: pedido.filtros, formato: formato }, { semPrazo: true })).data;
+        if (!vivo) return;
+        var a = d.arquivo;
+        var n = d.relatorio.n_linhas;
+        var abrirArquivo = h('a', { class: 'botao botao-primario', href: a.link, target: '_blank', rel: 'noopener', dataset: { arquivoExportado: a.id } }, 'Abrir o arquivo');
+        Util.limpar(status);
+        status.appendChild(estadoArquivo('PRONTO', UI.nota('Arquivo ' + a.formato + ' pronto: ' + n + (n === 1 ? ' linha' : ' linhas') + ', dados de ' + d.relatorio.gerado_em_local + '. Fica na pasta ' + a.pasta + ' do seu Google Drive por ' + a.validade_dias + ' dias.', 'ok',
+          h('div', null, h('span', { class: 'suave', style: 'display:block;overflow-wrap:anywhere', dataset: { nomeArquivo: '1' }, text: a.nome }), h('div', { class: 'acoes', style: 'margin-top:8px' }, abrirArquivo)))));
+        d.avisos.filter(function (x) { return !atual || !atual.avisos.some(function (y) { return y.codigo === x.codigo; }); }).forEach(function (x) {
+          var nota = UI.nota(x.mensagem, 'aviso');
+          nota.dataset.aviso = x.codigo;
+          status.appendChild(nota);
+        });
+      } catch (e) {
+        if (!vivo) return;
+        Util.limpar(status);
+        var grande = !!(e && e.details && e.details.some(function (x) { return x.codigo === 'ARQUIVO_GRANDE_DEMAIS'; }));
+        if (grande) status.appendChild(estadoArquivo('GRANDE_DEMAIS', UI.nota(e.message, 'aviso', h('div', { class: 'acoes', style: 'margin-top:8px' }, UI.botao('Baixar CSV', { tipo: 'primario', aoClicar: function () { exportar(); } })))));
+        else status.appendChild(estadoArquivo('ERRO', UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: function () { gerarArquivo(formato); } } })));
+      } finally {
+        gerando = false;
+        destravar(rotulo);
+        gerarXlsx.disabled = gerarPdf.disabled = !atual || atual.n_linhas === 0;
+      }
+    }
+    async function abrir() {
+      corpo.appendChild(UI.carregando('Buscando o relatório…'));
+      try {
+        var cat = await carregarCatalogo();
+        if (!vivo) return;
+        def = cat.relatorios.filter(function (r) { return r.id === p.id; })[0] || null;
+        Util.limpar(corpo);
+        if (!def) {
+          titulo.textContent = 'Relatório';
+          ver.disabled = true;
+          corpo.appendChild(UI.estadoErro({ code: 'NOT_FOUND', message: 'Este relatório não está na lista. Volte para a lista de relatórios e escolha de novo.' }, { acao: { texto: 'Todos os relatórios', aoClicar: function () { Roteador.ir('relatorios'); } } }));
+          return;
+        }
+        titulo.textContent = def.numero + '. ' + def.titulo;
+        form = formularioFiltros(def, escolhidos[def.id] || {});
+        filtrosEl.appendChild(h('p', { class: 'suave', text: def.descricao }));
+        filtrosEl.appendChild(form.el);
+        pedir(1);
+      } catch (e) {
+        if (!vivo) return;
+        Util.limpar(corpo);
+        ver.disabled = true;
+        corpo.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: function () { Roteador.ir('relatorios/' + p.id, { forcar: true, substituir: true }); } } }));
+      }
+    }
+    abrir();
+    return function () { vivo = false; };
+  }
+
+  Telas.registrar('relatorios', { titulo: 'Relatórios', modulo: 'RELATORIOS', montar: montarLista });
+  Telas.registrar('relatorios/:id', { titulo: 'Relatório', modulo: 'RELATORIOS', montar: montarRelatorio });
+  return { csv: csv, todasAsLinhas: todasAsLinhas, textoTela: textoTela, valorCsv: valorCsv };
+})();
+</script>
