@@ -3907,3 +3907,6 @@ nova; nenhum número mudou.
 - **Pendências** (CONTRATOS, 79.5): a ajuda de alguns parâmetros mostra referências do desenho ("(PR-02)", "(§7)"), vindas do
   `Schema.js` gerado da Fase 0; a 360 px os rótulos da barra de baixo quebram no meio da palavra no navegador de teste; um endereço de
   relatório inexistente mostra os botões de exportação; o guia não foi conferido numa conta Google nem num celular de verdade.
+- Executado nesta etapa, com o código final: `npm test` **1.292 testes, 1.292 aprovados, 0 falhas** (909,4 s). `npm run ui:check`:
+  estática verde (página inicial montada com 394 KB de 450 KB; Financeiro, o maior sob demanda, 89 KB de 150 KB) e **310 testes de
+  navegador, 310 aprovados, 0 falhas** (636,4 s; eram 308).

@@ -8915,3 +8915,11 @@ de cada conserto (primeiro o título, depois a nota) e passando depois dos dois.
 - Um endereço de relatório inexistente (`#relatorios/<id errado>`) mostra "Não encontrado", mas também os botões de exportação.
 - O guia foi conferido contra o código e contra o app no ambiente de teste (o servidor real com o `google.script.run` falso), não numa
   conta Google nem num celular de verdade: a conferir pelo dono, junto com o roteiro da implantação.
+
+### 79.6 Números
+
+Executado nesta etapa, com o código final: `npm test` **1.292 testes, 1.292 aprovados, 0 falhas** (909,4 s; os mesmos 1.292 de antes:
+nenhum teste de Node novo). `npm run ui:check`: estática verde (a página inicial montada com 394 KB de 450 KB; o maior sob demanda, o
+Financeiro, com 89 KB de 150 KB) e **310 testes de navegador, 310 aprovados, 0 falhas** (636,4 s; eram 308 — os 2 de
+`tests/ui/guia.textos.test.js`). O passeio do guia (fora do repositório): os 18 fluxos a 1280 e a 360 px, todos até o resultado, nenhum
+erro no console.
