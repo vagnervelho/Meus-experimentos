@@ -58,6 +58,17 @@ A base da cópia era outra planilha, mas foi criada dentro da raiz do principal.
   rota aceita ID de arquivo ou de planilha vindo do navegador: os bancos vêm das propriedades da cópia, e os anexos vêm dos registros
   que a própria cópia criou (`FileService.lerBytes`, :237, só recebe o `drive_file_id` de `ANEXOS`). Isso foi conferido pela leitura
   do código, não por teste.
+  - **Correção da sessão de desenvolvimento (09/12):** há uma rota que recebe ID de arquivo do navegador,
+    `sistema.restaurarBackup` (`backup_id`; `src/Settings.html:360` → `src/Api.js:94` → `Maintenance.restaurar`, `:225`).
+    Ela abre o arquivo com `files.obter(id)` **sem conferir se ele está na pasta Backups desta cópia**: só confere
+    `erp_tipo = BACKUP` e se o `erp_ambiente` é o da base aberta. Com `drive.file` e o mesmo projeto do Cloud, a cópia consegue
+    abrir os arquivos do principal. Quem estiver na base PRODUCAO da cópia e souber o ID de um backup de PRODUCAO do principal
+    conseguiria restaurá-lo dentro da cópia e ver os dados reais.
+    - O risco prático é baixo: o ID não dá para adivinhar e não aparece na lista de backups da cópia (`FileService.listar` só
+      procura dentro da pasta Backups da própria cópia).
+    - Mesmo assim, fica como pendência (j): `restaurar` só aceita backup que esteja na pasta Backups do próprio sistema. Será
+      feita junto com (h), (i) e o acesso de visitante definitivo.
+    - Até lá, o visitante deve usar só a base DEMO da cópia.
 - **Quem tiver o link e uma conta Google entra na cópia como dono dela.**
 - **A cota é a mesma.** O uso da cópia conta na mesma cota por usuário (60 leituras por minuto) do sistema principal, porque os dois
   rodam como o dono. Os gatilhos da cópia rodam nos mesmos horários dos do principal (03h diário e 05h de domingo,
