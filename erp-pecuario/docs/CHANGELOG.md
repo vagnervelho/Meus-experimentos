@@ -3949,3 +3949,29 @@ nova; nenhum número mudou.
   Executado nesta etapa, com o código final: `npm test` **1.300 testes, 1.300 aprovados, 0 falhas** (1.037,2 s; eram 1.292). `npm
   run ui:check`: estática verde (página inicial montada com 394 KB de 450 KB; Financeiro, o maior sob demanda, 89 KB de 150 KB) e
   **310 testes de navegador, 310 aprovados, 0 falhas** (703,2 s).
+
+## 09/12/2026 — Fuzz das Fases 1 a 5, passada 2: os relatórios com filtros × o modelo, o G5 pelo modelo e a pesagem do dia da saída
+
+- **O que mudou nos testes**: o teste aleatório (`tests/apoio-fuzz.js`) ganhou o modelo das linhas cruas dos relatórios 2 (Pastos), 3
+  (Movimentações: o saldo pelo replay), 5 (Nascimentos), 6 e 7 (Compras e Vendas), 8 (Pesagens), 9 (Desempenho) e 11 (Sanitário) com
+  os filtros sorteados — antes, com filtro, eles só eram conferidos na forma —, o modelo do G5 (a média das pesagens individuais de
+  cada mês com o sexo, o pasto, a propriedade e a categoria do dia da pesagem, também com a propriedade, que `peso.desempenho` não
+  aceita) e a fonte única do caixa do item 14 (= o realizado de `financeiro.fluxoCaixa` no mesmo período e com a mesma propriedade).
+  A montagem do teste ganhou, em metade das sementes novas (a partir de 14850000), a segunda propriedade com um pasto e três animais:
+  antes, todas as bases finais tinham uma propriedade só, e o filtro de propriedade de todos os oráculos dava a fazenda inteira. As
+  sementes fixas do `npm test` e as bases das regressões não mudam (CONTRATOS, 81).
+- **O que mudou no sistema** (`src/WeightService.js`): no G5, na evolução de peso e na lista das pesagens de `peso.desempenho`, o pasto e
+  a propriedade de uma pesagem com o filtro de pasto ou de propriedade são os do dia da pesagem **antes da saída** do animal (o de
+  origem, 07, seção 9), como no relatório 8 — antes, o do fim do dia, e a pesagem do animal pesado e vendido no mesmo dia sumia da
+  média do pasto de onde ele saiu. Nenhuma rota nova; o G5 e a tela das pesagens com o filtro de pasto mudam só nesse caso.
+- **Por quê**: o erro de um filtro na fonte de um relatório (o filtro ignorado, ou avaliado hoje em vez de na data do fato) passava na
+  forma e na fonte única, porque nenhuma outra tela repete essas fontes com os mesmos filtros; e o G5 era conferido só contra a tela das
+  pesagens, que usa a mesma conta. O modelo do G5 achou a pesagem do dia da venda contada num lugar no painel e em outro no relatório 8.
+- **Achados** (CONTRATOS, 81.5): (1) a pesagem do dia da saída fora do pasto de origem no G5 e na tela das pesagens (do sistema;
+  consertado).«ACHADOS_CHANGELOG»
+- **Testes novos**: `tests/fase5.fuzz.g5.test.js` (2 testes, escritos antes do conserto; o primeiro falhava com [300, 2] no G5 do
+  Pasto A, contra [313,3, 3]); `tests/fase5.fuzz.regressoes.test.js` (8 testes novos, 14 ao todo: as mutações das fontes dos
+  relatórios 3, 5, 6, 8 e 9 pegas pelos modelos novos, a cobertura dos modelos na base final, o achado 1 e, numa base com a segunda
+  propriedade, os oráculos limpos e as vendas, os pastos e o caixa sem o filtro de propriedade pegos).«TESTES_CHANGELOG» Nenhuma
+  expectativa existente mudou.
+- «NUMEROS_CHANGELOG»

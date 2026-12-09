@@ -20,6 +20,9 @@
  * - os nascimentos (relatório 5) sem o filtro de sexo;
  * - as movimentações (relatório 3) sem o filtro de pasto;
  * - as compras (relatório 6) sem o filtro de parceiro.
+ * E, numa segunda base com a segunda propriedade da montagem (a semente 14869000; seção 81.4), as vendas (7) e os pastos (2) sem o
+ * filtro de propriedade e o caixa do painel sem ela (a fonte única do caixa do item 14) — na base de uma propriedade só, o filtro de
+ * propriedade dá a fazenda inteira e nada disso aparece.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -210,4 +213,56 @@ test('fuzz F5, passada 2: o G5 com o pasto põe a pesagem do dia da venda no pas
     const f = F.oraculoPainelModelo(sis, F.estado(F.tabelas(sis)), 1022).map((x) => x.assinatura);
     assert.ok(f.indexOf('PAINEL5:G5_MODELO') >= 0, JSON.stringify(f));
   } finally { G.WeightService.evolucao = o; }
+});
+
+// A segunda propriedade na montagem (passada 2, CONTRATOS, seção 81.4): numa semente a partir de 14850000 com a opção sorteada, a base
+// final tem animais, vendas e lançamentos nas duas propriedades. A semente 14869000 com 70 passos (fora das levas da seção 81.7) é a
+// base: nela, cada fonte com o filtro de propriedade esquecido é pega — o que nenhuma base de uma propriedade só pegava (81.1).
+const SEMENTE2 = 14869000;
+let base2 = null;
+function sistemaDuas() {
+  if (base2) return base2;
+  const fora = {};
+  const r = F.rodar(SEMENTE2, PASSOS, fora);
+  assert.equal(r.falha, null, 'a semente ' + SEMENTE2 + ' passa limpa: ' + (r.falha ? r.falha.assinatura + ' ' + r.falha.mensagem : ''));
+  assert.equal(r.opcoes.duasPropriedades, true, 'a semente sorteia a segunda propriedade');
+  base2 = fora.sis;
+  return base2;
+}
+function comRemendoDuas(remendar, oraculo) {
+  const sis = sistemaDuas();
+  const desfazer = remendar(sis.G);
+  try {
+    const S = F.estado(F.tabelas(sis));
+    for (const k of SORTEIOS) {
+      const f = oraculo(sis, S, k);
+      if (f.length) return Object.assign({ k }, f[0]);
+    }
+    return null;
+  } finally { desfazer(); }
+}
+
+test('fuzz F5, passada 2: com a segunda propriedade na montagem, a base final tem rebanho nas duas e os oráculos da Fase 5 ficam limpos em todos os sorteios', () => {
+  const sis = sistemaDuas();
+  const S = F.estado(F.tabelas(sis));
+  assert.equal(S.t.PROPRIEDADES.length, 2);
+  const props = new Set(S.t.ANIMAIS.filter((a) => a.situacao_cadastral === 'ATIVO').map((a) => a.propriedade_atual_id));
+  assert.deepEqual(Array.from(props).sort(), [sis.prop, sis.prop2].sort(), 'animais no rebanho das duas propriedades');
+  const achadas = [];
+  SORTEIOS.forEach((k) => { F.oraculoPainelModelo(sis, S, k).concat(k % 4 === 0 ? F.oraculoRelatoriosFiltrados(sis, S, k) : []).forEach((x) => achadas.push(k + ': ' + x.assinatura + ' ' + x.mensagem.slice(0, 300))); });
+  F.oraculoAlertasModelo(sis, S).forEach((x) => achadas.push('alertas: ' + x.assinatura + ' ' + x.mensagem.slice(0, 300)));
+  assert.deepEqual(achadas, []);
+});
+
+test('fuzz F5, passada 2: com duas propriedades, as vendas e os pastos sem o filtro de propriedade e o caixa do painel sem ela são pegos', () => {
+  const casos = [
+    ['vendas', (G) => semFiltro(G, 'ReportSources', 'vendas', (v) => Object.assign({}, v, { filtros: Object.assign({}, v.filtros, { property_id: null }) })), F.oraculoRelatoriosFiltrados, 'RELATORIO5:VENDAS_MODELO'],
+    ['pastos', (G) => semFiltro(G, 'ReportSources', 'pastos', (v) => Object.assign({}, v, { filtros: Object.assign({}, v.filtros, { property_id: null }) })), F.oraculoRelatoriosFiltrados, 'RELATORIO5:PASTOS_MODELO'],
+    ['caixa', (G) => { const o = G.Caixa.fluxoCaixa; G.Caixa.fluxoCaixa = function (ctx, d) { const x = Object.assign({}, d); delete x.property_id; return o(ctx, x); }; return () => { G.Caixa.fluxoCaixa = o; }; }, F.oraculoPainelModelo, 'PAINEL5:UMA_FONTE_CAIXA'],
+  ];
+  casos.forEach(([nome, remendo, oraculo, assinatura]) => {
+    const f = comRemendoDuas(remendo, oraculo);
+    assert.ok(f, nome + ': nenhum sorteio pegou a propriedade esquecida');
+    assert.equal(f.assinatura, assinatura, nome);
+  });
 });

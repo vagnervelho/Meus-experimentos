@@ -156,8 +156,30 @@ function montar(opcoes) {
   const hoje = gas.clock.now;
   gas.clock.now = Date.parse(D0 + 'T14:00:00Z');
   try { sis.campanha = ok('protocolo.salvar', { campos: { nome: 'Vermífugo F de campanha', tipo_procedimento: 'VERMIFUGO', product_id: sis.produtos.vermifugo, sexo_aplicavel: 'AMBOS', recorrencia_tipo: 'CAMPANHA_MESES', meses_campanha: [5, 8] } }).protocol_id; } finally { gas.clock.now = hoje; }
+  // Fuzz das Fases 1 a 5, passada 2 (CONTRATOS, seção 81.4): a segunda propriedade, com um pasto, criada por último (os
+  // identificadores do resto da montagem não mudam). O gerador leva animais a ela pelas compras e transferências (o pasto de destino
+  // sorteado entre os ativos) e põe a propriedade dela em parte dos eventos.
+  if (o.duasPropriedades) {
+    sis.prop2 = ok('propriedade.salvar', { campos: { nome: 'Fazenda do Retiro', area_total_ha: 120 } }).property_id;
+    sis.pastoR = ok('pasto.salvar', { campos: { property_id: sis.prop2, nome: 'Pasto R', area_hectares: 8, posse: 'PROPRIO' } }).pasture_id;
+    sis.nomePasto[sis.pastoR] = 'Pasto R';
+    // O rebanho da segunda propriedade (a entrada inicial no marco zero, com a propriedade dela): sem ele, as transferências e as
+    // compras sorteadas quase nunca chegavam ao Pasto R em 100 passos.
+    if (!o.vazio) {
+      const R = sis.pastoR;
+      const ent = (brinco, sexo, nasc, extra) => Object.assign({ brinco, sexo, origem: 'DESCONHECIDA', data_nascimento: nasc, data_nascimento_confianca: 'ESTIMADA', pasto_destino_id: R }, sexo === 'M' ? { castrado: true, reprodutor: false } : {}, extra || {});
+      ok('evento.registrar', {
+        tipo: 'ENTRADA_INICIAL', campos: { event_date: D0, property_id: sis.prop2 }, animais: [
+          ent('21', 'F', '2020-09-01', { partos_previos: 1, peso: 410, metodo_pesagem: 'BALANCA' }),
+          ent('22', 'M', '2023-08-15'),
+          ent('23', 'F', '2024-10-01'),
+        ],
+      });
+    }
+  }
   // Nomes estáveis do que a montagem cria, para a sequência gravada ficar legível e repetível.
   const nomear0 = (id, nome) => { sis.sim.set(id, nome); sis.uuid.set(nome, id); };
+  if (o.duasPropriedades) { nomear0(sis.prop2, '@r:retiro'); nomear0(sis.pastoR, '@p:R'); }
   Object.keys(sis.pastos).forEach((k) => nomear0(sis.pastos[k], '@p:' + k));
   Object.keys(sis.parceiros).forEach((k) => nomear0(sis.parceiros[k], '@f:' + k));
   nomear0(sis.externo, '@x');
@@ -7555,8 +7577,15 @@ function memorizar(sis, k, cmd, r, A, S) {
 // ------------------------------------------------------------------ sequências, repetição e encolhimento ----
 function opcoesDaSemente(semente) {
   const rnd = aleatorio(semente ^ 0x5bd1e995);
-  return { ordem: rnd() < 0.5 ? 'alpha' : 'reverse', reuso: rnd() < 0.5, vazio: rnd() < 0.12 };
+  const o = { ordem: rnd() < 0.5 ? 'alpha' : 'reverse', reuso: rnd() < 0.5, vazio: rnd() < 0.12 };
+  // Fuzz das Fases 1 a 5, passada 2 (CONTRATOS, seção 81.4): a segunda propriedade na montagem, sorteada num gerador à parte para
+  // metade das sementes a partir de SEMENTE_DUAS_PROPRIEDADES. Sem ela, a propriedade nova do gerador era rara e quase nunca
+  // ganhava pasto e animais: o filtro de propriedade dos oráculos da Fase 5 caía sempre na fazenda inteira. As sementes anteriores
+  // (as fixas do npm test e as bases das regressões) não mudam.
+  if (semente >= SEMENTE_DUAS_PROPRIEDADES && aleatorio((semente ^ 0x9e3779b9) >>> 0)() < 0.5) o.duasPropriedades = true;
+  return o;
 }
+const SEMENTE_DUAS_PROPRIEDADES = 14850000;
 /**
  * Roda uma semente: gera e executa `passos` comandos. {semente, opcoes, comandos (simbólicos), falha, k, stats}. `fora` (opcional):
  * recebe o sistema (`fora.sis`), para os testes que conferem os oráculos sobre a base final (tests/fase5.fuzz.regressoes.test.js).
