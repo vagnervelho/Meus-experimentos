@@ -9742,8 +9742,8 @@ function trechosGravados(S, r, id, base) {
  * O custo por passagem em D do animal que saiu e voltou, pelas linhas cruas (revisão da Fase 4, rodada 2, achados 1 e 2; rodada 3,
  * achado 2; 07, 3.3): cada alocação vai para a passagem aberta ou fechada pelo registro de negócio do lançamento; a do rateio por dias
  * se reparte entre as passagens pelos dias de cada uma — os trechos gravados no rateio (o fato congelado: o dia do rateio), cada dia
- * na passagem que o tem em D (o dia fora de toda passagem, sem passagem; rodada 6, achado 2) —, pelo maior resto (no empate, mais dias
- * e a passagem mais antiga); o rateio antigo, sem os trechos, pelos dias contados como em D (no escopo CATEGORIA, os de presença no
+ * na passagem que o tem em D (o dia fora de toda passagem, sem passagem; rodada 6, achado 2) —, pelo acumulado na ordem das passagens
+ * e a parte sem passagem com o resto (fuzz das Fases 1 a 5, passada 1: `repartirComSemModelo`); o rateio antigo, sem os trechos, pelos dias contados como em D (no escopo CATEGORIA, os de presença no
  * rebanho: rodada 6, achado 1); as outras, para a última passagem começada até a data de referência do rateio (sem ela, a primeira).
  * Map(animal_id → [{entrada, custeio, receitas, despesas_venda, classes}]) só de quem tem duas passagens ou mais até D.
  */
@@ -9827,17 +9827,35 @@ function partesLegadoModelo(S, r, a, ps, D) {
   if (sem) contar('rateio legado: dias fora de toda passagem no não alocado (modelo)');
   return { cand, dias, sem };
 }
-/** O valor `v` repartido pelos dias de cada passagem e a parte sem passagem (o último balde), pelo maior resto (Conciliacao.repartir_). */
+/**
+ * O valor `v` repartido pelos dias de cada passagem e a parte sem passagem (fuzz das Fases 1 a 5, passada 1; a regra de
+ * Conciliacao.repartir_, reescrita em BigInt): a k-ésima passagem fica com round(|v| × Ck ÷ T) − round(|v| × Ck−1 ÷ T), meio para
+ * cima — Ck os dias das passagens até ela, T todos os dias com os sem passagem —, e a parte sem passagem com o que sobra de `v`.
+ * Assim a parte de uma passagem não depende dos dias das seguintes nem dos sem passagem (a passagem encerrada não muda com um fato
+ * posterior à saída dela). Com dias num balde só, ele leva `v`.
+ */
 function repartirComSemModelo(dias, sem, v) {
-  const ds = dias.concat(sem > 0 ? [sem] : []);
-  const total = ds.reduce((t, x) => t + x, 0);
-  const com = ds.filter((x) => x > 0).length;
-  if (!total) return { partes: dias.map(() => 0), sem: 0 };
-  if (com === 1) { const so = ds.findIndex((x) => x > 0); return { partes: dias.map((_, k) => (k === so ? v : 0)), sem: so === dias.length ? v : 0 }; }
-  const partes = ds.map((d, k) => ({ k, d, q: Math.floor((v * d) / total), resto: (v * d) % total }));
-  let sobra = v - partes.reduce((t, x) => t + x.q, 0);
-  partes.filter((x) => x.d > 0).sort((x, y) => y.resto - x.resto || y.d - x.d || x.k - y.k).forEach((x) => { if (sobra > 0) { x.q += 1; sobra -= 1; } });
-  return { partes: dias.map((_, k) => partes[k].q), sem: sem > 0 ? partes[dias.length].q : 0 };
+  const s = sem > 0 ? sem : 0;
+  const T = dias.reduce((t, x) => t + (x > 0 ? x : 0), 0) + s;
+  if (!T) return { partes: dias.map(() => 0), sem: 0 };
+  const com = dias.filter((x) => x > 0).length + (s > 0 ? 1 : 0);
+  if (com === 1) { const so = dias.findIndex((x) => x > 0); return { partes: dias.map((_, k) => (k === so ? v : 0)), sem: so < 0 ? v : 0 }; }
+  const M = BigInt(Math.abs(v));
+  const TT = BigInt(T);
+  const ate = (c) => (2n * M * BigInt(c) + TT) / (2n * TT);
+  let C = 0;
+  let antes = 0n;
+  const sinal = v < 0 ? -1 : 1;
+  const partes = dias.map((d) => {
+    if (!(d > 0)) return 0;
+    C += d;
+    const agora = ate(C);
+    const q = Number(agora - antes);
+    antes = agora;
+    return q ? sinal * q : 0;
+  });
+  const resto = Number(M - antes);
+  return { partes, sem: s > 0 && resto ? sinal * resto : 0 };
 }
 /**
  * O que de uma alocação não está em animal nenhum em D, pelo modelo (a regra única de Conciliacao.partesDaAlocacao e alocadasEm; revisão
@@ -9907,18 +9925,6 @@ function custoPorPassagemModelo(S, D) {
       const ref0 = r.data_base || r.periodo_fim || f.data_competencia;
       const naRef = () => { let x = null; ps.forEach((p) => { if (p.entrada.data <= ref0) x = p; }); return x || ps[0]; };
       const doDia = (lista, dia) => { for (let k2 = lista.length - 1; k2 >= 0; k2--) { const p = lista[k2]; if (p.entrada.data <= dia && (!(p.saida && p.saida.data <= D) || dia < p.saida.data)) return k2; } return -1; };
-      const repartir = (lista, dias) => {
-        const total = dias.reduce((t, x) => t + x, 0);
-        const com = dias.filter((x) => x > 0).length;
-        if (!total) return false;
-        if (com === 1) { somar(lista[dias.findIndex((x) => x > 0)], v); return true; }
-        const partes = lista.map((p, k2) => ({ p, k2, d: dias[k2], q: Math.floor((v * dias[k2]) / total), resto: (v * dias[k2]) % total }));
-        let sobra = v - partes.reduce((t, x) => t + x.q, 0);
-        partes.filter((x) => x.d > 0).sort((x, y) => y.resto - x.resto || y.d - x.d || x.k2 - y.k2).forEach((x) => { if (sobra > 0) { x.q += 1; sobra -= 1; } });
-        partes.filter((x) => x.d > 0).forEach((x) => somar(x.p, x.q));
-        contar('custos em D: rateio por dias repartido entre passagens (modelo)');
-        return true;
-      };
       const gravados = porDiasModelo(S, r) && r.periodo_inicio && r.periodo_fim ? trechosGravados(S, r, a.animal_id, a.base_valor) : null;
       if (gravados) {
         // Revisão da Fase 4, rodada 6 (achado 2): cada dia de cada trecho na passagem que o tem em D; o dia fora de toda passagem em D

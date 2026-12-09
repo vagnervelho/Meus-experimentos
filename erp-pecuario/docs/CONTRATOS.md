@@ -5890,7 +5890,8 @@ o custo dos dias da passagem encerrada, e o resultado da saída mudava com a vol
 D)` reparte a alocação entre as passagens com dias: os dias de cada uma são os do animal no escopo do rateio dentro do período,
 contados como em D (`Timeline.diasPermanencia` sobre as linhas dele com data até D: a saída depois de D não existe em D; o escopo
 CATEGORIA pela categoria do animal em cada dia, lida sob demanda), cada estada na passagem em que começou; o valor se reparte pelo
-maior resto (07, 3.2; no empate, mais dias e depois a passagem mais antiga), sem criar nem perder centavo. Com dias numa passagem só,
+maior resto (07, 3.2; no empate, mais dias e depois a passagem mais antiga), sem criar nem perder centavo (desde a seção 80.6, achado
+3, pelo acumulado na ordem das passagens, com a parte sem passagem no resto). Com dias numa passagem só,
 a alocação inteira é dela; sem dia achado (o rateio desatualizado, com o alerta BASE_RATEIO), e no lançamento do registro de negócio
 que abre ou fecha a passagem, vale `passagemNaLista`. Usam a regra o custo por animal (`Custos.alocacoesEm`: a lista, o custo diário,
 o resultado da saída, o bloco H da ficha). A lista das alocações traz a parte da passagem (`valor_alocado`, `base_valor` = os dias
@@ -6221,7 +6222,8 @@ lançamentos numa data):
   depois do período ou a volta que em D ainda não aconteceu (o rateio datado dentro do período) davam à passagem encerrada o aluguel de
   dias em que o animal não estava na fazenda e mudavam o resultado de uma venda de mês fechado sem o aviso. Com uma passagem só, o
   mesmo (antes, a alocação inteira ia para ela). O repartir pelo maior resto põe a parte sem passagem num balde à parte (por último no
-  desempate), sem criar nem perder centavo. O rateio gravado antes da composição continua com os dias recontados em D (a regra da
+  desempate), sem criar nem perder centavo (desde a seção 80.6, achado 3, pelo acumulado na ordem das passagens, e a parte sem
+  passagem com o resto). O rateio gravado antes da composição continua com os dias recontados em D (a regra da
   rodada 2; no escopo CATEGORIA, desde a rodada 6, os dias de presença no rebanho: seção 70.1).
 - **A alocação de um dia só** (a data-base do rateio, a competência do lançamento): não vai para a passagem que se fechou em D antes do
   dia de referência (`encerradaAntesDaReferencia_`: a venda corrigida para antes da data-base em que o animal foi contado; o registro do

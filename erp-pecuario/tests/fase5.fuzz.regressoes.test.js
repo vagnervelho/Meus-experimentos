@@ -9,6 +9,8 @@
  * - o tratamento A pelos atributos do animal no fim do período em vez de na data de competência (`Conciliacao.recorte`);
  * - a mortalidade sem o filtro de sexo (`InventoryService.mortalidade`: o relatório 13; o item 7 do painel não muda);
  * - a carência sem um dos animais (`HealthService.agendaEm`: o alerta e a agenda erram juntos).
+ * E a sequência mínima da semente 14820429 (achado 3 da seção 80.6: a parte da passagem encerrada no rateio por dias), fixada depois
+ * do conserto.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -94,4 +96,24 @@ test('fuzz F5, passada 1: a carência sem um dos animais (o alerta e a agenda pe
   }, (sis, S) => F.oraculoAlertasModelo(sis, S));
   assert.ok(f, 'o alerta de carência sem um animal passou');
   assert.equal(f.assinatura, 'ALERTAS_MODELO:EM_CARENCIA');
+});
+
+// A sequência mínima da semente 14820429 (leva 2 da seção 80; `PASSAGEM_ENCERRADA:MUDOU`, achado 3 da seção 80.6), encolhida de 59
+// comandos para 5: o descarte de uma fêmea, um lançamento de R$ 333,33 rateado por dias de permanência no rebanho inteiro de 12/01 a
+// 11/09, a venda de um animal em 21/04 e a compra dele de volta em 22/04. Pelo maior resto entre as partes, a passagem vendida tinha
+// R$ 19,07 antes da volta e R$ 19,08 depois; pelo acumulado na ordem das passagens (`Conciliacao.repartir_`), não muda.
+const OPCOES_14820429 = {"ordem": "reverse", "reuso": true, "vazio": false, "semente": 14820429};
+const COMANDOS_14820429 = [
+  {"k": 1, "rota": "evento.registrar", "dados": {"tipo": "DESCARTE", "campos": {"event_date": "2026-02-10", "destino": "CONSUMO_PROPRIO", "motivo": "IDADE"}, "animais": [{"animal_id": "@b:3"}]}, "avisos": ["POSSIVEL_DUPLICIDADE", "LOTACAO_ACIMA_DA_CAPACIDADE", "BRINCO_PARECIDO", "IDADE_REPRODUTIVA", "INTERVALO_PARTO_CURTO", "VALOR_DIVERGENTE", "RATEIO_SEM_PESO", "CARENCIA_ATIVA", "CATEGORIAS_SEM_COBERTURA", "PESO_IMPLAUSIVEL", "ESTOQUE_INSUFICIENTE", "PRODUTO_VENCIDO", "RATEIO_BASE_ZERO"], "aceitar": false, "semJustAviso": true, "spec": {"tipo": "DESCARTE", "data": "2026-02-10", "ids": ["@b:3"]}, "rotulo": "interação: preparo, saída da fêmea com registro reprodutivo (descarte)"},
+  {"k": 8, "rota": "evento.registrar", "dados": {"tipo": "LANCAMENTO_FINANCEIRO", "campos": {"event_date": "2026-03-13", "conta_id": "00000000-0000-4000-8000-00000000004e", "valor": 33333, "descricao": "Custo compartilhado"}, "parcelas": [{"data_vencimento": "2026-03-13"}]}, "avisos": ["POSSIVEL_DUPLICIDADE", "LOTACAO_ACIMA_DA_CAPACIDADE", "BRINCO_PARECIDO", "IDADE_REPRODUTIVA", "INTERVALO_PARTO_CURTO", "VALOR_DIVERGENTE", "RATEIO_SEM_PESO", "CARENCIA_ATIVA", "CATEGORIAS_SEM_COBERTURA", "PESO_IMPLAUSIVEL", "ESTOQUE_INSUFICIENTE", "PRODUTO_VENCIDO", "RATEIO_BASE_ZERO"], "aceitar": true, "spec": {"tipo": "LANCAMENTO_FINANCEIRO", "data": "2026-03-13", "conta": "00000000-0000-4000-8000-00000000004e", "valor": 33333, "descricao": "Custo compartilhado", "parcelas": [{"venc": "2026-03-13"}]}, "rotulo": "fase 4: preparo, custo compartilhado"},
+  {"k": 25, "rota": "evento.registrar", "dados": {"tipo": "RATEIO", "campos": {"event_date": "2026-11-02", "financial_id": "@8.m0", "criterio": "DIAS_PERMANENCIA", "escopo_tipo": "REBANHO", "periodo_inicio": "2026-01-12", "periodo_fim": "2026-09-11", "justificativa_rateio": "De novo pelos dias de quem saiu e voltou"}}, "avisos": ["POSSIVEL_DUPLICIDADE", "LOTACAO_ACIMA_DA_CAPACIDADE", "BRINCO_PARECIDO", "IDADE_REPRODUTIVA", "INTERVALO_PARTO_CURTO", "VALOR_DIVERGENTE", "RATEIO_SEM_PESO", "CARENCIA_ATIVA", "CATEGORIAS_SEM_COBERTURA", "PESO_IMPLAUSIVEL", "ESTOQUE_INSUFICIENTE", "PRODUTO_VENCIDO", "RATEIO_BASE_ZERO"], "aceitar": true, "correcao": {"semente": 808731461, "b4": false}, "spec": {"tipo": "RATEIO", "data": "2026-11-02", "fin": "@8.m0", "criterio": "DIAS_PERMANENCIA", "escopo": "REBANHO", "ini": "2026-01-12", "fim": "2026-09-11", "just": "De novo pelos dias de quem saiu e voltou"}, "rotulo": "revisão 2: rateio por dias de quem saiu e voltou"},
+  {"k": 43, "rota": "evento.registrar", "dados": {"tipo": "VENDA", "campos": {"event_date": "2026-04-21", "partner_id": "@f:comprador", "finalidade": "RECRIA_ENGORDA", "valor_bruto": 250000, "modalidade": "CABECA", "preco_unitario": 250000}, "animais": [{"animal_id": "@b:8"}], "parcelas": [{"data_vencimento": "2026-05-21"}], "deducoes": []}, "avisos": ["POSSIVEL_DUPLICIDADE", "LOTACAO_ACIMA_DA_CAPACIDADE", "BRINCO_PARECIDO", "IDADE_REPRODUTIVA", "INTERVALO_PARTO_CURTO", "VALOR_DIVERGENTE", "RATEIO_SEM_PESO", "CARENCIA_ATIVA", "CATEGORIAS_SEM_COBERTURA", "PESO_IMPLAUSIVEL", "ESTOQUE_INSUFICIENTE", "PRODUTO_VENCIDO", "RATEIO_BASE_ZERO"], "aceitar": true, "spec": {"tipo": "VENDA", "data": "2026-04-21", "ids": ["@b:8"], "neg": {"parcelas": {"n": 1, "modo": "vazias"}, "pesos": [264.3, 230.2, 156.9, 522.4], "carcacas": [283.1, 260.9, 204.7, 304.4], "valores": [1, 1, 282000, 328000], "manual": [0.0001, 33.3333, 1, 2.5], "mod": "CABECA", "preco": 250000, "finalidade": null}}, "rotulo": "fase 4: venda depois do rateio (dentro do período dos dias)"},
+  {"k": 59, "rota": "evento.registrar", "dados": {"tipo": "COMPRA", "campos": {"event_date": "2026-04-22", "partner_id": "@f:fornecedor", "valor_animais": 423718, "pasto_destino_id": "@p:D", "modalidade": "KG_VIVO", "preco_unitario": 1098}, "animais": [{"animal_id": "@b:8", "peso": 385.9}], "parcelas": [{"data_vencimento": "2026-05-22", "valor": 141240}, {"data_vencimento": "2026-06-21", "valor": 141239}, {"data_vencimento": "2026-07-21", "valor": 141239}], "custos": [{"tipo": "FRETE", "valor": 12345, "partner_id": "@f:transportador"}]}, "avisos": [], "aceitar": true, "spec": {"tipo": "COMPRA", "data": "2026-04-22", "pasto": "@p:D", "novos": [], "voltas": ["@b:8"], "neg": {"parcelas": {"n": 3, "modo": "explicitas"}, "pesos": [385.9, 431, 171.7, 253.6], "carcacas": [272.7, 162.5, 266.2, 241.3], "valores": [99999, 1, 297000, 265000], "manual": [2.5, 33.3333, 33.3333, 2.5], "mod": "KG_VIVO", "preco": 1098, "frete": 12345}}, "rotulo": "COMPRA"},
+];
+
+test('fuzz F5, passada 1: semente 14820429 — a volta no dia seguinte à venda não muda a parte da passagem vendida no rateio por dias (achado 3)', () => {
+  const fora = {};
+  const falha = F.reproduzir(OPCOES_14820429, JSON.parse(JSON.stringify(COMANDOS_14820429)), fora);
+  assert.equal(falha, null, falha ? 'passo ' + falha.k + ' [' + falha.assinatura + ']: ' + falha.mensagem : '');
+  assert.deepEqual(fora.resultados, { 1: 'OK', 8: 'OK', 25: 'OK', 43: 'OK', 59: 'OK' });
 });
