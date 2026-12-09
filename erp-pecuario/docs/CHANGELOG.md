@@ -3584,7 +3584,7 @@ Detalhe em `docs/CONTRATOS.md`, seção 73. Sem commit nem push; sem mudança em
   abertura); a meta da etapa passou de 380 para 395 KB.
 - **Tempo** (`scripts/medir-painel.js`, novo; 500 cabeças × 5 anos): numa base de 546 cabeças, 237 comandos e 6.145 pesagens, a mediana de CPU do Node foi de 462 ms no pedido padrão (12 meses) e de
   1.456 ms com 60 meses, sempre com 2 leituras da Sheets API; o tempo no Apps Script fica a medir na conta do dono.
-- **Testes**: `tests/dashboard.test.js` (novo, 12 testes: os 16 itens e as 9 séries contados à mão, os filtros E/A/N, Di/Df, Df antes do
+- **Testes**: `tests/dashboard.test.js` (novo, 13 testes: os 16 itens e as 9 séries contados à mão, os filtros E/A/N, Di/Df, Df antes do
   marco zero, R-14, a viagem no tempo, a fonte única, o recorte × o demonstrativo, as leituras); `tests/cota.orcamento.test.js` (o painel
   com filtros e com 60 meses: 2 leituras); `oraculoDashboard` no teste aleatório (o painel com Df, Di e filtros sorteados a cada passo
   que grava: a cota, a pureza, R-14, a fonte única e a partição do tratamento A); `tests/ui/painel.test.js` (novo, Playwright a 1280 e
@@ -3597,3 +3597,49 @@ Detalhe em `docs/CONTRATOS.md`, seção 73. Sem commit nem push; sem mudança em
   `tests/jornada.fase1.test.js`, `tests/jornada.fase2.test.js`, `tests/financeiro.rateio.test.js`, `tests/revisao1.financeiro.test.js`,
   `tests/relatorios.test.js`, `tests/compra.test.js`, `tests/venda.test.js`, `tests/api.test.js`, `tests/fase2.adversarial.test.js` e
   `src/TestRunner.js` (`t.titulos`). Os números de antes continuam os mesmos.
+- **Achados do teste aleatório** (CONTRATOS, 73.11; regressões fixadas): (1) semente 16730052, do painel — com os filtros de pasto e de
+  sexo, fêmeas + machos + não atribuído davam um centavo a menos que o valor sem o sexo: `Conciliacao.recorte` reparte agora a parte
+  alocada de cada mês entre as alocações pelo maior resto (a mesma repartição com qualquer filtro); (2) semente 16730050, da agenda
+  sanitária (código da Fase 3) — duas aplicações no mesmo dia com o mesmo fim de carência: a correção sem mudança de uma trocava a
+  carência mostrada; `HealthService.carenciaEm` desempata pela ordem do dia (a cadeia de substituição), na agenda, na ficha e no aviso
+  CARENCIA_ATIVA da venda.
+
+## 09/12/2026 — Fase 5, relatórios 2 a 9 (E5.2, primeira metade)
+
+Detalhe em `docs/CONTRATOS.md`, seção 72. Sem commit nem push; sem mudança em `docs/fase-0/`; nenhum escopo OAuth novo; nenhuma rota
+nova (`relatorio.obter` serve os nove).
+
+- **Oito relatórios novos no catálogo**, cada um com a fonte na função de domínio que já faz a conta para outra tela (uma fonte só):
+  2 Inventário por pasto (D, Pr; os cartões de `pasto.listar`, `PastureService.pastosEm`; os sem pasto por propriedade; subtotais por
+  propriedade), 3 Histórico de movimentações (P, Pr, Pa, An; o replay `Timeline.passos`, com o efeito no recorte e o saldo = posição no
+  fim − na véspera), 4 Histórico individual (An; o bloco I da ficha com o detalhe em palavras, o peso e o valor do animal no evento; o
+  custo acumulado do bloco H), 5 Nascimentos (P, Pr, Pa, S; uma linha por cria, o natimorto sem cadastro; partos distintos), 6 Compras
+  (P, Pr, Pc; a negociação gravada e os preços médios por `FinancialService.precosMedios`), 7 Vendas (P, Pr, Pc; os totais do detalhe do
+  evento por `EventService.totaisDaVenda` e o R$/@ com a arroba GUARDADA na venda), 8 Pesagens (P, Pr, Pa, S, C, An; a curva de peso da
+  ficha e o GMD por `WeightService.gmdDaPesagem`) e 9 Desempenho por categoria (P, Pr, Pa, S; `WeightService.ganhosDoPeriodo`, a conta
+  dos grupos de `peso.desempenho`, e a composição no início e no fim). Estornado e substituído fora; o corrigido na versão de hoje.
+- **Catálogo**: as regras CONTAGEM com `se`, CONTAGEM_DISTINTA (pelo `grupo` da linha), MEDIA e FONTE com `explicacao`; `subtotais`;
+  `estimavel`; `conferir()` mais rigoroso; 28 motivos novos de célula vazia, entre eles SEM_CABECAS e SEM_PESO_DA_UA (R-14: o vazio diz
+  por quê; o pasto vazio pesa zero de verdade). Os totais que a fonte não dá saem das linhas por `ReportCatalog.calcularTotal` (um
+  arredondamento, no fim).
+- **Uma fonte só**: a tela de venda passou a usar `FinancialService.precosMedios` (a mesma regra dos relatórios 6 e 7) e a lista de
+  pastos, `PastureService.pastosEm` (a mesma do relatório 2).
+- **Tela** (`Reports.html`): os subtotais do servidor numa tabela própria (e no CSV), a explicação do total da fonte; teste de navegador
+  do Inventário por pasto, das Pesagens e das Vendas a 1280 e a 360 px, sem rolagem lateral da página.
+- **Testes**: `tests/relatorios.2a9.test.js` (23: o valor esperado à mão de cada relatório sobre a massa conhecida, os filtros, a
+  consistência com a tela que faz a mesma conta, a viagem no tempo — fatos depois de D não mudam nada; a transferência retroativa muda só
+  os pastos e as movimentações —, os seis oráculos genéricos em 20 casos e a fonte declarada que existe no código) e
+  `tests/ui/relatorios.2a9.test.js` (4). Cota com folga zero: cada relatório, 2 leituras e 0 gravações.
+- **Achados no caminho** (o teste escrito antes, falhando sem o conserto): os vazios do peso e da UA vinham "dados insuficientes" em vez
+  de SEM_VALOR_DE_REFERENCIA/SEM_CABECAS/SEM_PESO_DA_UA; o detalhe do histórico mostrava o identificador da categoria
+  ("categoria_manual_id: — → <id>") e o parto sem detalhe; a fonte declarada do relatório 9 citava uma função que não existe
+  (`WeightService.desempenhoNoPeriodo`).
+- **Teste aleatório**: `ESPECIFICOS_RELATORIO` (cada relatório × a tela que faz a mesma conta, sobre a base sorteada) e o grupo `rel2` na
+  viagem no tempo e no b4. Executado: **106 sementes novas × 100 passos** (15720000 a 15720105), 6.636 aceitos, 3.002 recusados, **0
+  falhas nos oráculos dos relatórios** (12.562 conferências de cada um dos relatórios 2, 3, 5, 6, 7 e 9 com a tela, 6.281 das pesagens
+  com a curva de peso da ficha, 10.815 comparações da viagem no tempo dos relatórios 2 a 9 em D). Seis sementes (15720042, 15720046,
+  15720050, 15720077, 15720098 e 15720100) pararam no oráculo do painel da outra etapa (`DASHBOARD:PARTICAO`: em
+  `custos_operacionais`, fêmeas + machos + não atribuído difere do total por 1 a 7 centavos, por exemplo 14.409 + 14.409 + 0 ≠
+  28.819); não é desta etapa e não foi mexido aqui (CONTRATOS, seção 72.9). As outras 100 rodaram inteiras.
+- **Testes com a expectativa mudada de propósito**: `tests/ui/relatorios.test.js` (a lista com os nove relatórios; o relatório de teste
+  injetado passou do número 7, agora Vendas, para o 17).

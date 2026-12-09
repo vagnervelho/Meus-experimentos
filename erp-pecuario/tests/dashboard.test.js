@@ -384,3 +384,36 @@ test('o painel lê cada aba uma vez, num lote só (2 leituras da Sheets API), co
   const reads = s.G.DashboardService.leituras();
   ['EVENTOS', 'EVENTO_ANIMAIS', 'ANIMAIS', 'PASTOS', 'PROPRIEDADES', 'CATEGORIAS', 'FINANCEIRO', 'PARCELAS', 'RATEIOS', 'ALOCACOES_FINANCEIRAS', 'PLANO_CONTAS', 'TABELA_PRECOS', 'PESAGENS'].forEach((a) => assert.ok(reads.indexOf(a) >= 0, a));
 });
+
+test('regressão do teste aleatório (semente 16730052, DASHBOARD:PARTICAO): com o filtro de sexo, fêmeas + machos + não atribuído = o valor sem o sexo, no centavo, em cada período e pasto', () => {
+  // A mão de obra de R$ 900,00 com competência de 28/01 a 28/10 e metade dela (R$ 450,00) rateada por cabeça no Pasto B em 17/10,
+  // no rebanho de base do teste aleatório. A competência de cada parte arredondada à parte (a das fêmeas, a dos machos, a não
+  // alocada) somava um centavo a menos que a do lançamento em 8 dos 60 conferidos; agora o mês da parte alocada se reparte entre
+  // as alocações pelo maior resto, a mesma repartição com qualquer filtro (Conciliacao.recorte; CONTRATOS, 73.6).
+  const F = require('./apoio-fuzz');
+  const fora = {};
+  const falha = F.reproduzir({ ordem: 'alpha', reuso: false, vazio: false }, [
+    { k: 36, rota: 'evento.registrar', dados: { tipo: 'LANCAMENTO_FINANCEIRO', campos: { event_date: '2026-01-28', conta_id: '00000000-0000-4000-8000-00000000005a', valor: 90000, descricao: 'Mão de obra do período', competencia_inicio: '2026-01-28', competencia_fim: '2026-10-28' }, parcelas: [{ data_vencimento: '2026-10-28' }] }, avisos: F.AVISOS, aceitar: true },
+    { k: 41, rota: 'evento.registrar', dados: { tipo: 'RATEIO', campos: { event_date: '2026-10-17', financial_id: '@36.m0', criterio: 'CABECAS', escopo_tipo: 'PASTO', pasture_id: '@p:B', data_base: '2026-06-22', valor: 45000, justificativa_rateio: 'Rateio por cabeça conferido com o vaqueiro' } }, avisos: F.AVISOS, aceitar: true, tempo: { D: '2026-09-11', avanco: 31 } },
+  ], fora);
+  assert.equal(falha, null, falha ? 'passo ' + falha.k + ' [' + falha.assinatura + ']: ' + falha.mensagem : '');
+  assert.deepEqual(fora.resultados, { 36: 'OK', 41: 'OK' });
+  const sis = fora.sis;
+  const pastos = [null].concat(F.tabelas(sis).PASTOS.map((p) => p.pasture_id));
+  let conferidos = 0;
+  [['2026-09-01', '2026-11-13'], ['2026-01-01', '2026-11-13'], ['2026-05-10', '2026-10-20'], ['2026-10-01', '2026-10-31']].forEach(([de, ate]) => pastos.forEach((p) => {
+    const dados = Object.assign({ data_inicio: de, data_fim: ate }, p ? { pasture_id: p } : {});
+    const pedir = (x) => { const r = sis.api('dashboard.obter', Object.assign({}, dados, x)); assert.equal(r.ok, true, JSON.stringify(r.error)); return r.data.itens; };
+    const t = pedir({});
+    const fe = pedir({ sexo: 'F' });
+    const m = pedir({ sexo: 'M' });
+    ['receita_vendas', 'custos_operacionais', 'resultado'].forEach((ch) => {
+      if (t[ch].valor === null) return;
+      const rot = ch + ' de ' + de + ' a ' + ate + (p ? ' no pasto ' + p : '');
+      assert.equal(fe[ch].nao_atribuida.valor, m[ch].nao_atribuida.valor, rot + ': o mesmo não atribuído nas fêmeas e nos machos');
+      assert.equal(fe[ch].valor + m[ch].valor + fe[ch].nao_atribuida.valor, t[ch].valor + (t[ch].nao_atribuida ? t[ch].nao_atribuida.valor : 0), rot);
+      conferidos += 1;
+    });
+  }));
+  assert.equal(conferidos, 60);
+});

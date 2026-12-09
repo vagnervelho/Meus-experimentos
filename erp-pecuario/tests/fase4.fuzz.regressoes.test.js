@@ -507,6 +507,42 @@ const CASOS = [
       assert.equal(animal().situacao_cadastral, 'ATIVO');
     },
   },
+  {
+    // Semente 16730050 da leva da Fase 5, E5.1 (CORRECAO:B4:agenda; o código é o da Fase 3): duas aplicações no mesmo animal no
+    // mesmo dia com o mesmo fim de carência. A agenda mostrava a carência da primeira LINHA da aba; a correção sem mudança da
+    // medicação grava o substituto no fim da aba, e a agenda do dia passava a mostrar a vermifugação (outro evento, outro produto).
+    // Conserto (HealthService.carenciaEm): no empate do fim e do dia vale a primeira na ordem do dia (a posição do primeiro da
+    // cadeia de substituição, depois o event_seq; desenho-base 16.1), que a correção não muda. O mesmo no aviso da venda.
+    nome: 'duas aplicações no mesmo dia com o mesmo fim de carência: a correção sem mudança da primeira não troca a carência da agenda',
+    opcoes: { ordem: 'reverse', reuso: false, vazio: true },
+    comandos: [
+      passo(3, 'config.salvar', { valores: { data_marco_zero: '2026-01-01' } }, { avisos: [], tempo: { D: '2026-11-13', avanco: 400 } }),
+      passo(47, 'evento.registrar', { tipo: 'ENTRADA_INICIAL', campos: { event_date: '2026-01-01' }, animais: [{ sexo: 'M', pasto_destino_id: '@p:B', origem: 'DESCONHECIDA', brinco: '101', castrado: true, reprodutor: false }, { sexo: 'M', pasto_destino_id: '@p:B', origem: 'DESCONHECIDA', castrado: false, reprodutor: true, peso: 283.9, metodo_pesagem: 'BALANCA' }] }, { avisos: [] }),
+      passo(49, 'evento.registrar', { tipo: 'SANIDADE', subtipo: 'MEDICACAO', campos: { event_date: '2026-01-02', produto_id: '@v:antibiotico', modo_dose: 'POR_PESO', dose_referencia: 0.0333, periodo_carencia_dias: 30 }, animais: [{ animal_id: '@47.a1' }] }),
+      passo(68, 'evento.registrar', { tipo: 'SANIDADE', subtipo: 'VERMIFUGACAO', campos: { event_date: '2026-01-02', produto_id: '@v:vermifugo', modo_dose: 'POR_CABECA', dose_referencia: 5, quantidade_consumida_total: 10, protocol_id: '@q:campanha', periodo_carencia_dias: 30, data_proxima_aplicacao: '2026-02-01' }, animais: [{ animal_id: '@47.a1' }] }),
+    ],
+    esperado: { 3: 'OK', 47: 'OK', 49: 'OK', 68: 'OK' },
+    depois: (sis) => {
+      const med = sis.uuid.get('@49.e0');
+      const animal = sis.uuid.get('@47.a1');
+      const carencia = (data) => {
+        const r = sis.api('sanidade.agenda', { data });
+        assert.equal(r.ok, true, JSON.stringify(r.error));
+        return r.data.carencia.filter((c) => c.animal_id === animal).map((c) => [c.event_id, c.nome_produto, c.data_aplicacao, c.fim]);
+      };
+      const antes = ['2026-01-02', '2026-01-20'].map(carencia);
+      antes.forEach((x) => assert.equal(x.length === 1 && x[0][0], med, 'no empate, a primeira na ordem do dia: a medicação'));
+      const ob = sis.api('evento.obter', { event_id: med });
+      assert.equal(ob.ok, true, JSON.stringify(ob.error));
+      const dados = Object.assign(JSON.parse(JSON.stringify(ob.data.correcao)), { event_id: med, justificativa: 'Conferido de novo' });
+      delete dados.criados;
+      const c = sis.api('evento.corrigir', dados, { idempotencyKey: 'carencia-empate-sem-mudanca', avisosAceitos: AVISOS });
+      assert.equal(c.ok, true, JSON.stringify(c.error));
+      const depois = ['2026-01-02', '2026-01-20'].map(carencia);
+      assert.deepEqual(depois, antes.map((x) => [[c.data.event_id].concat(x[0].slice(1))]), 'a correção sem mudança não troca a carência mostrada (o substituto no lugar do original)');
+      assert.deepEqual(F.oraculoGlobal(sis, F.estado(F.tabelas(sis)), []).map((f) => f.assinatura + ': ' + f.mensagem), [], 'integridade, projeção e as três visões depois da correção');
+    },
+  },
 ];
 
 CASOS.forEach((caso) => {

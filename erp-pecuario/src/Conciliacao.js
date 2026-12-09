@@ -940,7 +940,8 @@ var Conciliacao = (function () {
     var na = at ? linhasDe() : null;
     var linhaDaNatureza = { RECEITA_VENDA_ANIMAIS: 'receita_venda', OUTRA_RECEITA: 'outras_receitas', DESPESA_VENDA: 'despesas_venda', CUSTEIO: 'custeio' };
     var noRecorte = fx.lancamentos.filter(function (l) { return l.data <= ate && entra(l); });
-    // A parte de cada lançamento que o filtro alcança (`atribuida`) e a que não está em animal nenhum (`fora`), em centavos.
+    // A parte de cada lançamento que o filtro alcança (`atribuida`) e a que não está em animal nenhum (`fora`), em centavos; pelas
+    // alocações, também as alocações (`alocs`) e quais o filtro alcança (`sim`).
     function partes(l) {
       if (!at) return { atribuida: l.valor, fora: 0 };
       var doPasto = !vazio_(at.pasto) && !vazio_(l.pasture_id);
@@ -948,15 +949,24 @@ var Conciliacao = (function () {
       if (doPasto && !at.porAnimal) return { atribuida: l.valor, fora: 0 };
       var alocs = alocadasEm(fx, l, ate);
       var alocado = 0;
-      var atribuida = 0;
-      alocs.forEach(function (a) {
-        alocado += a.valor;
-        if (at.animal(a.animal_id, l.data, !doPasto)) atribuida += a.valor;
-      });
-      return { atribuida: atribuida, fora: l.valor - alocado };
+      var sim = alocs.map(function (a) { alocado += a.valor; return !!at.animal(a.animal_id, l.data, !doPasto); });
+      return { alocs: alocs, sim: sim, fora: l.valor - alocado };
     }
-    function somar(linhas, chave, l, valor, k, c) {
-      var v = competenciaEntre({ valor: valor, data: l.data, inicio: l.inicio, fim: l.fim }, c.inicio, c.fim);
+    var comp = function (l, valor, c) { return valor ? competenciaEntre({ valor: valor, data: l.data, inicio: l.inicio, fim: l.fim }, c.inicio, c.fim) : 0; };
+    // A parte do mês (coluna c): o não atribuído pela competência do não alocado (a mesma do custeio não alocado do
+    // demonstrativo) e a parte alocada do mês (a do lançamento menos a do não alocado) repartida entre as alocações pelo maior
+    // resto (Utils.ratear), a mesma repartição com qualquer filtro: fêmeas + machos + não atribuído = o mês do lançamento, sem
+    // criar nem perder centavo (a competência de cada parte arredondada à parte podia somar um centavo a mais ou a menos).
+    function naColuna(l, p, c) {
+      if (!p.alocs) return { atribuida: comp(l, p.atribuida, c), fora: comp(l, p.fora, c) };
+      var fora = comp(l, p.fora, c);
+      var aloc = comp(l, l.valor, c) - fora;
+      if (!aloc || !p.sim.some(Boolean)) return { atribuida: 0, fora: fora };
+      var partes = Utils.ratear(Math.abs(aloc), p.alocs.map(function (a, i) { return { chave: a.animal_id + '#' + i, base: Math.max(0, a.valor) }; })).itens;
+      var atribuida = partes.reduce(function (t, x, i) { return p.sim[i] ? t + x.valor : t; }, 0);
+      return { atribuida: aloc < 0 ? -atribuida : atribuida, fora: fora };
+    }
+    function somar(linhas, chave, l, v, k) {
       if (!v) return;
       somarNa_(linhas[chave], k, v);
       if (chave === 'custeio') somarNa_(linhas.custeio.grupos[GRUPOS_CUSTEIO.indexOf(l.grupo) >= 0 ? l.grupo : 'DESPESA_ADMINISTRATIVA'], k, v);
@@ -966,8 +976,9 @@ var Conciliacao = (function () {
       var p = chave ? partes(l) : null;
       cols.forEach(function (c, k) {
         if (chave) {
-          if (p.atribuida) somar(r, chave, l, p.atribuida, k, c);
-          if (na && p.fora) somar(na, chave, l, p.fora, k, c);
+          var x = naColuna(l, p, c);
+          somar(r, chave, l, x.atribuida, k);
+          if (na) somar(na, chave, l, x.fora, k);
         }
         l.parcelas.forEach(function (pc) {
           if (pc.status !== 'LIQUIDADA' || !noPeriodo_(pc.data_pagamento, c.inicio, c.fim)) return;

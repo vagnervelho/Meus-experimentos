@@ -4249,7 +4249,8 @@ var EventService = (function () {
     ctxEv.itens.forEach(function (it) {
       if (!it.linhaEA) return;
       var regs = m.repo.por('SANIDADE', 'animal_id', it.animal_id).filter(function (r) { return !m.f.excluidos[r.event_id]; });
-      var car = HealthService.carenciaEm(regs, data);
+      // Empate no fim e no dia: a primeira na ordem do dia (a correção não muda a posição; HealthService.carenciaEm).
+      var car = HealthService.carenciaEm(regs, data, function (id) { var ev = m.f.evento(id); return ev ? (m.f.ordemSeq(id) || 0) * 1e6 + (ev.event_seq || 0) : 0; });
       if (!car) return;
       var oque = car.nome_produto ? car.nome_produto + ', aplicado em ' + br_(car.data_aplicacao) : 'aplicação de ' + br_(car.data_aplicacao);
       avisoItem_(m, it, 'CARENCIA_ATIVA', it.quem + ': está em carência sanitária até ' + br_(car.fim) + ' (' + oque + ').' +

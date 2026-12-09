@@ -7309,7 +7309,7 @@ Cada relatório: 2 leituras da Sheets API (a estrutura e o lote; cada aba no má
   passou do número 7 para o 17 (o 7 agora é Vendas), com o título "17. Relatório de teste" e o arquivo
   `relatorio-17-teste-2026-11-13.csv`.
 
-## 73. Fase 5, E5.1: o painel completo da tela Início (os 16 itens, as 9 séries e os 6 filtros do dashboard) — `DashboardService` (novo), `Api` (`dashboard.obter` → `DashboardService.consultar`), `InventoryService` (`visaoGeral` e `consultaVisaoGeral` saíram; `presentes` com a memória do leitor; exportadas `casa`, `propriedadeDe`, `contarCategorias`, `porPasto`, `meses`, `fluxos`, `somarFluxos`), `Conciliacao` (`recorte`), `Patrimonio` (`estimado` exportado), `WeightService` (`evolucao`; `pesagensNoFiltro_` e `evolucaoMensal_`, a regra única com `peso.desempenho`), `TestRunner` (`t.titulos` pelos totais de `financeiro.titulos`), `Dashboard` (a tela, reescrita), `Components` (`UI.grafico` com `insuficiente`), `Styles` (as faixas do painel); `scripts/medir-painel.js` (novo); `tests/dashboard.test.js` (novo), `tests/ui/painel.test.js` (novo), `tests/ui/apoio-painel.js` (novo), `tests/apoio-fuzz.js` (`oraculoDashboard`), `tests/cota.orcamento.test.js` e os testes com a expectativa mudada de propósito (73.10)
+## 73. Fase 5, E5.1: o painel completo da tela Início (os 16 itens, as 9 séries e os 6 filtros do dashboard) — `DashboardService` (novo), `Api` (`dashboard.obter` → `DashboardService.consultar`), `InventoryService` (`visaoGeral` e `consultaVisaoGeral` saíram; `presentes` com a memória do leitor; exportadas `casa`, `propriedadeDe`, `contarCategorias`, `porPasto`, `meses`, `fluxos`, `somarFluxos`), `Conciliacao` (`recorte`), `Patrimonio` (`estimado` exportado), `WeightService` (`evolucao`; `pesagensNoFiltro_` e `evolucaoMensal_`, a regra única com `peso.desempenho`), `TestRunner` (`t.titulos` pelos totais de `financeiro.titulos`), `Dashboard` (a tela, reescrita), `Components` (`UI.grafico` com `insuficiente`), `Styles` (as faixas do painel); `scripts/medir-painel.js` (novo); `tests/dashboard.test.js` (novo), `tests/ui/painel.test.js` (novo), `tests/ui/apoio-painel.js` (novo), `tests/apoio-fuzz.js` (`oraculoDashboard`), `tests/cota.orcamento.test.js` e os testes com a expectativa mudada de propósito (73.10); os achados do teste aleatório (73.11): `Conciliacao` (`recorte`, a parte do mês pelo maior resto), `HealthService` (`carenciaEm`, o empate pela ordem do dia), `EventService` (o aviso CARENCIA_ATIVA da venda) e `tests/fase4.fuzz.regressoes.test.js`
 
 ### 73.1 A rota
 
@@ -7408,7 +7408,11 @@ origem —, o sexo e a categoria do dia); no filtro de pasto, o lançamento com 
 pela parte alocada aos animais deles). O que não está alocado a animal nenhum (e os juros e descontos das baixas) vai para
 `nao_atribuida`; o caixa fica null (a parcela não tem animal: tratamento N). `f.saida(animalId, saida)`: o custo de aquisição de quem saiu
 e a contagem do "parcial", pelos atributos no dia da saída. Partição (o teste e o oráculo conferem centavo a centavo): com o filtro de
-sexo, fêmeas + machos + não atribuído = o valor + o não atribuído sem o filtro de sexo.
+sexo, fêmeas + machos + não atribuído = o valor + o não atribuído sem o filtro de sexo. Por isso, em cada mês, o não atribuído é a
+competência do não alocado (a mesma do "custeio não alocado" do demonstrativo) e a parte alocada do mês (a do lançamento menos essa) se
+reparte entre as alocações pelo maior resto (`Utils.ratear`, com as alocações como base), a mesma repartição com qualquer filtro; o
+filtro soma a parte das alocações que alcança. A competência de cada parte arredondada à parte somava um centavo a mais ou a menos
+(73.11).
 
 ### 73.7 A tela Início (`Dashboard.html`; 08, seção 11)
 
@@ -7472,6 +7476,10 @@ EVENTO_ANIMAIS, 6.145 pesagens e 10.400 alocações (montada em 57 s).
 | 60 meses, sem filtro | 2.181 ms (1.876–2.537) | 1.456 ms | 2 |
 | 60 meses, fêmeas e categoria VACA | 1.633 ms (1.396–1.748) | 1.273 ms | 2 |
 
+Medido de novo depois do conserto do `recorte` (73.11; a mesma base, montada em 54 s, com a carga de 5 a 9): CPU de 563, 348, 1.283
+e 1.155 ms nos quatro pedidos, na ordem da tabela (relógio de 732, 478, 1.608 e 1.322 ms), sempre 2 leituras — a repartição do mês
+pelo maior resto não pesa.
+
 O tempo cresce com meses × cabeças: no perfil do pedido de 60 meses, quase todo o tempo está nas séries — a presença de cada fim de mês
 (G1, feita uma vez e reaproveitada pelo G9 e pela posição em Df) e a valoração de cada fim de mês (G9: a categoria e o peso vigente de
 cada cabeça × o preço vigente), cerca de metade cada. O tempo no Apps Script (o V8 do Google, mais lento que o Node desta máquina) e a
@@ -7479,7 +7487,7 @@ leitura das abas no Google continuam a medir na conta do dono (NV); o pedido pad
 
 ### 73.10 Testes
 
-- `tests/dashboard.test.js` (novo, 12 testes; base de 01/01 a 10/07/2026 contada à mão no cabeçalho): os 16 itens sem filtro; as 9
+- `tests/dashboard.test.js` (novo, 13 testes; base de 01/01 a 10/07/2026 contada à mão no cabeçalho; o 13º é a regressão da 73.11): os 16 itens sem filtro; as 9
   séries mês a mês (o mês antes do marco zero null, o mês sem preço SEM_VALOR_DE_REFERENCIA, G5 com o n); o filtro de sexo (E, A com o
   não atribuído, N no caixa); o de pasto (fluxos pelo pasto do dia, o lançamento com pasto inteiro para ele, por pasto E); o de categoria
   e o de propriedade; Di e Df (período curto, posição em Df, recusas); Df antes do marco zero e sem marco zero; R-14 em todo item, ponto
@@ -7511,3 +7519,23 @@ leitura das abas no Google continuam a medir na conta do dono (NV); o pedido pad
   `tests/venda.test.js` e `tests/jornada.fase2.test.js` (os títulos pelos totais de `financeiro.titulos`); `tests/api.test.js` (a falha
   interna simulada em `DashboardService.consultar`); `tests/fase2.adversarial.test.js` (a leitura do painel pelo `DashboardService`);
   `src/TestRunner.js` (`t.titulos` pelos totais de `financeiro.titulos`).
+
+### 73.11 Os achados do teste aleatório da etapa
+
+A primeira leva (sementes 16730000 a 16730099 × 100 passos, com o `oraculoDashboard`, no código de antes destes consertos) achou
+duas falhas, minimizadas, consertadas e fixadas como regressão; a leva foi parada e a contagem final é a de uma leva nova no código
+final (73.12).
+
+- **Semente 16730052, DASHBOARD:PARTICAO** (do painel): com o filtro de pasto e de sexo, fêmeas + machos + não atribuído davam um centavo
+  a menos que o valor sem o sexo (19.051 × 19.052 centavos). A sequência mínima: a mão de obra de R$ 900,00 com competência de 28/01 a
+  28/10 e R$ 450,00 dela rateados por cabeça no Pasto B. O `recorte` arredondava à parte a competência da parte de cada filtro.
+  Conserto: a repartição do mês pelo maior resto entre as alocações (73.6). Regressão em `tests/dashboard.test.js` (4 períodos × 5
+  pastos × 3 itens: 60 partições no centavo; 8 falhavam antes).
+- **Semente 16730050, CORRECAO:B4:agenda** (do código da Fase 3, achado agora): duas aplicações no mesmo animal no mesmo dia com o mesmo
+  fim de carência; a agenda mostrava a carência da primeira linha da aba, e a correção sem mudança da primeira (o substituto vai para o
+  fim da aba) trocava a carência mostrada (outro evento, outro produto). Conserto em `HealthService.carenciaEm(registros, data, ordem)`:
+  no empate do fim e do dia vale a primeira na ordem do dia (a posição do primeiro da cadeia de substituição, depois o event_seq;
+  desenho-base 16.1), que a correção não muda; a agenda e a ficha passam a ordem do contexto (`c.seq`) e o aviso CARENCIA_ATIVA da
+  venda a do `m.f`. Sem a ordem, vale a primeira das linhas, como antes; sem correção, a ordem do dia é a das linhas e nada muda.
+  Regressão em `tests/fase4.fuzz.regressoes.test.js` (a agenda de 02/01 e de 20/01 antes e depois da correção sem mudança, com o
+  oráculo global).

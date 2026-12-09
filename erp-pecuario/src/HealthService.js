@@ -60,15 +60,21 @@ var HealthService = (function () {
    * Carência vigente na data D (fim do dia): entre as aplicações até D, a de maior fim de carência, se o fim é ≥ D
    * (em carência se D ≤ C; 05, seção 4.8). registros = linhas de SANIDADE de UM animal. Devolve {fim, health_id,
    * event_id, nome_produto, data_aplicacao, tipo_procedimento} ou null (livre). Data inválida → INTERNAL.
+   * Empate no fim e no dia da aplicação: vale a primeira na ordem do dia (desenho-base 16.1: a posição do primeiro da cadeia
+   * de substituição, depois o event_seq), pela `ordem` (event_id → número) quando vem; sem ela, a primeira das linhas. A
+   * correção não muda a posição do evento, e a correção sem mudança de uma das duas não troca a carência mostrada (teste
+   * aleatório da Fase 5, semente 16730050: pela ordem das linhas, o substituto ia para o fim da aba e a outra passava a valer).
    */
-  function carenciaEm(registros, data) {
+  function carenciaEm(registros, data, ordem) {
     if (vazio_(data) || !Utils.dataValida(data)) throw Validation.erro('INTERNAL', 'carenciaEm precisa de uma data válida.');
     var melhor = null;
+    var pos = typeof ordem === 'function' ? ordem : null;
     (registros || []).forEach(function (r) {
       if (!r || vazio_(r.data_aplicacao) || r.data_aplicacao > data) return;
       var fim = fimCarencia(r);
       if (fim === null || fim < data) return;
-      if (!melhor || fim > melhor.fim || (fim === melhor.fim && r.data_aplicacao > melhor.data_aplicacao)) {
+      var antesNoDia = !!melhor && !!pos && fim === melhor.fim && r.data_aplicacao === melhor.data_aplicacao && pos(r.event_id) < pos(melhor.event_id);
+      if (!melhor || fim > melhor.fim || (fim === melhor.fim && r.data_aplicacao > melhor.data_aplicacao) || antesNoDia) {
         melhor = { fim: fim, health_id: r.health_id || null, event_id: r.event_id || null, nome_produto: vazio_(r.nome_produto) ? null : r.nome_produto, data_aplicacao: r.data_aplicacao, tipo_procedimento: r.tipo_procedimento || null };
       }
     });
@@ -461,7 +467,7 @@ var HealthService = (function () {
         pendentes[a.animal_id] = true;
         if (p.situacao === 'VENCIDA') out.resumo.vencidas += 1; else out.resumo.proximas += 1;
       });
-      var car = carenciaEm(c.aplicacoes(a.animal_id), data);
+      var car = carenciaEm(c.aplicacoes(a.animal_id), data, c.seq);
       if (car) out.carencia.push({ animal_id: a.animal_id, codigo_interno: a.codigo_interno, brinco: nulo_(x.animal.brinco), pasture_id: nulo_(x.pasture_id), fim: car.fim, nome_produto: car.nome_produto, data_aplicacao: car.data_aplicacao, event_id: car.event_id });
     });
     out.pendencias.sort(function (p, q) { return (p.situacao === q.situacao ? 0 : p.situacao === 'VENCIDA' ? -1 : 1) || (p.vencimento < q.vencimento ? -1 : p.vencimento > q.vencimento ? 1 : 0) || (p.codigo_interno < q.codigo_interno ? -1 : 1); });
@@ -577,7 +583,7 @@ var HealthService = (function () {
     });
     itens.sort(function (x, y) { return (x.data < y.data ? 1 : x.data > y.data ? -1 : 0) || (y.seq - x.seq); });
     itens.forEach(function (x) { delete x.seq; });
-    var car = regs.length ? carenciaEm(regs, vazio_(ref) ? L.hoje : ref) : null;
+    var car = regs.length ? carenciaEm(regs, vazio_(ref) ? L.hoje : ref, c.seq) : null;
     var proximas = [];
     if (a.situacao_cadastral === 'ATIVO') {
       // A entrada no rebanho é a da linha do tempo (a mesma que a agenda e os alertas usam: InventoryService.presentes), não a
