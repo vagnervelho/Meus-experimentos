@@ -11,6 +11,15 @@
  * - a carência sem um dos animais (`HealthService.agendaEm`: o alerta e a agenda erram juntos).
  * E a sequência mínima da semente 14820429 (achado 3 da seção 80.6: a parte da passagem encerrada no rateio por dias), fixada depois
  * do conserto.
+ *
+ * Fuzz das Fases 1 a 5, passada 2 (CONTRATOS, seção 81): os relatórios 2, 3, 5 a 9 e 11 com os filtros sorteados × o modelo das linhas
+ * cruas, e o caixa do item 14 × o realizado do fluxo de caixa. Na mesma base, cada remendo de uma fonte de relatório (o erro que
+ * nenhuma outra tela repete, e por isso a fonte única não pega) é pego pelo modelo:
+ * - as pesagens pelo pasto de hoje e pela categoria de hoje (o filtro do relatório 8 fora da data da pesagem);
+ * - as cabeças do desempenho (relatório 9) agrupadas pela categoria de hoje;
+ * - os nascimentos (relatório 5) sem o filtro de sexo;
+ * - as movimentações (relatório 3) sem o filtro de pasto;
+ * - as compras (relatório 6) sem o filtro de parceiro.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -116,4 +125,89 @@ test('fuzz F5, passada 1: semente 14820429 — a volta no dia seguinte à venda 
   const falha = F.reproduzir(OPCOES_14820429, JSON.parse(JSON.stringify(COMANDOS_14820429)), fora);
   assert.equal(falha, null, falha ? 'passo ' + falha.k + ' [' + falha.assinatura + ']: ' + falha.mensagem : '');
   assert.deepEqual(fora.resultados, { 1: 'OK', 8: 'OK', 25: 'OK', 43: 'OK', 59: 'OK' });
+});
+
+// ------------------------------------------------------------------ passada 2 (CONTRATOS, seção 81) ----
+/** Troca `alvo()` (um [objeto, nome] do servidor) só durante a montagem do relatório `id` da fonte `ns`, e desfaz depois. */
+function duranteFonte(G, ns, id, alvo, troca) {
+  const o = G[ns][id];
+  G[ns][id] = function (L, v) {
+    const [obj, nome] = alvo();
+    const orig = obj[nome];
+    obj[nome] = troca(orig, L);
+    try { return o(L, v); } finally { obj[nome] = orig; }
+  };
+  return () => { G[ns][id] = o; };
+}
+/** A fonte do relatório `id` chamada com o pedido mexido por `mexer` (o filtro esquecido). */
+function semFiltro(G, ns, id, mexer) {
+  const o = G[ns][id];
+  G[ns][id] = function (L, v) { return o(L, mexer(v)); };
+  return () => { G[ns][id] = o; };
+}
+
+test('fuzz F5, passada 2: as pesagens filtradas pelo pasto de hoje (e não o do dia da pesagem) são pegas pelo modelo do relatório 8', () => {
+  const f = comRemendo((G) => duranteFonte(G, 'ReportSources', 'pesagens', () => [G.Timeline, 'pastoAntesDaSaida'], (o, L) => function (ls, d, mz) { return o(ls, L.hoje, mz); }), F.oraculoRelatoriosFiltrados);
+  assert.ok(f, 'nenhum sorteio pegou o pasto de hoje nas pesagens');
+  assert.equal(f.assinatura, 'RELATORIO5:PESAGENS_MODELO');
+});
+
+test('fuzz F5, passada 2: as pesagens filtradas pela categoria de hoje são pegas pelo modelo do relatório 8', () => {
+  const f = comRemendo((G) => duranteFonte(G, 'ReportSources', 'pesagens', () => [G.AnimalService, 'categoriaEm'], (o, L) => function (L2, a) { return o(L2, a, L.hoje); }), F.oraculoRelatoriosFiltrados);
+  assert.ok(f, 'nenhum sorteio pegou a categoria de hoje nas pesagens');
+  assert.equal(f.assinatura, 'RELATORIO5:PESAGENS_MODELO');
+});
+
+test('fuzz F5, passada 2: as cabeças do desempenho pela categoria de hoje são pegas pelo modelo do relatório 9', () => {
+  const f = comRemendo((G) => duranteFonte(G, 'ReportSources', 'desempenho', () => [G.AnimalService, 'categoriaEm'], (o, L) => function (L2, a) { return o(L2, a, L.hoje); }), F.oraculoRelatoriosFiltrados);
+  assert.ok(f, 'nenhum sorteio pegou a categoria de hoje no desempenho');
+  assert.equal(f.assinatura, 'RELATORIO5:DESEMPENHO_MODELO');
+});
+
+test('fuzz F5, passada 2: os nascimentos sem o filtro de sexo, as movimentações sem o de pasto e as compras sem o de parceiro são pegos pelo modelo', () => {
+  const casos = [
+    ['nascimentos', (G) => semFiltro(G, 'ReportSources', 'nascimentos', (v) => Object.assign({}, v, { filtros: Object.assign({}, v.filtros, { sexo: null }) })), 'RELATORIO5:NASCIMENTOS_MODELO'],
+    ['movimentações', (G) => semFiltro(G, 'ReportSources', 'movimentacoes', (v) => Object.assign({}, v, { filtros: Object.assign({}, v.filtros, { pasture_id: null }) })), 'RELATORIO5:MOVIMENTACOES_MODELO'],
+    ['compras', (G) => semFiltro(G, 'ReportSources', 'compras', (v) => Object.assign({}, v, { partner_id: null })), 'RELATORIO5:COMPRAS_MODELO'],
+  ];
+  casos.forEach(([nome, remendo, assinatura]) => {
+    const f = comRemendo(remendo, F.oraculoRelatoriosFiltrados);
+    assert.ok(f, nome + ': nenhum sorteio pegou o filtro esquecido');
+    assert.equal(f.assinatura, assinatura, nome);
+  });
+});
+
+test('fuzz F5, passada 2: na base final da semente, os modelos dos relatórios 2, 3, 5 a 9 e 11 e o caixa do item 14 conferiram de fato', () => {
+  const sis = sistema();
+  const S = F.estado(F.tabelas(sis));
+  const antes = JSON.parse(JSON.stringify(F.COBERTURA));
+  const achadas = [];
+  SORTEIOS.filter((k) => k % 4 === 1).forEach((k) => F.oraculoRelatoriosFiltrados(sis, S, k).concat(F.oraculoPainelModelo(sis, S, k)).forEach((x) => achadas.push(k + ': ' + x.assinatura + ' ' + x.mensagem.slice(0, 300))));
+  assert.deepEqual(achadas, []);
+  const novos = (p) => Object.keys(F.COBERTURA).filter((c) => c.indexOf(p) === 0).reduce((t, c) => t + F.COBERTURA[c] - (antes[c] || 0), 0);
+  ['relatórios × modelo: inventário por pasto', 'relatórios × modelo: saldo das movimentações', 'relatórios × modelo: nascimentos', 'relatórios × modelo: compras', 'relatórios × modelo: vendas',
+    'relatórios × modelo: pesagens', 'relatórios × modelo: desempenho', 'relatórios × modelo: sanitário', 'painel × modelo: item 14 (caixa) = o realizado de financeiro.fluxoCaixa'].forEach((p) => assert.ok(novos(p) > 0, 'nada conferido: ' + p));
+});
+
+// Achado 1 da passada 2 (CONTRATOS, seção 81.5): na base final da semente, o sorteio 1022 do oráculo do painel pede o painel do
+// Pasto 0087 de 14/12/2025 a 13/11/2026; em 01/01/2026 um animal é pesado no pasto e vendido dele no mesmo dia. O G5 (e a evolução de
+// peso.desempenho) punha a pesagem no lugar do animal no FIM do dia (fora do rebanho): n = 2 em janeiro; o modelo e o relatório 8, no
+// pasto de onde ele saiu: n = 3. Com o conserto (`WeightService.pesagensNoFiltro_`: o pasto antes das saídas do dia), limpo; com a
+// regra antiga de volta (o remendo: o pasto do fim do dia durante a evolução do peso), o modelo do G5 acusa.
+test('fuzz F5, passada 2: o G5 com o pasto põe a pesagem do dia da venda no pasto de onde o animal saiu (achado 1; o modelo do G5)', () => {
+  const sis = sistema();
+  const S = F.estado(F.tabelas(sis));
+  assert.deepEqual(F.oraculoPainelModelo(sis, S, 1022).map((x) => x.assinatura + ' ' + x.mensagem.slice(0, 300)), []);
+  const G = sis.G;
+  const o = G.WeightService.evolucao;
+  G.WeightService.evolucao = function () {
+    const p = G.Timeline.pastoAntesDaSaida;
+    G.Timeline.pastoAntesDaSaida = function (ls, d, mz) { const s = G.Timeline.situacaoEm(ls, d, mz); return { presente: s.presente, pasture_id: s.pasture_id, motivo: s.motivo }; };
+    try { return o.apply(null, arguments); } finally { G.Timeline.pastoAntesDaSaida = p; }
+  };
+  try {
+    // O remendo só na evolução do painel: a fonte única com peso.desempenho também acusa; o modelo do G5 acusa por conta própria.
+    const f = F.oraculoPainelModelo(sis, F.estado(F.tabelas(sis)), 1022).map((x) => x.assinatura);
+    assert.ok(f.indexOf('PAINEL5:G5_MODELO') >= 0, JSON.stringify(f));
+  } finally { G.WeightService.evolucao = o; }
 });

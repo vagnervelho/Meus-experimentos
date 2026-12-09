@@ -9156,4 +9156,7 @@ corrigidas pelo mesmo número de dias…" — a volta com R$ 133,91 (era R$ 133,
 não alocado com R$ 44,63 (era R$ 44,64): o centavo da sobra sai da parte sem passagem para a última passagem, pelo acumulado. Nenhuma
 outra expectativa mudou.
 
-«FINAL»
+Executado nesta etapa, com o código final: `npm test` **1.300 testes, 1.300 aprovados, 0 falhas** (1.037,2 s; eram 1.292 — os 6 de
+`tests/fase5.fuzz.regressoes.test.js` e os 2 de `tests/fase5.fuzz.passagem.test.js`). `npm run ui:check`: estática verde (a página
+inicial montada com 394 KB de 450 KB; o maior sob demanda, o Financeiro, com 89 KB de 150 KB) e **310 testes de navegador, 310
+aprovados, 0 falhas** (703,2 s). Os dois rodaram ao mesmo tempo.

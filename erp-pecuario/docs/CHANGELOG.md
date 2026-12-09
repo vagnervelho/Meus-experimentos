@@ -3944,4 +3944,8 @@ nova; nenhum número mudou.
   venda, a volta corrigida e estornada, com as contas à mão. Expectativa existente mudada de propósito, só uma:
   `tests/revisao4.fase4.rateio.test.js` (o achado 3 da rodada 4: o centavo da sobra passa da parte sem passagem para a volta — R$
   133,91 e R$ 44,63 sem alocar, eram R$ 133,90 e R$ 44,64).
-- «NUMEROS»
+- Levas do teste aleatório (100 passos por semente; CONTRATOS, 80.9): 500 sementes na leva 1 (14810000 a 14810499, 0 falhas), 256 na
+  leva 2 (1 falha: a 14820429, achado 3) e 150 sementes novas na leva 3, no código final (14840000 a 14840149): **0 falhas**.
+  Executado nesta etapa, com o código final: `npm test` **1.300 testes, 1.300 aprovados, 0 falhas** (1.037,2 s; eram 1.292). `npm
+  run ui:check`: estática verde (página inicial montada com 394 KB de 450 KB; Financeiro, o maior sob demanda, 89 KB de 150 KB) e
+  **310 testes de navegador, 310 aprovados, 0 falhas** (703,2 s).
