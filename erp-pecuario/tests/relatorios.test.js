@@ -214,7 +214,8 @@ function conferirConsistencia(s, rotulo) {
   recortes.forEach((f) => {
     const t = totais(obter(s, 'inventario', f, 1, 1));
     const dash = chamar(s, 'dashboard.obter', f).data;
-    assert.deepEqual(t, { cabecas: dash.cabecas, peso_kg: dash.peso_vivo_total.valor, ua: dash.ua.valor }, rotulo + ': relatório × Visão geral ' + JSON.stringify(f));
+    // Fase 5, E5.1: o painel em itens (CONTRATOS, seção 73): cabeças (1), peso vivo total (10) e UA (8).
+    assert.deepEqual(t, { cabecas: dash.itens.cabecas.valor, peso_kg: dash.itens.peso_vivo_total.valor, ua: dash.itens.ua.valor }, rotulo + ': relatório × painel ' + JSON.stringify(f));
     [HOJE, D_PASSADO].forEach((data) => {
       const pos = chamar(s, 'inventario.posicao', Object.assign({ data }, f)).data;
       const tr = totais(obter(s, 'inventario', Object.assign({ data }, f), 1, 1));

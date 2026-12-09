@@ -330,7 +330,8 @@ test('jornada da Fase 2 pela API: rebanho importado → um ano de compras, parto
   // 15. Títulos: a pagar e a receber = a soma das parcelas lançadas (nada se baixa na Fase 2).
   const aPagar = valorC + 75000 + funrural + Math.round(kgB * 1250 * 0.02) + 300000;
   const aReceber = brutoBois + kgB * 1250;
-  const tit = j.ok('dashboard.obter', {}).titulos;
+  // Fase 5, E5.1: os títulos saíram do painel (CONTRATOS, seção 73); os totais em aberto são os da aba "A pagar e a receber".
+  const tit = j.ok('financeiro.titulos', {}).totais;
   assert.deepEqual([tit.a_pagar, tit.a_receber], [aPagar, aReceber]);
   assert.deepEqual([tit.vencido_pagar, tit.vencido_receber], [aPagar - 300000, aReceber], 'em 13/11 só a parcela da volta do G02 (05/12) ainda não venceu: ' + JSON.stringify(tit));
   // Ficha: o comprado tem o custo pelas alocações; o boi vendido, a receita alocada pela carcaça.

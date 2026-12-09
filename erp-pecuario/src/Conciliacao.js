@@ -151,6 +151,8 @@ var Conciliacao = (function () {
         // (FINANCEIRO.categoria); a classe do custo do animal é a da conta, que não muda depois do primeiro lançamento (03a, 4.13).
         conta_id: fin.conta_id || null, grupo: fin.categoria || (conta ? conta.grupo : null), classe: conta ? conta.classe_custo_animal || null : null,
         pasture_id: vazio_(fin.pasture_id) ? null : fin.pasture_id, descricao: vazio_(fin.descricao) ? null : fin.descricao,
+        // Fase 5, E5.1: a propriedade gravada no lançamento (o filtro Pr do painel; CONTRATOS, seção 73).
+        property_id: vazio_(fin.property_id) ? null : fin.property_id,
         partner_id: vazio_(fin.partner_id) ? null : fin.partner_id,
         event_type: ev.event_type || null, event_date: ev.event_date || null,
         parcelas: repo.por('PARCELAS', 'financial_id', fin.financial_id).map(function (p) {
@@ -898,6 +900,114 @@ var Conciliacao = (function () {
       fecha: problemas.length === 0, problemas: problemas,
     };
   }
+  /**
+   * O recorte do resultado gerencial e do caixa para o painel (07, seção 9: itens 12, 13 e 14 e o G8; CONTRATOS, seção 73): as
+   * linhas do demonstrativo (RV, OR, DV, o custeio por grupo, o custo de aquisição de quem saiu, os juros e os descontos das baixas
+   * e o resultado de cada mês e do período, pedido em `ate`) pelas mesmas regras dele (a competência da 1.1, `competenciaEntre`;
+   * o alocado em D, `alocadasEm`; as aquisições de `aquisicoes_`), só com o que o filtro do painel alcança. Sem filtro, os números
+   * são os do demonstrativo, coluna a coluna (o teste de consistência confere). f (tudo opcional):
+   * - `lancamento(l)`: o lançamento entra no recorte (Pr: a propriedade gravada nele; o custo de aquisição de quem saiu vai pela
+   *   propriedade do lançamento da compra);
+   * - `saida(animalId, saida)`: a saída do animal entra no recorte (a contagem do "parcial": quem saiu sem custo conhecido);
+   * - `atribuir` (o tratamento A: pasto, sexo ou categoria): {pasto (o do filtro ou null), porAnimal (há sexo ou categoria),
+   *   animal(animalId, data, comPasto) (o animal casa com o filtro pelos atributos na data; `comPasto` false ignora o pasto), saida
+   *   (animalId, saida) (o custo de aquisição de quem saiu, pelos atributos na saída)}. Cada lançamento conta pela parte alocada a
+   *   animais do filtro, pelos atributos na data de competência; no filtro de pasto, o lançamento com pasto conta inteiro para o
+   *   pasto dele (com sexo ou categoria, pela parte alocada aos animais deles) e fica fora da soma por alocações. O que não está
+   *   alocado a animal nenhum (e os juros e descontos das baixas) vai para `nao_atribuida`; o caixa fica null (parcela não tem
+   *   animal: o tratamento N).
+   * → {colunas, receita_venda, outras_receitas, despesas_venda, custeio (com `grupos`), custo_aquisicao, juros, descontos,
+   * resultado (cada um {valores, total}), nao_atribuida (null sem `atribuir`; senão as mesmas linhas e o resultado do que não
+   * foi atribuído), caixa ({colunas, periodo} ou null), parcial ({cabecas, mensagem} ou null)}.
+   */
+  function recorte(fx, de, ate, f) {
+    var o = f || {};
+    exigirData_(de, 'de');
+    exigirData_(ate, 'ate');
+    var cols = colunas(de, ate);
+    var n = cols.length;
+    var entra = o.lancamento || function () { return true; };
+    var at = o.atribuir || null;
+    var nova = function () { return linhaDre_('', '', n); };
+    var linhasDe = function () {
+      var x = { receita_venda: nova(), outras_receitas: nova(), despesas_venda: nova(), custeio: nova(), custo_aquisicao: nova(), juros: nova(), descontos: nova(), resultado: nova() };
+      x.custeio.grupos = {};
+      GRUPOS_CUSTEIO.forEach(function (g) { x.custeio.grupos[g] = nova(); });
+      return x;
+    };
+    var limpa = function (x) { return { valores: x.valores, total: x.total }; };
+    var r = linhasDe();
+    var na = at ? linhasDe() : null;
+    var linhaDaNatureza = { RECEITA_VENDA_ANIMAIS: 'receita_venda', OUTRA_RECEITA: 'outras_receitas', DESPESA_VENDA: 'despesas_venda', CUSTEIO: 'custeio' };
+    var noRecorte = fx.lancamentos.filter(function (l) { return l.data <= ate && entra(l); });
+    // A parte de cada lançamento que o filtro alcança (`atribuida`) e a que não está em animal nenhum (`fora`), em centavos.
+    function partes(l) {
+      if (!at) return { atribuida: l.valor, fora: 0 };
+      var doPasto = !vazio_(at.pasto) && !vazio_(l.pasture_id);
+      if (doPasto && l.pasture_id !== at.pasto) return { atribuida: 0, fora: 0 };
+      if (doPasto && !at.porAnimal) return { atribuida: l.valor, fora: 0 };
+      var alocs = alocadasEm(fx, l, ate);
+      var alocado = 0;
+      var atribuida = 0;
+      alocs.forEach(function (a) {
+        alocado += a.valor;
+        if (at.animal(a.animal_id, l.data, !doPasto)) atribuida += a.valor;
+      });
+      return { atribuida: atribuida, fora: l.valor - alocado };
+    }
+    function somar(linhas, chave, l, valor, k, c) {
+      var v = competenciaEntre({ valor: valor, data: l.data, inicio: l.inicio, fim: l.fim }, c.inicio, c.fim);
+      if (!v) return;
+      somarNa_(linhas[chave], k, v);
+      if (chave === 'custeio') somarNa_(linhas.custeio.grupos[GRUPOS_CUSTEIO.indexOf(l.grupo) >= 0 ? l.grupo : 'DESPESA_ADMINISTRATIVA'], k, v);
+    }
+    noRecorte.forEach(function (l) {
+      var chave = linhaDaNatureza[l.natureza];
+      var p = chave ? partes(l) : null;
+      cols.forEach(function (c, k) {
+        if (chave) {
+          if (p.atribuida) somar(r, chave, l, p.atribuida, k, c);
+          if (na && p.fora) somar(na, chave, l, p.fora, k, c);
+        }
+        l.parcelas.forEach(function (pc) {
+          if (pc.status !== 'LIQUIDADA' || !noPeriodo_(pc.data_pagamento, c.inicio, c.fim)) return;
+          // Juros e desconto da baixa (07, 2.1); no tratamento A, a baixa não tem animal: fica no não atribuído.
+          var destino = na || r;
+          var sinal = l.tipo === 'RECEITA' ? -1 : 1;
+          if (pc.juros_multa) somarNa_(destino.juros, k, sinal * pc.juros_multa);
+          if (pc.desconto) somarNa_(destino.descontos, k, sinal * pc.desconto);
+        });
+      });
+    });
+    var comCusto = [];
+    aquisicoes_(fx, ate, ate).forEach(function (a) {
+      if (a.p) comCusto.push(a.p);
+      if (!a.p || !a.p.saida || !entra(a.l) || (at && !at.saida(a.animal_id, a.p.saida))) return;
+      cols.forEach(function (c, k) { if (noPeriodo_(a.p.saida.data, c.inicio, c.fim)) somarNa_(r.custo_aquisicao, k, a.valor); });
+    });
+    var semCusto = 0;
+    Object.keys(fx.permanencias).forEach(function (id) {
+      fx.permanencias[id].forEach(function (p) {
+        if (p.saida && noPeriodo_(p.saida.data, de, ate) && p.entrada.tipo !== 'NASCIMENTO' && comCusto.indexOf(p) < 0 && (!o.saida || o.saida(id, p.saida))) semCusto++;
+      });
+    });
+    [r, na].forEach(function (x) {
+      if (!x) return;
+      for (var k = 0; k < n; k++) somarNa_(x.resultado, k, x.receita_venda.valores[k] + x.outras_receitas.valores[k] - x.despesas_venda.valores[k] - x.custo_aquisicao.valores[k] - x.custeio.valores[k] - x.juros.valores[k] + x.descontos.valores[k]);
+    });
+    var fechar = function (x) {
+      var out = {};
+      Object.keys(x).forEach(function (kk) { out[kk] = limpa(x[kk]); });
+      out.custeio.grupos = GRUPOS_CUSTEIO.map(function (g) { return { grupo: g, rotulo: ROTULO_GRUPO[g], valores: x.custeio.grupos[g].valores, total: x.custeio.grupos[g].total }; });
+      return out;
+    };
+    var out = fechar(r);
+    out.colunas = cols;
+    out.nao_atribuida = na ? fechar(na) : null;
+    out.caixa = at ? null : { colunas: cols.map(function (c) { return caixa({ lancamentos: noRecorte }, c.inicio, c.fim); }), periodo: caixa({ lancamentos: noRecorte }, de, ate) };
+    out.parcial = semCusto ? { cabecas: semCusto, mensagem: 'Parcial: ' + semCusto + (semCusto === 1 ? ' cabeça saiu' : ' cabeças saíram') + ' no período sem custo de aquisição conhecido (o custo delas não entra no resultado).' } : null;
+    return out;
+  }
   /** O período do pedido do resultado: {de, ate} pelo ano, pelo mês ou pelas datas (padrão: o ano de hoje até hoje). */
   function periodoDoResultado_(o, hoje) {
     var erro = function (mensagem, campo, codigo) { return Validation.erro('VALIDATION', mensagem, [{ codigo: codigo || 'FORMATO_INVALIDO', campo: campo, mensagem: mensagem }]); };
@@ -1020,6 +1130,8 @@ var Conciliacao = (function () {
     ponte: ponte,
     custeioNaoAlocado: custeioNaoAlocado,
     demonstrativo: demonstrativo,
+    recorte: recorte,
+    MAX_COLUNAS: MAX_COLUNAS,
     consulta: consulta,
     consultar: consultar,
     consultaResultado: consultaResultado,

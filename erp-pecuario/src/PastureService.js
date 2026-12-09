@@ -307,17 +307,27 @@ var PastureService = (function () {
       rota: 'pasto.listar', dados: o, reads: leiturasConsulta_(), acessoCru: true,
       tratador: function (tx) {
         var L = AnimalService.leitor(tx);
-        var data = dataConsulta_(L, o.data);
-        var pr = InventoryService.presentes(L, data);
-        var comAnimais = {};
-        (pr.itens || []).forEach(function (x) { if (!vazio_(x.pasture_id)) comAnimais[x.pasture_id] = true; });
-        var pastos = tx.repo.vigentes('PASTOS').filter(function (p) {
-          if (!vazio_(o.property_id) && p.property_id !== o.property_id) return false;
-          return o.incluir_inativos === true || p.status === 'ATIVO' || comAnimais[p.pasture_id] === true;
-        });
-        return Utils.ordenarPor(pastos, ['nome', 'pasture_id']).map(function (p) { return painel_(L, p, data, pr, false); });
+        return pastosEm(L, dataConsulta_(L, o.data), o).cartoes;
       },
     };
+  }
+  /**
+   * A posição dos pastos ao fim do dia D (a regra única da lista de pastos e do relatório 2, Inventário por pasto; CONTRATOS,
+   * seções 46 e 72): os cartões (o cabeçalho de cada pasto + cabeças, machos, fêmeas, peso vivo, UA, UA/ha e ocupação, pela
+   * composição de InventoryService.compor e pela `lotacao`), em ordem de nome, dos pastos ativos e dos desativados que tinham
+   * animal em D. o: {property_id?, incluir_inativos?}. → {presentes (InventoryService.presentes em D, para quem conta os sem
+   * pasto pela mesma presença), cartoes}.
+   */
+  function pastosEm(L, data, o) {
+    var f = o || {};
+    var pr = InventoryService.presentes(L, data);
+    var comAnimais = {};
+    (pr.itens || []).forEach(function (x) { if (!vazio_(x.pasture_id)) comAnimais[x.pasture_id] = true; });
+    var pastos = L.repo.vigentes('PASTOS').filter(function (p) {
+      if (!vazio_(f.property_id) && p.property_id !== f.property_id) return false;
+      return f.incluir_inativos === true || p.status === 'ATIVO' || comAnimais[p.pasture_id] === true;
+    });
+    return { presentes: pr, cartoes: Utils.ordenarPor(pastos, ['nome', 'pasture_id']).map(function (p) { return painel_(L, p, data, pr, false); }) };
   }
 
   function salvarPropriedade(ctx, pedido) { return UnitOfWork.run(ctx, comandoSalvarPropriedade(pedido)); }
@@ -329,6 +339,8 @@ var PastureService = (function () {
     lotacao: lotacao,
     comandoSalvarPropriedade: comandoSalvarPropriedade,
     comandoSalvarPasto: comandoSalvarPasto,
+    pastosEm: pastosEm,
+    leiturasConsulta: leiturasConsulta_,
     consultaListar: consultaListar,
     consultaPainel: consultaPainel,
     salvarPropriedade: salvarPropriedade,

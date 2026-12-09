@@ -1,7 +1,7 @@
 /**
  * InventoryService — posição do rebanho hoje e na data D (desenho-base 4.3: inventário em D = Σ efeito das linhas
- * vigentes até D, a partir do marco zero), resumo da tela "Visão geral" e alertas da Fase 1 (desenho-base,
- * seção 6; RN-005, RN-098, RN-107).
+ * vigentes até D, a partir do marco zero), o período e os fluxos que o painel da tela Início usa (DashboardService;
+ * CONTRATOS, seção 73) e alertas da Fase 1 (desenho-base, seção 6; RN-005, RN-098, RN-107).
  *
  * Contrato P9: dado ausente nunca vira zero. Antes do marco zero (ou sem ele) os números voltam `null` com o
  * `motivo` (ANTERIOR_AO_MARCO_ZERO, DADOS_INSUFICIENTES). Puro: lê pelo leitor do AnimalService.
@@ -19,7 +19,7 @@ var InventoryService = (function () {
    */
   var MOVIMENTO_OU_SAIDA = ['TRANSFERENCIA', 'VENDA', 'MORTE', 'DESCARTE'];
   var SEXOS = ['M', 'F'];
-  /** Filtros da posição e da visão geral (07, seção 9): Pr, Pa, S e C. */
+  /** Filtros da posição e do painel (07, seção 9): Pr, Pa, S e C. */
   var FILTROS = ['property_id', 'pasture_id', 'sexo', 'category_id'];
 
   function vazio_(v) {
@@ -359,7 +359,7 @@ var InventoryService = (function () {
     };
   }
 
-  // ------------------------------------------------------------------ visão geral (dashboard.obter) ----
+  // ------------------------------------------------------------------ período, meses e fluxos (usados pelo painel, DashboardService) ----
   function dois_(n) {
     return (n < 10 ? '0' : '') + n;
   }
@@ -470,92 +470,6 @@ var InventoryService = (function () {
   function alocacoesEm_(L, financialId, data) {
     return L.repo.alocacoesEm(financialId, data);
   }
-  /**
-   * Receita de vendas do período (07, seção 9, item 12): Σ FINANCEIRO de natureza RECEITA_VENDA_ANIMAIS por
-   * competência, de D0 em diante; Pr pela propriedade do lançamento. Com Pa, S ou C (tratamento A) o valor é só a parte
-   * alocada a animais do filtro, pelos atributos no dia da competência (o pasto em que o animal estava naquele dia);
-   * no filtro de pasto, lançamento com `pasture_id` conta inteiro para o seu pasto e fica fora da soma por alocações.
-   * `nao_atribuida` = a parte dos lançamentos sem alocação a animal. {valor (centavos), motivo, n, nao_atribuida, base}.
-   */
-  function receitaVendas_(L, periodo, f) {
-    if (periodo.motivo) return { valor: null, motivo: periodo.motivo, n: 0, nao_atribuida: null, base: null };
-    var porAnimal = !vazio_(f.pasture_id) || !vazio_(f.sexo) || !vazio_(f.category_id);
-    var lancs = L.repo.vigentes('FINANCEIRO').filter(function (x) {
-      return x.natureza === 'RECEITA_VENDA_ANIMAIS' && x.status !== 'CANCELADO' && x.data_competencia >= periodo.inicio_efetivo && x.data_competencia <= periodo.fim &&
-        (vazio_(f.property_id) || x.property_id === f.property_id);
-    });
-    var total = 0;
-    var naoAtribuida = 0;
-    lancs.forEach(function (fin) {
-      var alocs = alocacoesEm_(L, fin.financial_id, periodo.fim);
-      naoAtribuida += fin.valor - alocs.reduce(function (s, a) { return s + (a.valor_alocado || 0); }, 0);
-      if (!porAnimal) { total += fin.valor; return; }
-      if (!vazio_(f.pasture_id) && !vazio_(fin.pasture_id)) { if (fin.pasture_id === f.pasture_id) total += fin.valor; return; }
-      alocs.forEach(function (al) {
-        var a = L.repo.porId('ANIMAIS', al.animal_id);
-        if (!a) return;
-        var pasto = Timeline.pastoAntesDaSaida(L.f.linhas(al.animal_id), fin.data_competencia, L.marcoZero).pasture_id;
-        if (casa_(L, f, { animal: a, pasture_id: pasto, property_id: null }, fin.data_competencia, ['property_id'])) total += al.valor_alocado || 0;
-      });
-    });
-    return { valor: total, motivo: null, n: lancs.length, nao_atribuida: naoAtribuida, base: porAnimal ? 'ALOCACOES' : 'LANCAMENTOS' };
-  }
-  /**
-   * Séries mensais da visão geral (07, seção 9): G1 evolução do rebanho (cabeças no fim de cada mês, ou em Df no mês
-   * corrente, com os filtros), G6 nascimentos e mortes e G7 compras e vendas (cabeças e valor) por mês. Mês todo
-   * antes do marco zero: null com ANTERIOR_AO_MARCO_ZERO; mês que começa antes dele conta dele em diante (`parcial`).
-   */
-  function series_(L, periodo, f, linhas) {
-    var rebanho = [];
-    var nm = [];
-    var cv = [];
-    if (periodo.motivo === 'DADOS_INSUFICIENTES') return { rebanho: rebanho, nascimentos_mortes: nm, compras_vendas: cv };
-    meses_(periodo.inicio, periodo.fim).forEach(function (m) {
-      var antes = m.fim < L.marcoZero;
-      var parcial = !antes && m.inicio < L.marcoZero;
-      var motivo = antes ? 'ANTERIOR_AO_MARCO_ZERO' : null;
-      var pr = antes ? null : presentes(L, m.fim);
-      rebanho.push({ mes: m.mes, data: m.fim, cabecas: pr ? pr.itens.filter(function (x) { return casa_(L, f, x, m.fim); }).length : null, motivo: motivo });
-      var doMes = linhas.filter(function (x) { return x.mes === m.mes; });
-      var soma = somarFluxos_(doMes, motivo);
-      nm.push({ mes: m.mes, inicio: m.inicio, fim: m.fim, parcial: parcial, nascimentos: soma.nascimentos.cabecas, mortes: soma.mortes.cabecas, motivo: motivo });
-      cv.push({ mes: m.mes, inicio: m.inicio, fim: m.fim, parcial: parcial, compras: soma.compras.cabecas, valor_compras: soma.compras.valor, vendas: soma.vendas.cabecas, valor_vendas: soma.vendas.valor, motivo: motivo });
-    });
-    return { rebanho: rebanho, nascimentos_mortes: nm, compras_vendas: cv };
-  }
-  /**
-   * Consulta da tela "Visão geral" (rota `dashboard.obter`; 07, seção 9, no recorte da Fase 2). dados: {data_inicio?,
-   * data_fim?, property_id?, pasture_id?, sexo?, category_id?}. Devolve a posição em Df (`posicao`, com os filtros) +
-   * {geradoEm, periodo, pendencias: {sem_pasto, sem_brinco, sem_categoria}, titulos (`FinancialService.titulos` de
-   * hoje, sem filtros), movimento: {nascimentos, compras, vendas, mortes, descartes, baixas_contagem: {cabecas,
-   * eventos, valor?, motivo}}, receita_vendas, series: {rebanho, nascimentos_mortes, compras_vendas}}. Nos fluxos,
-   * zero é informação; Df antes do marco zero devolve null em todos, com o motivo.
-   */
-  function consultaVisaoGeral(dados) {
-    var d = dados || {};
-    return {
-      rota: 'dashboard.obter', dados: d,
-      reads: Utils.unicos(leiturasPosicao_().concat(['FINANCEIRO', 'PARCELAS', 'RATEIOS', 'ALOCACOES_FINANCEIRAS', 'PLANO_CONTAS'])), acessoCru: true,
-      tratador: function (tx) {
-        var L = AnimalService.leitor(tx);
-        var periodo = periodo_(L, d);
-        var f = lerFiltros_(L, d);
-        var out = posicao(L, periodo.fim, f);
-        var pend = pendenciasCadastro_(L);
-        out.geradoEm = tx.agora;
-        out.periodo = periodo;
-        out.pendencias = { sem_pasto: pend.ATIVO_SEM_PASTO.length, sem_brinco: pend.SEM_BRINCO.length, sem_categoria: pend.SEM_CATEGORIA.length };
-        out.titulos = FinancialService.titulos(tx.repo, L.hoje);
-        if (temFiltro_(f) || periodo.fim !== L.hoje) out.etiquetas.titulos = 'em aberto hoje, sem os filtros';
-        var linhas = periodo.motivo ? [] : fluxos_(L, periodo, f);
-        out.movimento = somarFluxos_(linhas, periodo.motivo);
-        out.receita_vendas = receitaVendas_(L, periodo, f);
-        out.series = series_(L, periodo, f, linhas);
-        return out;
-      },
-    };
-  }
-
   // ------------------------------------------------------------------ alertas ----
   function pendenciasCadastro_(L) {
     var out = { ATIVO_SEM_PASTO: [], SEM_BRINCO: [], SEM_CATEGORIA: [] };
@@ -691,7 +605,6 @@ var InventoryService = (function () {
 
   function posicaoEm(ctx, dados) { return UnitOfWork.read(ctx, consultaPosicao(dados)); }
   function elegiveis(ctx, dados) { return UnitOfWork.read(ctx, consultaElegiveis(dados)); }
-  function visaoGeral(ctx, dados) { return UnitOfWork.read(ctx, consultaVisaoGeral(dados)); }
   function listarAlertas(ctx, estado) { return UnitOfWork.read(ctx, consultaAlertas(estado)); }
 
   return {
@@ -707,14 +620,20 @@ var InventoryService = (function () {
     presentesNoDia: presentesNoDia,
     compor: compor,
     posicao: posicao,
+    // Fase 5, E5.1 (o painel, DashboardService; CONTRATOS, seção 73): as mesmas contas da posição e do movimento.
+    casa: casa_,
+    propriedadeDe: propriedadeDe_,
+    contarCategorias: contarCategorias_,
+    porPasto: porPasto_,
+    meses: meses_,
+    fluxos: fluxos_,
+    somarFluxos: somarFluxos_,
     alertas: alertas,
     consultaPosicao: consultaPosicao,
-    consultaVisaoGeral: consultaVisaoGeral,
     consultaAlertas: consultaAlertas,
     consultaElegiveis: consultaElegiveis,
     posicaoEm: posicaoEm,
     elegiveis: elegiveis,
-    visaoGeral: visaoGeral,
     listarAlertas: listarAlertas,
   };
 })();

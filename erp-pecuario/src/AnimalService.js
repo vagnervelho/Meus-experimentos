@@ -398,6 +398,10 @@ var AnimalService = (function () {
       mensagem: (m ? m.rotulo : modulo) + ' ainda não está disponível no sistema: chega numa próxima etapa.',
     };
   }
+  /**
+   * Bloco I da ficha: os eventos do animal (todos os status: o anulado e o substituído ficam como histórico), na ordem canônica.
+   * Exportada como `eventosDoAnimal`: a fonte do relatório 4, Histórico individual (CONTRATOS, seção 72), que fica com os que valem.
+   */
   function eventos_(tx, L, a) {
     var porEvento = Utils.agruparPor(tx.cru.cruPor('EVENTO_ANIMAIS', 'animal_id', a.animal_id), 'event_id');
     var itens = [];
@@ -744,6 +748,7 @@ var AnimalService = (function () {
     naCategoriaDesde: naCategoriaDesde,
     pesoVigente: pesoVigente,
     retratoEm: retratoEm,
+    eventosDoAnimal: eventos_,
     linhaLeve: linhaLeve,
     genealogia: genealogia,
     consultaCargaInicial: consultaCargaInicial,

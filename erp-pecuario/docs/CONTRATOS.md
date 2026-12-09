@@ -7131,3 +7131,14 @@ relatorio.catalogo` = 0 (não abre a planilha). Na tabela da seção 69.1, a lin
 - `tests/ui/sobdemanda.test.js`: "Relatórios" no menu; a rota sem tela é uma rota desconhecida; a dos relatórios pede `Reports` uma vez.
 
 ### 71.13 Números
+
+- **Teste aleatório com o relatório**: as 46 sementes fixas × 60 passos (1.773 aceitos, 782 recusados, 0 falhas) e **120 sementes novas
+  × 60 passos**: 15000000 a 15000099 (3.825 aceitos, 1.713 recusados, **0 falhas**) e 15000100 a 15000119 com a cobertura (711 aceitos,
+  354 recusados, 0 falhas; 1.336 consultas do Inventário conferidas, 668 hoje e 668 numa data passada contra o replay do modelo e a
+  posição do rebanho; 521 paginações de outro tamanho conferidas).
+- **`npm test`** (a última execução, com o código final): **1.166 testes, 1.166 passaram, 0 falharam** (1.586,7 s); dentro dele, as 46
+  sementes fixas × 60 passos: 1.773 aceitos, 782 recusados, 0 falhas.
+- **`npm run ui:check`** (a última execução): estática verde (a página inicial montada com **375 KB** de 450 KB; sob demanda, Import 48
+  KB, Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 89 KB, **Reports 14 KB**, Events 31 KB e Settings 41 KB, de 150 KB cada)
+  e **281 testes de navegador, 281 passaram, 0 falharam** (695,3 s).
+- **Tamanho de uma página de 1000 linhas** (medido no harness, nomes de 25 letras): 310.214 bytes de envelope (303 KB).

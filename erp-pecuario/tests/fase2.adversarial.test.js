@@ -649,7 +649,7 @@ function conferirConsultas(amb, M, msg) {
   });
   const hoje = inventarioDe(R.linhas, HOJE);
   m.ler(G.PastureService.consultaListar({})).forEach((c2) => assert.equal(c2.cabecas, hoje.porPasto[c2.pasture_id] || 0, msg + ': cartão do pasto ' + c2.nome));
-  assert.equal(m.ler(G.InventoryService.consultaVisaoGeral()).cabecas, hoje.total, msg + ': visão geral');
+  assert.equal(m.ler(G.DashboardService.consulta()).itens.cabecas.valor, hoje.total, msg + ': o painel (item 1)');
   const carga = m.ler(G.AnimalService.consultaCargaInicial());
   const ativos = [];
   M.animais.forEach((a, id) => { if (situacaoDe(linhasDe(M, id)).situacao === 'ATIVO') ativos.push(id); });

@@ -908,16 +908,41 @@ var Timeline = (function () {
     (linhas || []).forEach(function (l) { (g[l.animal_id] = g[l.animal_id] || []).push(l); });
     return g;
   }
+  /**
+   * Um passo do replay (a regra única do estado do animal): a soma dos efeitos e o pasto do último destino; a saída tira o
+   * pasto. `e`: {soma, pasto}, mudado no lugar.
+   */
+  function aplicar_(e, l) {
+    e.soma += l.efeito || 0;
+    if (!vazio_(l.pasto_destino_id)) e.pasto = l.pasto_destino_id;
+    if (l.efeito === -1) e.pasto = null;
+  }
+  function estado_(e) {
+    return { presente: e.soma >= 1, pasture_id: e.soma >= 1 ? e.pasto : null };
+  }
   /** Estado do animal ao fim do dia D pelas linhas dadas: {presente, pasture_id}. */
   function estadoEm_(linhas, data) {
-    var soma = 0;
-    var pasto = null;
-    ordenar(linhas.filter(function (l) { return !l.pre_marco_zero && l.event_date <= data; })).forEach(function (l) {
-      soma += l.efeito || 0;
-      if (!vazio_(l.pasto_destino_id)) pasto = l.pasto_destino_id;
-      if (l.efeito === -1) pasto = null;
+    var e = { soma: 0, pasto: null };
+    ordenar(linhas.filter(function (l) { return !l.pre_marco_zero && l.event_date <= data; })).forEach(function (l) { aplicar_(e, l); });
+    return estado_(e);
+  }
+  /**
+   * O replay do animal linha a linha (a mesma regra de `estadoEm_`, do inventário em D), a partir do marco zero e na ordem
+   * canônica: [{linha, antes: {presente, pasture_id, entrada}, depois: {presente, pasture_id, entrada}}], `entrada` = a última
+   * linha de entrada (+1) até ali (a propriedade do animal sem pasto). A fonte do Histórico de movimentações (CONTRATOS, seção 72).
+   */
+  function passos(linhasDoAnimal) {
+    var e = { soma: 0, pasto: null };
+    var entrada = null;
+    return ordenar((linhasDoAnimal || []).filter(function (l) { return !l.pre_marco_zero; })).map(function (l) {
+      var antes = estado_(e);
+      antes.entrada = entrada;
+      aplicar_(e, l);
+      if (l.efeito === 1) entrada = l;
+      var depois = estado_(e);
+      depois.entrada = entrada;
+      return { linha: l, antes: antes, depois: depois };
     });
-    return { presente: soma >= 1, pasture_id: soma >= 1 ? pasto : null };
   }
   /** Situações possíveis de um animal na data D, depois de ter entrado no rebanho (a ordem dos contadores). */
   var SITUACOES_NA_DATA = ['ATIVO', 'VENDIDO', 'MORTO', 'DESCARTADO', 'BAIXADO_AJUSTE'];
@@ -1195,6 +1220,7 @@ var Timeline = (function () {
     inventario: inventario,
     estadas: estadas,
     situacaoEm: situacaoEm,
+    passos: passos,
     presentesEm: presentesEm,
     diasPermanencia: diasPermanencia,
     pastoEm: pastoEm,

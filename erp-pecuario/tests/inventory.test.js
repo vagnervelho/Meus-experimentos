@@ -65,10 +65,12 @@ test('posição na data D: a composição e as categorias daquele dia; antes do 
   assert.deepEqual([s.motivo, s.cabecas, s.marco_zero], ['DADOS_INSUFICIENTES', null, null], 'sem marco zero não há inventário');
 });
 
-test('visão geral: posição de hoje com as pendências do cadastro', () => {
+test('painel: posição de hoje; as pendências do cadastro vêm dos alertas (Fase 5, E5.1: o painel não as repete)', () => {
   const c = rebanho();
-  const v = c.ler(c.G.InventoryService.consultaVisaoGeral());
-  assert.deepEqual([v.cabecas, v.geradoEm, v.pendencias], [5, '2026-11-13T14:00:00.000Z', { sem_pasto: 0, sem_brinco: 1, sem_categoria: 0 }]);
+  const v = c.ler(c.G.DashboardService.consulta());
+  assert.deepEqual([v.itens.cabecas.valor, v.itens.cabecas.data, v.geradoEm], [5, '2026-11-13', '2026-11-13T14:00:00.000Z']);
+  const a = c.ler(c.G.InventoryService.consultaAlertas(undefined));
+  assert.deepEqual(a.alertas.map((x) => [x.codigo, x.n]), [['SEM_BRINCO', 1]], 'sem pasto e sem categoria: nenhum');
 });
 
 test('alertas da Fase 1: sem pasto, sem brinco, sem categoria, backup, integridade e importação incompleta', () => {

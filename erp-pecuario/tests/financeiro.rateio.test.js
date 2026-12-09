@@ -147,13 +147,13 @@ test('regra do tempo no painel: a venda re-rateada depois de D não muda a recei
   const comprador = s.ok('parceiro.salvar', { campos: { nome: 'Frigorífico', tipos: ['COMPRADOR'] } }).partner_id;
   const v = s.ok('evento.registrar', { tipo: 'VENDA', campos: { event_date: '2026-06-10', partner_id: comprador, finalidade: 'RECRIA_ENGORDA', modalidade: 'CABECA', preco_unitario: 300000, valor_bruto: 600000 }, animais: ids.map((animal_id) => ({ animal_id })), parcelas: [{ data_vencimento: '2026-06-30' }] });
   const receita = s.finDo(v.event_id).find((f) => f.natureza === 'RECEITA_VENDA_ANIMAIS');
-  const painel = () => { const d = s.ok('dashboard.obter', { data_inicio: '2026-06-01', data_fim: '2026-06-30', sexo: 'F' }); return [d.receita_vendas.valor, d.movimento.vendas.valor]; };
+  const painel = () => { const d = s.ok('dashboard.obter', { data_inicio: '2026-06-01', data_fim: '2026-06-30', sexo: 'F' }); return [d.itens.receita_vendas.valor, d.itens.vendas.reais.valor]; };
   assert.deepEqual(painel(), [300000, 300000]);
   // Em 05/07 a receita é re-rateada pelo valor digitado: a fêmea fica com 2.000,00. Pedido em 30/06, o painel não muda.
   s.ok('evento.registrar', rateio(receita.financial_id, { event_date: '2026-07-05', criterio: 'MANUAL', escopo_tipo: 'EVENTO', justificativa_rateio: 'O macho pesava mais' }, [{ animal_id: ids[0], valor: 400000 }, { animal_id: ids[1], valor: 200000 }]));
   assert.deepEqual(painel(), [300000, 300000], 'em 30/06 valia o rateio da venda');
   const hoje = s.ok('dashboard.obter', { data_inicio: '2026-06-01', data_fim: '2026-07-10', sexo: 'F' });
-  assert.deepEqual([hoje.receita_vendas.valor, hoje.movimento.vendas.valor], [200000, 200000], 'pedido depois do re-rateio, o re-rateio');
+  assert.deepEqual([hoje.itens.receita_vendas.valor, hoje.itens.vendas.reais.valor], [200000, 200000], 'pedido depois do re-rateio, o re-rateio');
 });
 
 test('CT-13 (c, d, e): 900,00 por dias de permanência (31, 16 e 10 dias; 05, seção 4.6); base zero só com o aceite e o motivo gravado; o valor digitado que soma 99,99 de 100,00 é recusado', () => {

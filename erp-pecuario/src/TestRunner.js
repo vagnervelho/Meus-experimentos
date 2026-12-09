@@ -295,7 +295,8 @@ var TestRunner = (function () {
       return n;
     };
     t.doEvento = function (aba, eventId) { return t.tabela(aba).filter(function (r) { return r.event_id === eventId; }); };
-    t.titulos = function () { return t.ok(t.api('dashboard.obter', {}), 'dashboard.obter').titulos; };
+    // Os totais em aberto hoje (a aba "A pagar e a receber"): o painel não traz mais os títulos (Fase 5, E5.1; CONTRATOS, seção 73).
+    t.titulos = function () { return t.ok(t.api('financeiro.titulos', {}), 'financeiro.titulos').totais; };
     t.ficha = function (id) { return t.ok(t.api('animal.ficha', { animal_id: id }), 'animal.ficha'); };
     t.evento = function (id) { return t.ok(t.api('evento.obter', { event_id: id }), 'evento.obter').evento; };
     t.animal = function (id) { return t.tabela('ANIMAIS').filter(function (a) { return a.animal_id === id; })[0] || null; };

@@ -171,7 +171,7 @@ var Api = (function () {
     'reproducao.indicadores': consulta_(function (ctx, p) { return ReproductionService.indicadores(ctx, p.dados); }),
     'reproducao.matrizes': consulta_(function (ctx, p) { return ReproductionService.matrizes(ctx, p.dados); }),
     'peso.desempenho': consulta_(function (ctx, p) { return WeightService.desempenho(ctx, p.dados); }),
-    'dashboard.obter': consulta_(function (ctx, p) { return InventoryService.visaoGeral(ctx, p.dados); }),
+    'dashboard.obter': consulta_(function (ctx, p) { return DashboardService.consultar(ctx, p.dados); }),
     'alerta.listar': consulta_(function (ctx) { return InventoryService.listarAlertas(ctx, Maintenance.estado(ctx).alertas_estado); }),
     // Fase 5, base (CONTRATOS, seção 71): a consulta única dos relatórios (a página pedida, os totais de todas as linhas, os
     // filtros aplicados e os avisos) e o catálogo declarativo, que não abre a planilha. A exportação no servidor (PDF, a

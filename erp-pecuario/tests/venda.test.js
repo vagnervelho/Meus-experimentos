@@ -642,8 +642,10 @@ test('rotas pela api(): inventario.elegiveis de VENDA, evento.simular, evento.re
     [comprador, 1184000, 1, 2, 2, 4, 2, 'FUNRURAL']);
   const fi = ok(chamar({ rota: 'animal.ficha', dados: { animal_id: id['9001'] } }));
   assert.deepEqual([fi.geral.situacao_cadastral, fi.financeiro.receitas, fi.financeiro.despesas_venda, fi.financeiro.lancamentos.length], ['VENDIDO', 608000, 9120, 2]);
+  // Fase 5, E5.1: o painel não traz mais os títulos (os totais são os da aba "A pagar e a receber"); o rebanho é o item 1.
   const dash = ok(chamar({ rota: 'dashboard.obter', dados: {} }));
-  assert.deepEqual([dash.titulos.a_receber, dash.titulos.a_pagar, dash.cabecas], [1184000, 17760, 1]);
+  const tit = ok(chamar({ rota: 'financeiro.titulos', dados: {} })).totais;
+  assert.deepEqual([tit.a_receber, tit.a_pagar, dash.itens.cabecas.valor], [1184000, 17760, 1]);
   const boot = ok(chamar({ rota: 'sistema.bootstrap', dados: {} }));
   const tv = boot.catalogo.tipos.find((t) => t.tipo === 'VENDA');
   assert.deepEqual([tv.revisao, tv.selecao_animais, Object.keys(tv.grupos_repetiveis)], ['SERVIDOR', 'VARIOS', ['parcelas', 'deducoes']]);

@@ -210,7 +210,7 @@ test('jornada da Fase 1 pela API: cadastro → importação de 120 → correçõ
   cartoes.forEach((c) => assert.equal(c.cabecas, contagem[c.pasture_id] || 0, 'cartão ' + c.nome));
   Object.keys(pastoId).forEach((nome) => assert.equal(j.ok('pasto.painel', { pasture_id: pastoId[nome] }).cabecas, contagem[pastoId[nome]] || 0, 'painel ' + nome));
   const dash = j.ok('dashboard.obter', {});
-  assert.equal(dash.cabecas, 122);
+  assert.equal(dash.itens.cabecas.valor, 122);
   const efeitos = j.tabela('EVENTO_ANIMAIS').filter((l) => ['CONFIRMADO'].includes(ev(l.event_id).status)).reduce((s, l) => s + (l.efeito_inventario || 0), 0);
   assert.equal(efeitos, 122, 'Σ efeito dos eventos vigentes = ativos (RN-024)');
   const final = j.ok('sistema.integridade', {});

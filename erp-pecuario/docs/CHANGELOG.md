@@ -3548,3 +3548,8 @@ Detalhe em `docs/CONTRATOS.md`, seção 71. Sem commit nem push; sem mudança em
   pedir tela).
 - Achado no caminho, pelo teste do navegador a 360 px: o texto oculto das células (`.oculto-visual`, absoluto) escapava da caixa da
   tabela e esticava a página para 1000 px; a caixa ganhou `position: relative`.
+- Executado nesta etapa, com o código final: `npm test` **1.166 testes, 1.166 aprovados, 0 falhas** (1.586,7 s; as 46 sementes fixas ×
+  60 passos: 1.773 aceitos, 782 recusados, 0 falhas). `npm run ui:check`: estática verde (página inicial montada com 375 KB de 450 KB;
+  Reports 14 KB; os outros módulos sob demanda sem mudança, de 150 KB cada) e **281 testes de navegador, 281 aprovados, 0 falhas**
+  (695,3 s). Teste aleatório com o relatório: **120 sementes novas × 60 passos** (15000000 a 15000119), 4.536 aceitos, 2.067 recusados,
+  0 falhas.

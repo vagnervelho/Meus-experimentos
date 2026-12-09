@@ -562,7 +562,7 @@ test('invariantes de 03b, seção 14: a conferência (reutilizada pela integrida
 });
 
 // ------------------------------------------------------------------ rotas ----
-test('rotas pela api(): parceiro.salvar, evento.simular e evento.registrar de compra, evento.obter com COMPRAS e PARCELAS, animal.ficha (bloco H), dashboard.obter com os títulos', () => {
+test('rotas pela api(): parceiro.salvar, evento.simular e evento.registrar de compra, evento.obter com COMPRAS e PARCELAS, animal.ficha (bloco H), financeiro.titulos e dashboard.obter (as compras)', () => {
   const s = S.sistema();
   const chamar = (p) => JSON.parse(JSON.stringify(s.gas.exec(() => s.G.api(p))));
   const f = chamar({ rota: 'parceiro.salvar', idempotencyKey: 'p1', dados: { campos: { nome: 'Fazenda Vizinha', tipos: ['FORNECEDOR'], telefone: '+55 69 99999-0000' } } });
@@ -579,8 +579,11 @@ test('rotas pela api(): parceiro.salvar, evento.simular e evento.registrar de co
   assert.deepEqual([ob.data.evento.partner_id, ob.data.detalhes.COMPRAS.length, ob.data.detalhes.FINANCEIRO.length, ob.data.detalhes.PARCELAS.length, ob.data.detalhes.ALOCACOES_FINANCEIRAS.length], [fornecedor, 1, 2, 2, 4]);
   const fi = chamar({ rota: 'animal.ficha', dados: { animal_id: reg.data.animais[0].animal_id } });
   assert.deepEqual([fi.data.financeiro.entregue, fi.data.financeiro.custo_aquisicao, fi.data.financeiro.lancamentos.length], [true, 375000 + 4902, 2]);
+  // Fase 5, E5.1: os títulos saíram do painel (CONTRATOS, seção 73): os totais em aberto são os da aba "A pagar e a receber".
+  const tit = chamar({ rota: 'financeiro.titulos', dados: {} });
+  assert.deepEqual([tit.data.totais.a_pagar, tit.data.totais.a_receber], [775000, 0]);
   const dash = chamar({ rota: 'dashboard.obter', dados: {} });
-  assert.deepEqual([dash.data.titulos.a_pagar, dash.data.titulos.a_receber], [775000, 0]);
+  assert.deepEqual([dash.data.itens.compras.valor, dash.data.itens.compras.reais.valor], [2, 765000]);
   const boot = chamar({ rota: 'sistema.bootstrap', dados: {} });
   assert.ok(boot.data.catalogo.tipos.some((t) => t.tipo === 'COMPRA') && boot.data.contas.length === 29 && boot.data.parceiros.length === 1);
   // A integridade completa continua limpa com compra, parcelas e alocações.

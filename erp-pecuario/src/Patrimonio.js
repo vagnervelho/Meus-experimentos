@@ -852,6 +852,7 @@ var Patrimonio = (function () {
     valorPelaLinha: valorPelaLinha,
     valorDoAnimal: valorDoAnimal,
     valoracao: valoracao,
+    estimado: estimado_,
     retratoNaData: retratoNaData,
     serie: serie,
     leituras: leituras,

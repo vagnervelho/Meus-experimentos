@@ -458,6 +458,51 @@ var WeightService = (function () {
     return out;
   }
   /**
+   * As pesagens individuais do animal (uma por animal e dia, as que entram no GMD) da lista que casam com o filtro de pasto, de
+   * propriedade e de categoria na data de cada uma (07, seção 9: no fluxo, o pasto e a categoria do dia): a regra única do G5 na
+   * tela de desempenho (`peso.desempenho`) e no painel (`dashboard.obter`; CONTRATOS, seção 73). f: {pasture_id?, property_id?,
+   * category_id?}.
+   */
+  function pesagensNoFiltro_(L, a, lista, f) {
+    return porDia_(lista.filter(function (x) { return x.individual; })).filter(function (x) {
+      if (!vazio_(f.pasture_id) || !vazio_(f.property_id)) {
+        var sit = Timeline.situacaoEm(L.f.linhas(a.animal_id), x.data, L.marcoZero);
+        if (!vazio_(f.pasture_id) && sit.pasture_id !== f.pasture_id) return false;
+        if (!vazio_(f.property_id) && InventoryService.propriedadeDe(L, sit.pasture_id, sit.entrada ? sit.entrada.event_id : null) !== f.property_id) return false;
+      }
+      if (!vazio_(f.category_id)) {
+        var cx = AnimalService.categoriaEm(L, a, x.data);
+        if (!cx || cx.category_id !== f.category_id) return false;
+      }
+      return true;
+    });
+  }
+  /** Soma as pesagens do animal no mês de cada uma: {aaaa-mm: {soma, n, animais}}. */
+  function somarNoMes_(mensal, a, lista) {
+    lista.forEach(function (x) {
+      var gm = mensal[x.data.slice(0, 7)] = mensal[x.data.slice(0, 7)] || { soma: 0, n: 0, animais: {} };
+      gm.soma += x.peso_kg;
+      gm.n++;
+      gm.animais[a.animal_id] = true;
+    });
+  }
+  /**
+   * A evolução do peso (07, seção 9, G5) do período [de, ate] com os filtros do painel (f: {sexo?, pasture_id?, property_id?,
+   * category_id?}): as mesmas pesagens e a mesma média mensal de `peso.desempenho` (`pesagensNoFiltro_`, `evolucaoMensal_`), sem a
+   * projeção. → [{mes, valor, motivo, n, animais, explicacao}].
+   */
+  function evolucao(L, de, ate, f) {
+    var o = f || {};
+    var mensal = {};
+    L.animais.forEach(function (a) {
+      if (a.situacao_cadastral === 'EXTERNO' || a.situacao_cadastral === 'ANULADO' || a.situacao_cadastral === 'PENDENTE') return;
+      if (!vazio_(o.sexo) && a.sexo !== o.sexo) return;
+      var s = serie(L.f, a.animal_id, L.params).filter(function (x) { return (vazio_(de) || x.data >= de) && x.data <= ate; });
+      if (s.length) somarNoMes_(mensal, a, pesagensNoFiltro_(L, a, s, o));
+    });
+    return evolucaoMensal_(mensal, de, ate, L.params);
+  }
+  /**
    * Consulta `peso.desempenho` (07, seção 8.1; 08, seção 3, tela Pesagens). filtros: {de, ate (período; padrão: o marco
    * zero e hoje), pasture_id, sexo, category_id, raca, animais: [até 5 animal_id para as curvas]}. Devolve {periodo,
    * filtros, parametros, geral, por_pasto, por_categoria, pesagens, evolucao, animais, curvas}:
@@ -499,14 +544,9 @@ var WeightService = (function () {
           if (!s.length) return;
           var noPeriodo = s.filter(function (x) { return (vazio_(per.de) || x.data >= per.de) && x.data <= per.ate; });
           if (!noPeriodo.length) return;
-          var pesadoNoFiltro = false;
-          porDia_(noPeriodo.filter(function (x) { return x.individual; })).forEach(function (x) {
-            if (!vazio_(d.pasture_id) && Timeline.situacaoEm(L.f.linhas(a.animal_id), x.data, L.marcoZero).pasture_id !== d.pasture_id) return;
-            if (!vazio_(d.category_id)) { var cx = AnimalService.categoriaEm(L, a, x.data); if (!cx || cx.category_id !== d.category_id) return; }
-            pesadoNoFiltro = true;
-            var gm = mensal[x.data.slice(0, 7)] = mensal[x.data.slice(0, 7)] || { soma: 0, n: 0, animais: {} };
-            gm.soma += x.peso_kg; gm.n++; gm.animais[a.animal_id] = true;
-          });
+          var doFiltro = pesagensNoFiltro_(L, a, noPeriodo, { pasture_id: d.pasture_id, category_id: d.category_id });
+          var pesadoNoFiltro = doFiltro.length > 0;
+          somarNoMes_(mensal, a, doFiltro);
           var periodos = permanencias_(L.f, a.animal_id);
           var todos = intervalos(noPeriodo, periodos, params);
           var ints = todos.filter(function (v) { return v.conta; });
@@ -695,5 +735,6 @@ var WeightService = (function () {
     leituras: leituras,
     consultaDesempenho: consultaDesempenho,
     desempenho: desempenho,
+    evolucao: evolucao,
   };
 })();

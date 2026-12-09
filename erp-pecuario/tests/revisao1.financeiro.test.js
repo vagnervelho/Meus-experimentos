@@ -115,14 +115,15 @@ test('achado 17: frete da compra, custo da morte e receita do descarte aceitam m
 });
 
 // ---------------------------------------------------------------- achado 18 ----
-test('achado 18: a visão geral lê o valor de compras e vendas pelas alocações do lançamento principal, não por valor_individual', () => {
+test('achado 18: o painel lê o valor de compras e vendas pelas alocações do lançamento principal, não por valor_individual', () => {
   const s = S.sistema();
   const G = s.G;
   const forn = s.exec((ctx) => G.UnitOfWork.run(ctx, G.Config.comandoSalvarParceiro({ idempotencyKey: 'p', dados: { campos: { nome: 'F', tipos: ['FORNECEDOR'] } } }))).dados.partner_id;
   const g = (b, pasto) => ({ brinco: b, sexo: 'M', castrado: false, reprodutor: false, idade_meses: 12, pasto_destino_id: pasto });
   const cp = s.evento('registrar', { tipo: 'COMPRA', campos: { event_date: '2026-02-05', partner_id: forn, pasto_destino_id: S.PASTOS.A, modalidade: 'CABECA', preco_unitario: 100000, valor_animais: 200000 },
     animais: [g('901', S.PASTOS.A), g('902', S.PASTOS.B)], parcelas: [{ data_vencimento: '2026-03-05' }] }, 'k-c').dados;
-  const visao = (fl) => s.read(G.InventoryService.consultaVisaoGeral(Object.assign({ data_inicio: '2026-01-01', data_fim: '2026-11-13' }, fl))).movimento.compras.valor;
+  // Fase 5, E5.1: o painel é o DashboardService (CONTRATOS, seção 73); o valor das compras é o item 5, `reais`.
+  const visao = (fl) => s.read(G.DashboardService.consulta(Object.assign({ data_inicio: '2026-01-01', data_fim: '2026-11-13' }, fl))).itens.compras.reais.valor;
   assert.deepEqual([visao({}), visao({ pasture_id: S.PASTOS.A }), visao({ pasture_id: S.PASTOS.B })], [200000, 100000, 100000]);
   // Um re-rateio (Fase 4) muda as alocações sem estornar o evento: simulado aqui na planilha, mantendo a soma.
   const fin = s.tabela('FINANCEIRO').find((f) => f.event_id === cp.event_id && f.natureza === 'AQUISICAO_ANIMAIS');

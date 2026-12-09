@@ -53,7 +53,8 @@ test('envelope: ok com data e meta {dataVersion, appVersion, serverTime}; comand
 
 test('erro inesperado: INTERNAL com texto genérico; o detalhe vai para o log e para ERROS_LOG, nunca para o cliente', () => {
   const s = S.sistema();
-  s.G.InventoryService.visaoGeral = () => { throw new Error('falha secreta 42 no banco'); };
+  // Fase 5, E5.1: o painel saiu do InventoryService para o DashboardService (CONTRATOS, seção 73); a falha é a mesma.
+  s.G.DashboardService.consultar = () => { throw new Error('falha secreta 42 no banco'); };
   const r = chamar(s, { rota: 'dashboard.obter' });
   assert.deepEqual([r.ok, r.error.code], [false, 'INTERNAL']);
   assert.doesNotMatch(JSON.stringify(r), /secreta/);
