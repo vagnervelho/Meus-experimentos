@@ -3983,4 +3983,7 @@ nova; nenhum número mudou.
   propriedade, os oráculos limpos e as vendas, os pastos e o caixa sem o filtro de propriedade pegos); depois, mais 1 (15 ao todo): a
   sequência mínima da semente 14860151 (5 comandos, encolhida de 53). `tests/fase5.fuzz.caixa.test.js` (1 teste, escrito antes do
   conserto do caixa: falhava com [0, 0] no realizado de 16/03, contra [0, 10000]). Nenhuma expectativa existente mudou.
-- «NUMEROS_CHANGELOG»
+- **Números** (CONTRATOS, 81.7): 686 sementes × 100 passos — a leva 1 (66, parada para entrar o modelo do G5 e o caixa), a leva 2
+  (as 500 sementes 14860000 a 14860499: 1 falha nas 135 primeiras, o achado 2; 0 nas 365 depois do conserto) e a leva 3, a nova, com
+  o código final (120 sementes 14870000 a 14870119: **0 falhas**). `npm test`: **1.312 testes, 1.312 aprovados, 0 falhas**
+  (1.708 s). `npm run ui:check`: **310 testes de navegador, 310 aprovados, 0 falhas** (753 s).

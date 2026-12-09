@@ -9338,4 +9338,29 @@ sorteios (com animais no rebanho das duas propriedades) e as três mutações de
 
 ### 81.7 Números
 
-«NUMEROS»
+Cada semente com 100 passos e os oráculos a cada 5 passos e no fim (seção 80.5), em 4 processos.
+
+- **Leva 1** (parada e retomada, 81.4): 66 sementes (14850000 a 14850014, 14850125 a 14850140, 14850250 a 14850267 e 14850375 a
+  14850391), 57 delas sem o modelo do G5 e a fonte única do caixa e todas com uma propriedade só (antes da opção
+  `duasPropriedades`): 0 falhas; 4.104 comandos aceitos e 1.950 recusados.
+- **Leva 2**, as 500 sementes 14860000 a 14860499 (240 com a segunda propriedade). As 135 primeiras (14860000 a 14860033,
+  14860125 a 14860158, 14860250 a 14860282 e 14860375 a 14860408; 8.868 aceitos e 3.833 recusados, 57 s por semente) acharam **1
+  falha**, a semente 14860151 (achado 2). Os processos foram parados — o modelo do caixa em D, carregado uma vez por processo, mudou
+  junto com o conserto — e as 365 restantes (14860034 a 14860124, 14860159 a 14860249, 14860283 a 14860374 e 14860409 a 14860499)
+  rodaram com o código e o modelo consertados: **0 falhas**; 23.651 aceitos e 10.611 recusados; 71 s por semente (mediana 70 s,
+  máximo 139 s; parte do tempo junto com o `npm test`).
+- **Leva 3, a nova** (depois de todos os consertos, com `src/*.js` e `tests/apoio-fuzz.js` iguais aos do `npm test` final — a mesma
+  impressão md5): 120 sementes novas, 14870000 a 14870119 (59 com a segunda propriedade): **0 falhas**; 7.815 aceitos e 3.386
+  recusados; 52 s por semente (mediana 54 s, máximo 78 s); de 22:54 a 23:21.
+- Ao todo, 686 sementes × 100 passos (66 + 500 + 120). As falhas do sistema desta passada: 2 (o achado 1 numa sondagem fora das
+  levas, o achado 2 na leva 2), consertadas, com o teste do caminho antes do conserto e a regressão fixa. Do lado do teste: o filtro
+  de propriedade que não separava nada (81.1) e a repetição que divergia na baixa por parcelas (81.4), consertados.
+- **Cobertura** (a conta de cada conferência nas 365 sementes da leva 2 depois do conserto; na leva 3, entre parênteses): o painel ×
+  o modelo em 7.130 sorteios (2.337) — o G5 × o modelo em 5.924 (1.930), o G5 = a evolução de `peso.desempenho` em 3.899, o caixa do
+  item 14 = o realizado do fluxo de caixa em 1.952 (638), 787 sorteios com a propriedade —; os relatórios × o modelo, sem e com
+  filtro: pastos 3.844 (1.887 com a propriedade; 604 na leva 3), saldo das movimentações 1.940 e 3.748, nascimentos 1.684 e 4.006,
+  compras 2.555 e 3.149, vendas 2.548 e 3.204 (1.030 com filtro na leva 3), pesagens 958 e 4.749, desempenho 1.686 e 4.064,
+  sanitário 1.452 e 4.198; o caixa em D (fluxo e títulos) × o modelo em 22.389 (7.413), 853 delas (362) com a divisão de neta paga;
+  os alertas × o modelo em 7.130 (2.337).
+- **Suítes finais**: `npm test` com 1.312 testes, 1.312 aprovados, 0 falhas (1.708 s, junto com a leva 2; eram 1.300 na base: 2 do
+  G5, 9 das regressões e 1 do caixa novos); `npm run ui:check` com 310 testes de navegador, 310 aprovados, 0 falhas (753 s).

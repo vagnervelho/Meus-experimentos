@@ -23,6 +23,8 @@
  * E, numa segunda base com a segunda propriedade da montagem (a semente 14869000; seção 81.4), as vendas (7) e os pastos (2) sem o
  * filtro de propriedade e o caixa do painel sem ela (a fonte única do caixa do item 14) — na base de uma propriedade só, o filtro de
  * propriedade dá a fazenda inteira e nada disso aparece.
+ * E a sequência mínima da semente 14860151 (achado 2 da seção 81.5: o pagamento de netas da parcela dividida no caixa de uma data
+ * passada), fixada depois do conserto.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
