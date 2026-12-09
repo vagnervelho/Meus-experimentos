@@ -1,0 +1,206 @@
+{
+  "_implantacao": {
+    "funcao": "runAcceptanceTests",
+    "commit": "d3aaaf8",
+    "executadoEm": "2026-12-09T21:34:33Z",
+    "via": "clasp 3.4.1 --json run runAcceptanceTests (devMode, Apps Script API)",
+    "observacao": "E-mails, IDs de arquivo/pasta/planilha/script/implantação, URLs com ID e tokens foram trocados por <omitido>."
+  },
+  "response": {
+    "demonstracao": {
+      "financeiro": {
+        "resultado": -7169423,
+        "de": "2025-12-01",
+        "caixa": 14291390,
+        "a_receber": 4272000,
+        "custeio": 13190960,
+        "fechado_ate": "2026-10-31",
+        "a_pagar": 826080,
+        "patrimonio": [
+          [
+            "2025-12",
+            116954046,
+            100
+          ],
+          [
+            "2026-01",
+            125901832,
+            100
+          ],
+          [
+            "2026-02",
+            122593558,
+            100
+          ],
+          [
+            "2026-03",
+            123687331,
+            100
+          ],
+          [
+            "2026-04",
+            126892709,
+            100
+          ],
+          [
+            "2026-05",
+            127868107,
+            100
+          ],
+          [
+            "2026-06",
+            127205870,
+            100
+          ],
+          [
+            "2026-07",
+            123685923,
+            100
+          ],
+          [
+            "2026-08",
+            118245541,
+            100
+          ],
+          [
+            "2026-09",
+            125448880,
+            100
+          ],
+          [
+            "2026-10",
+            125372449,
+            100
+          ],
+          [
+            "2026-11",
+            123290132,
+            100
+          ]
+        ],
+        "ate": "2026-11-30",
+        "meses_conciliados": 37,
+        "custeio_nao_alocado": 9727400
+      },
+      "patrimonio": {
+        "estimado": 124047728,
+        "cobertura": "304 de 304 cabeças valoradas (100,0%): 304 pela tabela; 150 com pesagem recente; 73 com peso estimado."
+      },
+      "manejo": {
+        "gmd": {
+          "n": 400,
+          "valor": 0.437
+        },
+        "estacoes": [
+          {
+            "desmama": 89.1,
+            "paricao": 93.1,
+            "natalidade": 91.1,
+            "expostas": 110,
+            "parcial": null,
+            "nome": "Estação 1 (demonstração)",
+            "prenhez": 93.6,
+            "diagnosticadas": 109
+          },
+          {
+            "desmama": 88.2,
+            "diagnosticadas": 128,
+            "paricao": 91.6,
+            "expostas": 136,
+            "nome": "Estação 2 (demonstração)",
+            "natalidade": 90.8,
+            "parcial": null,
+            "prenhez": 92.2
+          },
+          {
+            "desmama": 0,
+            "diagnosticadas": 130,
+            "paricao": 22.4,
+            "expostas": 145,
+            "nome": "Estação 3 (demonstração)",
+            "parcial": "parcial",
+            "prenhez": 90,
+            "natalidade": 21.6
+          }
+        ],
+        "protocolos": [
+          {
+            "elegiveis": 304,
+            "nome": "Vacina semestral (demonstração)",
+            "em_dia": 277,
+            "cobertura": 91.1
+          },
+          {
+            "nome": "Vermifugação da recria (demonstração)",
+            "cobertura": 89.6,
+            "em_dia": 112,
+            "elegiveis": 125
+          }
+        ]
+      },
+      "cabecas": 304,
+      "comandos_por_tipo": {
+        "COMPRA": 10,
+        "parcela.desdobrar": 1,
+        "parcela.desfazerBaixa": 1,
+        "preco.salvar": 18,
+        "RATEIO": 19,
+        "parcela.baixar": 63,
+        "VENDA": 20,
+        "CASTRACAO": 2,
+        "corrigir": 2,
+        "NASCIMENTO": 262,
+        "AJUSTE_INVENTARIO": 1,
+        "SANIDADE": 15,
+        "OCORRENCIA": 5,
+        "MARCACAO": 2,
+        "TRANSFERENCIA": 3,
+        "OUTRA_ENTRADA": 1,
+        "ENTRADA_INICIAL": 6,
+        "ESTOQUE": 15,
+        "IDENTIFICACAO": 10,
+        "financeiro.fechamento": 1,
+        "DESCARTE": 5,
+        "DESMAMA": 16,
+        "LANCAMENTO_FINANCEIRO": 60,
+        "estornar": 2,
+        "REPRODUCAO": 6,
+        "MORTE": 15,
+        "PESAGEM": 21
+      },
+      "totais": {
+        "divergencias": 1,
+        "mortes": 15,
+        "d0": 240,
+        "nascimentos": 255,
+        "compras": 70,
+        "ativos": 304,
+        "partos": 262,
+        "natimortos": 11,
+        "vendas": 240,
+        "descartes": 5
+      },
+      "integridade": "sem erro",
+      "por_pasto": 6,
+      "saidas": {
+        "BAIXADO_AJUSTE": 1,
+        "MORTO": 15,
+        "DESCARTADO": 5,
+        "VENDIDO": 240
+      },
+      "fora_desta_fase": [],
+      "comandos": 582
+    },
+    "arquivo": {
+      "nome": "ERP Pecuário — relatório de demonstração 2026-12-09T21:38:29.643Z.json",
+      "id": "<omitido>"
+    },
+    "app_version": "0.1.0",
+    "terminado_em": "2026-12-09T21:38:29.643Z",
+    "iniciado_em": "2026-12-09T20:47:19.169Z",
+    "faixa": "BASE DE TESTE",
+    "ok": true,
+    "completo": true,
+    "plano": "DEMO"
+  }
+}
