@@ -5890,7 +5890,8 @@ o custo dos dias da passagem encerrada, e o resultado da saída mudava com a vol
 D)` reparte a alocação entre as passagens com dias: os dias de cada uma são os do animal no escopo do rateio dentro do período,
 contados como em D (`Timeline.diasPermanencia` sobre as linhas dele com data até D: a saída depois de D não existe em D; o escopo
 CATEGORIA pela categoria do animal em cada dia, lida sob demanda), cada estada na passagem em que começou; o valor se reparte pelo
-maior resto (07, 3.2; no empate, mais dias e depois a passagem mais antiga), sem criar nem perder centavo. Com dias numa passagem só,
+maior resto (07, 3.2; no empate, mais dias e depois a passagem mais antiga), sem criar nem perder centavo (desde a seção 80.6, achado
+3, pelo acumulado na ordem das passagens, com a parte sem passagem no resto). Com dias numa passagem só,
 a alocação inteira é dela; sem dia achado (o rateio desatualizado, com o alerta BASE_RATEIO), e no lançamento do registro de negócio
 que abre ou fecha a passagem, vale `passagemNaLista`. Usam a regra o custo por animal (`Custos.alocacoesEm`: a lista, o custo diário,
 o resultado da saída, o bloco H da ficha). A lista das alocações traz a parte da passagem (`valor_alocado`, `base_valor` = os dias
@@ -6221,7 +6222,8 @@ lançamentos numa data):
   depois do período ou a volta que em D ainda não aconteceu (o rateio datado dentro do período) davam à passagem encerrada o aluguel de
   dias em que o animal não estava na fazenda e mudavam o resultado de uma venda de mês fechado sem o aviso. Com uma passagem só, o
   mesmo (antes, a alocação inteira ia para ela). O repartir pelo maior resto põe a parte sem passagem num balde à parte (por último no
-  desempate), sem criar nem perder centavo. O rateio gravado antes da composição continua com os dias recontados em D (a regra da
+  desempate), sem criar nem perder centavo (desde a seção 80.6, achado 3, pelo acumulado na ordem das passagens, e a parte sem
+  passagem com o resto). O rateio gravado antes da composição continua com os dias recontados em D (a regra da
   rodada 2; no escopo CATEGORIA, desde a rodada 6, os dias de presença no rebanho: seção 70.1).
 - **A alocação de um dia só** (a data-base do rateio, a competência do lançamento): não vai para a passagem que se fechou em D antes do
   dia de referência (`encerradaAntesDaReferencia_`: a venda corrigida para antes da data-base em que o animal foi contado; o registro do
@@ -8923,3 +8925,388 @@ nenhum teste de Node novo). `npm run ui:check`: estática verde (a página inici
 Financeiro, com 89 KB de 150 KB) e **310 testes de navegador, 310 aprovados, 0 falhas** (636,4 s; eram 308 — os 2 de
 `tests/ui/guia.textos.test.js`). O passeio do guia (fora do repositório): os 18 fluxos a 1280 e a 360 px, todos até o resultado, nenhum
 erro no console.
+
+## 80. Fuzz das Fases 1 a 5, passada 1 — `tests/apoio-fuzz.js` (o modelo independente do painel, os relatórios com filtros sorteados, a fonte única com os filtros, os alertas × o modelo, a viagem no tempo com filtros, a conferência no fim de cada semente, o sorteio pela semente; `repartirComSemModelo` pela regra nova), `src/Conciliacao.js` (`repartir_`: a parte de cada passagem no rateio por dias pelo acumulado na ordem das passagens), `tests/fase5.fuzz.regressoes.test.js` (novo), `tests/fase5.fuzz.passagem.test.js` (novo)
+
+O teste aleatório (seções 36, 61 a 63) ganha os oráculos de consulta da Fase 5 que faltavam. A leva 2 achou uma falha do sistema: o
+centavo da parte de uma passagem encerrada no rateio por dias mudava com um fato posterior à saída dela (80.6, achado 3). O conserto
+muda, em um centavo e só no animal que saiu e voltou, a parte de cada passagem e a parte sem passagem de uma alocação por dias de
+permanência; nenhuma rota nem tela muda.
+
+### 80.1 O que já estava ligado ao fuzz (lido em `tests/apoio-fuzz.js` antes de mexer)
+
+- **Relatórios** (`oraculoRelatorios`, seções 71, 72, 74 e 75): os 17 do catálogo hoje e numa data dos fatos, depois de todo passo
+  que grava, **sem nenhum filtro além da data**: os totais = a conta das linhas, as páginas de outro tamanho, a pureza, a cota de cada
+  página, o Inventário × o replay e × a posição, e a fonte única de cada um (`ESPECIFICOS_RELATORIO`) sem filtro; a exportação de um
+  relatório por passo, sem filtro.
+- **Painel** (`oraculoDashboard`, seção 73): com os filtros sorteados, a cota, a pureza, o R-14 **de forma** (valor null exatamente
+  quando há o motivo), a fonte única **sistema × sistema** (os itens de posição = `inventario.posicao` com os mesmos filtros; o item
+  11 e o G9 = `financeiro.patrimonio`; o G1 = a posição no fim do mês; os itens 12 a 14 e o G8 = `financeiro.resultado` **só sem
+  filtro**) e a partição do tratamento A pelo sexo.
+- **Alertas** (`oraculoAlertas`, `oraculoAlertasConsolidados`, seções 59 e 77): os títulos vencidos e a vencer e o saldo projetado
+  × o modelo das linhas cruas; o RATEIO_DESATUALIZADO × os achados da integridade (sistema × sistema); o sanitário × `sanidade.agenda`
+  (sistema × sistema); o pasto, o estoque e o sem pesagem pela tela de onde vêm.
+- **Viagem no tempo** (`bateriaTempo`): o painel sem filtro, com o sexo, com um pasto, com uma categoria e desde o marco zero; o
+  Inventário sem filtro, com o sexo e com um pasto; os relatórios 2, 3, 5 a 17 **sem filtro**.
+
+Faltava, portanto: um cálculo **independente** do painel (a fonte única só pega o erro que está numa das duas consultas; o erro da
+conta comum — a categoria na data, o pasto do dia, a parte do lançamento que vai ao animal do filtro — passava nas duas); os
+relatórios com filtros (nenhum era pedido com propriedade, pasto, sexo, categoria, animal, parceiro, estação ou agrupamento); a
+fonte única com os filtros; o R-14 de valor (o zero onde o modelo diz que não há dado); a carência, o sanitário vencido e o rateio
+desatualizado × o modelo das linhas cruas; a cota de `alerta.listar` e do painel com os alertas; a viagem no tempo com a propriedade
+e com os filtros dos relatórios; e a conferência no fim da semente (os oráculos só rodavam depois de passo que gravou).
+
+### 80.2 O modelo do painel (escrito sobre as linhas cruas, sem o código do servidor)
+
+- `parametroModelo`: o parâmetro tipado (a linha de CONFIGURACOES ou o padrão da semente; vazio → null; NUMERO → número).
+- `categoriaModelo(S, id, D)`: o perfil do animal em D — o sexo e o nascimento do cadastro; o castrado e o reprodutor do cadastro,
+  ou, antes da primeira castração, os da criação corrigidos pela última correção de cadastro do campo; a parida (partos prévios,
+  parto que vale até D, cria que vale nascida até D) — contra as categorias ativas pela prioridade (a idade em meses inteiros, a
+  faixa [mínima, máxima), a condição), e a reclassificação que vale em D (a última até D; a categoria que não existe cai na
+  automática).
+- `pesoVigenteModelo`: a última pesagem até D dentro da validade (pesada ou estimativa visual); vencida, o maior entre ela e o peso de
+  referência da categoria; sem pesagem, o de referência; nada, sem peso.
+- `presentesModelo(S, D)`: quem está no rebanho no fim de D pelo replay independente (`presenca`), na ordem do código, com o pasto e
+  a propriedade (a do pasto; sem pasto, a do evento que pôs o animal lá).
+- `comporModelo`: cabeças, machos, fêmeas, peso vivo, peso médio e UA (somados na ordem dos itens, com a regra de arredondamento
+  única de `Utils.arredondar`: 1 casa no peso, 2 na UA; null com DADOS_INSUFICIENTES sem peso nenhum; SEM_VALOR_DE_REFERENCIA sem a
+  UA em kg), e as cabeças por categoria na ordem da prioridade.
+- `fluxosModelo`: as linhas de nascimento (cria), compra, venda, morte, descarte e baixa na contagem do período, com o pasto do dia
+  (o destino na entrada; a origem na saída, ou o pasto antes da saída), a propriedade, a categoria na data do evento, e o valor de
+  cada cabeça pelas alocações do lançamento principal (compra dos animais ou receita da venda) no rateio que vale no fim do período.
+- `recorteModelo`: o resultado gerencial do período com os filtros — Pr pela propriedade gravada no lançamento; Pa, S e C (o
+  tratamento A) pela parte alocada aos animais do filtro na data de competência (o alocado em D menos o não alocado; a parte do mês
+  repartida pelo maior resto, `maiorResto`), o lançamento com pasto inteiro para o pasto dele, o não atribuído ao lado; os juros e
+  os descontos das baixas no não atribuído; o custo de aquisição de quem saiu (pelos atributos na saída e, com Pr, pela propriedade
+  do lançamento da compra); o "parcial" de quem saiu sem custo; o caixa só sem o tratamento A.
+
+### 80.3 Os oráculos novos (a cada 5 passos e no fim de cada semente)
+
+- **O painel × o modelo** (`oraculoPainelModelo`, assinatura `PAINEL5:*`): Df hoje, numa data dos fatos, numa data recente ou antes
+  do marco zero; Di no padrão, recente, no 1º do mês, no marco zero ou antes dele; Pr, Pa, S e C sorteados (e combinados). Conferidos
+  contra o modelo: o período (início, fim, início efetivo, parcial, motivo, etiqueta); os itens 1, 2 e 3 (com a etiqueta do
+  tratamento E do sexo), 8, 9 e 10, 15 (cada pasto com cabeças e UA, o sem pasto, a etiqueta E do pasto) e 16 (a etiqueta E da
+  categoria); os itens 4 a 7 (cabeças, eventos, valor em reais, descartes, baixas na contagem, de, até e a etiqueta do período); os
+  itens 12, 13 (com os grupos do custeio e as despesas de venda) e 14 (as sete linhas, o "parcial", o caixa líquido ou
+  FILTRO_NAO_APLICAVEL — o tratamento N — e o não atribuído, com a etiqueta do tratamento A e a base); as séries G1, G6, G7 e G8 mês a
+  mês (o mês antes do marco zero com o motivo; o primeiro mês do marco "parcial"). Antes do marco zero, nenhum item nem ponto tem
+  número (R-14).
+- **As séries G2 a G5** (`PAINEL5:G2_G4`, `PAINEL5:UMA_FONTE_G5`): o G2 (sexo), o G3 (categoria) e o G4 (pasto, com o `sem_pasto`)
+  = os itens 2 e 3, 16 e 15 (o valor, as etiquetas do tratamento E); o G5, sem a propriedade no filtro (`peso.desempenho` não a
+  aceita), = a `evolucao` de `peso.desempenho` com o mesmo período e os mesmos pasto, sexo e categoria, ponto a ponto (o mês, o valor,
+  o motivo e o n; o mês antes do marco zero fica fora da comparação, porque a tela do peso não o mostra).
+- **O R-14 do valor em reais** (`PAINEL5:R14_REAIS`, `PAINEL5:R14_REAIS_PARCIAL`): a compra ou a venda do período cujo lançamento
+  principal não deu valor a nenhuma cabeça do filtro (o modelo diz "não há dado") não pode sair como R$ 0,00 sem motivo; com parte das
+  cabeças sem valor, o valor sai com a cobertura.
+- **A fonte única do item 15** (`PAINEL5:UMA_FONTE_ITEM15`): sem sexo nem categoria no filtro, cada pasto do painel = o cartão de
+  `pasto.listar` na mesma data (cabeças e UA; com Pr, os pastos da propriedade).
+- **A cota de cada consulta**: o painel (com e sem os alertas), cada página de cada relatório com filtros e `alerta.listar` — no
+  máximo 2 leituras da Sheets API, cada aba lida uma vez, nenhuma gravação.
+- **Os 17 relatórios com filtros sorteados** (`oraculoRelatoriosFiltrados`, `RELATORIO5:*`): os filtros que cada um aceita
+  (propriedade, pasto, sexo, categoria, animal, parceiro, estação, agrupamento e as datas, inclusive antes do marco zero); os totais
+  = a conta das linhas de todas as páginas, a paginação (outro tamanho, as páginas juntas = a consulta inteira, os mesmos totais em
+  toda página), o CSV do aparelho × a consulta, a pureza (nenhuma gravação, a versão dos dados igual), a exportação de um relatório por
+  vez com os filtros (XLSX e PDF alternados) × a consulta, e a data antes do marco zero sem número (ANTERIOR_AO_MARCO_ZERO, nenhuma
+  linha).
+- **A fonte única com os filtros** (`FONTE_UNICA_FILTRADA`): o Inventário (1) = o replay com os filtros (as linhas na ordem do
+  código) e a composição do modelo, e = `inventario.posicao` com os filtros; a Mortalidade (13) = as mortes do modelo e o item 7 do
+  painel com os mesmos filtros e período; os Custos por animal (14) = `financeiro.custosAnimal` com os mesmos filtros (com filtro, o
+  custeio não alocado da fazenda inteira vazio, FILTRO_NAO_APLICAVEL); os Custos por pasto (15) e o Fluxo financeiro (16) = as telas
+  com a propriedade (com ela, o saldo da fazenda inteira vazio); o Patrimônio (17) = `financeiro.patrimonio` com os filtros e o
+  agrupamento; o Histórico individual (4) = os eventos que valem do animal nas linhas cruas e o custo acumulado da ficha.
+- **Os alertas × o modelo** (`oraculoAlertasModelo`, `ALERTAS_MODELO:*`): EM_CARENCIA = os animais com carência até hoje ou depois
+  pela agenda do modelo; SANITARIO_VENCIDO = os animais com pendência vencida no modelo (igual quando o modelo cobre todos os
+  protocolos ativos; contido, senão); RATEIO_DESATUALIZADO: o lançamento cujo rateio que vale o modelo acusa está no alerta, e o
+  alerta só traz o que o modelo acusa ou não sabe refazer.
+
+### 80.4 A viagem no tempo com filtros
+
+O painel ganha a propriedade (`dashPr`) e o sexo com um pasto (`dashMP`); o Inventário, a propriedade (`rel:Pr`) e a categoria
+(`rel:C`); cada relatório datado de 2 a 17, além da consulta sem filtro, uma com um filtro que ele aceita (`filtroTempoRelatorio`:
+a propriedade nos Pastos, Compras, Vendas, Reprodução, Custos por pasto e Fluxo; um pasto nas Movimentações e no Sanitário; o sexo
+nos Nascimentos, Desempenho e Mortalidade; a categoria nas Pesagens e no Desempenho por pasto; o sexo e um pasto nos Custos por
+animal; um pasto e o agrupamento por pasto no Patrimônio). O Histórico individual (4) não é datado — mostra cada evento na versão de
+hoje e o custo pelo rateio de hoje (seção 72) — e fica fora da viagem no tempo, por desenho.
+
+### 80.5 A cadência, o sorteio e a reprodução
+
+Os oráculos desta seção rodam no passo k com k % 5 = 4 e, no fim de cada semente, sobre a base final: a falha do fim grava a marca
+`{k: passos, fim: true}` na sequência, que `reproduzir` repete. O sorteio das datas e dos filtros de cada oráculo (`sorteadorF5`) é
+um gerador mulberry32 semeado pela semente da rodada (guardada nas `opcoes`, que a reprodução e o encolhimento recebem), pelo passo e
+por um sal por oráculo (11 no painel, 23 nos relatórios): a reprodução sorteia o mesmo, e duas sementes sorteiam diferente no mesmo
+passo (80.6, achado 1).
+
+Prova de que os oráculos pegam (mutação temporária do servidor, desfeita depois de cada uma; nenhuma ficou no código):
+- a categoria do filtro avaliada hoje em vez de em D (`InventoryService.casa_`, a conta comum do painel e da posição: a fonte única
+  sistema × sistema passa) — pega em 3 de 3 sementes de 60 passos (`PAINEL5:ITEM15`, `RELATORIO5:MORTALIDADE_MODELO`);
+- o tratamento A pelos atributos no fim do período em vez de na competência (`Conciliacao.recorte`) — pega em 1 de 3 sementes de 60
+  passos (`PAINEL5:ITEM12`) e, nas sondagens por remendo sobre a base final de outras sementes, nos itens 12 e 13;
+- os machos do painel contados sem o tratamento E do sexo (`DashboardService`) — já era pego pelo oráculo antigo (`oraculoDashboard`:
+  os machos × `inventario.posicao` com o mesmo filtro), no primeiro passo com o sexo no filtro: não era lacuna.
+As quatro mutações por remendo (a categoria de hoje, o tratamento A no fim, a mortalidade sem o sexo, a carência sem um animal)
+ficaram como teste fixo em `tests/fase5.fuzz.regressoes.test.js` (80.6).
+
+### 80.6 Achados
+
+Três achados: os dois primeiros são do próprio teste (`no_modelo`), vistos antes da leva 2 e consertados nela; o terceiro é do
+sistema, achado na leva 2 e consertado antes da leva 3 (80.9).
+
+1. **O sorteio do oráculo enviesado** (MÉDIA). O sorteador de datas e filtros era um gerador congruencial semeado só pelo passo; o
+   primeiro número saía correlacionado com o passo e, nos passos k % 5 = 4, o Df nunca era hoje e ficava antes do marco zero em cerca
+   de metade das conferências. Achado na leitura da cobertura da leva 1 (nenhuma conferência "(hoje)"): o painel de hoje, o mais
+   usado, não era conferido contra o modelo. Conserto: `sorteadorF5` (80.5). Na leva 3, a cobertura traz todas as variantes de
+   data, hoje inclusive (80.9).
+2. **A pureza dos relatórios filtrados sem efeito** (BAIXA). O oráculo dos relatórios com filtros pulava a conferência das gravações
+   quando havia exportação na rodada (a exportação grava no Drive), e havia exportação em toda rodada. Conserto: as consultas e a
+   pureza primeiro (nenhuma gravação, a versão dos dados igual), a exportação depois.
+3. **A parte da passagem encerrada mudava com um fato posterior à saída dela** (MÉDIA; do sistema). Semente 14820429 da leva 2
+   (`PASSAGEM_ENCERRADA:MUDOU`, o oráculo da revisão da Fase 4, rodada 3, achado 2; passo 59), encolhida de 59 comandos para 5: o
+   descarte de uma fêmea, um lançamento de R$ 333,33 rateado por dias de permanência no rebanho de 12/01 a 11/09, a venda de um
+   animal em 21/04 e a compra dele de volta em 22/04. A alocação do animal se reparte entre as passagens pelos dias de cada uma e a
+   parte sem passagem (`Conciliacao.partesPorDias`, seções 65.1, 67 e 70.2); o valor ia pelo maior resto entre todas as partes (07,
+   3.2), e o centavo da sobra seguia os restos das partes depois da saída: a passagem vendida tinha R$ 19,07 antes da volta e R$ 19,08
+   depois, e o resultado da venda de 21/04 mudava com um fato de 22/04 (regra de tempo (b)(2)). **Causa**: o maior resto é uma regra
+   entre todas as partes; a parte de nenhuma é função só dos dias dela. **Conserto** (`Conciliacao.repartir_`): com T dias ao todo, a
+   k-ésima passagem, na ordem das passagens, fica com o acumulado até ela menos o acumulado até a anterior — o acumulado de C dias é
+   |V| × C ÷ T em centavos arredondado meio para cima, longe do zero (a regra de `Utils.arredondar`, feita em inteiros) —, e a parte
+   sem passagem fica com o resto. Cada parte é o piso ou o teto da exata, a soma é V, e a parte de uma passagem só depende dos dias
+   dela, dos das passagens anteriores e da base gravada: um fato depois da saída muda as passagens seguintes e a parte sem passagem,
+   nunca a encerrada. O rateio sem a composição (o antigo) usa a mesma ordem: os mesmos dias dão as mesmas partes com e sem ela (seção
+   70.2). O modelo do fuzz (`repartirComSemModelo`) foi reescrito pela mesma regra, em BigInt, sem o código do servidor. O caminho:
+   `tests/fase5.fuzz.passagem.test.js` (2 testes, escritos antes do conserto e falhando sem ele, com R$ 18,43 na passagem vendida
+   depois da volta: A1 com R$ 45,25 rateados por 243 dias, vendido em 21/04 e de volta em 22/04 — R$ 18,44 na passagem vendida antes
+   e depois, R$ 26,62 na volta, R$ 0,19 sem passagem —, e a volta em 10/06 corrigida para 22/04 e estornada, com as contas à mão); a
+   sequência mínima fica em `tests/fase5.fuzz.regressoes.test.js` (falha sem o conserto com a mesma assinatura).
+
+O R-14 do valor em reais (`PAINEL5:R14_REAIS`) não teve nenhum caso nas levas: o comando RATEIO recusa deixar uma cabeça da compra ou
+da venda fora do lançamento principal (FALTA_NO_RATEIO, revisão da Fase 4, rodada 2, achado 9; conferido de novo nesta etapa com um
+re-rateio pelo valor digitado que deixava uma cabeça de fora: recusado), e o lançamento principal só fica CANCELADO com o estorno do
+próprio evento, que sai dos fluxos. O oráculo fica como guarda (80.8).
+
+`tests/fase5.fuzz.regressoes.test.js` (6 testes; a base final da semente 14830003 com 70 passos, 48 sorteios, em 5): os oráculos novos
+limpos em todos os sorteios; e cada um dos quatro remendos pego (a categoria de hoje no sorteio 43, `PAINEL5:ITEM1`; o tratamento A
+no fim no 16, `PAINEL5:ITEM12`; a mortalidade sem o sexo no 41, `RELATORIO5:MORTALIDADE_MODELO`; a carência sem um animal,
+`ALERTAS_MODELO:EM_CARENCIA`). A semente saiu de uma sondagem fora das levas (14830000 a 14830007): só ela tinha morte e carência
+na base final. O sexto teste é a sequência mínima da semente 14820429 (achado 3), com o desfecho de cada passo.
+
+### 80.7 Decisões
+
+- **O modelo é das linhas cruas.** `presentesModelo`, `categoriaModelo`, `pesoVigenteModelo`, `fluxosModelo` e `recorteModelo` leem
+  só as abas (`S.t`, `S.linhas`) e o modelo financeiro do fuzz (seções 61 a 63, já independente do servidor); nenhum chama
+  `sis.G`. Onde o modelo não chega, a fonte única continua sistema × sistema: o item 11 e o G9 (o patrimônio pela tabela de preços) e o G5
+  (a média das pesagens do mês, conferida contra `peso.desempenho`).
+- **O G5 com a propriedade fica só na forma.** `peso.desempenho` não aceita a propriedade; com Pr no filtro, o G5 é conferido pelo
+  oráculo antigo (R-14 de forma), não contra outra tela.
+- **O Histórico individual (4) fora da viagem no tempo.** O catálogo o declara sem data (`datado: null`, só o filtro An): mostra
+  cada evento na versão de hoje e o custo pelo rateio de hoje (seção 72). Os outros 16 entram, cada um sem filtro e com um filtro.
+- **Sanitário vencido e rateio desatualizado com igualdade parcial.** O modelo da agenda não refaz todo tipo de protocolo nem toda base
+  de rateio: o SANITARIO_VENCIDO é igual ao modelo quando ele cobre todos os protocolos ativos, e contém o do modelo senão; o
+  RATEIO_DESATUALIZADO traz todo lançamento que o modelo acusa, e só o que ele acusa ou não sabe refazer. A carência é igualdade.
+- **A cadência.** Numa base de 70 passos, o painel × o modelo custa 11 ms por sorteio e os 17 relatórios com filtros 0,11 s (medidos
+  com a leva rodando ao lado); com os três oráculos a cada 5 passos e no fim, a semente de 100 passos levou em média 53,6 s na leva 2
+  (quatro processos em paralelo).
+- **A leva 1 conta nas sementes rodadas, mas não como leva limpa**: rodou com o sorteio enviesado (80.6, achado 1).
+- **A leva 2 foi interrompida** depois de 256 sementes, já com a falha do achado 3: rodava o código de antes do conserto; a leva
+  limpa é a 3, com sementes novas, no código final.
+- **A parte de cada passagem pela ordem das passagens, não pela ordem dos dias.** Uma primeira versão do conserto punha cada pedaço
+  de dias na ordem do calendário (a parte sem passagem entre a venda e a volta antes da volta). Ela também deixava a passagem
+  encerrada fixa, mas o rateio sem a composição não sabe em que dias estão os dias sem passagem (seção 68.4: a melhor estimativa), e
+  os dois caminhos poderiam dar centavos diferentes com os mesmos dias (a parte sem passagem antes da volta num, depois no outro),
+  contra a seção 70.2; ela não ficou no código. Pela ordem das passagens, com a parte sem passagem por último (o não alocado como
+  resto), os dois caminhos usam a mesma conta.
+- **Lacuna de desenho (07, 3.2 e 3.3).** O 07 manda o maior resto entre os animais (3.2) e o custo dos dias presentes ao animal
+  baixado (3.3), mas não diz como a parte de um animal se reparte entre as passagens dele; o código aplicava o 3.2 também aí (seção
+  65.1), e isso briga com a regra de tempo (b)(2). A regra entre os animais (RN-078, `ALOCACOES_FINANCEIRAS`) não muda; a parte de
+  cada passagem passa a ser o acumulado na ordem das passagens, como o 07, 2.1, já faz com a parte do mês até o dia D (os centavos
+  que sobram nos primeiros dias, para o fim de cada mês ser a soma dos meses). O `docs/fase-0` não foi alterado nesta etapa.
+- **Os commits "WIP" do repositório** durante esta etapa foram feitos pelo ambiente, não por esta etapa (nenhum commit nem push).
+
+### 80.8 Pendências
+
+- `InventoryService.somarFluxos_` soma `valor || 0`: hoje sem caminho que leve a uma cabeça sem valor (80.6); se um caminho futuro
+  deixar uma cabeça da compra ou da venda sem parte no lançamento principal, o painel mostraria um zero sem motivo. O oráculo
+  `PAINEL5:R14_REAIS` acusa esse caso.
+- O item 11 e o G9 seguem conferidos só pela fonte única (sistema × sistema), sem modelo independente.
+- O G5 não tem modelo próprio: a fonte única com `peso.desempenho` não pega o erro comum às duas (a mesma `WeightService.evolucao`).
+- O 07, 3.3, deve dizer a regra da parte de cada passagem (80.7, lacuna de desenho) na próxima entrega que alterar o `docs/fase-0`.
+
+### 80.9 Números
+
+Todas as levas com 100 passos por semente, em processos paralelos (`F.rodar`; o encolhimento pelo ddmin do `apoio-fuzz.js`):
+
+- **Leva 1** (sementes 14810000 a 14810499, o sorteio ainda enviesado: 80.6, achado 1): 500 sementes, **0 falhas**; 31.872 comandos
+  aceitos e 14.570 recusados; 51,6 s por semente em média (4 processos).
+- **Leva 2** (sementes 14820000 a 14820061, 14820125 a 14820187, 14820250 a 14820316 e 14820375 a 14820438; o código de antes do
+  conserto do achado 3): 256 sementes, **1 falha** — a 14820429, `PASSAGEM_ENCERRADA:MUDOU` no passo 59, encolhida para 5 comandos em
+  554 s; 53,6 s por semente em média (4 processos). Interrompida (80.7).
+- **Leva 3** (sementes NOVAS 14840000 a 14840149, o código final): 150 sementes, **0 falhas** — a leva limpa; 9.514 comandos
+  aceitos e 4.493 recusados; 71,2 s por semente em média (3 processos, com o `npm test` rodando ao lado). Cobertura dos oráculos
+  novos: o painel × o modelo conferido 2.923 vezes (Df hoje em 930, numa data passada em 549, antes do marco zero em 494, com o
+  período começando antes dele em 950; com a propriedade em 336, com o tratamento A em 1.940), o G5 × `peso.desempenho` 1.615 e os
+  G2 a G4 × os itens 2.429; os 17 relatórios com filtros 2.923 vezes cada (a paginação 5.074, a exportação × a consulta 2.352 em XLSX e
+  571 em PDF, a data antes do marco zero sem número 9.530); os alertas × o modelo 2.923 (carência 177, sanitário vencido 2.558, rateio
+  desatualizado 570); a passagem encerrada conferida igual depois de um fato posterior 2.038 vezes (o rateio por dias repartido entre
+  passagens no modelo, 4).
+- Sondagens das mutações (80.5): sementes 14830000 a 14830007 com 70 passos, fora das levas; a 14830003 virou a base fixa de
+  `tests/fase5.fuzz.regressoes.test.js`.
+- Ao todo, 906 sementes de 100 passos nesta etapa (500 + 256 + 150), sem contar as sondagens.
+
+Expectativa de teste existente mudada de propósito (80.6, achado 3): `tests/revisao4.fase4.rateio.test.js`, "achado 3: as duas datas
+corrigidas pelo mesmo número de dias…" — a volta com R$ 133,91 (era R$ 133,90), o alocado em D de A1 com R$ 267,81 (era R$ 267,80) e o
+não alocado com R$ 44,63 (era R$ 44,64): o centavo da sobra sai da parte sem passagem para a última passagem, pelo acumulado. Nenhuma
+outra expectativa mudou.
+
+Executado nesta etapa, com o código final: `npm test` **1.300 testes, 1.300 aprovados, 0 falhas** (1.037,2 s; eram 1.292 — os 6 de
+`tests/fase5.fuzz.regressoes.test.js` e os 2 de `tests/fase5.fuzz.passagem.test.js`). `npm run ui:check`: estática verde (a página
+inicial montada com 394 KB de 450 KB; o maior sob demanda, o Financeiro, com 89 KB de 150 KB) e **310 testes de navegador, 310
+aprovados, 0 falhas** (703,2 s). Os dois rodaram ao mesmo tempo.
+
+## 81. Fuzz das Fases 1 a 5, passada 2 — `tests/apoio-fuzz.js` (os modelos dos relatórios 2, 3, 5 a 9 e 11 com os filtros sorteados, o modelo do G5, a fonte única do caixa do item 14; `lugarNoDiaModelo`, `negociacoesModelo`, `evolucaoPesoModelo`, `pesagensIndividuaisTodas`, `negociacaoModelo_`; a segunda propriedade na montagem:
+`opcoesDaSemente`, `montar`), `src/WeightService.js` (`pesagensNoFiltro_` e a lista das pesagens de `peso.desempenho`: o pasto e a propriedade do dia da pesagem pelo pasto antes da saída), `tests/fase5.fuzz.g5.test.js` (novo), `tests/fase5.fuzz.regressoes.test.js` (6 testes novos)
+
+A segunda passada do teste aleatório sobre as consultas da Fase 5 fecha as lacunas que a passada 1 deixou (seção 80.8 e o que a
+leitura do `apoio-fuzz.js` mostrou): os relatórios que tinham filtros sorteados só com a conferência da forma ganham um modelo das
+linhas cruas, o G5 ganha o modelo dele e o caixa do item 14 ganha a fonte única. O modelo do G5 achou uma falha do sistema: a pesagem do
+dia da venda saía do pasto de onde o animal saiu no G5 e na tela das pesagens, e ficava nele no relatório 8 (81.5, achado 1).
+
+### 81.1 O que a passada 1 deixou de fora
+
+- **Os relatórios 2, 3, 5 a 9 e 11 com filtros** eram conferidos só na forma (os totais = a conta das linhas, a paginação, o CSV, a
+  pureza, a exportação × a consulta, a cota) e na fonte única **sem filtro** (`ESPECIFICOS_RELATORIO`). O filtro que a fonte de um
+  deles ignora, ou avalia hoje em vez de na data do fato, passava: nenhuma outra tela repete essas fontes com os mesmos filtros, e a
+  forma fica certa com as linhas erradas.
+- **O G5 sem modelo** (80.8): a fonte única com `peso.desempenho` não pega o erro comum às duas (a mesma `WeightService.evolucao`), e
+  com a propriedade no filtro o G5 só tinha a conferência da forma (`peso.desempenho` não aceita a propriedade; 80.7).
+- **O caixa do item 14** era conferido contra o modelo do caixa, mas não contra a tela do caixa: faltava a fonte única do pedido
+  (item 14 = o resultado gerencial **e o caixa**).
+- **O filtro de propriedade quase nunca separava nada.** A montagem do teste aleatório tem uma propriedade só; a propriedade nova do
+  gerador é rara (peso 0,5 em cerca de 19 entre os cadastros) e quase nunca ganha pasto e animais. Nas sondagens desta etapa (as
+  sementes 14830010 a 14830013, 14830016 e 14830017, com 100 passos, fora das levas), todas as bases finais tinham **uma**
+  propriedade: o painel, os relatórios, a fonte única e o caixa pedidos com a propriedade davam a fazenda inteira, e as mutações que
+  tiram o filtro de propriedade de uma fonte (81.3) não eram pegas em nenhuma.
+
+### 81.2 Os modelos novos (escritos sobre as linhas cruas, sem o código do servidor)
+
+- `lugarNoDiaModelo(S, id, d, fimDoDia)`: o pasto do animal no dia pelo replay (`presenca`) — o de antes da saída do dia (07, seção 9:
+  no fluxo, o lugar da data do evento; na saída, o de origem) ou, com `fimDoDia`, o do fim do dia quando ele está no rebanho no fim
+  dele — e a propriedade dele (a do pasto; sem pasto, a do evento da última entrada até o dia).
+- **Pastos (2)** (`PASTOS_MODELO`): em D, com a propriedade, cada pasto com cabeças (e o "sem pasto" de cada propriedade) = a
+  composição do modelo dos presentes nele (cabeças, machos, fêmeas, peso vivo e UA, `comporModelo`); o pasto sem cabeças sem nenhum
+  número; o total de cabeças = os presentes do replay.
+- **Movimentações (3)** (`MOVIMENTACOES_MODELO`): com o pasto, a propriedade e o animal, o saldo do período = os presentes do replay no
+  fim menos os da véspera do início (zero antes do marco zero). O saldo é o invariante: a classificação de cada linha repetiria a do
+  sistema.
+- **Nascimentos (5)** (`NASCIMENTOS_MODELO`): com a propriedade, o pasto e o sexo, os nascidos vivos = as crias dos fluxos do modelo
+  (as mesmas chaves); sem filtro, os natimortos = a soma de `qtd_natimortos` dos partos que valem no período.
+- **Compras (6) e Vendas (7)** (`COMPRAS_MODELO`, `VENDAS_MODELO`): com a propriedade e o parceiro do evento, as negociações que valem
+  no período (as chaves, o número delas, as cabeças e, na compra, o custo total); e as cabeças de cada negociação = os animais que
+  entraram (ou saíram) pelo evento nas linhas cruas.
+- **Pesagens (8)** (`PESAGENS_MODELO`): com o animal, o sexo, o pasto, a propriedade e a categoria, as pesagens que valem no período (as
+  chaves); o pasto e a propriedade do dia da pesagem (o de antes da saída), a categoria na data dela (`categoriaModelo`).
+- **Desempenho (9)** (`DESEMPENHO_MODELO`): com o sexo, o pasto e a propriedade, cada categoria com as cabeças e o peso médio no início
+  e no fim do período (a categoria e o peso vigente em cada data), e os totais.
+- **Sanitário (11)** (`SANITARIO_MODELO`): com o animal, o pasto, a propriedade e a categoria, os registros de SANIDADE que valem no
+  período (evento e animal); o lugar da aplicação é o do fim do dia quando o animal está no rebanho no fim dele e o de antes da saída
+  senão (a regra de `HealthService.aplicacoesNoPeriodo`), a categoria na data da aplicação.
+- **O G5** (`PAINEL5:G5_MODELO`, `evolucaoPesoModelo`): a média das pesagens individuais de cada mês (balança; fita só com
+  `gmd_aceita_fita`; a última de cada animal em cada dia), dos animais que valem, com o sexo do cadastro e o pasto, a propriedade e a
+  categoria do dia da pesagem; o mês com menos de `indicador_n_minimo` pesagens sem valor (DADOS_INSUFICIENTES), com o n. Conferido em
+  todo sorteio do painel, **também com a propriedade** (80.7 deixava esse caso só na forma).
+- **O caixa do item 14** (`PAINEL5:UMA_FONTE_CAIXA`): sem o tratamento A, as entradas, as saídas e o líquido do caixa do item 14 = o
+  realizado de `financeiro.fluxoCaixa` (a tela do Financeiro e a fonte do relatório 16) no mesmo período e com a mesma propriedade.
+
+Cada modelo roda dentro do oráculo dos relatórios com filtros (`oraculoRelatoriosFiltrados`, a cada 5 passos e no fim de cada semente,
+seção 80.5) ou do painel × o modelo (`oraculoPainelModelo`), com os mesmos sorteios de datas e filtros; a cobertura conta cada
+conferência, com e sem filtro (81.7).
+
+### 81.3 Prova de que os modelos pegam
+
+Mutação temporária de uma fonte do servidor no sistema do teste (desfeita depois de cada uma; nenhuma ficou no código), sobre a base
+final de uma semente, 48 sorteios de datas e filtros por mutação (os relatórios a cada 4):
+
+- **Na base da semente 14830003 com 70 passos** (a de `tests/fase5.fuzz.regressoes.test.js`, uma propriedade só): pegas — as pesagens
+  (8) com o pasto de hoje e com a categoria de hoje (`RELATORIO5:PESAGENS_MODELO`), o desempenho (9) com a categoria de hoje
+  (`DESEMPENHO_MODELO`), os nascimentos (5) sem o sexo (`NASCIMENTOS_MODELO`), as movimentações (3) sem o pasto
+  (`MOVIMENTACOES_MODELO`) e as compras (6) sem o parceiro (`COMPRAS_MODELO`); **não pegas** — as vendas (7) e os pastos (2) sem a
+  propriedade e o caixa do painel sem ela (há uma propriedade só: o filtro dá a fazenda inteira; 81.1), e o sanitário (11) com a
+  categoria de hoje.
+- **Nas sondagens com 100 passos** (14830010 a 14830013, 14830016 e 14830017, antes da segunda propriedade na montagem): as mesmas
+  quatro não pegas em todas — todas as bases com uma propriedade só.
+- **Nas bases com a segunda propriedade** (14869000, 14869002 e 14869004, 70 passos, fora das levas): as vendas sem a propriedade
+  (`VENDAS_MODELO`), os pastos sem ela (`PASTOS_MODELO`) e o caixa do painel sem ela (`PAINEL5:UMA_FONTE_CAIXA`) **pegos nas três**;
+  o sanitário com a categoria de hoje continua não pego (nenhuma das nove bases tem um registro sanitário de animal que mudou de
+  categoria depois da aplicação; 81.6).
+
+As pegas ficaram como teste fixo em `tests/fase5.fuzz.regressoes.test.js` (81.5): as seis da primeira base e as três de propriedade
+na base da semente 14869000.
+
+### 81.4 Decisões
+
+- **O lugar da pesagem é o de antes da saída do dia** (81.5, achado 1): a regra do relatório 8 (seção 75), do 07, seção 9, e agora do
+  G5, da evolução e da lista de `peso.desempenho`. A posição (`noFiltroEm_`, quem está no pasto em D) continua no fim do dia: é uma
+  consulta de posição, não de fluxo.
+- **O lugar da aplicação sanitária fica como está** (o do fim do dia quando o animal está no rebanho no fim dele): só difere do de
+  antes da saída quando o animal sai e volta no mesmo dia; o modelo segue a regra de cada relatório.
+- **O saldo das movimentações, não as linhas**: o modelo das linhas do relatório 3 (a entrada e a saída de cada pasto em cada
+  transferência) seria a mesma conta do sistema; o saldo pelo replay é independente.
+- **Os natimortos só sem filtro**: o natimorto não tem cadastro (sem sexo, sem pasto próprio); com filtro, o relatório 5 confere só os
+  nascidos vivos contra o modelo.
+- **A propriedade da negociação é a do evento** (compras e vendas: `negociacoes_`), não a do pasto dos animais: o modelo também.
+- **O caixa só sem o tratamento A**: com pasto, sexo ou categoria no filtro, o caixa do item 14 é FILTRO_NAO_APLICAVEL (tratamento N),
+  já conferido pela passada 1.
+- **A leva 1 recomeçou depois de 57 sementes**: os quatro processos começaram (20:01) antes do modelo do G5 e da fonte única do caixa
+  entrarem no `apoio-fuzz.js` (20:07), que cada processo carrega uma vez; foram parados e retomados da semente seguinte, com os oráculos
+  completos. As 57 primeiras contam nas sementes rodadas, sem o G5 × o modelo nem o caixa.
+- **O G5 com a propriedade agora tem modelo** (revoga a decisão da seção 80.7 "O G5 com a propriedade fica só na forma").
+- **A segunda propriedade na montagem, só nas sementes novas.** Com a opção `duasPropriedades` (sorteada num gerador à parte para
+  metade das sementes a partir de 14850000, `SEMENTE_DUAS_PROPRIEDADES`), a montagem cria, **por último** (os identificadores do
+  resto não mudam), a "Fazenda do Retiro" com o Pasto R e uma entrada inicial de três animais nele (uma vaca com peso, um macho
+  castrado e uma novilha), com a propriedade dela no evento. O gerador já sorteia o pasto de destino entre todos os pastos e põe outra
+  propriedade em parte dos eventos: com o rebanho de base no Pasto R, há animais, vendas, pesagens e lançamentos nas duas
+  propriedades. As sementes anteriores (as fixas do `npm test`, as bases das regressões das seções 80 e 81, as sequências gravadas)
+  não mudam: a opção só vale a partir do limiar, e a reprodução e o encolhimento a recebem nas `opcoes`. A leva 1 (81.7) rodou antes
+  dessa mudança e foi parada; a leva 2 é a das 500 sementes, já com ela.
+
+### 81.5 Achados
+
+1. **A pesagem do dia da saída fora do pasto de origem no G5 e na tela das pesagens** (MÉDIA; do sistema). Achado pelo modelo do G5 na
+   sondagem da semente 14830003 com 70 passos (`PAINEL5:G5_MODELO`, sorteio 1022 do painel: n = 2 no G5 e 3 no modelo, no pasto de um
+   animal pesado e vendido no mesmo dia). `WeightService.pesagensNoFiltro_` (o filtro do G5 e da evolução de `peso.desempenho`) e o
+   filtro de pasto da lista das pesagens de `peso.desempenho` punham a pesagem no lugar do **fim do dia** (`Timeline.situacaoEm`): o
+   animal vendido no dia da pesagem já não estava em pasto nenhum, e a pesagem sumia da média do pasto de onde ele saiu; o relatório 8
+   (Pesagens) a punha nesse pasto (o de antes da saída, `Timeline.pastoAntesDaSaida`). A mesma pesagem com o mesmo filtro dava números
+   diferentes no painel e no relatório (regra da fonte única) e contra o 07, seção 9 (no fluxo, o lugar da data do evento; na saída, o
+   de origem). **Conserto**: o pasto do dia da pesagem pelo pasto antes da saída, e a propriedade pela dele (com o evento da entrada que
+   vale no dia, `InventoryService.propriedadeDe`), nos dois lugares. O caminho: `tests/fase5.fuzz.g5.test.js` (2 testes, escritos antes
+   do conserto: o primeiro falhava com [300, 2] no G5 do Pasto A, contra [313,3, 3], e com o lote de 10/03 sem o animal vendido na
+   lista; o segundo, a propriedade, é guarda — passava antes, porque a propriedade do animal fora do rebanho saía do evento da entrada);
+   a regressão fixa em `tests/fase5.fuzz.regressoes.test.js` (o sorteio 1022 limpo; com `WeightService.evolucao` remendada para o lugar
+   do fim do dia, `PAINEL5:G5_MODELO`).
+
+«ACHADOS_LEVAS»
+
+`tests/fase5.fuzz.regressoes.test.js` ganhou 8 testes (14 ao todo): cada mutação pega da seção 81.3 na base da semente 14830003 (as
+pesagens pelo pasto de hoje e pela categoria de hoje, o desempenho pela categoria de hoje, e os nascimentos sem o sexo, as
+movimentações sem o pasto e as compras sem o parceiro num teste só), a cobertura (os modelos novos conferiram de fato na base final:
+nenhum passa por falta de dado), o achado 1, e, na base da semente 14869000 com a segunda propriedade, os oráculos limpos em todos os
+sorteios (com animais no rebanho das duas propriedades) e as três mutações de propriedade pegas.
+
+### 81.6 Pendências
+
+- **O sanitário (11) com a categoria de hoje não foi provado por mutação**: nenhuma das nove bases sondadas tem um registro sanitário
+  de animal que mudou de categoria depois da aplicação. O modelo usa a mesma `categoriaModelo` na data que o das pesagens (provado,
+  81.3).
+- **Os relatórios 10 (Desempenho por pasto) e 12 (Reprodução) com filtros** continuam conferidos só na forma e, sem filtro, pela fonte
+  única (`ESPECIFICOS_RELATORIO`): o GMD por pasto (as permanências e os dias de cada animal no pasto) e os índices da estação são
+  contas longas; o modelo deles fica para a próxima passada.
+- **O lugar da aplicação sanitária e o da pesagem** só diferem quando o animal sai e volta no mesmo dia (81.4); o 07, seção 9, fala
+  dos fluxos e não da aplicação: deve dizer a regra na próxima entrega que alterar o `docs/fase-0`.
+- **A segunda propriedade só nas sementes novas**: as sementes fixas do `npm test` (`tests/fase2.fuzz.test.js`) não a sorteiam; no
+  `npm test`, ela é coberta pela base fixa da semente 14869000 (`tests/fase5.fuzz.regressoes.test.js`).
+- Seguem da seção 80.8: o item 11 e o G9 sem modelo independente (o patrimônio pela tabela de preços); `somarFluxos_` com `valor || 0`
+  (sem caminho hoje; o oráculo `PAINEL5:R14_REAIS` é a guarda); o 07, 3.3, sem a regra da parte de cada passagem. (A pendência do G5
+  sem modelo, da mesma seção, foi resolvida nesta passada.)
+
+### 81.7 Números
+
+«NUMEROS»

@@ -272,8 +272,10 @@ var Conciliacao = (function () {
    * As partes de uma alocação por dias de permanência entre as passagens do animal em D (revisão da Fase 4, rodada 2, achados 1 e
    * 2; rodadas 3 e 4, achados 2, 1 e 7; 07, seção 3.3: "animal já baixado recebe o custo dos dias em que esteve presente"; 03a, 4.3.3:
    * a reentrada é outra permanência). A alocação é uma linha por animal (a base soma os dias de todas as estadas dele no escopo dentro
-   * do período); com dias em mais de uma passagem, o valor se reparte entre elas pelos dias de cada uma, pelo maior resto (07, 3.2; no
-   * empate, mais dias e depois a passagem mais antiga), sem criar nem perder centavo. Os dias de cada passagem são os da composição
+   * do período); com dias em mais de uma passagem, o valor se reparte entre elas pelos dias de cada uma pelo acumulado na ordem das
+   * passagens, a parte sem passagem por último (`repartir_`; fuzz das Fases 1 a 5, passada 1: o maior resto entre todas as partes, de
+   * 07, 3.2, mudava o centavo da passagem encerrada com um fato posterior à saída dela), sem criar nem perder centavo. Os dias de cada
+   * passagem são os da composição
    * gravada no rateio (Rateio.trechosDe: os trechos de cada animal como estavam no dia do rateio — o fato congelado, regra de tempo
    * (b)(2)), e cada dia de cada trecho vai para a passagem que o tem em D (`diasDoTrecho_`; rodada 6, achado 2): os dias de um trecho
    * depois da saída de uma passagem e antes da próxima entrada — a morte descoberta depois, a venda corrigida para antes, a volta
@@ -410,8 +412,15 @@ var Conciliacao = (function () {
   }
   /**
    * O valor da alocação repartido entre as passagens pelos dias de cada uma e a parte sem passagem (`sem`: os dias dos trechos que não
-   * caem em passagem nenhuma em D, a parte de passagem null), pelo maior resto (no empate, mais dias e a mais antiga; a sem passagem
-   * por último), sem criar nem perder centavo.
+   * caem em passagem nenhuma em D, a parte de passagem null), pelo acumulado na ordem das passagens (fuzz das Fases 1 a 5, passada 1):
+   * com T dias ao todo e C dias nas passagens até a k-ésima, o acumulado é |V| × C ÷ T em centavos arredondado meio para cima, longe
+   * do zero (a regra de `Utils.arredondar`, feita em inteiros para ser exata), a parte da k-ésima é o acumulado até ela menos o até a
+   * anterior, e a parte sem passagem fica com o resto (V menos as das passagens).
+   * Sem criar nem perder centavo, cada parte com o piso ou o teto da parte exata. A parte de uma passagem só depende dos dias dela, dos
+   * das passagens anteriores e de T (a base gravada): um fato posterior à saída da passagem (a volta, a morte ou a venda de depois)
+   * muda os dias das passagens seguintes e os sem passagem, nunca a parte da passagem encerrada (regra de tempo (b)(2)). O maior resto
+   * entre todas as partes (07, 3.2) não tinha essa propriedade: o centavo da sobra ia para a parte de maior resto, e os dias depois da
+   * saída mudavam os restos. Com a composição e sem ela, os mesmos dias dão as mesmas partes.
    */
   function repartir_(cand, dias, a, sem) {
     var baldes = cand.slice();
@@ -425,14 +434,18 @@ var Conciliacao = (function () {
       return [{ passagem: baldes[so], a: { animal_id: a.animal_id, valor: a.valor, base: a.base, base_animal: a.base, valor_animal: a.valor } }];
     }
     var V = a.valor || 0;
+    var M = Math.abs(V);
+    var acumulado = function (c) { return Math.floor((2 * M * c + total) / (2 * total)); };
+    var c = 0;
+    var dado = 0;
     var partes = baldes.map(function (p, k) {
-      var prod = V * ds[k];
-      var q = Math.floor(prod / total);
-      return { k: k, passagem: p, dias: ds[k], valor: q, resto: prod - q * total };
+      if (p === null) return { k: k, passagem: p, dias: ds[k], valor: M - dado };
+      c += ds[k];
+      var q = acumulado(c) - dado;
+      dado += q;
+      return { k: k, passagem: p, dias: ds[k], valor: q };
     });
-    var sobra = V - partes.reduce(function (t, x) { return t + x.valor; }, 0);
-    partes.slice().filter(function (x) { return x.dias > 0; }).sort(function (x, y) { return y.resto - x.resto || y.dias - x.dias || x.k - y.k; })
-      .forEach(function (x) { if (sobra > 0) { x.valor += 1; sobra -= 1; } });
+    if (V < 0) partes.forEach(function (x) { x.valor = x.valor ? -x.valor : 0; });
     return partes.filter(function (x) { return x.dias > 0; }).map(function (x) {
       return { passagem: x.passagem, a: { animal_id: a.animal_id, valor: x.valor, base: x.dias, base_animal: a.base, valor_animal: a.valor } };
     });

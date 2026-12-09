@@ -3910,3 +3910,68 @@ nova; nenhum número mudou.
 - Executado nesta etapa, com o código final: `npm test` **1.292 testes, 1.292 aprovados, 0 falhas** (909,4 s). `npm run ui:check`:
   estática verde (página inicial montada com 394 KB de 450 KB; Financeiro, o maior sob demanda, 89 KB de 150 KB) e **310 testes de
   navegador, 310 aprovados, 0 falhas** (636,4 s; eram 308).
+
+## 09/12/2026 — Fuzz das Fases 1 a 5, passada 1: os oráculos de consulta da Fase 5 e o centavo da passagem encerrada
+
+- **O que mudou nos testes**: o teste aleatório (`tests/apoio-fuzz.js`) ganhou um modelo do painel escrito sobre as linhas cruas, sem o
+  código do servidor (a categoria e o peso na data, quem está no rebanho e em que pasto, a composição, os fluxos com o valor de cada
+  cabeça, o resultado gerencial com os filtros e o tratamento A), e três oráculos (`oraculoPainelModelo`, `oraculoRelatoriosFiltrados`,
+  `oraculoAlertasModelo`) que rodam a cada 5 passos e no fim de cada semente e conferem: o painel × o modelo com datas e filtros
+  sorteados (Df no passado, antes do marco zero, período que começa antes dele, cada filtro com o tratamento E, A ou N; os itens 1 a
+  10, 12 a 16 e as séries G1 a G8), a fonte única (item 15 = `pasto.listar`, G5 = `peso.desempenho`; os relatórios 1, 4, 13, 14, 15, 16
+  e 17 = as telas deles com os mesmos filtros), os 17 relatórios com filtros sorteados (totais = linhas, paginação, CSV, pureza,
+  exportação × consulta, cota) e os alertas de carência, sanitário vencido e rateio desatualizado × o modelo. A viagem no tempo passou
+  a pedir cada relatório datado também com um filtro, o painel com a propriedade e com o sexo e um pasto, e o Inventário com a
+  propriedade e com a categoria (CONTRATOS, 80).
+- **O que mudou no sistema** (`src/Conciliacao.js`, `repartir_`): no rateio por dias de permanência, a parte de cada passagem do animal
+  que saiu e voltou é o acumulado arredondado até ela menos o até a anterior, na ordem das passagens (o acumulado de C dos T dias é |V|
+  × C ÷ T em centavos, meio para cima), e a parte sem passagem (o custeio não alocado) fica com o resto — antes, o maior resto entre
+  todas as partes. Cada parte muda no máximo um centavo (as duas regras dão o piso ou o teto da parte exata); o valor de cada animal no
+  rateio (o maior resto entre os animais, RN-078) não muda. Nenhuma rota nem tela muda.
+- **Por quê**: os oráculos da Fase 5 conferiam o sistema contra ele mesmo (a fonte única) e só sem filtro nos relatórios; o erro numa
+  conta comum a duas consultas passava nas duas. E, pelo maior resto entre todas as partes, o centavo da passagem encerrada dependia de
+  como os dias depois da saída se repartiam: a volta do animal no dia seguinte à venda mudava em R$ 0,01 o resultado da venda (regra de
+  tempo (b)(2)).
+- **Achados** (CONTRATOS, 80.6): (1) o sorteio dos oráculos enviesado pelo passo — o painel de hoje nunca era conferido (do teste;
+  consertado); (2) a pureza dos relatórios filtrados pulada quando havia exportação (do teste; consertado); (3) a parte da passagem
+  encerrada mudava com um fato posterior à saída (do sistema, semente 14820429, mínima de 5 comandos; consertado). O R-14 do valor em
+  reais não tem caminho hoje (o RATEIO recusa deixar uma cabeça da compra ou da venda fora do lançamento principal): o oráculo fica
+  como guarda.
+- **Testes novos**: `tests/fase5.fuzz.regressoes.test.js` (6 testes): na base final de uma semente, os oráculos novos limpos em todos
+  os sorteios e falhando com cada um de quatro erros de conta comum enxertados no servidor do teste (a categoria do filtro avaliada
+  hoje, o tratamento A no fim do período, a mortalidade sem o sexo, a carência sem um animal), e a sequência mínima da semente
+  14820429; `tests/fase5.fuzz.passagem.test.js` (2 testes, escritos antes do conserto e falhando sem ele): a volta no dia seguinte à
+  venda, a volta corrigida e estornada, com as contas à mão. Expectativa existente mudada de propósito, só uma:
+  `tests/revisao4.fase4.rateio.test.js` (o achado 3 da rodada 4: o centavo da sobra passa da parte sem passagem para a volta — R$
+  133,91 e R$ 44,63 sem alocar, eram R$ 133,90 e R$ 44,64).
+- Levas do teste aleatório (100 passos por semente; CONTRATOS, 80.9): 500 sementes na leva 1 (14810000 a 14810499, 0 falhas), 256 na
+  leva 2 (1 falha: a 14820429, achado 3) e 150 sementes novas na leva 3, no código final (14840000 a 14840149): **0 falhas**.
+  Executado nesta etapa, com o código final: `npm test` **1.300 testes, 1.300 aprovados, 0 falhas** (1.037,2 s; eram 1.292). `npm
+  run ui:check`: estática verde (página inicial montada com 394 KB de 450 KB; Financeiro, o maior sob demanda, 89 KB de 150 KB) e
+  **310 testes de navegador, 310 aprovados, 0 falhas** (703,2 s).
+
+## 09/12/2026 — Fuzz das Fases 1 a 5, passada 2: os relatórios com filtros × o modelo, o G5 pelo modelo e a pesagem do dia da saída
+
+- **O que mudou nos testes**: o teste aleatório (`tests/apoio-fuzz.js`) ganhou o modelo das linhas cruas dos relatórios 2 (Pastos), 3
+  (Movimentações: o saldo pelo replay), 5 (Nascimentos), 6 e 7 (Compras e Vendas), 8 (Pesagens), 9 (Desempenho) e 11 (Sanitário) com
+  os filtros sorteados — antes, com filtro, eles só eram conferidos na forma —, o modelo do G5 (a média das pesagens individuais de
+  cada mês com o sexo, o pasto, a propriedade e a categoria do dia da pesagem, também com a propriedade, que `peso.desempenho` não
+  aceita) e a fonte única do caixa do item 14 (= o realizado de `financeiro.fluxoCaixa` no mesmo período e com a mesma propriedade).
+  A montagem do teste ganhou, em metade das sementes novas (a partir de 14850000), a segunda propriedade com um pasto e três animais:
+  antes, todas as bases finais tinham uma propriedade só, e o filtro de propriedade de todos os oráculos dava a fazenda inteira. As
+  sementes fixas do `npm test` e as bases das regressões não mudam (CONTRATOS, 81).
+- **O que mudou no sistema** (`src/WeightService.js`): no G5, na evolução de peso e na lista das pesagens de `peso.desempenho`, o pasto e
+  a propriedade de uma pesagem com o filtro de pasto ou de propriedade são os do dia da pesagem **antes da saída** do animal (o de
+  origem, 07, seção 9), como no relatório 8 — antes, o do fim do dia, e a pesagem do animal pesado e vendido no mesmo dia sumia da
+  média do pasto de onde ele saiu. Nenhuma rota nova; o G5 e a tela das pesagens com o filtro de pasto mudam só nesse caso.
+- **Por quê**: o erro de um filtro na fonte de um relatório (o filtro ignorado, ou avaliado hoje em vez de na data do fato) passava na
+  forma e na fonte única, porque nenhuma outra tela repete essas fontes com os mesmos filtros; e o G5 era conferido só contra a tela das
+  pesagens, que usa a mesma conta. O modelo do G5 achou a pesagem do dia da venda contada num lugar no painel e em outro no relatório 8.
+- **Achados** (CONTRATOS, 81.5): (1) a pesagem do dia da saída fora do pasto de origem no G5 e na tela das pesagens (do sistema;
+  consertado).«ACHADOS_CHANGELOG»
+- **Testes novos**: `tests/fase5.fuzz.g5.test.js` (2 testes, escritos antes do conserto; o primeiro falhava com [300, 2] no G5 do
+  Pasto A, contra [313,3, 3]); `tests/fase5.fuzz.regressoes.test.js` (8 testes novos, 14 ao todo: as mutações das fontes dos
+  relatórios 3, 5, 6, 8 e 9 pegas pelos modelos novos, a cobertura dos modelos na base final, o achado 1 e, numa base com a segunda
+  propriedade, os oráculos limpos e as vendas, os pastos e o caixa sem o filtro de propriedade pegos).«TESTES_CHANGELOG» Nenhuma
+  expectativa existente mudou.
+- «NUMEROS_CHANGELOG»

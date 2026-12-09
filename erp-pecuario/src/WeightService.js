@@ -536,9 +536,16 @@ var WeightService = (function () {
   function pesagensNoFiltro_(L, a, lista, f) {
     return porDia_(lista.filter(function (x) { return x.individual; })).filter(function (x) {
       if (!vazio_(f.pasture_id) || !vazio_(f.property_id)) {
-        var sit = Timeline.situacaoEm(L.f.linhas(a.animal_id), x.data, L.marcoZero);
-        if (!vazio_(f.pasture_id) && sit.pasture_id !== f.pasture_id) return false;
-        if (!vazio_(f.property_id) && InventoryService.propriedadeDe(L, sit.pasture_id, sit.entrada ? sit.entrada.event_id : null) !== f.property_id) return false;
+        // O lugar do dia da pesagem (07, seção 9: no fluxo, o da data do evento; na saída, o de origem): o pasto antes das saídas do
+        // dia — a pesagem feita no pasto A no dia da venda é do pasto A —, a regra do relatório 8 (ReportSources.pesagens) e do
+        // histórico sanitário; a propriedade é a desse pasto (sem pasto, a da última entrada). CONTRATOS, seção 81.5, achado 1.
+        var ls = L.f.linhas(a.animal_id);
+        var pasto = Timeline.pastoAntesDaSaida(ls, x.data, L.marcoZero).pasture_id;
+        if (!vazio_(f.pasture_id) && pasto !== f.pasture_id) return false;
+        if (!vazio_(f.property_id)) {
+          var ent = Timeline.situacaoEm(ls, x.data, L.marcoZero).entrada;
+          if (InventoryService.propriedadeDe(L, pasto, ent ? ent.event_id : null) !== f.property_id) return false;
+        }
       }
       if (!vazio_(f.category_id)) {
         var cx = AnimalService.categoriaEm(L, a, x.data);
@@ -696,7 +703,9 @@ var WeightService = (function () {
           por_categoria: Utils.ordenarPor(listaCats, function (x) { var c = x.category_id ? L.categoriaPorId[x.category_id] : null; return c && typeof c.prioridade === 'number' ? c.prioridade : 9999; }),
           pesagens: pesagensDoPeriodo_(tx, L, per, params, function (a, data) {
             if (!casa(a)) return false;
-            if (!vazio_(d.pasture_id)) { var sit = Timeline.situacaoEm(L.f.linhas(a.animal_id), data, L.marcoZero); if (sit.pasture_id !== d.pasture_id) return false; }
+            // O pasto do dia da pesagem é o de antes da saída do dia (07, seção 9), a mesma regra do G5,
+            // da evolução e do relatório 8 (CONTRATOS, seção 81.5, achado 1).
+            if (!vazio_(d.pasture_id) && Timeline.pastoAntesDaSaida(L.f.linhas(a.animal_id), data, L.marcoZero).pasture_id !== d.pasture_id) return false;
             if (!vazio_(d.category_id)) { var c = AnimalService.categoriaEm(L, a, data); if (!c || c.category_id !== d.category_id) return false; }
             return true;
           }),

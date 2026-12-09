@@ -156,8 +156,30 @@ function montar(opcoes) {
   const hoje = gas.clock.now;
   gas.clock.now = Date.parse(D0 + 'T14:00:00Z');
   try { sis.campanha = ok('protocolo.salvar', { campos: { nome: 'Vermífugo F de campanha', tipo_procedimento: 'VERMIFUGO', product_id: sis.produtos.vermifugo, sexo_aplicavel: 'AMBOS', recorrencia_tipo: 'CAMPANHA_MESES', meses_campanha: [5, 8] } }).protocol_id; } finally { gas.clock.now = hoje; }
+  // Fuzz das Fases 1 a 5, passada 2 (CONTRATOS, seção 81.4): a segunda propriedade, com um pasto, criada por último (os
+  // identificadores do resto da montagem não mudam). O gerador leva animais a ela pelas compras e transferências (o pasto de destino
+  // sorteado entre os ativos) e põe a propriedade dela em parte dos eventos.
+  if (o.duasPropriedades) {
+    sis.prop2 = ok('propriedade.salvar', { campos: { nome: 'Fazenda do Retiro', area_total_ha: 120 } }).property_id;
+    sis.pastoR = ok('pasto.salvar', { campos: { property_id: sis.prop2, nome: 'Pasto R', area_hectares: 8, posse: 'PROPRIO' } }).pasture_id;
+    sis.nomePasto[sis.pastoR] = 'Pasto R';
+    // O rebanho da segunda propriedade (a entrada inicial no marco zero, com a propriedade dela): sem ele, as transferências e as
+    // compras sorteadas quase nunca chegavam ao Pasto R em 100 passos.
+    if (!o.vazio) {
+      const R = sis.pastoR;
+      const ent = (brinco, sexo, nasc, extra) => Object.assign({ brinco, sexo, origem: 'DESCONHECIDA', data_nascimento: nasc, data_nascimento_confianca: 'ESTIMADA', pasto_destino_id: R }, sexo === 'M' ? { castrado: true, reprodutor: false } : {}, extra || {});
+      ok('evento.registrar', {
+        tipo: 'ENTRADA_INICIAL', campos: { event_date: D0, property_id: sis.prop2 }, animais: [
+          ent('21', 'F', '2020-09-01', { partos_previos: 1, peso: 410, metodo_pesagem: 'BALANCA' }),
+          ent('22', 'M', '2023-08-15'),
+          ent('23', 'F', '2024-10-01'),
+        ],
+      });
+    }
+  }
   // Nomes estáveis do que a montagem cria, para a sequência gravada ficar legível e repetível.
   const nomear0 = (id, nome) => { sis.sim.set(id, nome); sis.uuid.set(nome, id); };
+  if (o.duasPropriedades) { nomear0(sis.prop2, '@r:retiro'); nomear0(sis.pastoR, '@p:R'); }
   Object.keys(sis.pastos).forEach((k) => nomear0(sis.pastos[k], '@p:' + k));
   Object.keys(sis.parceiros).forEach((k) => nomear0(sis.parceiros[k], '@f:' + k));
   nomear0(sis.externo, '@x');
@@ -7555,8 +7577,15 @@ function memorizar(sis, k, cmd, r, A, S) {
 // ------------------------------------------------------------------ sequências, repetição e encolhimento ----
 function opcoesDaSemente(semente) {
   const rnd = aleatorio(semente ^ 0x5bd1e995);
-  return { ordem: rnd() < 0.5 ? 'alpha' : 'reverse', reuso: rnd() < 0.5, vazio: rnd() < 0.12 };
+  const o = { ordem: rnd() < 0.5 ? 'alpha' : 'reverse', reuso: rnd() < 0.5, vazio: rnd() < 0.12 };
+  // Fuzz das Fases 1 a 5, passada 2 (CONTRATOS, seção 81.4): a segunda propriedade na montagem, sorteada num gerador à parte para
+  // metade das sementes a partir de SEMENTE_DUAS_PROPRIEDADES. Sem ela, a propriedade nova do gerador era rara e quase nunca
+  // ganhava pasto e animais: o filtro de propriedade dos oráculos da Fase 5 caía sempre na fazenda inteira. As sementes anteriores
+  // (as fixas do npm test e as bases das regressões) não mudam.
+  if (semente >= SEMENTE_DUAS_PROPRIEDADES && aleatorio((semente ^ 0x9e3779b9) >>> 0)() < 0.5) o.duasPropriedades = true;
+  return o;
 }
+const SEMENTE_DUAS_PROPRIEDADES = 14850000;
 /**
  * Roda uma semente: gera e executa `passos` comandos. {semente, opcoes, comandos (simbólicos), falha, k, stats}. `fora` (opcional):
  * recebe o sistema (`fora.sis`), para os testes que conferem os oráculos sobre a base final (tests/fase5.fuzz.regressoes.test.js).
@@ -9742,8 +9771,8 @@ function trechosGravados(S, r, id, base) {
  * O custo por passagem em D do animal que saiu e voltou, pelas linhas cruas (revisão da Fase 4, rodada 2, achados 1 e 2; rodada 3,
  * achado 2; 07, 3.3): cada alocação vai para a passagem aberta ou fechada pelo registro de negócio do lançamento; a do rateio por dias
  * se reparte entre as passagens pelos dias de cada uma — os trechos gravados no rateio (o fato congelado: o dia do rateio), cada dia
- * na passagem que o tem em D (o dia fora de toda passagem, sem passagem; rodada 6, achado 2) —, pelo maior resto (no empate, mais dias
- * e a passagem mais antiga); o rateio antigo, sem os trechos, pelos dias contados como em D (no escopo CATEGORIA, os de presença no
+ * na passagem que o tem em D (o dia fora de toda passagem, sem passagem; rodada 6, achado 2) —, pelo acumulado na ordem das passagens
+ * e a parte sem passagem com o resto (fuzz das Fases 1 a 5, passada 1: `repartirComSemModelo`); o rateio antigo, sem os trechos, pelos dias contados como em D (no escopo CATEGORIA, os de presença no
  * rebanho: rodada 6, achado 1); as outras, para a última passagem começada até a data de referência do rateio (sem ela, a primeira).
  * Map(animal_id → [{entrada, custeio, receitas, despesas_venda, classes}]) só de quem tem duas passagens ou mais até D.
  */
@@ -9827,17 +9856,35 @@ function partesLegadoModelo(S, r, a, ps, D) {
   if (sem) contar('rateio legado: dias fora de toda passagem no não alocado (modelo)');
   return { cand, dias, sem };
 }
-/** O valor `v` repartido pelos dias de cada passagem e a parte sem passagem (o último balde), pelo maior resto (Conciliacao.repartir_). */
+/**
+ * O valor `v` repartido pelos dias de cada passagem e a parte sem passagem (fuzz das Fases 1 a 5, passada 1; a regra de
+ * Conciliacao.repartir_, reescrita em BigInt): a k-ésima passagem fica com round(|v| × Ck ÷ T) − round(|v| × Ck−1 ÷ T), meio para
+ * cima — Ck os dias das passagens até ela, T todos os dias com os sem passagem —, e a parte sem passagem com o que sobra de `v`.
+ * Assim a parte de uma passagem não depende dos dias das seguintes nem dos sem passagem (a passagem encerrada não muda com um fato
+ * posterior à saída dela). Com dias num balde só, ele leva `v`.
+ */
 function repartirComSemModelo(dias, sem, v) {
-  const ds = dias.concat(sem > 0 ? [sem] : []);
-  const total = ds.reduce((t, x) => t + x, 0);
-  const com = ds.filter((x) => x > 0).length;
-  if (!total) return { partes: dias.map(() => 0), sem: 0 };
-  if (com === 1) { const so = ds.findIndex((x) => x > 0); return { partes: dias.map((_, k) => (k === so ? v : 0)), sem: so === dias.length ? v : 0 }; }
-  const partes = ds.map((d, k) => ({ k, d, q: Math.floor((v * d) / total), resto: (v * d) % total }));
-  let sobra = v - partes.reduce((t, x) => t + x.q, 0);
-  partes.filter((x) => x.d > 0).sort((x, y) => y.resto - x.resto || y.d - x.d || x.k - y.k).forEach((x) => { if (sobra > 0) { x.q += 1; sobra -= 1; } });
-  return { partes: dias.map((_, k) => partes[k].q), sem: sem > 0 ? partes[dias.length].q : 0 };
+  const s = sem > 0 ? sem : 0;
+  const T = dias.reduce((t, x) => t + (x > 0 ? x : 0), 0) + s;
+  if (!T) return { partes: dias.map(() => 0), sem: 0 };
+  const com = dias.filter((x) => x > 0).length + (s > 0 ? 1 : 0);
+  if (com === 1) { const so = dias.findIndex((x) => x > 0); return { partes: dias.map((_, k) => (k === so ? v : 0)), sem: so < 0 ? v : 0 }; }
+  const M = BigInt(Math.abs(v));
+  const TT = BigInt(T);
+  const ate = (c) => (2n * M * BigInt(c) + TT) / (2n * TT);
+  let C = 0;
+  let antes = 0n;
+  const sinal = v < 0 ? -1 : 1;
+  const partes = dias.map((d) => {
+    if (!(d > 0)) return 0;
+    C += d;
+    const agora = ate(C);
+    const q = Number(agora - antes);
+    antes = agora;
+    return q ? sinal * q : 0;
+  });
+  const resto = Number(M - antes);
+  return { partes, sem: s > 0 && resto ? sinal * resto : 0 };
 }
 /**
  * O que de uma alocação não está em animal nenhum em D, pelo modelo (a regra única de Conciliacao.partesDaAlocacao e alocadasEm; revisão
@@ -9907,18 +9954,6 @@ function custoPorPassagemModelo(S, D) {
       const ref0 = r.data_base || r.periodo_fim || f.data_competencia;
       const naRef = () => { let x = null; ps.forEach((p) => { if (p.entrada.data <= ref0) x = p; }); return x || ps[0]; };
       const doDia = (lista, dia) => { for (let k2 = lista.length - 1; k2 >= 0; k2--) { const p = lista[k2]; if (p.entrada.data <= dia && (!(p.saida && p.saida.data <= D) || dia < p.saida.data)) return k2; } return -1; };
-      const repartir = (lista, dias) => {
-        const total = dias.reduce((t, x) => t + x, 0);
-        const com = dias.filter((x) => x > 0).length;
-        if (!total) return false;
-        if (com === 1) { somar(lista[dias.findIndex((x) => x > 0)], v); return true; }
-        const partes = lista.map((p, k2) => ({ p, k2, d: dias[k2], q: Math.floor((v * dias[k2]) / total), resto: (v * dias[k2]) % total }));
-        let sobra = v - partes.reduce((t, x) => t + x.q, 0);
-        partes.filter((x) => x.d > 0).sort((x, y) => y.resto - x.resto || y.d - x.d || x.k2 - y.k2).forEach((x) => { if (sobra > 0) { x.q += 1; sobra -= 1; } });
-        partes.filter((x) => x.d > 0).forEach((x) => somar(x.p, x.q));
-        contar('custos em D: rateio por dias repartido entre passagens (modelo)');
-        return true;
-      };
       const gravados = porDiasModelo(S, r) && r.periodo_inicio && r.periodo_fim ? trechosGravados(S, r, a.animal_id, a.base_valor) : null;
       if (gravados) {
         // Revisão da Fase 4, rodada 6 (achado 2): cada dia de cada trecho na passagem que o tem em D; o dia fora de toda passagem em D
@@ -11392,6 +11427,70 @@ function propriedadeModelo(S, pasto, eventId) {
   const e = eventId ? S.ev.get(eventId) : null;
   return e && !vazioF5(e.property_id) ? e.property_id : null;
 }
+/**
+ * Fuzz das Fases 1 a 5, passada 2 (CONTRATOS, seção 81): o lugar do animal num dia pelo replay — o pasto antes da saída do dia
+ * (`presenca.pastoDia`; com `fimDoDia`, o do fim do dia quando ele está no rebanho no fim dele) e a propriedade dele (a do pasto;
+ * sem pasto, a do evento da última entrada até o dia).
+ */
+function lugarNoDiaModelo(S, id, d, fimDoDia) {
+  const p = presenca(S, id, d);
+  const pasto = (fimDoDia && p.fim ? p.pasto : p.pastoDia) || null;
+  const entrada = S.linhasDe(id).filter((l) => l.efeito === 1 && l.data <= d).pop();
+  return { pasto, prop: propriedadeModelo(S, pasto, entrada ? entrada.ev : null) };
+}
+/** As negociações (COMPRAS ou VENDAS) dos eventos que valem em [ini, fim], com a propriedade e o parceiro do evento. */
+function negociacoesModelo(S, tabela, per, f) {
+  return (S.t[tabela] || []).filter((row) => {
+    const e = S.ev.get(row.event_id);
+    if (!e || !S.vig.get(row.event_id) || e.event_date < per.ini || e.event_date > per.fim) return false;
+    if (!vazioF5(f.property_id) && e.property_id !== f.property_id) return false;
+    return vazioF5(f.partner_id) || e.partner_id === f.partner_id;
+  });
+}
+/**
+ * O G5 pelo modelo (passada 2): a média das pesagens individuais de cada mês de [ini, fim] (balança; fita só com `gmd_aceita_fita`; a
+ * última de cada animal em cada dia), dos animais que valem com o sexo do cadastro, e o pasto, a propriedade e a categoria do dia da
+ * pesagem (07, seção 9: no fluxo, o lugar da data do evento — na saída, o de origem: o pasto antes da saída do dia); o mês com n
+ * abaixo de `indicador_n_minimo` fica sem valor (DADOS_INSUFICIENTES). → {aaaa-mm: [valor, motivo, n]}.
+ */
+function evolucaoPesoModelo(sis, S, ini, fim, f) {
+  const nMin = paramNum(S, 'indicador_n_minimo', 5);
+  const porAnimal = new Map();
+  pesagensIndividuaisTodas(S).forEach((p) => {
+    if (p.data_pesagem < ini || p.data_pesagem > fim) return;
+    (porAnimal.get(p.animal_id) || porAnimal.set(p.animal_id, []).get(p.animal_id)).push(p);
+  });
+  const mensal = new Map();
+  porAnimal.forEach((ps, id) => {
+    const a = animalQueVale(S, id);
+    if (!a || a.situacao_cadastral === 'EXTERNO' || (!vazioF5(f.sexo) && a.sexo !== f.sexo)) return;
+    const serie = ps.map((p) => { const e = S.ev.get(p.event_id); return { p, data: p.data_pesagem, raiz: e ? S.raiz(e) : 0, seq: e ? e.event_seq : 0 }; })
+      .sort((x, y) => cmp(x.data, y.data) || x.raiz - y.raiz || x.seq - y.seq || cmp(x.p.weight_id, y.p.weight_id));
+    const dias = [];
+    serie.forEach((x) => { if (dias.length && dias[dias.length - 1].data === x.data) dias[dias.length - 1] = x; else dias.push(x); });
+    dias.forEach((x) => {
+      if (!vazioF5(f.pasture_id) || !vazioF5(f.property_id)) {
+        const lg = lugarNoDiaModelo(S, id, x.data, false);
+        if ((!vazioF5(f.pasture_id) && lg.pasto !== f.pasture_id) || (!vazioF5(f.property_id) && lg.prop !== f.property_id)) return;
+      }
+      if (!vazioF5(f.category_id)) { const c = categoriaModelo(S, id, x.data); if (!c || c.category_id !== f.category_id) return; }
+      const m = x.data.slice(0, 7);
+      const g = mensal.get(m) || mensal.set(m, { soma: 0, n: 0 }).get(m);
+      g.soma += x.p.peso_kg;
+      g.n++;
+    });
+  });
+  const out = {};
+  mesesEntre(ini, fim).forEach((m) => { const g = mensal.get(m) || { soma: 0, n: 0 }; const v = g.n >= nMin ? R.arred(g.soma / g.n, 1) : null; out[m] = [v, v === null ? 'DADOS_INSUFICIENTES' : null, g.n]; });
+  return out;
+}
+/** As pesagens individuais vigentes de todos os animais (balança; fita só com `gmd_aceita_fita`), uma vez por estado. */
+function pesagensIndividuaisTodas(S) {
+  if (S._indiv) return S._indiv;
+  const fita = S.config.get('gmd_aceita_fita') === 'S' || S.config.get('gmd_aceita_fita') === true;
+  S._indiv = (S.t.PESAGENS || []).filter((p) => S.vig.get(p.event_id) && typeof p.peso_kg === 'number' && /^\d{4}-\d{2}-\d{2}$/.test(p.data_pesagem || '') && (p.metodo === 'BALANCA' || (fita && p.metodo === 'FITA')));
+  return S._indiv;
+}
 /** Os animais no rebanho ao fim do dia D pelo replay, na ordem do código: [{id, a, pasto, prop}]. */
 function presentesModelo(S, D) {
   const I = indiceF5(S);
@@ -11755,6 +11854,11 @@ function oraculoPainelModelo(sis, S, k) {
       if (!pd.ok) ruim('RECUSA', rot + ': peso.desempenho recusado: ' + pd.error.code + ' ' + pd.error.message);
       else conf('UMA_FONTE_G5', 'G5 = a evolução do peso de peso.desempenho', sr.peso.pontos.filter((x) => x.motivo !== 'ANTERIOR_AO_MARCO_ZERO').map((x) => [x.mes, x.valor, x.motivo, x.n]), pd.data.evolucao.map((x) => [x.mes, x.valor, x.motivo, x.n]));
     }
+    // Passada 2 (CONTRATOS, seção 81): o G5 contra o modelo das linhas cruas (as pesagens individuais do mês com o sexo, o pasto, a
+    // propriedade e a categoria do dia), também com a propriedade, que peso.desempenho não aceita.
+    const g5 = evolucaoPesoModelo(sis, S, ini, Df, f);
+    conf('G5_MODELO', 'G5 (média das pesagens individuais de cada mês)', sr.peso.pontos.filter((x) => x.motivo !== 'ANTERIOR_AO_MARCO_ZERO').map((x) => [x.mes, x.valor, x.motivo, x.n]),
+      Object.keys(g5).sort().map((m) => [m].concat(g5[m])));
     // A fonte única do item 15 (sem filtro de sexo nem de categoria): os cartões da lista de pastos na mesma data.
     if (vazioF5(f.sexo) && vazioF5(f.category_id)) {
       const pl = sis.api('pasto.listar', { data: Df, incluir_inativos: true });
@@ -11808,6 +11912,17 @@ function oraculoPainelModelo(sis, S, k) {
     const cx = it.resultado.caixa_liquido;
     conf('ITEM14', 'item 14 (resultado, linhas, parcial e caixa)', [it.resultado.valor, [lin.receita_venda, lin.outras_receitas, lin.despesas_venda, lin.custo_aquisicao, lin.custeio, lin.juros, lin.descontos], it.resultado.parcial_cabecas, [cx.valor, cx.motivo, cx.entradas, cx.saidas], it.resultado.nao_atribuida],
       [T.resultado, [T.receita_venda, T.outras_receitas, T.despesas_venda, T.custo_aquisicao, T.custeio, T.juros, T.descontos], rc.sem_custo, rc.caixa ? [rc.caixa.liquido, null, rc.caixa.entradas, rc.caixa.saidas] : [null, 'FILTRO_NAO_APLICAVEL', null, null], N ? { valor: N.resultado, motivo: null } : null]);
+    // Passada 2 (CONTRATOS, seção 81): o caixa do item 14 (sem o tratamento A) = o realizado do fluxo de caixa no mesmo período e
+    // com a mesma propriedade (a tela do Financeiro e o relatório 16): a fonte única do caixa.
+    if (!at) {
+      const fc = sis.api('financeiro.fluxoCaixa', Object.assign({ data: Df, de: ini, ate: Df, agrupar: 'MES' }, vazioF5(f.property_id) ? {} : { property_id: f.property_id }));
+      if (!fc.ok) ruim('RECUSA', rot + ': financeiro.fluxoCaixa recusado: ' + fc.error.code + ' ' + fc.error.message);
+      else {
+        const ent = fc.data.periodos.reduce((t, p) => t + p.realizado.entradas, 0);
+        const sai = fc.data.periodos.reduce((t, p) => t + p.realizado.saidas, 0);
+        conf('UMA_FONTE_CAIXA', 'item 14 (caixa) = o realizado de financeiro.fluxoCaixa', [cx.entradas, cx.saidas, cx.valor], [ent, sai, ent - sai]);
+      }
+    }
     if (rc.sem_custo) contar('painel × modelo: parcial de quem saiu sem custo');
     if (at && N && (N.receita_venda || N.custeio)) contar('painel × modelo: não atribuído do tratamento A');
     const col = new Map(rc.cols.map((c, i) => [c.mes, i]));
@@ -11848,6 +11963,26 @@ function filtrosDoRelatorioF5(sis, S, def, sorteio, k) {
   if (codigos.indexOf('E') >= 0 && (S.t.ESTACOES_MONTA || []).length && sorteio(3) === 0) f.estacao_id = S.t.ESTACOES_MONTA[sorteio(S.t.ESTACOES_MONTA.length)].estacao_id;
   if (codigos.indexOf('G') >= 0 && sorteio(2) === 0) f.agrupar = sorteio(2) ? 'PASTO' : 'CATEGORIA';
   return f;
+}
+/**
+ * Os relatórios 6 e 7 (Compras e Vendas) × o modelo (passada 2): as negociações que valem no período com a propriedade e o parceiro
+ * do evento (as linhas, o número delas, as cabeças e o custo total da compra), e as cabeças de cada negociação = os animais que
+ * entraram (ou saíram) pelo evento nas linhas cruas.
+ */
+function negociacaoModelo_(S, tabela, total, tipo, efeito, f, primeira, linhas, ruim) {
+  const per = periodoDe_(S, primeira);
+  const rows = negociacoesModelo(S, tabela, per, f);
+  const t = totaisDe_(primeira);
+  const soma = (c) => rows.reduce((s, r) => s + (typeof r[c] === 'number' ? r[c] : 0), 0);
+  const a = [t[total], t.cabecas, tabela === 'COMPRAS' ? t.custo_total : null, linhas.map((l) => l.chave).sort()];
+  const b = [rows.length, soma('qtd_animais'), tabela === 'COMPRAS' ? soma('valor_total') : null, rows.map((r) => r.event_id).sort()];
+  const filtro = { property_id: f.property_id || null, partner_id: f.partner_id || null };
+  if (JSON.stringify(a) !== JSON.stringify(b)) { ruim(tabela + '_MODELO', 'com ' + JSON.stringify(filtro) + ': ' + JSON.stringify(a).slice(0, 300) + ' × o modelo ' + JSON.stringify(b).slice(0, 300)); return; }
+  for (const l of linhas) {
+    const n = S.linhas.filter((x) => x.ev === l.chave && x.tipo === tipo && x.efeito === efeito).length;
+    if (n !== l.valores.cabecas) { ruim(tabela + '_MODELO', 'a negociação de ' + l.valores.data + ' com ' + l.valores.cabecas + ' cabeça(s) e ' + n + ' animal(is) pelo evento nas linhas cruas'); return; }
+  }
+  contar('relatórios × modelo: ' + total + (filtro.property_id || filtro.partner_id ? ' (com filtro)' : ''));
 }
 const filtrosDoRecorte = (f) => { const o = {}; ['property_id', 'pasture_id', 'sexo', 'category_id'].forEach((c) => { if (!vazioF5(f[c])) o[c] = f[c]; }); return o; };
 /**
@@ -11936,6 +12071,118 @@ const FONTE_UNICA_FILTRADA = {
     const tb = [t.data.estimado.valor, t.data.cobertura.pct, t.data.custo.valor, t.data.negociado.valor];
     if (JSON.stringify(ta) !== JSON.stringify(tb)) ruim('UMA_FONTE_PATRIMONIO', 'com ' + JSON.stringify(f) + ', os totais ' + JSON.stringify(ta) + ' × a tela ' + JSON.stringify(tb));
     else contar('relatórios com filtros: patrimônio × financeiro.patrimonio' + (porPasto ? ' (por pasto)' : ''));
+  },
+  // Fuzz das Fases 1 a 5, passada 2 (CONTRATOS, seção 81): os relatórios 2, 3, 5 a 9 e 11 com os filtros sorteados × o modelo das
+  // linhas cruas (o replay, a categoria em D, o peso vigente, as negociações e os registros sanitários que valem).
+  pastos(sis, S, f, primeira, linhas, ruim) {
+    const D = f.data;
+    const pr = vazioF5(f.property_id) ? null : f.property_id;
+    const itens = presentesModelo(S, D).filter((x) => pr === null || x.prop === pr);
+    const grupos = new Map();
+    itens.forEach((x) => { const k = x.pasto ? x.pasto : 'SEM_PASTO:' + (x.prop || ''); (grupos.get(k) || grupos.set(k, []).get(k)).push(x); });
+    const b = Array.from(grupos.entries()).map(([k, xs]) => { const c = comporModelo(sis, S, xs, D); return [k, c.cabecas, c.machos, c.femeas, c.peso_vivo_total.valor, c.ua.valor]; }).sort((x, y) => cmp(x[0], y[0]));
+    const a = linhas.filter((l) => l.valores.cabecas > 0).map((l) => [l.chave, l.valores.cabecas, l.valores.machos, l.valores.femeas, l.valores.peso_kg, l.valores.ua]).sort((x, y) => cmp(x[0], y[0]));
+    const vazios = linhas.filter((l) => !l.valores.cabecas && (l.valores.machos || l.valores.femeas || l.valores.peso_kg !== 0));
+    if (JSON.stringify(a) !== JSON.stringify(b)) { const i = a.findIndex((x, j) => JSON.stringify(x) !== JSON.stringify(b[j])); ruim('PASTOS_MODELO', 'com ' + JSON.stringify(filtrosDoRecorte(f)) + ': ' + a.length + ' linha(s) com cabeças × ' + b.length + ' grupo(s) no replay; a primeira diferente ' + JSON.stringify(a[i] || null) + ' × o modelo ' + JSON.stringify(b[i] || null)); return; }
+    if (vazios.length) { ruim('PASTOS_MODELO', 'o pasto sem cabeças com número: ' + JSON.stringify(vazios[0].valores)); return; }
+    if (totaisDe_(primeira).cabecas !== itens.length) { ruim('PASTOS_MODELO', 'as cabeças do relatório ' + totaisDe_(primeira).cabecas + ' × o replay ' + itens.length); return; }
+    contar('relatórios × modelo: inventário por pasto' + (pr ? ' (propriedade)' : ''));
+  },
+  movimentacoes(sis, S, f, primeira, linhas, ruim) {
+    const per = periodoDe_(S, primeira);
+    const casa = (x) => (vazioF5(f.pasture_id) || x.pasto === f.pasture_id) && (vazioF5(f.property_id) || x.prop === f.property_id) && (vazioF5(f.animal_id) || x.id === f.animal_id);
+    const n = (D) => (D < S.marco ? 0 : presentesModelo(S, D).filter(casa).length);
+    const vespera = somaDias(per.ini, -1);
+    const esperado = n(per.fim) - n(vespera);
+    const t = totaisDe_(primeira);
+    if (t.saldo !== esperado) ruim('MOVIMENTACOES_MODELO', 'com ' + JSON.stringify(filtrosDoRecorte(f)) + (f.animal_id ? ' e o animal' : '') + ': o saldo ' + t.saldo + ' × o replay ' + n(per.fim) + ' em ' + per.fim + ' − ' + n(vespera) + ' em ' + vespera);
+    else contar('relatórios × modelo: saldo das movimentações' + (Object.keys(filtrosDoRecorte(f)).length || f.animal_id ? ' (com filtro)' : ''));
+  },
+  nascimentos(sis, S, f, primeira, linhas, ruim) {
+    const per = periodoDe_(S, primeira);
+    const fr = filtrosDoRecorte(f);
+    const vivos = fluxosModelo(S, per.ini, per.fim, fr).filter((x) => x.tipo === 'nascimentos').map((x) => x.id).sort();
+    const doRel = linhas.filter((l) => l.valores.nasceu === 'Vivo').map((l) => l.chave).sort();
+    const t = totaisDe_(primeira);
+    if (t.nascidos_vivos !== vivos.length || JSON.stringify(doRel) !== JSON.stringify(vivos)) { ruim('NASCIMENTOS_MODELO', 'com ' + JSON.stringify(fr) + ': ' + t.nascidos_vivos + ' nascido(s) vivo(s) × ' + vivos.length + ' cria(s) no modelo'); return; }
+    if (!Object.keys(fr).length) {
+      let nat = 0;
+      (S.t.REPRODUCAO || []).forEach((r) => {
+        const e = S.ev.get(r.event_id);
+        if (r.tipo_evento !== 'PARTO' || !e || !S.vig.get(r.event_id) || e.pre_marco_zero === true || e.event_date < per.ini || e.event_date > per.fim) return;
+        if (typeof r.qtd_natimortos === 'number') nat += r.qtd_natimortos;
+      });
+      if (t.natimortos !== nat) { ruim('NASCIMENTOS_MODELO', 'os natimortos ' + t.natimortos + ' × os partos do modelo ' + nat); return; }
+    }
+    contar('relatórios × modelo: nascimentos' + (Object.keys(fr).length ? ' (com filtro)' : ''));
+  },
+  compras(sis, S, f, primeira, linhas, ruim) {
+    negociacaoModelo_(S, 'COMPRAS', 'compras', 'COMPRA', 1, f, primeira, linhas, ruim);
+  },
+  vendas(sis, S, f, primeira, linhas, ruim) {
+    negociacaoModelo_(S, 'VENDAS', 'vendas', 'VENDA', -1, f, primeira, linhas, ruim);
+  },
+  pesagens(sis, S, f, primeira, linhas, ruim) {
+    const per = periodoDe_(S, primeira);
+    const ids = [];
+    (S.t.PESAGENS || []).forEach((p) => {
+      if ((!vazioF5(p.event_id) && !S.vig.get(p.event_id)) || typeof p.peso_kg !== 'number' || !/^\d{4}-\d{2}-\d{2}$/.test(p.data_pesagem || '')) return;
+      if (p.data_pesagem < per.ini || p.data_pesagem > per.fim) return;
+      const a = animalQueVale(S, p.animal_id);
+      if (!a || (!vazioF5(f.animal_id) && p.animal_id !== f.animal_id) || (!vazioF5(f.sexo) && a.sexo !== f.sexo)) return;
+      if (!vazioF5(f.pasture_id) || !vazioF5(f.property_id)) {
+        const lg = lugarNoDiaModelo(S, p.animal_id, p.data_pesagem, false);
+        if ((!vazioF5(f.pasture_id) && lg.pasto !== f.pasture_id) || (!vazioF5(f.property_id) && lg.prop !== f.property_id)) return;
+      }
+      if (!vazioF5(f.category_id)) { const c = categoriaModelo(S, p.animal_id, p.data_pesagem); if (!c || c.category_id !== f.category_id) return; }
+      ids.push(p.weight_id);
+    });
+    ids.sort();
+    const doRel = linhas.map((l) => l.chave).sort();
+    if (JSON.stringify(doRel) !== JSON.stringify(ids)) ruim('PESAGENS_MODELO', 'com ' + JSON.stringify(filtrosDoRecorte(f)) + (f.animal_id ? ' e o animal' : '') + ': ' + doRel.length + ' pesagem(ns) × ' + ids.length + ' no modelo (sobram ' + JSON.stringify(doRel.filter((x) => ids.indexOf(x) < 0).slice(0, 3)) + ', faltam ' + JSON.stringify(ids.filter((x) => doRel.indexOf(x) < 0).slice(0, 3)) + ')');
+    else contar('relatórios × modelo: pesagens' + (Object.keys(filtrosDoRecorte(f)).length || f.animal_id ? ' (com filtro)' : ''));
+  },
+  desempenho(sis, S, f, primeira, linhas, ruim) {
+    const per = periodoDe_(S, primeira);
+    const fr = {};
+    ['sexo', 'pasture_id', 'property_id'].forEach((c) => { if (!vazioF5(f[c])) fr[c] = f[c]; });
+    const grupos = (D) => {
+      const m = new Map();
+      const todos = presentesModelo(S, D).filter((x) => casaModelo(S, fr, x, D));
+      todos.forEach((x) => { const c = categoriaModelo(S, x.id, D); const k = c ? c.category_id : 'SEM_CATEGORIA'; (m.get(k) || m.set(k, []).get(k)).push(x); });
+      return { m, todos };
+    };
+    const gi = grupos(per.ini);
+    const gf = grupos(per.fim);
+    const pm = (g, k, D) => (g.m.has(k) ? comporModelo(sis, S, g.m.get(k), D).peso_medio.valor : null);
+    const ks = Array.from(new Set(Array.from(gi.m.keys()).concat(Array.from(gf.m.keys())))).sort();
+    const b = ks.map((k) => [k, (gi.m.get(k) || []).length, pm(gi, k, per.ini), (gf.m.get(k) || []).length, pm(gf, k, per.fim)]);
+    const a = linhas.filter((l) => l.valores.cabecas_inicio || l.valores.cabecas_fim).map((l) => [l.chave, l.valores.cabecas_inicio, l.valores.peso_inicio, l.valores.cabecas_fim, l.valores.peso_fim]).sort((x, y) => cmp(x[0], y[0]));
+    if (JSON.stringify(a) !== JSON.stringify(b)) { const i = a.findIndex((x, j) => JSON.stringify(x) !== JSON.stringify(b[j])); ruim('DESEMPENHO_MODELO', 'com ' + JSON.stringify(fr) + ', de ' + per.ini + ' a ' + per.fim + ': a primeira categoria diferente ' + JSON.stringify(a[i] || null) + ' × o modelo ' + JSON.stringify(b[i] || null)); return; }
+    const t = totaisDe_(primeira);
+    const ta = [t.cabecas_inicio, t.peso_inicio, t.cabecas_fim, t.peso_fim];
+    const tb = [gi.todos.length, comporModelo(sis, S, gi.todos, per.ini).peso_medio.valor, gf.todos.length, comporModelo(sis, S, gf.todos, per.fim).peso_medio.valor];
+    if (JSON.stringify(ta) !== JSON.stringify(tb)) ruim('DESEMPENHO_MODELO', 'com ' + JSON.stringify(fr) + ': os totais (cabeças e peso médio no início e no fim) ' + JSON.stringify(ta) + ' × o modelo ' + JSON.stringify(tb));
+    else contar('relatórios × modelo: desempenho (cabeças e peso médio)' + (Object.keys(fr).length ? ' (com filtro)' : ''));
+  },
+  sanitario(sis, S, f, primeira, linhas, ruim) {
+    const per = periodoDe_(S, primeira);
+    const chaves = [];
+    (S.t.SANIDADE || []).forEach((r) => {
+      if ((!vazioF5(r.event_id) && !S.vig.get(r.event_id)) || vazioF5(r.data_aplicacao) || r.data_aplicacao < per.ini || r.data_aplicacao > per.fim) return;
+      const a = animalQueVale(S, r.animal_id);
+      if (!a || a.situacao_cadastral === 'EXTERNO' || (!vazioF5(f.animal_id) && r.animal_id !== f.animal_id)) return;
+      if (!vazioF5(f.pasture_id) || !vazioF5(f.property_id)) {
+        const lg = lugarNoDiaModelo(S, r.animal_id, r.data_aplicacao, true);
+        if ((!vazioF5(f.pasture_id) && lg.pasto !== f.pasture_id) || (!vazioF5(f.property_id) && lg.prop !== f.property_id)) return;
+      }
+      if (!vazioF5(f.category_id)) { const c = categoriaModelo(S, r.animal_id, r.data_aplicacao); if (!c || c.category_id !== f.category_id) return; }
+      chaves.push(r.event_id + '|' + r.animal_id);
+    });
+    chaves.sort();
+    const doRel = linhas.map((l) => l.chave).sort();
+    if (JSON.stringify(doRel) !== JSON.stringify(chaves)) ruim('SANITARIO_MODELO', 'com ' + JSON.stringify(filtrosDoRecorte(f)) + (f.animal_id ? ' e o animal' : '') + ': ' + doRel.length + ' registro(s) × ' + chaves.length + ' no modelo (sobram ' + JSON.stringify(doRel.filter((x) => chaves.indexOf(x) < 0).slice(0, 3)) + ', faltam ' + JSON.stringify(chaves.filter((x) => doRel.indexOf(x) < 0).slice(0, 3)) + ')');
+    else contar('relatórios × modelo: sanitário' + (Object.keys(filtrosDoRecorte(f)).length || f.animal_id ? ' (com filtro)' : ''));
   },
   historico(sis, S, f, primeira, linhas, ruim) {
     const id = f.animal_id;

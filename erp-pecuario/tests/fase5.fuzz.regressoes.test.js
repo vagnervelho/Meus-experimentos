@@ -9,17 +9,31 @@
  * - o tratamento A pelos atributos do animal no fim do período em vez de na data de competência (`Conciliacao.recorte`);
  * - a mortalidade sem o filtro de sexo (`InventoryService.mortalidade`: o relatório 13; o item 7 do painel não muda);
  * - a carência sem um dos animais (`HealthService.agendaEm`: o alerta e a agenda erram juntos).
+ * E a sequência mínima da semente 14820429 (achado 3 da seção 80.6: a parte da passagem encerrada no rateio por dias), fixada depois
+ * do conserto.
+ *
+ * Fuzz das Fases 1 a 5, passada 2 (CONTRATOS, seção 81): os relatórios 2, 3, 5 a 9 e 11 com os filtros sorteados × o modelo das linhas
+ * cruas, e o caixa do item 14 × o realizado do fluxo de caixa. Na mesma base, cada remendo de uma fonte de relatório (o erro que
+ * nenhuma outra tela repete, e por isso a fonte única não pega) é pego pelo modelo:
+ * - as pesagens pelo pasto de hoje e pela categoria de hoje (o filtro do relatório 8 fora da data da pesagem);
+ * - as cabeças do desempenho (relatório 9) agrupadas pela categoria de hoje;
+ * - os nascimentos (relatório 5) sem o filtro de sexo;
+ * - as movimentações (relatório 3) sem o filtro de pasto;
+ * - as compras (relatório 6) sem o filtro de parceiro.
+ * E, numa segunda base com a segunda propriedade da montagem (a semente 14869000; seção 81.4), as vendas (7) e os pastos (2) sem o
+ * filtro de propriedade e o caixa do painel sem ela (a fonte única do caixa do item 14) — na base de uma propriedade só, o filtro de
+ * propriedade dá a fazenda inteira e nada disso aparece.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const F = require('./apoio-fuzz');
 
-// A semente e os passos: a base final tem compras e vendas com rateio, mortes dos dois sexos, carência em curso, categorias que
-// mudam com a idade e o marco zero antes do período padrão (escolhida entre as da leva da seção 80 pela cobertura dos quatro).
-const SEMENTE = __SEMENTE__;
-const PASSOS = __PASSOS__;
+// A semente e os passos: escolhida entre as sementes 14830000 a 14830007 (fora das levas da seção 80), 70 passos cada, por ser a
+// única em que os quatro remendos são pegos (a base final tem a morte de uma fêmea, carência em curso e lançamentos rateados).
+const SEMENTE = 14830003;
+const PASSOS = 70;
 // Os sorteios conferidos (o sorteio de datas e filtros de cada oráculo depende da semente e do número do sorteio: `sorteadorF5`).
-const SORTEIOS = Array.from({ length: __SORTEIOS__ }, (_, k) => k);
+const SORTEIOS = Array.from({ length: 48 }, (_, k) => k);
 
 let base = null;
 function sistema() {
@@ -94,4 +108,161 @@ test('fuzz F5, passada 1: a carência sem um dos animais (o alerta e a agenda pe
   }, (sis, S) => F.oraculoAlertasModelo(sis, S));
   assert.ok(f, 'o alerta de carência sem um animal passou');
   assert.equal(f.assinatura, 'ALERTAS_MODELO:EM_CARENCIA');
+});
+
+// A sequência mínima da semente 14820429 (leva 2 da seção 80; `PASSAGEM_ENCERRADA:MUDOU`, achado 3 da seção 80.6), encolhida de 59
+// comandos para 5: o descarte de uma fêmea, um lançamento de R$ 333,33 rateado por dias de permanência no rebanho inteiro de 12/01 a
+// 11/09, a venda de um animal em 21/04 e a compra dele de volta em 22/04. Pelo maior resto entre as partes, a passagem vendida tinha
+// R$ 19,07 antes da volta e R$ 19,08 depois; pelo acumulado na ordem das passagens (`Conciliacao.repartir_`), não muda.
+const OPCOES_14820429 = {"ordem": "reverse", "reuso": true, "vazio": false, "semente": 14820429};
+const COMANDOS_14820429 = [
+  {"k": 1, "rota": "evento.registrar", "dados": {"tipo": "DESCARTE", "campos": {"event_date": "2026-02-10", "destino": "CONSUMO_PROPRIO", "motivo": "IDADE"}, "animais": [{"animal_id": "@b:3"}]}, "avisos": ["POSSIVEL_DUPLICIDADE", "LOTACAO_ACIMA_DA_CAPACIDADE", "BRINCO_PARECIDO", "IDADE_REPRODUTIVA", "INTERVALO_PARTO_CURTO", "VALOR_DIVERGENTE", "RATEIO_SEM_PESO", "CARENCIA_ATIVA", "CATEGORIAS_SEM_COBERTURA", "PESO_IMPLAUSIVEL", "ESTOQUE_INSUFICIENTE", "PRODUTO_VENCIDO", "RATEIO_BASE_ZERO"], "aceitar": false, "semJustAviso": true, "spec": {"tipo": "DESCARTE", "data": "2026-02-10", "ids": ["@b:3"]}, "rotulo": "interação: preparo, saída da fêmea com registro reprodutivo (descarte)"},
+  {"k": 8, "rota": "evento.registrar", "dados": {"tipo": "LANCAMENTO_FINANCEIRO", "campos": {"event_date": "2026-03-13", "conta_id": "00000000-0000-4000-8000-00000000004e", "valor": 33333, "descricao": "Custo compartilhado"}, "parcelas": [{"data_vencimento": "2026-03-13"}]}, "avisos": ["POSSIVEL_DUPLICIDADE", "LOTACAO_ACIMA_DA_CAPACIDADE", "BRINCO_PARECIDO", "IDADE_REPRODUTIVA", "INTERVALO_PARTO_CURTO", "VALOR_DIVERGENTE", "RATEIO_SEM_PESO", "CARENCIA_ATIVA", "CATEGORIAS_SEM_COBERTURA", "PESO_IMPLAUSIVEL", "ESTOQUE_INSUFICIENTE", "PRODUTO_VENCIDO", "RATEIO_BASE_ZERO"], "aceitar": true, "spec": {"tipo": "LANCAMENTO_FINANCEIRO", "data": "2026-03-13", "conta": "00000000-0000-4000-8000-00000000004e", "valor": 33333, "descricao": "Custo compartilhado", "parcelas": [{"venc": "2026-03-13"}]}, "rotulo": "fase 4: preparo, custo compartilhado"},
+  {"k": 25, "rota": "evento.registrar", "dados": {"tipo": "RATEIO", "campos": {"event_date": "2026-11-02", "financial_id": "@8.m0", "criterio": "DIAS_PERMANENCIA", "escopo_tipo": "REBANHO", "periodo_inicio": "2026-01-12", "periodo_fim": "2026-09-11", "justificativa_rateio": "De novo pelos dias de quem saiu e voltou"}}, "avisos": ["POSSIVEL_DUPLICIDADE", "LOTACAO_ACIMA_DA_CAPACIDADE", "BRINCO_PARECIDO", "IDADE_REPRODUTIVA", "INTERVALO_PARTO_CURTO", "VALOR_DIVERGENTE", "RATEIO_SEM_PESO", "CARENCIA_ATIVA", "CATEGORIAS_SEM_COBERTURA", "PESO_IMPLAUSIVEL", "ESTOQUE_INSUFICIENTE", "PRODUTO_VENCIDO", "RATEIO_BASE_ZERO"], "aceitar": true, "correcao": {"semente": 808731461, "b4": false}, "spec": {"tipo": "RATEIO", "data": "2026-11-02", "fin": "@8.m0", "criterio": "DIAS_PERMANENCIA", "escopo": "REBANHO", "ini": "2026-01-12", "fim": "2026-09-11", "just": "De novo pelos dias de quem saiu e voltou"}, "rotulo": "revisão 2: rateio por dias de quem saiu e voltou"},
+  {"k": 43, "rota": "evento.registrar", "dados": {"tipo": "VENDA", "campos": {"event_date": "2026-04-21", "partner_id": "@f:comprador", "finalidade": "RECRIA_ENGORDA", "valor_bruto": 250000, "modalidade": "CABECA", "preco_unitario": 250000}, "animais": [{"animal_id": "@b:8"}], "parcelas": [{"data_vencimento": "2026-05-21"}], "deducoes": []}, "avisos": ["POSSIVEL_DUPLICIDADE", "LOTACAO_ACIMA_DA_CAPACIDADE", "BRINCO_PARECIDO", "IDADE_REPRODUTIVA", "INTERVALO_PARTO_CURTO", "VALOR_DIVERGENTE", "RATEIO_SEM_PESO", "CARENCIA_ATIVA", "CATEGORIAS_SEM_COBERTURA", "PESO_IMPLAUSIVEL", "ESTOQUE_INSUFICIENTE", "PRODUTO_VENCIDO", "RATEIO_BASE_ZERO"], "aceitar": true, "spec": {"tipo": "VENDA", "data": "2026-04-21", "ids": ["@b:8"], "neg": {"parcelas": {"n": 1, "modo": "vazias"}, "pesos": [264.3, 230.2, 156.9, 522.4], "carcacas": [283.1, 260.9, 204.7, 304.4], "valores": [1, 1, 282000, 328000], "manual": [0.0001, 33.3333, 1, 2.5], "mod": "CABECA", "preco": 250000, "finalidade": null}}, "rotulo": "fase 4: venda depois do rateio (dentro do período dos dias)"},
+  {"k": 59, "rota": "evento.registrar", "dados": {"tipo": "COMPRA", "campos": {"event_date": "2026-04-22", "partner_id": "@f:fornecedor", "valor_animais": 423718, "pasto_destino_id": "@p:D", "modalidade": "KG_VIVO", "preco_unitario": 1098}, "animais": [{"animal_id": "@b:8", "peso": 385.9}], "parcelas": [{"data_vencimento": "2026-05-22", "valor": 141240}, {"data_vencimento": "2026-06-21", "valor": 141239}, {"data_vencimento": "2026-07-21", "valor": 141239}], "custos": [{"tipo": "FRETE", "valor": 12345, "partner_id": "@f:transportador"}]}, "avisos": [], "aceitar": true, "spec": {"tipo": "COMPRA", "data": "2026-04-22", "pasto": "@p:D", "novos": [], "voltas": ["@b:8"], "neg": {"parcelas": {"n": 3, "modo": "explicitas"}, "pesos": [385.9, 431, 171.7, 253.6], "carcacas": [272.7, 162.5, 266.2, 241.3], "valores": [99999, 1, 297000, 265000], "manual": [2.5, 33.3333, 33.3333, 2.5], "mod": "KG_VIVO", "preco": 1098, "frete": 12345}}, "rotulo": "COMPRA"},
+];
+
+test('fuzz F5, passada 1: semente 14820429 — a volta no dia seguinte à venda não muda a parte da passagem vendida no rateio por dias (achado 3)', () => {
+  const fora = {};
+  const falha = F.reproduzir(OPCOES_14820429, JSON.parse(JSON.stringify(COMANDOS_14820429)), fora);
+  assert.equal(falha, null, falha ? 'passo ' + falha.k + ' [' + falha.assinatura + ']: ' + falha.mensagem : '');
+  assert.deepEqual(fora.resultados, { 1: 'OK', 8: 'OK', 25: 'OK', 43: 'OK', 59: 'OK' });
+});
+
+// ------------------------------------------------------------------ passada 2 (CONTRATOS, seção 81) ----
+/** Troca `alvo()` (um [objeto, nome] do servidor) só durante a montagem do relatório `id` da fonte `ns`, e desfaz depois. */
+function duranteFonte(G, ns, id, alvo, troca) {
+  const o = G[ns][id];
+  G[ns][id] = function (L, v) {
+    const [obj, nome] = alvo();
+    const orig = obj[nome];
+    obj[nome] = troca(orig, L);
+    try { return o(L, v); } finally { obj[nome] = orig; }
+  };
+  return () => { G[ns][id] = o; };
+}
+/** A fonte do relatório `id` chamada com o pedido mexido por `mexer` (o filtro esquecido). */
+function semFiltro(G, ns, id, mexer) {
+  const o = G[ns][id];
+  G[ns][id] = function (L, v) { return o(L, mexer(v)); };
+  return () => { G[ns][id] = o; };
+}
+
+test('fuzz F5, passada 2: as pesagens filtradas pelo pasto de hoje (e não o do dia da pesagem) são pegas pelo modelo do relatório 8', () => {
+  const f = comRemendo((G) => duranteFonte(G, 'ReportSources', 'pesagens', () => [G.Timeline, 'pastoAntesDaSaida'], (o, L) => function (ls, d, mz) { return o(ls, L.hoje, mz); }), F.oraculoRelatoriosFiltrados);
+  assert.ok(f, 'nenhum sorteio pegou o pasto de hoje nas pesagens');
+  assert.equal(f.assinatura, 'RELATORIO5:PESAGENS_MODELO');
+});
+
+test('fuzz F5, passada 2: as pesagens filtradas pela categoria de hoje são pegas pelo modelo do relatório 8', () => {
+  const f = comRemendo((G) => duranteFonte(G, 'ReportSources', 'pesagens', () => [G.AnimalService, 'categoriaEm'], (o, L) => function (L2, a) { return o(L2, a, L.hoje); }), F.oraculoRelatoriosFiltrados);
+  assert.ok(f, 'nenhum sorteio pegou a categoria de hoje nas pesagens');
+  assert.equal(f.assinatura, 'RELATORIO5:PESAGENS_MODELO');
+});
+
+test('fuzz F5, passada 2: as cabeças do desempenho pela categoria de hoje são pegas pelo modelo do relatório 9', () => {
+  const f = comRemendo((G) => duranteFonte(G, 'ReportSources', 'desempenho', () => [G.AnimalService, 'categoriaEm'], (o, L) => function (L2, a) { return o(L2, a, L.hoje); }), F.oraculoRelatoriosFiltrados);
+  assert.ok(f, 'nenhum sorteio pegou a categoria de hoje no desempenho');
+  assert.equal(f.assinatura, 'RELATORIO5:DESEMPENHO_MODELO');
+});
+
+test('fuzz F5, passada 2: os nascimentos sem o filtro de sexo, as movimentações sem o de pasto e as compras sem o de parceiro são pegos pelo modelo', () => {
+  const casos = [
+    ['nascimentos', (G) => semFiltro(G, 'ReportSources', 'nascimentos', (v) => Object.assign({}, v, { filtros: Object.assign({}, v.filtros, { sexo: null }) })), 'RELATORIO5:NASCIMENTOS_MODELO'],
+    ['movimentações', (G) => semFiltro(G, 'ReportSources', 'movimentacoes', (v) => Object.assign({}, v, { filtros: Object.assign({}, v.filtros, { pasture_id: null }) })), 'RELATORIO5:MOVIMENTACOES_MODELO'],
+    ['compras', (G) => semFiltro(G, 'ReportSources', 'compras', (v) => Object.assign({}, v, { partner_id: null })), 'RELATORIO5:COMPRAS_MODELO'],
+  ];
+  casos.forEach(([nome, remendo, assinatura]) => {
+    const f = comRemendo(remendo, F.oraculoRelatoriosFiltrados);
+    assert.ok(f, nome + ': nenhum sorteio pegou o filtro esquecido');
+    assert.equal(f.assinatura, assinatura, nome);
+  });
+});
+
+test('fuzz F5, passada 2: na base final da semente, os modelos dos relatórios 2, 3, 5 a 9 e 11 e o caixa do item 14 conferiram de fato', () => {
+  const sis = sistema();
+  const S = F.estado(F.tabelas(sis));
+  const antes = JSON.parse(JSON.stringify(F.COBERTURA));
+  const achadas = [];
+  SORTEIOS.filter((k) => k % 4 === 1).forEach((k) => F.oraculoRelatoriosFiltrados(sis, S, k).concat(F.oraculoPainelModelo(sis, S, k)).forEach((x) => achadas.push(k + ': ' + x.assinatura + ' ' + x.mensagem.slice(0, 300))));
+  assert.deepEqual(achadas, []);
+  const novos = (p) => Object.keys(F.COBERTURA).filter((c) => c.indexOf(p) === 0).reduce((t, c) => t + F.COBERTURA[c] - (antes[c] || 0), 0);
+  ['relatórios × modelo: inventário por pasto', 'relatórios × modelo: saldo das movimentações', 'relatórios × modelo: nascimentos', 'relatórios × modelo: compras', 'relatórios × modelo: vendas',
+    'relatórios × modelo: pesagens', 'relatórios × modelo: desempenho', 'relatórios × modelo: sanitário', 'painel × modelo: item 14 (caixa) = o realizado de financeiro.fluxoCaixa'].forEach((p) => assert.ok(novos(p) > 0, 'nada conferido: ' + p));
+});
+
+// Achado 1 da passada 2 (CONTRATOS, seção 81.5): na base final da semente, o sorteio 1022 do oráculo do painel pede o painel do
+// Pasto 0087 de 14/12/2025 a 13/11/2026; em 01/01/2026 um animal é pesado no pasto e vendido dele no mesmo dia. O G5 (e a evolução de
+// peso.desempenho) punha a pesagem no lugar do animal no FIM do dia (fora do rebanho): n = 2 em janeiro; o modelo e o relatório 8, no
+// pasto de onde ele saiu: n = 3. Com o conserto (`WeightService.pesagensNoFiltro_`: o pasto antes das saídas do dia), limpo; com a
+// regra antiga de volta (o remendo: o pasto do fim do dia durante a evolução do peso), o modelo do G5 acusa.
+test('fuzz F5, passada 2: o G5 com o pasto põe a pesagem do dia da venda no pasto de onde o animal saiu (achado 1; o modelo do G5)', () => {
+  const sis = sistema();
+  const S = F.estado(F.tabelas(sis));
+  assert.deepEqual(F.oraculoPainelModelo(sis, S, 1022).map((x) => x.assinatura + ' ' + x.mensagem.slice(0, 300)), []);
+  const G = sis.G;
+  const o = G.WeightService.evolucao;
+  G.WeightService.evolucao = function () {
+    const p = G.Timeline.pastoAntesDaSaida;
+    G.Timeline.pastoAntesDaSaida = function (ls, d, mz) { const s = G.Timeline.situacaoEm(ls, d, mz); return { presente: s.presente, pasture_id: s.pasture_id, motivo: s.motivo }; };
+    try { return o.apply(null, arguments); } finally { G.Timeline.pastoAntesDaSaida = p; }
+  };
+  try {
+    // O remendo só na evolução do painel: a fonte única com peso.desempenho também acusa; o modelo do G5 acusa por conta própria.
+    const f = F.oraculoPainelModelo(sis, F.estado(F.tabelas(sis)), 1022).map((x) => x.assinatura);
+    assert.ok(f.indexOf('PAINEL5:G5_MODELO') >= 0, JSON.stringify(f));
+  } finally { G.WeightService.evolucao = o; }
+});
+
+// A segunda propriedade na montagem (passada 2, CONTRATOS, seção 81.4): numa semente a partir de 14850000 com a opção sorteada, a base
+// final tem animais, vendas e lançamentos nas duas propriedades. A semente 14869000 com 70 passos (fora das levas da seção 81.7) é a
+// base: nela, cada fonte com o filtro de propriedade esquecido é pega — o que nenhuma base de uma propriedade só pegava (81.1).
+const SEMENTE2 = 14869000;
+let base2 = null;
+function sistemaDuas() {
+  if (base2) return base2;
+  const fora = {};
+  const r = F.rodar(SEMENTE2, PASSOS, fora);
+  assert.equal(r.falha, null, 'a semente ' + SEMENTE2 + ' passa limpa: ' + (r.falha ? r.falha.assinatura + ' ' + r.falha.mensagem : ''));
+  assert.equal(r.opcoes.duasPropriedades, true, 'a semente sorteia a segunda propriedade');
+  base2 = fora.sis;
+  return base2;
+}
+function comRemendoDuas(remendar, oraculo) {
+  const sis = sistemaDuas();
+  const desfazer = remendar(sis.G);
+  try {
+    const S = F.estado(F.tabelas(sis));
+    for (const k of SORTEIOS) {
+      const f = oraculo(sis, S, k);
+      if (f.length) return Object.assign({ k }, f[0]);
+    }
+    return null;
+  } finally { desfazer(); }
+}
+
+test('fuzz F5, passada 2: com a segunda propriedade na montagem, a base final tem rebanho nas duas e os oráculos da Fase 5 ficam limpos em todos os sorteios', () => {
+  const sis = sistemaDuas();
+  const S = F.estado(F.tabelas(sis));
+  assert.equal(S.t.PROPRIEDADES.length, 2);
+  const props = new Set(S.t.ANIMAIS.filter((a) => a.situacao_cadastral === 'ATIVO').map((a) => a.propriedade_atual_id));
+  assert.deepEqual(Array.from(props).sort(), [sis.prop, sis.prop2].sort(), 'animais no rebanho das duas propriedades');
+  const achadas = [];
+  SORTEIOS.forEach((k) => { F.oraculoPainelModelo(sis, S, k).concat(k % 4 === 0 ? F.oraculoRelatoriosFiltrados(sis, S, k) : []).forEach((x) => achadas.push(k + ': ' + x.assinatura + ' ' + x.mensagem.slice(0, 300))); });
+  F.oraculoAlertasModelo(sis, S).forEach((x) => achadas.push('alertas: ' + x.assinatura + ' ' + x.mensagem.slice(0, 300)));
+  assert.deepEqual(achadas, []);
+});
+
+test('fuzz F5, passada 2: com duas propriedades, as vendas e os pastos sem o filtro de propriedade e o caixa do painel sem ela são pegos', () => {
+  const casos = [
+    ['vendas', (G) => semFiltro(G, 'ReportSources', 'vendas', (v) => Object.assign({}, v, { filtros: Object.assign({}, v.filtros, { property_id: null }) })), F.oraculoRelatoriosFiltrados, 'RELATORIO5:VENDAS_MODELO'],
+    ['pastos', (G) => semFiltro(G, 'ReportSources', 'pastos', (v) => Object.assign({}, v, { filtros: Object.assign({}, v.filtros, { property_id: null }) })), F.oraculoRelatoriosFiltrados, 'RELATORIO5:PASTOS_MODELO'],
+    ['caixa', (G) => { const o = G.Caixa.fluxoCaixa; G.Caixa.fluxoCaixa = function (ctx, d) { const x = Object.assign({}, d); delete x.property_id; return o(ctx, x); }; return () => { G.Caixa.fluxoCaixa = o; }; }, F.oraculoPainelModelo, 'PAINEL5:UMA_FONTE_CAIXA'],
+  ];
+  casos.forEach(([nome, remendo, oraculo, assinatura]) => {
+    const f = comRemendoDuas(remendo, oraculo);
+    assert.ok(f, nome + ': nenhum sorteio pegou a propriedade esquecida');
+    assert.equal(f.assinatura, assinatura, nome);
+  });
 });
