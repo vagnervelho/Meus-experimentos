@@ -276,6 +276,11 @@ linhas, os filtros aplicados com rótulo, os avisos, a hora no fuso da fazenda e
 relatório 1 (Inventário atual) de ponta a ponta com o CSV montado no aparelho em partes de 1000 linhas, os seis oráculos reutilizáveis
 (`tests/apoio-relatorios.js`) e o relatório no teste aleatório. `relatorio.exportar` continua de fase futura. `Api.rotas()` tem 79 rotas:
 51 canônicas (1 de fase futura: `relatorio.exportar`) e 28 extras.
+Fase 5, E5.3 (seção 74): `relatorio.exportar` entregue — a exportação XLSX e PDF no servidor, genérica sobre o catálogo (nenhum código
+por relatório), gravada em `ERP Pecuário/Exportações` (escopo `drive.file`, sem escopo novo): o XLSX por uma planilha temporária com as
+células tipadas, exportada pela rota REST com o token do script e mandada para a lixeira (também na falha); o PDF por HTML em paisagem;
+o saneamento só no arquivo; teto de 10 MB oferecendo o CSV; nada gravado na planilha-banco. `Api.rotas()` tem 79 rotas: 51 canônicas
+(nenhuma de fase futura; o tipo FUTURA saiu) e 28 extras.
 
 ## 1. Regras que valem para todo arquivo de `src/`
 
@@ -1661,6 +1666,10 @@ dados, {chave, avisos})` (confere a projeção depois de cada comando), `ler(con
 | `lerBytes(id) → {base64, mimeType, tamanho}` | 404 (inclusive arquivo que o app não criou) → `NOT_FOUND`; outro código → `INTERNAL` com `causa` |
 | `textoDeBase64(base64, codificacao) → texto` | UTF-8, ISO-8859-1 (LATIN1), WINDOWS-1252, US-ASCII; tira o BOM; outra → `VALIDATION` |
 | `sondar() → {ok, passos: [{passo, ok, erro}]}` | SP-02: criar, copiar, ler, listar e lixeira na pasta Testes |
+| `exportarXlsx({nome, lotes(sheetId) → [[Request]], appProperties}) → {id, nome, mimeType, tamanho, link, temporaria: {id, na_lixeira}, avisos}` | Fase 5, E5.3 (seção 74.6): planilha temporária na pasta Exportações (`erp_tipo = EXPORTACAO_TEMPORARIA`), as células pela Sheets API (um `batchUpdate` por lote; a aba de outro id → 1 `spreadsheets.get` e o lote de novo), o XLSX pela rota REST `/export` com o token do script (F-35), gravado na pasta; a temporária para a lixeira também na falha (lixeira que falha depois do sucesso → aviso `TEMPORARIA_NAO_REMOVIDA`). Acima de 10 MB (ou 403 "too large" do Drive) → `VALIDATION` `ARQUIVO_GRANDE_DEMAIS`; cota → `QUOTA`; outra falha → `INTERNAL` com a mensagem do que não deu certo e a causa |
+| `gerarPdf({nome, html, appProperties}) → {id, nome, mimeType, tamanho, link, temporaria: null, avisos: []}` | HTML → PDF pelo Apps Script (F-38; paisagem pelo `@page`), gravado na pasta Exportações; acima de 10 MB → `ARQUIVO_GRANDE_DEMAIS`, nada gravado |
+| `lerXlsx(id) → {abas: [{nome, celulas: [[{valor, tipo, formato, formula, prefixo}]]}]}` | Os bytes pela rota REST, `Utilities.unzip` e o XML: `tipo` ∈ texto, numero, logico, formula, erro, vazio; `formato` = o formatCode do estilo (ou o embutido); `prefixo` = o `quotePrefix` do estilo. Usado no CT-16 nível 2 e no SP-07 |
+| `lerPdf(id) → {versao, caixas: [{largura, altura}], tamanho}` | Os bytes lidos como Latin-1: a versão do cabeçalho `%PDF-x.y` (ou `null`) e cada `/MediaBox` legível em pontos (vazio quando as páginas vêm comprimidas). Usado no CT-16 nível 2 e no SP-07 |
 
 **Anexos (rotas `anexo.*`; ANEXOS: TEMPORARIO → ATIVO → REMOVIDO).** O arquivo vai ao Drive ANTES do comando; a linha
 nasce na fase C (`AuditService.criacao`). Arquivo cujo comando não vale vai para a lixeira (só quando
@@ -1706,7 +1715,7 @@ troca de ID na restauração), `erp_data` (yyyy-MM-dd no fuso), `erp_motivo`, `e
 | `listarBackups(ctx, {todos}?)` | Deste banco e dos anteriores do mesmo ambiente (os de antes de uma restauração; união por `erp_banco` e `erp_ambiente`), ou de todos, do mais novo: `[{id, nome, data, instante, motivo, banco, ambiente}]`. A retenção, o `estado` (lista para restaurar, `ultimo_backup`) e o alerta BACKUP_ATRASADO usam esta lista |
 | `aplicarRetencao(ctx) → {mantidos, removidos: [nome]}` | Os `backup_retencao_diarios` DIARIO mais recentes; dos mais antigos, o último de cada mês nos `backup_retencao_mensais` meses mais recentes; os demais motivos ficam o mesmo número de dias; o resto vai para a lixeira |
 | `restaurar(ctx, {dados: {backup_id, justificativa}})` | `justificativa` obrigatória (`VALIDATION` `CAMPO_OBRIGATORIO`, como na tela); backup de outro ambiente (base de teste no lugar da real e vice-versa) → `VALIDATION` `BACKUP_DE_OUTRA_BASE`. 06, seção 10: cópia do backup pelo Drive (pasta raiz, `erp_tipo = BANCO`); `DATA_VERSION` do novo = maior das duas + 1; marcador do novo ANTES de trocar a propriedade do banco em uso (`SPREADSHEET_ID`, ou `TEST_`/`DEMO_` quando é a do contexto; a `IO_PRIMITIVE:<id>` do banco de teste passa para o novo); `recoverAll`; AUDITORIA `MANUTENCAO` no novo; integridade. O anterior fica no Drive. `{banco_anterior, banco, backup, recuperacao, dataVersion, integridade}`. Erros: `NOT_FOUND` (não é backup), `LOCKED`, `CONFIG` |
-| `limparExportacoes(ctx) → {removidas}` | Exportações com mais de `EXPORTACAO_VALIDADE_DIAS` (7) |
+| `limparExportacoes(ctx) → {removidas}` | Exportações com mais de `EXPORTACAO_VALIDADE_DIAS` (7): tudo na pasta Exportações, o arquivo entregue por `relatorio.exportar` e a planilha temporária que tenha ficado fora da lixeira (seção 74.6) |
 | `limparAnexos(ctx) → {temporarios, orfaos, arquivos_removidos}` | TEMPORARIO com mais de 24 h → REMOVIDO (comando auditado) e lixeira; arquivo deste banco na pasta Anexos sem linha em ANEXOS e com mais de 24 h → lixeira; arquivo de anexo REMOVIDO (ou só de linha inerte, de gravação que não confirmou) ainda fora da lixeira → lixeira, salvo se uma linha consultável o usa (`FileService.consultavel`) |
 | `manutencaoDiaria(ctx)` | Corpo de `trgManutencaoDiaria`: backup DIARIO com retenção → exportações → anexos. Etapa que falha não impede as seguintes; vai para ERROS_LOG (`MANUTENCAO_<ETAPA>`) e no fim lança `INTERNAL` com `erro.relatorio`. Sem falha: `{backup, retencao, exportacoes, anexos, falhas: []}` |
 | `integridadeSemanal(ctx)` | Corpo de `trgIntegridadeSemanal`: o relatório; resumo em `INTEGRIDADE:<banco>`; com erro, ERROS_LOG `INTEGRIDADE_COM_ERRO` |
@@ -2803,7 +2812,8 @@ sairam_sem_desfecho, cobertura_dg, prenhez` (sobre as expostas; com a cobertura 
 `prenhez_entre_diagnosticadas, paricao, natalidade, perda_gestacional` (aborto ou janela encerrada sem parto; prenha sem
 desfecho nunca é perda), `desmama, mortalidade_ate_desmama` (mortos e baixados antes da desmama e do corte em
 `idade_desmama_padrao_meses` ÷ nascidos vivos; vendidos ao pé à parte), `iep_dias` e `idade_primeiro_parto_meses`
-(`{valor, motivo, n}`); "parcial" com prenha de janela aberta ou cria ao pé. Quem saiu no meio da estação (decisão desta
+(`{valor, motivo, n}`); "parcial" com prenha de janela aberta ou cria ao pé (desde a Fase 5, relatório 12, também com a exposta
+ainda sem desfecho e com a janela de parto aberta, antes do diagnóstico: seção 75.8). Quem saiu no meio da estação (decisão desta
 etapa): antes de um diagnóstico conclusivo, sai do denominador da prenhez; antes do fim da janela sem desfecho (parto,
 aborto ou diagnóstico negativo), sai do da parição, da natalidade, da desmama e da perda; a vazia descartada continua.
 Forma anual (PR-07, sem estação): natalidade = nascidos vivos no ano ÷ matrizes ativas no início do ano (antes do marco
@@ -6583,6 +6593,10 @@ o lock antes de concluir); `anexo.adicionar` 4 e 4 (a mesma situação da chave 
 (depois de gravar, relê ANEXOS para saber que arquivos ninguém mais usa antes de mandá-los para a lixeira).
 Toda recusa gravou 0 na Sheets API.
 
+Fase 5, E5.3 (seção 74.9): `relatorio.exportar` lê como `relatorio.obter` (2 leituras da Sheets API, cada aba uma vez); o XLSX grava 1
+vez por lote na planilha TEMPORÁRIA (nunca na planilha-banco) e o PDF não grava na Sheets API; no Drive, XLSX 6 leituras e 3 gravações,
+PDF 5 e 1. No orçamento, os passos têm o nome `exportacao relatorio.exportar (XLSX|PDF)`, fora da regra "consulta grava 0".
+
 ### 69.2 A estrutura guardada (o cache do `meta`) e a junção de leituras — cada decisão
 
 1. **A estrutura da planilha é lida uma vez por porta** (`Database`, `SHEETS_TYPED` e `SHEETS_RAW`): título, fuso, localidade e o
@@ -6703,7 +6717,8 @@ formulário não duplica o lançamento." A recusa de cota que chega crua fora da
   só dependem do que o PREPARO deixa (`cadastroMinimo_`); `criarBaseDeTeste_` com `acumular` leva a base anterior para a lista do plano
   (a limpeza do fim leva também os backups dela) e `descartarBaseDeTeste_` a manda para a lixeira com as propriedades dela.
 - **O ritmo do próprio plano** (`RITMO`, `ritmo_`): antes de cada pedido, o plano espera FORA do lock até ele caber no limite por minuto
-  pelas contas desta execução (`esperaPara`): consulta 3 leituras, comando 3 e 6 gravações, manutenção 20 e 12, leitura direta 2.
+  pelas contas desta execução (`esperaPara`): consulta 3 leituras, comando 3 e 6 gravações, manutenção 20 e 12, leitura direta 2;
+  desde a E5.3, a exportação (`relatorio.exportar`, consulta que grava na planilha temporária do XLSX) 3 leituras e 1 gravação.
 - **Pausa configurável entre cenários** (e entre passos da demonstração): `opcoes.pausaMs` ou a propriedade do script `TEST_PAUSA_MS`,
   inteiro de 0 a 60 000 ms (padrão 0; outro valor é recusado com VALIDATION antes de o plano começar), com uma linha no log de execuções.
 - **O limite de tempo** decide se um cenário COMEÇA; o que já começou pode esperar a cota até 5 min do início (`prazoMs`).
@@ -7129,6 +7144,9 @@ relatorio.catalogo` = 0 (não abre a planilha). Na tabela da seção 69.1, a lin
 - `tests/ui/interface.test.js`: o menu lateral e a folha "Mais" com "Relatórios" antes de "Configurações"; a rota de módulo inativo
   ("ainda não foi entregue") passou a ser a de uma tela de teste de um módulo fora do catálogo (nenhum módulo do catálogo ficou inativo).
 - `tests/ui/sobdemanda.test.js`: "Relatórios" no menu; a rota sem tela é uma rota desconhecida; a dos relatórios pede `Reports` uma vez.
+- **Depois, na E5.3 (seção 74.13)**: `relatorio.exportar` deixou de ser FUTURA/NOT_FOUND — `tests/api.test.js` não tem mais exemplo de
+  rota futura (nenhuma sobrou; o roteador recusa a rota desconhecida), `tests/financeiro.caixa.test.js` e `tests/relatorios.test.js`
+  conferem a rota CONSULTA (sem formato → VALIDATION; com PDF, responde).
 
 ### 71.13 Números
 
@@ -7572,3 +7590,226 @@ final (73.12).
   diferença de alguns centavos): no código final, rodam inteiras (100 passos, `F.rodar` como a leva delas), 400 aceitos, 166
   recusados, 0 falhas.
 - Sem commit nem push; sem mudança em `docs/fase-0/`; nenhum escopo OAuth novo.
+
+## 74. Fase 5, E5.3: a exportação XLSX e PDF pelo servidor — `ReportExport` (novo), `FileService` (`exportarXlsx`, `gerarPdf`, `lerXlsx`, `lerPdf`, `buscar_`, `grandeDemais_`, `falhaExportacao_`, `preencher_`, `exportarBytes_`, `gravarExportacao_`, `planilhaDoXlsx_`, `geometriaDoPdf_`), `Api` (`relatorio.exportar` de verdade; `futura_` e o tipo FUTURA saíram: não sobra rota de fase futura), `Reports` (os botões "Gerar planilha (XLSX)" e "Gerar PDF" e os estados), `TestRunner` (CT-16 nível 2, o SP-07, `RITMO.EXPORTACAO`, as exportações na limpeza do plano); `tests/relatorios.exportacao.test.js` (novo), `tests/ui/relatorios.exportacao.test.js` (novo), `tests/fakes/zip.js` (novo), `tests/fakes/drive.js` (a exportação em XLSX de verdade, as falhas combinadas, o tamanho declarado), `tests/fakes/planilha.js` (`autoResizeDimensions`, `definirIdDaPrimeiraAba`), `tests/harness.js` (`getAs('application/pdf')`, `Utilities.unzip`), `tests/apoio-relatorios.js` (o oráculo 7: `oraculoExportacao`, `oraculoXlsx`, `oraculoPdf`), `tests/apoio-fuzz.js` (a exportação × `relatorio.obter` no `oraculoRelatorios`), `tests/cota.orcamento.test.js`, `tests/acceptance.test.js`, e os testes com a expectativa mudada de propósito (74.13)
+
+O desenho: 08, seção 13 (exportação), 01, seção 3.6, 12 (F-20, F-35, F-36, F-37, F-38) e 09, CT-16 e SP-07. Nenhum escopo OAuth
+novo: o arquivo nasce pelo Drive v3 no escopo `drive.file` (`Drive.Files.create`), os bytes vão e vêm pela rota REST com o token do
+script (`script.external_request`, o mesmo do `lerBytes` dos anexos) e a planilha temporária recebe as células pela Sheets API
+(`spreadsheets`, a mesma da planilha-banco).
+
+### 74.1 A rota
+
+| Rota | Tipo | Pedido → resposta |
+|---|---|---|
+| `relatorio.exportar` | CONSULTA (sem chave; `exigeChave: false`) | `{id, filtros, formato: 'XLSX' \| 'PDF'}` → `data: {arquivo: {id, nome, formato, mime_type, tamanho_bytes, link, pasta: 'ERP Pecuário/Exportações', validade_dias: 7}, temporaria: {id, na_lixeira} \| null, relatorio: {id, numero, titulo, n_linhas, filtros, gerado_em_local, fuso}, avisos}`, `meta.dataVersion` |
+
+- **Genérica sobre o catálogo**: nenhuma linha de código por relatório. `ReportExport.exportar` lê o relatório pela MESMA consulta de
+  `relatorio.obter` com todas as linhas numa resposta só (`ReportService.consultaInteira`, cada aba lida uma vez, num lote) e monta o
+  arquivo pelo que o catálogo diz de cada coluna e de cada total (o tipo e as casas). Relatório novo no catálogo (os 10 a 17 da etapa em
+  paralelo) sai exportável sem mexer aqui; o oráculo 7 o cobre sozinho (74.12).
+- **O nome**: `relatorio-NN-<id>-aaaa-mm-dd-hhmm.<xlsx|pdf>`, com o número do catálogo, o id e a hora dos dados no fuso da fazenda.
+  As marcas do Drive (appProperties): `erp_tipo = EXPORTACAO`, `erp_banco`, `erp_relatorio`, `erp_formato`.
+- **O link** (`arquivo.link`): o `webViewLink` do Drive (o de visualização; sem ele, `https://drive.google.com/file/d/<id>/view`). A tela o
+  abre em nova aba (F-20: o iframe não baixa; `target="_blank"` e `rel="noopener"`).
+- **`avisos`**: os do relatório (os mesmos de `relatorio.obter`) e, quando a lixeira da temporária falha depois do sucesso,
+  `TEMPORARIA_NAO_REMOVIDA` (74.6).
+- **Erros**: `VALIDATION` com o campo `formato` (`CAMPO_OBRIGATORIO`: "Escolha o formato do arquivo: planilha (XLSX) ou PDF.";
+  `VALOR_FORA_DA_LISTA`) e todos os de `relatorio.obter` (id, filtros, data), ANTES de qualquer chamada ao Drive; `NOT_FOUND`
+  (relatório); `VALIDATION` `ARQUIVO_GRANDE_DEMAIS` (74.7); `QUOTA` (74.8); `INTERNAL` com a mensagem do que não deu certo (74.8).
+- **Nada vai para a planilha-banco**: a exportação é consulta (`UnitOfWork.read`); a versão dos dados não muda, nenhuma célula muda
+  (conferido célula por célula pelo oráculo 7). A única linha que pode nascer é a do `ERROS_LOG` quando a exportação falha com
+  `INTERNAL` — o registro de falha que a Api faz em toda rota (`registrarFalha_`, contexto `api:relatorio.exportar`, com a causa).
+
+### 74.2 O arquivo: o desenho do CSV
+
+Os dois formatos têm o desenho do CSV montado no aparelho (seção 71): o título; "Filtros: ..." (rótulo e texto de cada filtro aplicado,
+como `relatorio.obter` os devolve); "Dados de dd/mm/aaaa hh:mm" (a hora dos dados no fuso da fazenda); "Aviso: ..." de cada aviso;
+uma linha vazia; os rótulos das colunas; **todas as linhas** da consulta, na ordem dela; uma linha vazia; "Totais" e um total do
+servidor por linha (rótulo, valor e, quando há, a nota: o motivo entre parênteses do total vazio — R-14, nunca zero inventado — ou
+"estimado"); os subtotais do servidor (quando o relatório os tem); e a legenda das células vazias ("Células vazias" × "Por quê": cada
+coluna com cada motivo, uma vez). O cliente não calcula nada; o servidor não recalcula nada (os totais e os subtotais são os de
+`relatorio.obter`: uma fonte por número).
+
+### 74.3 As células tipadas do XLSX
+
+`ReportExport.celulaXlsx(c, v)` pelo tipo do catálogo (`ReportCatalog.TIPOS_COLUNA`), com `numberFormat` explícito em toda célula:
+
+| Tipo | Célula | Formato |
+|---|---|---|
+| `texto` | texto (`stringValue`), saneado (74.4); "0012" segue texto, com os zeros | `TEXT` |
+| `data` | número de dias desde 30/12/1899 (a data da planilha; "2026-11-13" → 46339) | `DATE` `dd/mm/yyyy` |
+| `centavos` | reais (centavos ÷ 100; o inteiro em centavos só vira fração na célula) | `CURRENCY` `"R$" #,##0.00` |
+| `percentual` | o número como está (91,7 é 91,7%; não multiplica) | `NUMBER` `#,##0.0"%"` (as casas da coluna) |
+| `inteiro`, `kg`, `razao` | o número | `NUMBER` `#,##0`, `#,##0.0`... (as casas da coluna) |
+| vazio | célula vazia | — |
+
+A planilha temporária ganha a localidade `pt_BR` e o fuso da fazenda (`updateSpreadsheetProperties`), a aba "Relatório" na grade do
+tamanho exato e a largura das colunas ajustada (`autoResizeDimensions`). As células vão em lotes de até 20 000
+(`CELULAS_POR_LOTE`): um `batchUpdate` por lote, cada um da sua linha em diante; o relatório comum cabe num só.
+
+### 74.4 O saneamento (RN-106)
+
+Só no arquivo e só nas células de texto: texto que começa com `=`, `+`, `-`, `@`, tabulação ou retorno e não é número escrito em pt-BR
+("-5", "1.234,5") ganha o apóstrofo na frente (`ReportExport.neutralizar`) — a MESMA regra do CSV do aparelho (`Exportar.celula`,
+conferida igual nos dois e no oráculo em 2 000 textos sorteados). Número, data e dinheiro são células numéricas: não viram fórmula. A
+gravação preserva o texto digitado: o animal "=SOMA(A1)" continua "=SOMA(A1)" no banco, na tela e no PDF (um PDF não executa fórmula; o
+texto sai como na tela). Na leitura de volta (`lerXlsx`), o neutralizado aparece como "'=SOMA(A1)" no texto ou, se o Google guardar o
+apóstrofo à parte, como "=SOMA(A1)" com `prefixo: true` (o `quotePrefix` do estilo); fórmula, nunca.
+
+### 74.5 O PDF: o método e por quê
+
+**HTML convertido pelo Apps Script** (`Utilities.newBlob(html, 'text/html').getAs('application/pdf')`; 12, F-38), em **paisagem** pelo
+`@page { size: A4 landscape; margin: 10mm; }`, com os valores como a tela os mostra (`ReportExport.textoPdf`: a data em dd/mm/aaaa, o
+dinheiro em R$, o número com as casas da coluna, o vazio "—"), o cabeçalho da tabela repetido em cada página (`thead`) e a linha
+inteira numa página (`page-break-inside: avoid`). Por quê:
+
+1. A exportação de planilha pelo Drive v3 (`files.export` com `application/pdf`) **não tem parâmetro de página**: sai em retrato, com a
+   grade e a largura que o Google escolhe.
+2. A URL do `docs.google.com/.../export` que tem (`portrait=false`, `fitw`) é a F-37: não documentada, com relatos de 401 e de exigir o
+   escopo `drive` inteiro — não é usada (a Fase 5 não pede escopo novo).
+3. O HTML deixa o PDF com o desenho do relatório (o título, os filtros, "Dados de", os totais com a nota, a legenda) e sem planilha
+   temporária: menos chamadas ao Drive e nenhuma gravação na Sheets API.
+
+O risco conhecido é o da F-38 (a fidelidade do CSS é limitada, segundo relatos): **o SP-07 (`runDiagnostics`) e o CT-16 nível 2 medem
+a orientação na conta do dono** (`FileService.lerPdf`: as `/MediaBox` do arquivo gravado). Retrato → o SP-07 fica FALHOU com a
+observação para registrar em 12, F-38, e o passo 4 do CT-16 falha; PDF com as páginas comprimidas (sem `/MediaBox` legível) → SP-07
+ALERTA e o passo 4 do CT-16 PENDENTE_NA_CONTA_DO_DONO (abrir um PDF e conferir à mão).
+
+### 74.6 A planilha temporária e a pasta Exportações
+
+XLSX (12, F-35): (1) a planilha temporária nasce pelo Drive v3 na pasta Exportações ("<nome> (temporária)", `erp_tipo =
+EXPORTACAO_TEMPORARIA`, com as outras marcas); (2) recebe as células (Sheets API, `batchUpdate` na aba de id 0, a primeira de uma
+planilha nova; se o Google disser "No grid with id: 0", a planilha é lida uma vez — `spreadsheets.get` — para saber o id e o lote vai
+de novo); (3) vira XLSX pela rota REST `GET /drive/v3/files/{id}/export?mimeType=...` com o token do script (`UrlFetchApp`,
+`muteHttpExceptions`: o `Drive.Files.export` do serviço avançado tem o defeito da F-35); (4) o XLSX é gravado na pasta Exportações
+(`Drive.Files.create` com o blob); (5) a temporária vai para a **lixeira** no fim (`trashed = true`), **também quando algo falha no
+meio** — aí sobe a falha original, e a da lixeira, se houver, vai para o log. Lixeira que falha depois do sucesso: o arquivo é
+entregue com o aviso `TEMPORARIA_NAO_REMOVIDA` e a limpeza diária leva a temporária (`Maintenance.limparExportacoes`, que leva tudo
+na pasta Exportações com mais de 7 dias, o arquivo entregue e a temporária que tenha ficado). O PDF não tem temporária.
+
+### 74.7 O teto de 10 MB (F-36)
+
+Acima de 10 MB (`TETO_EXPORTACAO`, o limite do `files.export`), `VALIDATION` com o detalhe `ARQUIVO_GRANDE_DEMAIS` no campo
+`formato`: "O arquivo tem N MB e passou de 10 MB, o limite do Google para gerar planilha e PDF. Use "Baixar CSV" (montado no aparelho,
+sem esse limite) ou estreite os filtros." Vale para o XLSX que o Drive devolve maior que o teto, para a recusa do próprio Drive (403
+`exportSizeLimitExceeded` / "too large": a mesma mensagem, sem o tamanho) e para o PDF convertido maior que o teto; nos três, nada é
+gravado na pasta e a temporária vai para a lixeira. Exatamente 10 MB passa.
+
+### 74.8 Os erros do Drive e a cota
+
+- **Cota**: toda chamada ao Drive e à Sheets API passa pela porta `cota` (`Database.cotaDaExecucao().chamar`), que tenta de novo só a
+  recusa de cota (seção 69.3); a rota REST também (`buscar_`: 429 e 403 de ritmo viram recusa de cota). Esgotada, a Api responde `QUOTA`
+  (a do Drive, "User rate limit exceeded", e a da Sheets API, na temporária, do mesmo jeito) e não registra no ERROS_LOG (só o
+  `console.warn`); a tela tenta de novo como em toda consulta (74.10).
+- **Outra falha do Drive** vira `INTERNAL` com a mensagem do que não deu certo e o "use Baixar CSV": "O Google não conseguiu criar a
+  planilha temporária da exportação no Drive."; "...montar a planilha da exportação." (o `batchUpdate`); "O Google Drive não conseguiu
+  converter o relatório em planilha XLSX (código N)."; "O Google não conseguiu gravar o arquivo na pasta Exportações do Drive."; "...
+  converter o relatório em PDF." — cada uma seguida de "Tente de novo em instantes; se continuar, use "Baixar CSV"." A causa vai no
+  `ERROS_LOG` (`API_INTERNAL`, "causa: ...").
+
+### 74.9 Orçamento (seção 69.1, com folga zero)
+
+| Passo | Leituras da Sheets API | Gravações da Sheets API | Leituras do Drive | Gravações do Drive |
+|---|---|---|---|---|
+| `relatorio.exportar` XLSX | 2 (a estrutura e o lote, como `relatorio.obter`) | 1 (o `batchUpdate` na TEMPORÁRIA, por lote) | 6 (as pastas e a exportação REST) | 3 (criar a temporária, a lixeira, o arquivo) |
+| `relatorio.exportar` PDF | 2 | 0 | 5 (as pastas) | 1 (o arquivo) |
+
+A planilha cuja primeira aba não tem o id 0 custa 1 leitura a mais (`spreadsheets.get`). O plano de aceitação espera, antes da
+exportação, que caibam 3 leituras e 1 gravação no minuto (`RITMO.EXPORTACAO`).
+
+### 74.10 A tela (Reports.html; 08, seção 13)
+
+Ao lado de "Ver relatório" e "Baixar CSV": **"Gerar planilha (XLSX)"** e **"Gerar PDF"** (`data-exportar`), desabilitados antes da
+prévia, com relatório sem linha e enquanto um arquivo é gerado. Um toque: o botão trava com **"Gerando arquivo…"** e a nota "Gerando a
+planilha (XLSX) | o PDF no Google Drive com todas as linhas do relatório. Pode levar até um minuto." (`data-exportacao="GERANDO"`); o
+pedido vai com os filtros da prévia, sem o prazo de 45 s (`Cliente.consulta(..., {semPrazo: true})`). Pronto (`PRONTO`): "Arquivo XLSX
+pronto: N linhas, dados de dd/mm/aaaa hh:mm. Fica na pasta ERP Pecuário/Exportações do seu Google Drive por 7 dias.", o nome do arquivo
+(quebra em qualquer ponto: cabe a 360 px) e **"Abrir o arquivo"** (link `target="_blank"`, `rel="noopener"`, com cara de botão) e os
+avisos novos da resposta. Mais de 10 MB (`GRANDE_DEMAIS`): a mensagem do servidor e o botão "Baixar CSV" ali mesmo. `QUOTA`: a faixa
+"O Google limitou o ritmo; tentando de novo em N s (k de 3)" (10, 20 e 30 s) e, esgotada, a mensagem da cota com "Tentar de novo".
+Outra falha (`ERRO`): a mensagem do servidor (`UI.estadoErro`, `data-erro` com o código) e "Tentar de novo". Nenhum botão sem função;
+o cliente não calcula nada do arquivo. `Reports` servido com 18 KB (de 150 KB); a página inicial não muda (389 KB de 450 KB).
+
+### 74.11 Os fakes
+
+- **Drive** (`tests/fakes/drive.js`): a exportação REST de uma planilha em XLSX é um **zip de verdade** (`tests/fakes/zip.js`, novo:
+  zipar e deszipar com deflate) com o workbook, uma aba por aba, as strings compartilhadas, os estilos (um `numFmt` por formato usado;
+  o de texto é o embutido 49) e cada célula com o valor e o tipo — do que ficou DURÁVEL na planilha falsa; `falharNaProxima(metodo,
+  codigo, mensagem, {vezes, filtro})` ('create' | 'update' | 'export', antes de qualquer efeito), `definirTamanhoDaProximaExportacao`,
+  `limparFalhas`.
+- **Sheets** (`tests/fakes/planilha.js`): `autoResizeDimensions` conferido (as dimensões e o intervalo) e sem efeito no valor;
+  `definirIdDaPrimeiraAba(n)` (a primeira aba de uma planilha nova com outro id, para provar quem não supõe o 0).
+- **Harness**: `getAs('application/pdf')` de um HTML devolve um PDF falso com a `/MediaBox` de A4 em paisagem (842 × 595) quando o
+  `@page` pede `landscape` e em retrato senão, com o HTML dentro (o teste lê o que foi para o arquivo); `Utilities.unzip`.
+
+### 74.12 O oráculo 7 e os testes
+
+- **Oráculo 7, exportação × obter** (`tests/apoio-relatorios.js`, `oraculoExportacao`; entra em `todosOsOraculos`, que roda em TODO
+  relatório registrado — os 17 do catálogo de agora): `relatorio.exportar` em XLSX e em PDF conferido contra `relatorio.obter` (a
+  primeira página e todas as linhas): a resposta (o nome, o tipo, o link, a pasta, a validade, as linhas, a versão dos dados); o arquivo
+  na pasta Exportações com as marcas; no XLSX, o desenho célula por célula (o tipo do catálogo, os totais, os subtotais e a legenda do
+  servidor, nenhuma fórmula, o texto perigoso neutralizado) e a temporária na lixeira; no PDF, paisagem e o texto da tela; a pureza (a
+  planilha-banco igual célula por célula e a mesma versão) e o orçamento (2 leituras; gravação só na temporária). Os contrastes
+  (`tests/relatorios.exportacao.test.js`): o oráculo acusa a linha que falta, o saneamento perdido, o centavo errado, o PDF em retrato, a
+  temporária fora da lixeira e a gravação no banco.
+- **Teste aleatório**: no `oraculoRelatorios` (`tests/apoio-fuzz.js`), a cada passo que grava, um relatório do catálogo (em rodízio) é
+  exportado em XLSX ou em PDF (alternando) e conferido pelo oráculo 7 (falha `EXPORTACAO`; contagem "relatórios: exportação XLSX × obter"
+  e "PDF × obter").
+- **`tests/relatorios.exportacao.test.js`** (novo, 19 testes): a rota; o XLSX e o PDF de ponta a ponta; os filtros; o oráculo e os
+  contrastes; o **CT-16 nível 1** no XLSX e no PDF (a massa do CT-08 com o animal "=SOMA(A1)" de brinco "0012": 97 linhas, "0012" texto,
+  "'=SOMA(A1)" texto, o banco intacto; o PDF em paisagem com as 97 linhas); as células de cada tipo com o valor exato; os lotes; as
+  recusas sem chamada ao Drive; a falha do `batchUpdate` (INTERNAL, temporária na lixeira, a linha do ERROS_LOG) e a do segundo lote
+  (45 000 células); as falhas do Drive (criar a temporária, exportar 500, gravar o arquivo, PDF 503); os 10 MB; a cota (429 que passa na
+  nova tentativa; 403 de ritmo esgotado → QUOTA; a do Drive e a da Sheets API); a lixeira que falha; o id da primeira aba; o leitor de
+  XLSX (o exportado = a temporária célula por célula; um XLSX à mão com texto rico, texto em linha, lógico, fórmula, erro, formato
+  embutido, o apóstrofo no estilo, buracos e duas abas); o leitor de PDF (as caixas, a comprimida, a que não é PDF); o saneamento igual
+  no servidor, no aparelho e no oráculo.
+- **`tests/ui/relatorios.exportacao.test.js`** (novo, Playwright): a 1280 px, a ordem dos botões, "Gerando arquivo…" com o pedido
+  atrasado (ainda gerando em 50 s, pronto em 61 s), o pedido com os filtros, o XLSX pelo oráculo, o PDF com o filtro de pasto (as
+  linhas = as da tela), o link em nova aba (`target="_blank"`, `rel="noopener"`, abre outra página, nenhum download), os botões
+  desabilitados sem linha; a 360 px, o CT-16 (97 linhas, "0012" texto e "'=SOMA(A1)") sem rolagem horizontal e com os alvos de toque; a
+  QUOTA com as três esperas do cliente e "Tentar de novo"; a falha 500 do Drive; mais de 10 MB com o "Baixar CSV" que baixa o CSV do
+  oráculo; as temporárias na lixeira.
+- **`tests/cota.orcamento.test.js`**: as duas linhas de 74.9, com folga zero.
+- **CT-16 nível 2** (`TestRunner`, `runAcceptanceTests`; o cenário entra depois do PATRIMONIO): o Inventário atual de um pasto do
+  cenário com cinco animais ("=SOMA(A1)" de brinco "0012", "+55 Mimosa", "@Touro", "-5" — número escrito, não se neutraliza — e um sem
+  nome; dois pesos de balança, um por estimativa e dois sem peso). Passo 1: `relatorio.obter`, 5 linhas. Passo 2: o XLSX no Drive de
+  verdade, fora da lixeira, na pasta Exportações (que está dentro de ERP Pecuário), com o nome, o tipo, as marcas e o link; a temporária
+  na lixeira; lido de volta (`FileService.lerXlsx`: os bytes pela rota REST, `Utilities.unzip`, o XML), o título, os filtros com o nome
+  do pasto, "Dados de dd/mm/aaaa hh:mm", os rótulos, as 5 linhas célula por célula pelo tipo do catálogo (a regra do saneamento escrita
+  de novo no `TestRunner`, para a conferência não usar o código que confere; o formato aceito pelo que o Google regrava: "R$" no
+  dinheiro, `d` e `y` na data, `%` no percentual) e os 3 totais. Passo 3: o PDF na pasta, sem temporária, `%PDF`, o tamanho lido de
+  volta. Passo 4: paisagem (`lerPdf`; PENDENTE sem caixa legível). Fim: a versão dos dados igual (nada gravado no banco), "=SOMA(A1)"
+  como foi digitado, a integridade sem erro. Os arquivos conferidos vão para a lixeira no fim de cada passo (também quando ele falha);
+  os de uma execução interrompida (a cota no meio, o Google encerrando nos 6 min) a limpeza do fim do plano leva (`limpeza.exportacoes`:
+  os de `erp_banco` de uma base do plano). A cota segue a do plano (69.6): `t.api` espera e tenta de novo; sem tempo, o plano pausa no
+  CT-16 e o refaz numa base nova.
+- **SP-07** (`runDiagnostics`; era NAO_SE_APLICA): a sonda da exportação — um relatório de mentira com uma coluna de cada tipo, os casos
+  do saneamento e os vazios, exportado pelo mesmo `exportarXlsx` e `gerarPdf`, lido de volta e conferido pelo mesmo `divergenciasXlsx_` do
+  CT-16; mede os bytes e o tempo de cada um, a temporária na lixeira e a orientação do PDF; os dois arquivos da sonda vão para a lixeira.
+  OK, ALERTA (PDF sem caixa legível) ou FALHOU (divergência, temporária fora da lixeira, sem %PDF, retrato). A abertura no celular pelo
+  link segue à mão (08, seção 13).
+- **A prova de que os testes pegam o defeito** (lição h): com o `src/` de antes da etapa (a rota FUTURA), os 19 testes do arquivo novo
+  falham; oito mutações do servidor (a temporária que fica quando algo falha no meio, sem saneamento, o dinheiro sem ÷ 100, o lote
+  sem a linha de início, o PDF em retrato, o PDF sem o teto de 10 MB, sem a nova tentativa na aba de outro id, a data como texto) e três
+  da tela (o pedido com o prazo de 45 s, o link sem nova aba, os 10 MB sem a oferta do CSV) são pegas — a quarta da tela, tirar a quebra
+  do nome em qualquer ponto, não é: a 360 px o nome cabe, e a regra fica como defesa; no nível 2, sete mutações — sem saneamento, a
+  temporária fora da lixeira, o PDF em retrato, a pasta errada, a data como texto, a última linha perdida, o total errado — fazem o
+  CT-16 falhar, e seis delas também o SP-07 (a pasta não é dele).
+
+### 74.13 Testes com a expectativa mudada de propósito
+
+- `tests/relatorios.test.js`: "Fase 5: FASE_ATUAL = 5…" — `relatorio.exportar` passou de FUTURA/NOT_FOUND para `{tipo: 'CONSULTA', fase:
+  1, modulo: null, exigeChave: false}`, e um PDF exportado responde; o cabeçalho e o teste do catálogo dizem "sete oráculos".
+- `tests/api.test.js`: o teste do roteador virou "rota desconhecida → NOT_FOUND (não sobra rota de fase futura)"; `relatorio.exportar`
+  sem formato → VALIDATION no campo `formato` (`CAMPO_OBRIGATORIO`); nenhuma rota do tipo FUTURA.
+- `tests/financeiro.caixa.test.js`: o título fala da exportação dos relatórios desde a E5.3; `relatorio.exportar` sem formato →
+  VALIDATION, com PDF → responde (era NOT_FOUND).
+- `tests/acceptance.test.js`: a lista dos cenários ganhou o CT-16 (depois do PATRIMONIO), o título fala das Fases 1 a 5, e o teste
+  passou a conferir o CT-16 (os passos, o detalhe do XLSX, a paisagem, a pasta Exportações vazia e os três arquivos na lixeira) e o SP-07
+  (OK, sem divergência, a temporária na lixeira, paisagem, nada na pasta).
+- `tests/regras.fase2.test.js`, `tests/regras.fase3.test.js` e `tests/regras.fase4.test.js`: os mapas RN → teste citam a aceitação
+  pelo começo do nome, que passou de "aceitação das Fases 1 a 4 no fake" para "aceitação das Fases 1 a 5 no fake" (as sete citações; as
+  RN continuam no mesmo teste).
+- `tests/relatorios.exportacao.test.js`: o leitor de XLSX ganhou o caso do apóstrofo no estilo (`quotePrefix` → `prefixo`).

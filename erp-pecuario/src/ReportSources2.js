@@ -333,9 +333,8 @@ var ReportSources2 = (function () {
   // ------------------------------------------------------------------ 15. Custos por pasto ----
   /** Os números da fonte de um grupo de pastos (a posse ou o total de `listaPastos`): área, animais-dia, R$/ha e R$/animal-dia. */
   function totaisPasto_(t) {
-    var semArea = t.pastos > 0 && t.area_hectares === 0;
     return {
-      area_ha: A().indicador(semArea ? null : t.area_hectares, 'SEM_AREA', t.pastos - t.sem_area),
+      area_ha: A().indicador(t.area_hectares, 'SEM_AREA', t.pastos - t.sem_area),
       animais_dia: A().indicador(t.animais_dia, null, t.pastos),
       custo_ha: A().indicador(t.custo_ha, 'SEM_AREA', t.pastos - t.sem_area),
       custo_animal_dia: A().indicador(t.custo_animal_dia, 'SEM_ANIMAIS_DIA', t.animais_dia),

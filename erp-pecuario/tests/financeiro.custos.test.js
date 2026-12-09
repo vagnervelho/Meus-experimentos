@@ -43,7 +43,9 @@ test('CT-19 por animal (07, 2.2 e 6): aquisição, sanitário, alimentação (o 
   // Achado do teste aleatório (sementes 9960031 e 9960035): numa data antes da venda, o animal está no rebanho, e a margem não
   // pode trazer as arrobas da venda que ainda não aconteceu (a regra de tempo).
   const antes = Object.fromEntries(s.consulta('financeiro.custosAnimal', { data: '2027-10-31' }).itens.map((x) => [x.brinco, x]));
-  assert.deepEqual([antes.A1.situacao, antes.A1.margem_arroba, antes.A1.resultado.valor], ['NO_REBANHO', { valor: null, arrobas: null, estimado: false, base: null, motivo: 'DADOS_INSUFICIENTES' }, null]);
+  // Fase 5, relatórios 10 a 17 (CONTRATOS, seção 75; expectativa mudada de propósito): a margem vazia diz também a causa em código
+  // (o relatório 14 a mostra como o motivo da célula).
+  assert.deepEqual([antes.A1.situacao, antes.A1.margem_arroba, antes.A1.resultado.valor], ['NO_REBANHO', { valor: null, arrobas: null, estimado: false, base: null, motivo: 'DADOS_INSUFICIENTES', causa: 'SEM_RESULTADO' }, null]);
   // O detalhe de um animal: cada alocação com o critério e a base (08, seção 3: o critério de cada valor).
   const d = s.consulta('financeiro.custosAnimal', { animal_id: c.id.A2, data: '2027-12-31' });
   assert.deepEqual(d.lancamentos.map((x) => [x.conta_codigo, x.criterio, x.base_valor, x.valor_alocado]).sort(), [

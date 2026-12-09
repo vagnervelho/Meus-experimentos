@@ -528,8 +528,10 @@ var Custos = (function () {
     });
     // O R$/ha do grupo: o custo dos pastos com área ÷ a soma das áreas (o pasto sem área fica fora, contado em `sem_area`); sem
     // pasto com área, null.
+    // A área do grupo com pasto, mas sem nenhum pasto com área, é vazia — nunca 0 ha (R-14; o relatório 15 a mostra com SEM_AREA). O
+    // grupo sem pasto nenhum tem 0 ha de verdade.
     var fechar = function (t) {
-      t.area_hectares = Math.round(t.area_hectares * 10000) / 10000;
+      t.area_hectares = t.pastos > 0 && t.sem_area === t.pastos ? null : Math.round(t.area_hectares * 10000) / 10000;
       t.custo_ha = t.area_hectares > 0 ? razao_(t.custo_com_area, t.area_hectares) : null;
       t.custo_animal_dia = t.animais_dia > 0 ? razao_(t.custo, t.animais_dia) : null;
     };

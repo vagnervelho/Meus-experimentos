@@ -25,7 +25,7 @@ const DIR = __dirname;
 const RN05 = path.join(DIR, '..', 'docs', 'fase-0', '05-regras-de-negocio.md');
 const TESTRUNNER = path.join(DIR, '..', 'src', 'TestRunner.js');
 
-const ACEITACAO = ['acceptance.test.js', 'aceitação das Fases 1 a 4 no fake'];
+const ACEITACAO = ['acceptance.test.js', 'aceitação das Fases 1 a 5 no fake'];
 const DEMO = ['acceptance.test.js', 'base de demonstração (TEST_PLAN = DEMO)'];
 const JORNADA = ['jornada.fase4.test.js', 'jornada da Fase 4 pela API'];
 /** RN da Fase 4 (05, seções 2.11 e 2.12) → [arquivo, começo do nome do teste] que a exercitam. */

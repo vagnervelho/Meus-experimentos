@@ -5018,7 +5018,22 @@ const CADASTROS_TEMPO = {
   // Fase 5, relatórios 2 a 9 (CONTRATOS, seção 72): os nomes das categorias, dos pastos, das propriedades e dos parceiros, as regras
   // das categorias, as contas (o papel das deduções da venda) e os parâmetros do peso, da UA e do GMD como estão hoje.
   rel2: ['cat', 'pasto', 'contas', P_INV.concat(P_GMD)],
+  // Fase 5, relatórios 10 a 17 (CONTRATOS, seção 75): cada relatório lê os cadastros da tela de onde vem o número (o desempenho
+  // por pasto, os da tela de pesagens; o sanitário, os da ficha: os nomes do produto, do protocolo e das listas; a reprodução, as
+  // estações; a mortalidade, as causas (listas) e o custo por animal; os custos, os da tela Financeiro: custos; o fluxo, o saldo
+  // inicial; o patrimônio, os da tela Financeiro: patrimônio) e os nomes das categorias, dos pastos e das propriedades. Todos leem
+  // o marco zero (o período de cada um começa nele: seção 71), o fluxo também.
+  'rel3:desempenho_pasto': ['cat', 'pasto', P_INV.concat(P_GMD)],
+  'rel3:sanitario': ['cat', 'pasto', 'prod', 'protTodos', 'listas', 'contas', P_INV.concat(P_AGENDA)],
+  'rel3:reproducao': ['est', 'cat', 'pasto', P_INV.concat(P_REPRO)],
+  'rel3:mortalidade': ['cat', 'pasto', 'listas', 'contas', P_INV.concat(['arroba_kg'])],
+  'rel3:custos_animal': ['contas', 'cat', 'pasto', P_INV.concat(['arroba_kg'])],
+  'rel3:custos_pasto': ['contas', 'pasto', P_INV],
+  'rel3:fluxo_financeiro': ['saldo', 'contas', 'pasto', ['data_marco_zero']],
+  'rel3:patrimonio': ['cat', 'pasto', 'precos', 'contas', P_INV.concat(['patrimonio_valor_manual_validade_dias', 'rendimento_carcaca_padrao_pct', 'arroba_kg'])],
 };
+/** Fase 5, relatórios 10 a 17: os grupos da viagem no tempo (um por relatório, cada um com os cadastros que lê) e o campo da data. */
+const RELATORIOS_10A17_TEMPO = [['desempenho_pasto', 'data_fim'], ['sanitario', 'data_fim'], ['reproducao', 'data_fim'], ['mortalidade', 'data_fim'], ['custos_animal', 'data_fim'], ['custos_pasto', 'data_fim'], ['fluxo_financeiro', 'data_fim'], ['patrimonio', 'data']];
 /** Índices do estado para as impressões digitais (uma vez por estado). */
 function indiceTempo(S) {
   if (S._tempo) return S._tempo;
@@ -5143,7 +5158,7 @@ function digitalUnidade(S, u, semAtivoCat) {
   return (u.animal ? digitalAnimal(S, u.animal, u.D) : digitalFatos(S, u.D)) + '#' + digitalCadastros(S, u.grupo, u.D, semAtivoCat) + ref + pag;
 }
 /** Os grupos que leem os pagamentos e as divisões de parcela (Fase 4, E4.2). */
-const GRUPOS_DO_CAIXA = new Set(['conc', 'lanc', 'fluxo', 'tit', 'res', 'resD', 'dash']);
+const GRUPOS_DO_CAIXA = new Set(['conc', 'lanc', 'fluxo', 'tit', 'res', 'resD', 'dash', 'rel3:fluxo_financeiro']);
 /** Os grupos do custo por animal (Fase 4, E4.4): a impressão do animal leva os rateios dos lançamentos dele. */
 const GRUPOS_DO_CUSTO = new Set(['custo', 'custoA']);
 /**
@@ -5373,6 +5388,21 @@ function bateriaTempo(sis, T, opcoes) {
       add('rel2', 'rel2:' + id, Object.assign(sem(pags[0], ['linhas', 'geradoEm', 'gerado_em_local', 'dataVersion', 'motivos']), { linhas }));
     });
   }
+  // 16. Fase 5, relatórios 10 a 17 (CONTRATOS, seção 75): os de período terminando em D e o patrimônio em D, inteiros, sem a hora
+  // da leitura e sem a chave das linhas (o lançamento e o evento que a correção sem mudança troca), cada um no grupo dele.
+  RELATORIOS_10A17_TEMPO.forEach(([id, campo]) => {
+    const g = 'rel3:' + id;
+    if (!quer(g)) return;
+    const pags = [];
+    let recusa = null;
+    for (let p = 1; !recusa && (!pags.length || p <= pags[0].n_paginas); p++) {
+      const r = chamar('relatorio.obter', { id, filtros: dd(campo, {}), pagina: p, tamanho: 1000 });
+      if (!r || r.recusa) recusa = r; else pags.push(r);
+    }
+    if (recusa) { add(g, g, recusa); return; }
+    const linhas = pags.flatMap((x) => x.linhas).map((l) => ({ valores: l.valores, motivos: l.motivos, grupo: l.grupo === undefined ? null : l.grupo }));
+    add(g, g, Object.assign(sem(pags[0], ['linhas', 'geradoEm', 'gerado_em_local', 'dataVersion', 'motivos']), { linhas }));
+  });
   // 9. A ficha de quem saiu do rebanho: os cálculos dela são da data da saída (as listas de hoje ficam fora: as crias, os
   // eventos, a genealogia, os anexos, o financeiro, o touro dos registros das fêmeas).
   if (quer('ficha')) {
@@ -5546,6 +5576,7 @@ function compararTempo(sis, A, S, cmd) {
     if (!u) return;
     comparadas++;
     if (b.grupo === 'rel2') contar('viagem no tempo: relatórios 2 a 9 comparados em D');
+    if (b.grupo.indexOf('rel3:') === 0) contar('viagem no tempo: relatórios 10 a 17 comparados em D');
     const d = primeiraDiferenca(b.valor, u.valor, chave);
     if (d && out.length < 3) {
       const porque = nat.ate ? nat.ate + ' fato(s) até ' + b.D + ' noutros animais' : nat.depois ? nat.depois + ' fato(s) depois de ' + b.D : 'só cadastro (' + (cmd.rotulo || cmd.rota) + ')';
@@ -5901,7 +5932,7 @@ function soContagemPosterior(r) {
   return !!r.error && r.error.code === 'CONFLICT' && det.length > 0 && det.every((d) => d.codigo === 'CONTAGEM_POSTERIOR');
 }
 /** As consultas da bateria da viagem no tempo em D (sem a lista dos lançamentos, conferida à parte pela lista dos que valem). */
-const GRUPOS_B4 = new Set(['pos', 'posA', 'eleg', 'pasto', 'pastos', 'painel', 'perm', 'agenda', 'ind', 'mat', 'matE', 'desemp', 'dash', 'ficha', 'conc', 'res', 'custo', 'custoP', 'alert', 'per', 'pat', 'fluxo', 'tit', 'rel', 'rel2']);
+const GRUPOS_B4 = new Set(['pos', 'posA', 'eleg', 'pasto', 'pastos', 'painel', 'perm', 'agenda', 'ind', 'mat', 'matE', 'desemp', 'dash', 'ficha', 'conc', 'res', 'custo', 'custoP', 'alert', 'per', 'pat', 'fluxo', 'tit', 'rel', 'rel2'].concat(RELATORIOS_10A17_TEMPO.map(([id]) => 'rel3:' + id)));
 function bateriaCorrecao(sis, S, D) {
   const vivos = Array.from(S.animais.values()).filter((a) => a.situacao_cadastral !== 'EXTERNO').sort((a, b) => cmp(a.codigo_interno || '', b.codigo_interno || ''));
   const T = {
@@ -10724,6 +10755,134 @@ const ESPECIFICOS_RELATORIO = {
       if (JSON.stringify(a) !== JSON.stringify(b)) { ruim('UMA_FONTE_DESEMPENHO', 'a categoria ' + c.nome + ' ' + JSON.stringify(a) + ' × peso.desempenho ' + JSON.stringify(b)); return; }
     }
     contar('relatórios: desempenho × peso.desempenho');
+  },
+  // Fase 5, relatórios 10 a 17 (CONTRATOS, seção 75): cada um × a tela que faz a mesma conta, na mesma data (o fim do período ou D).
+  desempenho_pasto(sis, S, D, primeira, linhas, ruim) {
+    const per = periodoDe_(S, primeira);
+    const d = sis.api('peso.desempenho', { de: per.ini, ate: per.fim });
+    if (!d.ok) { ruim('RECUSA', 'peso.desempenho recusado: ' + d.error.code); return; }
+    const comGanho = d.data.por_pasto.filter((x) => x.gmd.n > 0);
+    const a = linhas.map((l) => [l.chave, l.valores.n, l.valores.dias, l.valores.ganho_kg, l.valores.gmd]).sort((x, y) => cmp(x[0], y[0]));
+    const b = comGanho.map((x) => [x.pasture_id || 'SEM_PASTO', x.gmd.n, x.gmd.dias, x.gmd.ganho_kg, x.gmd.valor]).sort((x, y) => cmp(x[0], y[0]));
+    if (JSON.stringify(a) !== JSON.stringify(b)) { ruim('UMA_FONTE_DESEMPENHO_PASTO', 'os pastos ' + JSON.stringify(a).slice(0, 300) + ' × peso.desempenho por pasto ' + JSON.stringify(b).slice(0, 300)); return; }
+    const t = totaisDe_(primeira);
+    if (t.n !== d.data.geral.gmd.n || t.gmd !== d.data.geral.gmd.valor) ruim('UMA_FONTE_DESEMPENHO_PASTO', 'o geral ' + JSON.stringify([t.n, t.gmd]) + ' × peso.desempenho ' + JSON.stringify([d.data.geral.gmd.n, d.data.geral.gmd.valor]));
+    else contar('relatórios: desempenho por pasto × peso.desempenho');
+  },
+  sanitario(sis, S, D, primeira, linhas, ruim) {
+    if (D !== HOJE) return;
+    const per = periodoDe_(S, primeira);
+    // A ficha de hoje (a do animal no rebanho; a de quem saiu é da data da saída).
+    const ids = Array.from(new Set(linhas.map((l) => l.grupo))).filter((id) => (S.animais.get(id) || {}).situacao_cadastral === 'ATIVO').slice(0, 2);
+    for (const id of ids) {
+      const f = sis.api('animal.ficha', { animal_id: id });
+      if (!f.ok) { ruim('RECUSA', 'animal.ficha recusada: ' + f.error.code); return; }
+      const doAnimal = linhas.filter((l) => l.grupo === id);
+      const itens = f.data.sanitario.itens.filter((x) => x.data >= per.ini && x.data <= per.fim);
+      const a = doAnimal.map((l) => [l.chave, l.valores.data, l.valores.produto, l.valores.lote, l.valores.dose, l.valores.unidade, l.valores.fim_carencia, l.valores.custo]).sort((x, y) => cmp(x[0], y[0]));
+      const b = itens.map((x) => [x.event_id + '|' + id, x.data, x.nome_produto, x.lote, x.dose, x.dose === null || x.dose === undefined ? null : x.unidade_dose, x.data_fim_carencia, x.custo]).sort((x, y) => cmp(x[0], y[0]));
+      if (JSON.stringify(a) !== JSON.stringify(b)) { ruim('UMA_FONTE_SANITARIO', 'as aplicações do animal ' + id + ' ' + JSON.stringify(a).slice(0, 300) + ' × a ficha ' + JSON.stringify(b).slice(0, 300)); return; }
+    }
+    if (ids.length) contar('relatórios: histórico sanitário × ficha');
+  },
+  reproducao(sis, S, D, primeira, linhas, ruim) {
+    const per = periodoDe_(S, primeira);
+    const ks = ['expostas', 'cobertura_dg', 'prenhez', 'paricao', 'natalidade', 'perda_gestacional', 'desmama', 'mortalidade_ate_desmama', 'iep_dias'];
+    const grupos = primeira.subtotais ? primeira.subtotais.grupos : [];
+    for (const g of grupos) {
+      // A estação de nome único (as de mesmo nome são juntas num subtotal só).
+      const ests = (S.t.ESTACOES_MONTA || []).filter((e) => e.nome === g.valor);
+      if (ests.length !== 1) continue;
+      const r = sis.api('reproducao.indicadores', { estacao_id: ests[0].estacao_id, data: per.fim });
+      if (!r.ok) { ruim('RECUSA', 'reproducao.indicadores recusado: ' + r.error.code); return; }
+      const ind = r.data.estacao.geral;
+      const a = ks.map((k) => { const t = g.totais.find((x) => x.id === k); return t ? [t.valor, t.motivo] : null; });
+      const b = ks.map((k) => (k === 'expostas' ? [ind.expostas, null] : [ind[k].valor, ind[k].motivo]));
+      if (JSON.stringify(a) !== JSON.stringify(b)) { ruim('UMA_FONTE_REPRODUCAO', 'a estação ' + g.valor + ' ' + JSON.stringify(a) + ' × reproducao.indicadores ' + JSON.stringify(b)); return; }
+      contar('relatórios: reprodução × reproducao.indicadores');
+    }
+  },
+  mortalidade(sis, S, D, primeira, linhas, ruim) {
+    const f = primeira.filtros.find((x) => x.codigo === 'P').valores;
+    const dash = sis.api('dashboard.obter', { data_inicio: f.data_inicio, data_fim: f.data_fim });
+    if (!dash.ok) { if (dash.error.code !== 'VALIDATION') ruim('RECUSA', 'dashboard.obter recusado: ' + dash.error.code); return; }
+    const t = totaisDe_(primeira);
+    const it = dash.data.itens.mortes;
+    if (it.valor !== null && t.mortes !== it.valor) { ruim('UMA_FONTE_MORTALIDADE', 'as mortes ' + t.mortes + ' × o item 7 do painel ' + it.valor); return; }
+    const porCausa = (primeira.subtotais ? primeira.subtotais.grupos : []).reduce((s, g) => s + (g.totais.find((x) => x.id === 'mortes') || { valor: 0 }).valor, 0);
+    if (primeira.subtotais && porCausa !== t.mortes) { ruim('UMA_FONTE_MORTALIDADE', 'as mortes por causa somam ' + porCausa + ' × o total ' + t.mortes); return; }
+    // O custo acumulado de quem morreu = o da tela de custos (quem saiu, no fim do período).
+    const comCusto = linhas.filter((l) => l.valores.custo_acumulado !== null);
+    if (comCusto.length) {
+      const per = periodoDe_(S, primeira);
+      const ca = sis.api('financeiro.custosAnimal', { visao: 'ANIMAIS', de: per.ini, data: per.fim, situacao: 'SAIRAM' });
+      if (!ca.ok) { ruim('RECUSA', 'financeiro.custosAnimal recusado: ' + ca.error.code); return; }
+      for (const l of comCusto.slice(0, 3)) {
+        const id = String(l.chave).split('|')[1];
+        const x = ca.data.itens.find((y) => y.animal_id === id && y.situacao === 'MORTO' && y.saida && y.saida.data === l.valores.data);
+        const v = x ? (x.custo_acumulado && typeof x.custo_acumulado === 'object' ? x.custo_acumulado.valor : x.custo_acumulado) : undefined;
+        if (v !== l.valores.custo_acumulado) { ruim('UMA_FONTE_MORTALIDADE', 'o custo acumulado do morto ' + l.valores.animal + ' ' + l.valores.custo_acumulado + ' × a tela de custos ' + v); return; }
+      }
+    }
+    contar('relatórios: mortalidade × painel e custos');
+  },
+  custos_animal(sis, S, D, primeira, linhas, ruim) {
+    const per = periodoDe_(S, primeira);
+    const t = sis.api('financeiro.custosAnimal', { visao: 'ANIMAIS', de: per.ini, data: per.fim, situacao: 'TODOS' });
+    if (!t.ok) { ruim('RECUSA', 'financeiro.custosAnimal recusado: ' + t.error.code); return; }
+    const a = linhas.map((l) => { const v = l.valores; return [l.chave, v.dias, v.aquisicao, v.sanitario, v.alimentacao, v.custeio, v.custo_acumulado, v.custo_diario, v.receitas, v.despesas_venda, v.resultado]; }).sort((x, y) => cmp(x[0], y[0]));
+    const b = t.data.itens.map((x) => [x.chave, x.dias, x.aquisicao, x.sanitario, x.alimentacao, x.custeio, x.custo_acumulado, x.custo_diario.valor, x.receitas, x.despesas_venda, x.resultado.valor]).sort((x, y) => cmp(x[0], y[0]));
+    if (JSON.stringify(a) !== JSON.stringify(b)) { const i = a.findIndex((x, j) => JSON.stringify(x) !== JSON.stringify(b[j])); ruim('UMA_FONTE_CUSTOS_ANIMAL', a.length + ' × ' + b.length + ' passagens; a primeira diferente: ' + JSON.stringify(a[i]) + ' × a tela ' + JSON.stringify(b[i])); return; }
+    const tt = totaisDe_(primeira);
+    const ta = [tt.aquisicao, tt.custeio, tt.custo_acumulado, tt.receitas, tt.resultado, tt.custeio_nao_alocado];
+    const tb = [t.data.totais.aquisicao.valor, t.data.totais.custeio, t.data.totais.custo_acumulado.valor, t.data.totais.receitas, t.data.totais.resultado, t.data.custeio_nao_alocado.valor];
+    if (JSON.stringify(ta) !== JSON.stringify(tb)) ruim('UMA_FONTE_CUSTOS_ANIMAL', 'os totais ' + JSON.stringify(ta) + ' × a tela ' + JSON.stringify(tb));
+    else contar('relatórios: custos por animal × financeiro.custosAnimal');
+  },
+  custos_pasto(sis, S, D, primeira, linhas, ruim) {
+    const per = periodoDe_(S, primeira);
+    const t = sis.api('financeiro.custosAnimal', { visao: 'PASTOS', de: per.ini, data: per.fim });
+    if (!t.ok) { ruim('RECUSA', 'financeiro.custosAnimal (pastos) recusado: ' + t.error.code); return; }
+    const a = linhas.map((l) => { const v = l.valores; return [l.chave, v.area_ha, v.animais_dia, v.valor, v.alocado, v.nao_alocado, v.custo_ha, v.custo_animal_dia]; }).sort((x, y) => cmp(x[0], y[0]));
+    const b = [];
+    t.data.pastos.forEach((p) => {
+      if (!p.contas.length) b.push([p.pasture_id + '|', p.area_hectares, p.animais_dia, 0, 0, 0, p.custo_ha.valor, p.custo_animal_dia.valor]);
+      p.contas.forEach((c) => b.push([p.pasture_id + '|' + (c.conta_id || '-'), p.area_hectares, p.animais_dia, c.valor, c.alocado, c.nao_alocado, c.custo_ha, c.custo_animal_dia]));
+    });
+    b.sort((x, y) => cmp(x[0], y[0]));
+    if (JSON.stringify(a) !== JSON.stringify(b)) { const i = a.findIndex((x, j) => JSON.stringify(x) !== JSON.stringify(b[j])); ruim('UMA_FONTE_CUSTOS_PASTO', a.length + ' × ' + b.length + ' linhas; a primeira diferente: ' + JSON.stringify(a[i]) + ' × a tela ' + JSON.stringify(b[i])); return; }
+    const tt = totaisDe_(primeira);
+    const tl = t.data.total;
+    const ta = [tt.valor, tt.alocado, tt.nao_alocado, tt.area_ha, tt.animais_dia, tt.custo_ha, tt.custo_animal_dia];
+    const tb = [tl.custo, tl.alocado, tl.nao_alocado, tl.area_hectares, tl.animais_dia, tl.custo_ha, tl.custo_animal_dia];
+    if (JSON.stringify(ta) !== JSON.stringify(tb)) ruim('UMA_FONTE_CUSTOS_PASTO', 'os totais ' + JSON.stringify(ta) + ' × a tela ' + JSON.stringify(tb));
+    else contar('relatórios: custos por pasto × financeiro.custosAnimal (pastos)');
+  },
+  fluxo_financeiro(sis, S, D, primeira, linhas, ruim) {
+    const per = periodoDe_(S, primeira);
+    const t = sis.api('financeiro.fluxoCaixa', { data: per.fim, de: per.ini, ate: per.fim, agrupar: 'MES' });
+    if (!t.ok) { ruim('RECUSA', 'financeiro.fluxoCaixa recusado: ' + t.error.code); return; }
+    const a = linhas.map((l) => { const v = l.valores; return [v.mes, v.recebido, v.pago, v.a_receber, v.a_pagar, v.vencido_receber, v.vencido_pagar, v.liquido, v.acumulado]; });
+    const b = t.data.periodos.map((p) => [p.rotulo, p.realizado.entradas, p.realizado.saidas, p.previsto.entradas, p.previsto.saidas, p.vencidos.a_receber, p.vencidos.a_pagar, p.liquido, p.acumulado]);
+    if (JSON.stringify(a) !== JSON.stringify(b)) { const i = a.findIndex((x, j) => JSON.stringify(x) !== JSON.stringify(b[j])); ruim('UMA_FONTE_FLUXO', a.length + ' × ' + b.length + ' meses; o primeiro diferente: ' + JSON.stringify(a[i]) + ' × a tela ' + JSON.stringify(b[i])); return; }
+    // O saldo no fim de cada mês passado e, no total, o da data; sem o saldo inicial, vazio nos dois.
+    const meses = t.data.periodos;
+    const ruins = linhas.filter((l, i) => meses[i].fim < per.fim && l.valores.saldo !== meses[i].saldo_fim);
+    if (ruins.length) ruim('UMA_FONTE_FLUXO', 'o saldo de ' + ruins[0].valores.mes + ' ' + ruins[0].valores.saldo + ' × a tela');
+    else if (totaisDe_(primeira).saldo !== t.data.saldo.valor) ruim('UMA_FONTE_FLUXO', 'o saldo ' + totaisDe_(primeira).saldo + ' × a tela na data ' + t.data.saldo.valor);
+    else contar('relatórios: fluxo financeiro × financeiro.fluxoCaixa');
+  },
+  patrimonio(sis, S, D, primeira, linhas, ruim) {
+    const t = sis.api('financeiro.patrimonio', { data: D });
+    if (!t.ok) { ruim('RECUSA', 'financeiro.patrimonio recusado: ' + t.error.code); return; }
+    const a = linhas.map((l) => [l.chave, l.valores.cabecas, l.valores.estimado, l.valores.cobertura_pct]).sort((x, y) => cmp(x[0], y[0]));
+    const b = t.data.por_categoria.map((g) => [g.chave || 'SEM_CATEGORIA', g.cabecas, g.valor, g.pct]).sort((x, y) => cmp(x[0], y[0]));
+    if (JSON.stringify(a) !== JSON.stringify(b)) { ruim('UMA_FONTE_PATRIMONIO', 'as categorias ' + JSON.stringify(a).slice(0, 300) + ' × a tela ' + JSON.stringify(b).slice(0, 300)); return; }
+    const tt = totaisDe_(primeira);
+    const ta = [tt.estimado, tt.cobertura_pct, tt.custo, tt.negociado];
+    const tb = [t.data.estimado.valor, t.data.cobertura.pct, t.data.custo.valor, t.data.negociado.valor];
+    if (JSON.stringify(ta) !== JSON.stringify(tb)) ruim('UMA_FONTE_PATRIMONIO', 'os totais ' + JSON.stringify(ta) + ' × a tela ' + JSON.stringify(tb));
+    else contar('relatórios: patrimônio × financeiro.patrimonio');
   },
 };
 
