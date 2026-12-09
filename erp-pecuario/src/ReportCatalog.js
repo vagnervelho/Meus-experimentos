@@ -93,7 +93,7 @@ var ReportCatalog = (function () {
     SEM_LOTE: 'lote não informado',
     SEM_DOSE: 'dose não informada',
     SEM_CARENCIA: 'sem carência no registro',
-    SEM_CUSTO: 'sem custo lançado no evento',
+    SEM_CUSTO: 'nenhum custo do evento alocado ao animal',
     SEM_ESTACAO: 'nenhuma estação de monta no filtro',
     SEM_DIAGNOSTICO: 'sem diagnóstico de gestação na estação',
     SEM_DESFECHO: 'sem desfecho ainda (sem diagnóstico, parto, aborto ou vazia)',
@@ -114,6 +114,7 @@ var ReportCatalog = (function () {
     SEM_PESO: 'sem peso para o preço por kg ou por arroba',
     SEM_ALOCACAO: 'nenhuma alocação de custo na passagem',
     SEM_CONTA: 'lançamento sem conta',
+    CRIA_AO_PE: 'cria ao pé, ainda não desmamada',
   };
 
   /**

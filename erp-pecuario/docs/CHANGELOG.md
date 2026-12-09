@@ -3651,3 +3651,63 @@ nova (`relatorio.obter` serve os nove).
 - Executado nesta etapa, com o código final: `npm test` **1.201 testes, 1.201 aprovados, 0 falhas** (1.684,4 s). `npm run ui:check`:
   estática verde (página inicial montada com 389 KB de 450 KB; Reports 15 KB; os outros módulos sob demanda sem mudança, de 150 KB cada)
   e **289 testes de navegador, 289 aprovados, 0 falhas** (789,0 s).
+
+## 09/12/2026 — Fase 5, E5.3: a exportação XLSX e PDF pelo servidor
+
+Detalhe em `docs/CONTRATOS.md`, seção 74. Sem commit nem push; sem mudança em `docs/fase-0/`; nenhum escopo OAuth novo (o arquivo nasce
+pelo Drive v3 no `drive.file`, os bytes vão e vêm pela rota REST com o token do script no `script.external_request`, dentro do
+`urlFetchWhitelist` de `https://www.googleapis.com/`, e a planilha temporária recebe as células pela Sheets API no `spreadsheets`).
+
+- **`relatorio.exportar({id, filtros, formato: 'XLSX' | 'PDF'})`** (`ReportExport`, novo; consulta sem chave): GENÉRICA sobre o
+  catálogo, sem linha de código por relatório. Lê o relatório pela MESMA consulta de `relatorio.obter` com todas as linhas numa resposta
+  (`ReportService.consultaInteira`: cada aba lida uma vez, num lote) e monta o arquivo pelo tipo e pelas casas que o catálogo dá a cada
+  coluna e a cada total: o título, "Filtros: ...", "Dados de dd/mm/aaaa hh:mm" no fuso da fazenda, os avisos, os rótulos, TODAS as
+  linhas, os totais do servidor (vazio com o motivo entre parênteses, R-14; "estimado"), os subtotais do servidor e a legenda das células
+  vazias — o desenho do CSV do aparelho. Os relatórios 10 a 17 da etapa em paralelo saem exportáveis sem mexer aqui. A rota FUTURA saiu
+  da Api (não sobra rota de fase futura).
+- **XLSX** (12, F-35): células tipadas numa planilha TEMPORÁRIA na pasta `ERP Pecuário/Exportações` (data como data `dd/mm/yyyy`,
+  centavos como reais com formato `"R$" #,##0.00`, kg, razão e percentual como número com as casas da coluna, texto como texto: "0012"
+  segue texto), convertida pela rota REST `GET /drive/v3/files/{id}/export` com o token do script (`UrlFetchApp`; o
+  `Drive.Files.export` tem o defeito relatado), gravada na mesma pasta; a temporária vai para a lixeira no fim, também quando algo falha
+  no meio (sobe a falha original; a da lixeira vai para o log; lixeira que falha depois do sucesso dá o aviso TEMPORARIA_NAO_REMOVIDA e a
+  limpeza diária de 7 dias, `Maintenance.limparExportacoes`, a leva). Lotes de até 20 000 células por `batchUpdate`.
+- **PDF**: HTML convertido pelo Apps Script (`getAs('application/pdf')`, 12, F-38) em paisagem (`@page A4 landscape`), com os valores
+  como a tela os mostra, o cabeçalho da tabela repetido por página e os filtros e a data no topo. Escolhido porque o `files.export` do
+  Drive v3 não tem parâmetro de página (sairia em retrato) e a URL do `docs.google.com` que tem é a F-37 (não documentada, pede o escopo
+  `drive` inteiro); sem planilha temporária. O risco da F-38 (fidelidade do CSS) é medido na conta do dono pelo SP-07 e pelo CT-16
+  nível 2 (as `/MediaBox` do arquivo gravado).
+- **Saneamento contra fórmula** (RN-106) só no arquivo e só nas células de texto: o que começa com `=`, `+`, `-`, `@`, tabulação ou
+  retorno e não é número escrito ganha o apóstrofo — a mesma regra do CSV (`Exportar.celula`); o banco fica intacto ("=SOMA(A1)" segue
+  como foi digitado).
+- **Teto de 10 MB** (F-36): `VALIDATION` `ARQUIVO_GRANDE_DEMAIS` no campo `formato`, com a mensagem que oferece "Baixar CSV"; nada fica
+  na pasta e a temporária vai para a lixeira. **Cota**: toda chamada ao Drive e à Sheets API pela porta `cota`; esgotada, `QUOTA`. Outra
+  falha do Drive: `INTERNAL` com a mensagem do que não deu certo e o "use Baixar CSV".
+- **Pureza e orçamento** (`tests/cota.orcamento.test.js`, folga zero): XLSX = 2 leituras e 1 gravação da Sheets API (a gravação na
+  TEMPORÁRIA), 6 leituras e 3 gravações do Drive; PDF = 2 leituras, 0 gravações, 5 leituras e 1 gravação do Drive. A planilha-banco
+  não muda (célula por célula) e a versão dos dados também não.
+- **Tela** (`Reports.html`): "Gerar planilha (XLSX)" e "Gerar PDF" ao lado de "Baixar CSV"; "Gerando arquivo…" sem o prazo de 45 s;
+  pronto com "Abrir o arquivo" em nova aba (`target="_blank"`, `rel="noopener"`; nunca download no iframe, F-20); QUOTA com as três
+  esperas e "Tentar de novo"; falha do Drive com a mensagem do servidor; mais de 10 MB com o "Baixar CSV" ali. Reports servido com 18 KB
+  (de 150 KB); a página inicial não muda (389 KB de 450 KB).
+- **Fakes**: o Drive exporta um XLSX de verdade (`tests/fakes/zip.js`, novo: zip com deflate), com falhas combinadas e o tamanho
+  declarado; o Sheets ganhou `autoResizeDimensions` e a primeira aba com outro id; o harness, `getAs('application/pdf')` (a `/MediaBox`
+  pela orientação do `@page`) e `Utilities.unzip`.
+- **Testes**: o oráculo 7 (`oraculoExportacao`, em `tests/apoio-relatorios.js`) passa por TODO relatório registrado (export × obter: as
+  linhas, as colunas tipadas, os totais, os subtotais, o cabeçalho, a legenda, o saneamento, a temporária na lixeira, o PDF em paisagem, a
+  pureza e o orçamento); `tests/relatorios.exportacao.test.js` (novo, 19 testes, com o CT-16 nível 1 inteiro no XLSX e no PDF);
+  `tests/ui/relatorios.exportacao.test.js` (novo, 3 testes de navegador a 1280 e 360 px); a exportação × obter no `oraculoRelatorios` do
+  teste aleatório (um relatório por passo, XLSX e PDF alternados); o **CT-16 nível 2** e o **SP-07** no `runAcceptanceTests` e no
+  `runDiagnostics` (o arquivo real no Drive, na pasta certa, lido de volta e conferido; a temporária na lixeira; a paisagem; a pausa por
+  cota do plano ACEITACAO com `RITMO.EXPORTACAO`).
+- **Prova de que os testes pegam o defeito** (lição h): com o `src/` de antes (a rota FUTURA), os 19 testes do arquivo novo falham; as
+  mutações do servidor (sem saneamento, a temporária que fica quando algo falha no meio, o dinheiro sem ÷ 100, o lote sem a linha de
+  início, o PDF em retrato, sem o teto no PDF, sem a nova tentativa na aba de outro id, a data como texto) e da tela (o prazo de 45 s, o
+  link sem nova aba, os 10 MB sem o CSV) são pegas. Refeitas nesta retomada, numa cópia do repositório: sem o saneamento, 4 dos 19
+  testes falham; com a temporária fora da lixeira quando algo falha no meio, 6 dos 19.
+- **Testes com a expectativa mudada de propósito** (CONTRATOS, 74.13): `tests/relatorios.test.js`, `tests/api.test.js` e
+  `tests/financeiro.caixa.test.js` (`relatorio.exportar` passou de FUTURA/NOT_FOUND a consulta que responde; sem formato → VALIDATION no
+  campo `formato`); `tests/acceptance.test.js` (o CT-16 na lista, depois do PATRIMONIO; o título das Fases 1 a 5; o SP-07);
+  `tests/regras.fase2.test.js`, `tests/regras.fase3.test.js` e `tests/regras.fase4.test.js` (a citação da aceitação "das Fases 1 a 5").
+- **Limitações**: a abertura do arquivo no celular pelo link e a fidelidade do PDF convertido (F-38) só se conferem na conta do dono (SP-07
+  e CT-16 nível 2; o passo 4 fica PENDENTE se o PDF vier com as páginas comprimidas); o arquivo exportado fica 7 dias na pasta
+  Exportações e a limpeza diária o leva para a lixeira (o link deixa de abrir depois disso).

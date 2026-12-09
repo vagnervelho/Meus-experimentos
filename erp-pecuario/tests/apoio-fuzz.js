@@ -9925,8 +9925,10 @@ function foraPorDesenho(cmd, grupo) {
   if (grupo === 'pat' && (config || ['categoria.salvar', 'preco.salvar'].indexOf(cmd.rota) >= 0)) return null;
   if (grupo === 'fluxo' && config && (Object.prototype.hasOwnProperty.call(v, 'caixa_saldo_inicial') || Object.prototype.hasOwnProperty.call(v, 'caixa_saldo_inicial_data'))) return null;
   // O pasto novo, desativado ou reativado entra ou sai da lista dos pastos (os ativos e os com custo ou animal no período): a
-  // contagem dos pastos listados é do cadastro de hoje; o custo e os animais-dia de cada um, não.
-  return (c, x) => (cmd.rota === 'pasto.salvar' && (/^(por_posse|custo_ha|area_hectares|area)$/.test(c) || (c === 'pastos' && typeof x === 'number'))) || (cmd.rota === 'categoria.salvar' && /categoria/.test(c)) || (config && /categoria/.test(c));
+  // contagem dos pastos listados é do cadastro de hoje; o custo e os animais-dia de cada um, não. A conta do R$/ha lê a área do
+  // cadastro de hoje (PASTOS não guarda a área por vigência): a área, o R$/ha, os pastos sem área e o custo dos com área (Fase 5,
+  // relatório 15; CONTRATOS, seção 75).
+  return (c, x) => (cmd.rota === 'pasto.salvar' && (/^(por_posse|custo_ha|area_hectares|area|sem_area|custo_com_area)$/.test(c) || (c === 'pastos' && typeof x === 'number'))) || (cmd.rota === 'categoria.salvar' && /categoria/.test(c)) || (config && /categoria/.test(c));
 }
 /** A bateria numérica em D (os grupos do financeiro da viagem no tempo), antes do comando de cadastro. */
 function bateriaNumerica(sis, S, k) {
@@ -10868,9 +10870,22 @@ const ESPECIFICOS_RELATORIO = {
     // O saldo no fim de cada mês passado e, no total, o da data; sem o saldo inicial, vazio nos dois.
     const meses = t.data.periodos;
     const ruins = linhas.filter((l, i) => meses[i].fim < per.fim && l.valores.saldo !== meses[i].saldo_fim);
-    if (ruins.length) ruim('UMA_FONTE_FLUXO', 'o saldo de ' + ruins[0].valores.mes + ' ' + ruins[0].valores.saldo + ' × a tela');
-    else if (totaisDe_(primeira).saldo !== t.data.saldo.valor) ruim('UMA_FONTE_FLUXO', 'o saldo ' + totaisDe_(primeira).saldo + ' × a tela na data ' + t.data.saldo.valor);
-    else contar('relatórios: fluxo financeiro × financeiro.fluxoCaixa');
+    if (ruins.length) { ruim('UMA_FONTE_FLUXO', 'o saldo de ' + ruins[0].valores.mes + ' ' + ruins[0].valores.saldo + ' × a tela'); return; }
+    if (totaisDe_(primeira).saldo !== t.data.saldo.valor) { ruim('UMA_FONTE_FLUXO', 'o saldo ' + totaisDe_(primeira).saldo + ' × a tela na data ' + t.data.saldo.valor); return; }
+    contar('relatórios: fluxo financeiro × financeiro.fluxoCaixa');
+    // E a conciliação (07, 2.1, a visão do caixa; CONTRATOS, seção 75): o recebido e o pago de cada mês inteiro do período = o caixa
+    // do mês na conciliação pedida no fim do período (o mês que começa antes do início do período, cortado, fica de fora). Uma vez por
+    // passo (hoje): a conciliação confere a identidade mês a mês.
+    if (D !== HOJE) return;
+    const c = sis.api('financeiro.conciliacao', { ate: per.fim });
+    if (!c.ok) { ruim('RECUSA', 'financeiro.conciliacao recusada: ' + c.error.code); return; }
+    const porMes = new Map(c.data.meses.map((x) => [x.mes + '-01', x.caixa]));
+    const difs = linhas.filter((l) => l.chave >= per.ini && /-01$/.test(l.chave)).filter((l) => {
+      const x = porMes.get(l.chave) || { entradas: 0, saidas: 0 };
+      return l.valores.recebido !== x.entradas || l.valores.pago !== x.saidas;
+    });
+    if (difs.length) ruim('UMA_FONTE_FLUXO', 'o caixa de ' + difs[0].valores.mes + ' [' + difs[0].valores.recebido + ', ' + difs[0].valores.pago + '] × a conciliação ' + JSON.stringify(porMes.get(difs[0].chave) || null));
+    else contar('relatórios: fluxo financeiro × financeiro.conciliacao');
   },
   patrimonio(sis, S, D, primeira, linhas, ruim) {
     const t = sis.api('financeiro.patrimonio', { data: D });

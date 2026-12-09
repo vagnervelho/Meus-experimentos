@@ -116,7 +116,7 @@ var ReportSources2 = (function () {
       }, { grupo: x.animal_id });
     });
     var semCusto = linhas.filter(function (l) { return l.valores.custo === null; }).length;
-    var avisos = semCusto ? [{ codigo: 'COBERTURA', mensagem: plural_(semCusto, 'registro', 'registros') + ' sem custo lançado no evento: fora da soma do custo.' }] : [];
+    var avisos = semCusto ? [{ codigo: 'COBERTURA', mensagem: plural_(semCusto, 'registro', 'registros') + ' sem custo do evento alocado ao animal: fora da soma do custo.' }] : [];
     return { motivo: null, linhas: linhas, totais: {}, avisos: avisos };
   }
 
@@ -206,7 +206,10 @@ var ReportSources2 = (function () {
         linhas.push(A().linha(e.estacao_id + '|' + x.animal_id, {
           estacao: [nome], matriz: [matriz], exposicao: [x.inicio],
           dg: [x.dg ? DG[x.dg.resultado] || x.dg.resultado : null, 'SEM_DIAGNOSTICO'], data_dg: [x.dg ? x.dg.data : null, 'SEM_DIAGNOSTICO'],
-          parto: [x.parto ? x.parto.data : null, mp], crias: [x.parto ? x.parto.nascidos_vivos : null, mp], desmamados: [x.parto ? x.desmamados : null, mp],
+          // Com cria ainda ao pé, os desmamados da matriz não fecharam: vazio com o motivo (CRIA_AO_PE), nunca o 0 de quem ainda vai
+          // desmamar; a cria que morreu ou saiu antes da desmama não está ao pé (o zero, então, é o desfecho).
+          parto: [x.parto ? x.parto.data : null, mp], crias: [x.parto ? x.parto.nascidos_vivos : null, mp],
+          desmamados: [x.parto && !x.crias_ao_pe ? x.desmamados : null, x.parto ? 'CRIA_AO_PE' : mp],
           iep_dias: [x.iep_dias, x.parto ? 'PRIMEIRO_PARTO' : mp],
         }, { ord_: [i, Utils.normalizarTexto(matriz || ''), x.animal_id] }));
       });

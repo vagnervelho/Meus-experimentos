@@ -583,6 +583,25 @@ const CASOS = [
     ],
     esperado: { 2: 'VALIDATION:CODIGO_RESERVADO', 11: 'OK' },
   },
+  {
+    // Sementes 13750104 e 13750107 da mesma leva (TEMPO:CADASTRO_NUMERO:custoP; achado no oráculo, não no sistema): a área medida de
+    // novo no Pasto C, que não tinha área, mudava `sem_area` (e `custo_com_area`) dos custos por pasto numa data passada. Os dois
+    // são a conta do R$/ha (07, seção 10: custo ÷ area_hectares), que lê a área do cadastro de hoje (PASTOS não guarda a área por
+    // vigência; CONTRATOS, seção 58) — como a área e o R$/ha, que o oráculo já deixava mudar com `pasto.salvar`. O oráculo passou a
+    // deixar os dois também (CONTRATOS, seção 75); o custo, o alocado e os animais-dia de cada pasto continuam conferidos.
+    nome: 'custos por pasto e a área medida de novo: a contagem dos pastos sem área e o custo dos com área seguem o cadastro de hoje, como o R$/ha',
+    opcoes: { ordem: 'alpha', reuso: true, vazio: false },
+    comandos: [
+      passo(24, 'pasto.salvar', { pasture_id: '@p:C', campos: { area_hectares: 0.5, capacidade_estimada_cabecas: 50 }, justificativa: 'Área medida de novo' }, { avisos: [] }),
+    ],
+    esperado: { 24: 'OK' },
+    depois: (sis) => {
+      const tela = sis.api('financeiro.custosAnimal', { visao: 'PASTOS', de: '2026-01-01', data: '2026-11-13' });
+      assert.equal(tela.ok, true, JSON.stringify(tela.error));
+      assert.equal(tela.data.total.sem_area, 0, 'o Pasto C tem área agora');
+      assert.ok(tela.data.pastos.every((p) => p.area_hectares !== null), 'todo pasto listado com área');
+    },
+  },
 ];
 
 CASOS.forEach((caso) => {

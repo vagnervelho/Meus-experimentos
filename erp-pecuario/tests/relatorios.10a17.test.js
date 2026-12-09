@@ -169,7 +169,10 @@ test('relatório 11, Histórico sanitário: uma linha por animal e aplicação c
   // Custo: R$ 3,00 × 3 (a vermifugação sem custo fica fora da soma, com o aviso — nunca como R$ 0,00).
   assert.deepEqual(tot(r), { aplicacoes: 4, animais: 4, custo: 900 });
   assert.equal(r.totais.find((t) => t.id === 'custo').n, 3);
-  assert.deepEqual(r.avisos.filter((a) => a.codigo === 'COBERTURA').map((a) => a.mensagem), ['1 registro sem custo lançado no evento: fora da soma do custo.']);
+  // O motivo diz o que se sabe: nenhum custo do evento coube ao animal (sem lançamento, ou rateado sem ele) — nunca "sem custo
+  // lançado" quando o evento tem custo que foi rateado entre outros animais.
+  assert.deepEqual(r.avisos.filter((a) => a.codigo === 'COBERTURA').map((a) => a.mensagem), ['1 registro sem custo do evento alocado ao animal: fora da soma do custo.']);
+  assert.equal(r.motivos.SEM_CUSTO, 'nenhum custo do evento alocado ao animal');
   // Filtros: pasto (a 501 estava no C), animal, categoria no dia (as vacas), período.
   assert.deepEqual(col(rel(s, 'sanitario', { pasture_id: m.pc }), 'animal'), ['501']);
   assert.deepEqual(col(rel(s, 'sanitario', { property_id: m.sitio }), 'animal'), ['501']);
@@ -252,6 +255,30 @@ test('relatório 12, Reprodução: as matrizes de cada estação que começou no
   const so = rel(s, 'reproducao', Object.assign({ estacao_id: e2 }, P));
   assert.deepEqual([col(so, 'matriz'), tot(so).prenhez, so.avisos], [['N0', 'N1', 'N2', 'N3', 'N4'], 60, []]);
   assert.ok(e1);
+});
+
+test('relatório 12: com a cria ainda ao pé, os desmamados da matriz ficam vazios com o motivo (CRIA_AO_PE) — nunca um 0 que diria "não desmamou"; a cria morta antes da desmama não está ao pé; a taxa de desmama, parcial', () => {
+  const { s } = baseSafra();
+  // Em 31/01/2027: os partos de out/2026 e nov/2026 já aconteceram; a primeira cria da V0 morreu em 01/12/2026; a desmama é só em
+  // 01/05/2027. Toda matriz parida tem cria viva ao pé.
+  const r = rel(s, 'reproducao', { data_inicio: '2026-01-01', data_fim: '2027-01-31' });
+  const l = (b) => r.linhas.find((x) => x.valores.matriz === b);
+  ['V0', 'V1', 'V4', 'N0', 'N2'].forEach((b) => {
+    assert.deepEqual([l(b).valores.crias, l(b).valores.desmamados, l(b).motivos.desmamados], [b === 'V0' ? 2 : 1, null, 'CRIA_AO_PE'], b);
+  });
+  assert.equal(tot(r).desmama, 0);
+  assert.ok(r.avisos.some((a) => a.codigo === 'PARCIAL' && /desmama/.test(a.mensagem)), 'a taxa de desmama vem parcial no aviso');
+  assert.equal(r.motivos.CRIA_AO_PE, 'cria ao pé, ainda não desmamada');
+  // A cria que morreu antes da desmama e era a única: zero desmamado de verdade (o desfecho já aconteceu). Numa cópia da safra, sem
+  // a desmama de maio (estornada), a cria da V1 morre em 15/01/2027: 0 desmamados, sem motivo.
+  const t = safra();
+  const desmama = t.s.tabela('EVENTOS').find((e) => e.event_type === 'DESMAMA').event_id;
+  R.cmd(t.s, 'evento.estornar', { event_id: desmama, justificativa: 'Desmama lançada antes da hora' }, 'sf-est-desm');
+  const cria = t.s.tabela('ANIMAIS').find((a) => a.mae_id === t.V(1)).animal_id;
+  R.cmd(t.s, 'evento.registrar', { tipo: 'MORTE', campos: { event_date: '2027-01-15', causa: 'DOENCA' }, animais: [{ animal_id: cria }] }, 'sf-mc2');
+  const r2 = rel(t.s, 'reproducao', { data_inicio: '2026-01-01', data_fim: '2027-01-31' });
+  const v1 = r2.linhas.find((x) => x.valores.matriz === 'V1');
+  assert.deepEqual([v1.valores.crias, v1.valores.desmamados, v1.motivos.desmamados], [1, 0, undefined]);
 });
 
 test('relatório 12: nenhuma estação começou no período → o geral vazio com SEM_ESTACAO e o aviso da forma anual; antes do diagnóstico, a parição de 0% vem parcial; a propriedade da estação no filtro', () => {
@@ -536,6 +563,26 @@ test('relatório 16 × a tela do fluxo de caixa (financeiro.fluxoCaixa, por mês
       if (p.fim < ate) assert.equal(l.saldo, p.saldo_fim, p.rotulo + ': o saldo no fim do mês');
     });
     assert.equal(tot(r).saldo, t.saldo.valor, 'o saldo na data');
+  });
+});
+
+test('relatório 16 × a conciliação (financeiro.conciliacao, a visão do caixa do 07, 2.1): o recebido e o pago de cada mês são o caixa do mês da conciliação; no período, o caixa acumulado; o saldo é o saldo inicial mais o caixa acumulado — hoje e em datas passadas', () => {
+  const { s } = base();
+  [HOJE, '2026-07-31', D].forEach((ate) => {
+    const r = rel(s, 'fluxo_financeiro', { data_inicio: '2026-01-01', data_fim: ate });
+    const c = ok(s, 'financeiro.conciliacao', { ate });
+    assert.ok(c.meses.length > 0, ate + ': a conciliação tem meses');
+    // Cada mês da conciliação (do primeiro fato financeiro até a data) é um mês do relatório, com o mesmo caixa realizado.
+    c.meses.forEach((x) => {
+      const l = r.linhas.find((y) => y.chave === x.mes + '-01');
+      assert.ok(l, ate + ': o mês ' + x.mes + ' no relatório');
+      assert.deepEqual([l.valores.recebido, l.valores.pago], [x.caixa.entradas, x.caixa.saidas], ate + ', ' + x.mes + ': o caixa do mês');
+    });
+    // Os meses antes do primeiro fato financeiro: sem movimento (o zero é informação, não falta de dado).
+    r.linhas.filter((l) => !c.meses.some((x) => x.mes + '-01' === l.chave)).forEach((l) => assert.deepEqual([l.valores.recebido, l.valores.pago], [0, 0], ate + ', ' + l.valores.mes));
+    assert.deepEqual([tot(r).recebido, tot(r).pago], [c.periodo.caixa.entradas, c.periodo.caixa.saidas], ate + ': o caixa acumulado');
+    // O saldo inicial de R$ 1.000,00 é de 01/01/2026, antes do primeiro fato: o saldo em D = o saldo inicial + o caixa acumulado.
+    assert.equal(tot(r).saldo, 100000 + c.periodo.caixa.liquido, ate + ': o saldo');
   });
 });
 

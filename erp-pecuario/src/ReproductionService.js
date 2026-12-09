@@ -622,6 +622,23 @@ var ReproductionService = (function () {
     return { crias: crias, desmamadas: desmamadas };
   }
   /**
+   * A cria ainda ao pé na data (07, seção 8.3: a desmama "parcial com cria ao pé"): não desmamada, no rebanho e sem ter passado da
+   * idade padrão de desmama (`idade_desmama_padrao_meses`: sem DESMAMA registrada, a desmama se dá por encerrada nela). A mesma regra
+   * nos indicadores da estação (`calcular_`) e nos desmamados de cada matriz do relatório 12 (`femeasDaEstacao`).
+   */
+  function aoPe_(L, id, desmamadas, data) {
+    if (desmamadas.indexOf(id) >= 0) return false;
+    var c = corteDesmama_(L, id);
+    if (c !== null && c < data) return false;
+    return Timeline.situacaoEm(L.f.linhas(id), data, L.marcoZero).presente;
+  }
+  /** O dia em que a cria passa da idade padrão de desmama (sem a idade nas configurações ou sem o nascimento: null). */
+  function corteDesmama_(L, id) {
+    var meses = typeof L.params.idade_desmama_padrao_meses === 'number' ? L.params.idade_desmama_padrao_meses : null;
+    var a = L.f.animal(id);
+    return meses === null || !a || vazio_(a.data_nascimento) ? null : Utils.somaMeses(a.data_nascimento, meses);
+  }
+  /**
    * As fêmeas expostas de uma estação na data D, uma por linha (o relatório 12, Reprodução; 07, seções 8.3 e 10), pelos mesmos
    * registros e o mesmo desfecho que os indicadores contam (`expostasDaEstacao_`, `desfecho_`, `criasDoParto_`), e os indicadores
    * da estação sobre elas (`calcular_`, os da tela Reprodução). Cada linha: {animal_id, inicio (a primeira exposição na estação),
@@ -646,6 +663,9 @@ var ReproductionService = (function () {
         dg: x.ultimo_dg && x.ultimo_dg.data <= data ? { data: x.ultimo_dg.data, resultado: x.ultimo_dg.resultado } : null,
         parto: parto ? { data: parto.data, nascidos_vivos: typeof parto.qtd_nascidos_vivos === 'number' ? parto.qtd_nascidos_vivos : 0 } : null,
         crias: cr ? cr.crias.length : null, desmamados: cr ? cr.desmamadas.length : null, iep_dias: iep,
+        // As crias do parto ainda ao pé na data: com alguma, os desmamados da matriz não fecharam (o relatório 12 mostra o vazio
+        // com o motivo, nunca o zero de quem ainda vai desmamar).
+        crias_ao_pe: cr ? cr.crias.filter(function (id) { return aoPe_(L, id, cr.desmamadas, data); }).length : null,
         saida: x.saida && x.saida.data <= data ? { data: x.saida.data, tipo: x.saida.tipo } : null,
       };
     });
@@ -708,18 +728,8 @@ var ReproductionService = (function () {
     });
     // Sem DESMAMA registrada, a desmama se dá por encerrada na idade padrão (07, seção 8.3: "corte em
     // `idade_desmama_padrao_meses`"): a saída depois dela não é perda até a desmama, e a cria passada dela não fica em risco.
-    var mesesDesmama = typeof p.idade_desmama_padrao_meses === 'number' ? p.idade_desmama_padrao_meses : null;
-    var corte = function (id) {
-      var a = f.animal(id);
-      return mesesDesmama === null || !a || vazio_(a.data_nascimento) ? null : Utils.somaMeses(a.data_nascimento, mesesDesmama);
-    };
-    var aoPe = crias.filter(function (id) {
-      if (desmamadas.indexOf(id) >= 0) return false;
-      var c = corte(id);
-      if (c !== null && c < data) return false;
-      var s = Timeline.situacaoEm(f.linhas(id), data, L.marcoZero);
-      return s.presente;
-    });
+    var corte = function (id) { return corteDesmama_(L, id); };
+    var aoPe = crias.filter(function (id) { return aoPe_(L, id, desmamadas, data); });
     var mortas = [];
     var vendidasAoPe = [];
     var descartadasAoPe = [];
