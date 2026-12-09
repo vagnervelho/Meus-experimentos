@@ -1,7 +1,8 @@
 /**
  * ReportCatalog — o catálogo declarativo dos relatórios (07, seção 10; 08, seção 13; 01, seção 6.1; CONTRATOS, seção 71).
- * Cada relatório é uma entrada: número (o da §13, 1 a 17), título, o que cada linha é, a fonte, os filtros aceitos (dos oito
- * da tabela do 07: P, D, Pr, Pa, S, C, An, Pc), as colunas com o tipo e as casas, os totais com a regra e o agrupamento. Não
+ * Cada relatório é uma entrada: número (o da §13, 1 a 17), título, o que cada linha é, a fonte, os filtros aceitos (os oito
+ * da tabela do 07 — P, D, Pr, Pa, S, C, An, Pc — e os dois que a tabela pede por relatório: E, a estação de monta do 12, e G,
+ * o agrupamento do 17), as colunas com o tipo e as casas, os totais com a regra e o agrupamento. Não
  * há tela escrita por relatório: a tela (Reports.html) e a consulta (ReportService, `relatorio.obter`) leem daqui. Só entra
  * o relatório entregue, com a fonte, a consulta e os testes dos oráculos (tests/apoio-relatorios.js): o que ainda não existe
  * não aparece no catálogo nem na tela (§20).
@@ -15,11 +16,16 @@
  * —, arredondada uma vez no fim, nunca a soma de valores já arredondados) e FONTE (o número que só a função de domínio sabe
  * fazer e que não sai das linhas — o GMD do rebanho, o custo acumulado do animal —, com a `explicacao` do que é; os oráculos
  * conferem a forma e os testes de consistência, o valor). `subtotais: {por, rotulo}`: os mesmos totais por grupo de linhas
- * (o valor da coluna `por`), pela mesma regra (FONTE não entra em subtotal). Puro: sem globais do Apps Script e sem efeito na
- * carga.
+ * (o valor da coluna `por`), pela mesma regra; o total FONTE só entra em subtotal marcado `por_grupo: true` (a fonte dá o
+ * número de cada grupo: CONTRATOS, seção 75). Puro: sem globais do Apps Script e sem efeito na carga.
  */
 var ReportCatalog = (function () {
-  /** Os oito filtros da tabela do 07 (seção 10), na ordem em que a tela os mostra. `campos`: as chaves em `filtros`. */
+  /**
+   * Os filtros dos relatórios, na ordem em que a tela os mostra: os oito da tabela do 07 (seção 10) e os dois de um relatório só
+   * (CONTRATOS, seção 75): E, a estação de monta do relatório 12 ("E ou P": sem ela, as estações que começaram no período), e G,
+   * o agrupamento do relatório 17 ("categoria ou pasto"), com as `opcoes` fixas. `campos`: as chaves em `filtros`; `vazio`: o
+   * texto da opção vazia na tela, quando não é "Todos (padrão)".
+   */
   var FILTROS = [
     { codigo: 'P', rotulo: 'Período', campos: ['data_inicio', 'data_fim'], tipo: 'periodo', padrao: 'os últimos 12 meses até hoje' },
     { codigo: 'D', rotulo: 'Data de posição', campos: ['data'], tipo: 'data', padrao: 'hoje' },
@@ -29,6 +35,8 @@ var ReportCatalog = (function () {
     { codigo: 'C', rotulo: 'Categoria', campos: ['category_id'], tipo: 'categoria', padrao: 'todas' },
     { codigo: 'An', rotulo: 'Animal', campos: ['animal_id'], tipo: 'animal', padrao: 'todos' },
     { codigo: 'Pc', rotulo: 'Parceiro', campos: ['partner_id'], tipo: 'parceiro', padrao: 'todos' },
+    { codigo: 'E', rotulo: 'Estação de monta', campos: ['estacao_id'], tipo: 'estacao', padrao: 'as que começaram no período', vazio: 'Todas (as que começaram no período)' },
+    { codigo: 'G', rotulo: 'Agrupar por', campos: ['agrupar'], tipo: 'opcoes', padrao: 'categoria', vazio: 'Categoria (padrão)', opcoes: [{ valor: 'CATEGORIA', rotulo: 'Categoria' }, { valor: 'PASTO', rotulo: 'Pasto' }] },
   ];
   var TIPOS_COLUNA = ['texto', 'data', 'inteiro', 'centavos', 'kg', 'percentual', 'razao'];
   var REGRAS_TOTAL = ['CONTAGEM', 'CONTAGEM_DISTINTA', 'SOMA', 'MEDIA', 'RAZAO', 'FONTE'];
@@ -80,6 +88,32 @@ var ReportCatalog = (function () {
     NAO_SE_APLICA: 'não se aplica à forma do preço',
     SEM_CABECAS: 'nenhuma cabeça na data',
     SEM_PESO_DA_UA: 'sem o peso da UA nas configurações',
+    // Relatórios 10 a 17 (CONTRATOS, seção 75).
+    SEM_PRODUTO: 'sem produto no registro',
+    SEM_LOTE: 'lote não informado',
+    SEM_DOSE: 'dose não informada',
+    SEM_CARENCIA: 'sem carência no registro',
+    SEM_CUSTO: 'sem custo lançado no evento',
+    SEM_ESTACAO: 'nenhuma estação de monta no filtro',
+    SEM_DIAGNOSTICO: 'sem diagnóstico de gestação na estação',
+    SEM_DESFECHO: 'sem desfecho ainda (sem diagnóstico, parto, aborto ou vazia)',
+    PARTO_PENDENTE: 'prenha, dentro da janela de parto',
+    SEM_PARTO: 'janela de parto encerrada sem parto registrado',
+    ABORTO: 'abortou na estação',
+    VAZIA: 'diagnóstico negativo (vazia)',
+    SAIU_SEM_DESFECHO: 'saiu do rebanho antes do desfecho na estação',
+    PRIMEIRO_PARTO: 'primeiro parto registrado da matriz (sem intervalo)',
+    SEM_CAUSA: 'sem causa registrada',
+    NO_REBANHO: 'ainda no rebanho no fim do período',
+    SO_NA_VENDA: 'a margem por arroba só existe na venda',
+    SEM_RESULTADO: 'sem resultado (no rebanho ou sem custo de aquisição)',
+    SEM_PESO_NA_VENDA: 'sem o peso do animal na venda',
+    SEM_SALDO_INICIAL: 'sem o saldo de caixa inicial informado',
+    SEM_LANCAMENTO: 'sem custo lançado no período',
+    SEM_ANIMAIS_DIA: 'nenhum animal no pasto no período',
+    SEM_PESO: 'sem peso para o preço por kg ou por arroba',
+    SEM_ALOCACAO: 'nenhuma alocação de custo na passagem',
+    SEM_CONTA: 'lançamento sem conta',
   };
 
   /**
@@ -329,6 +363,250 @@ var ReportCatalog = (function () {
         { id: 'gmd', rotulo: 'GMD geral (kg/dia)', tipo: 'razao', casas: 3, regra: 'FONTE', explicacao: 'Σ ganho ÷ Σ dias de todos os animais com ganho medido, com o n mínimo' },
       ],
     },
+    {
+      id: 'desempenho_pasto', numero: 10, titulo: 'Desempenho por pasto',
+      descricao: 'Por pasto, no período: os animais com ganho medido enquanto estavam nele, os dias-animal, o ganho atribuído e o GMD; e o geral.',
+      fonte: 'O desempenho do período (WeightService.ganhosDoPeriodo, a mesma conta dos pastos da tela de pesagens): o ganho de cada intervalo entre pesagens repartido pelos dias passados em cada pasto, com o n mínimo.',
+      filtros: ['P', 'Pr', 'S', 'C'],
+      datado: 'P',
+      linha: 'um pasto em que algum animal teve ganho medido no período (e os animais sem pasto)',
+      ordem: 'a propriedade e o nome do pasto (Sem pasto no fim)',
+      agrupamento: { por: 'pasto', rotulo: 'Pasto' },
+      colunas: [
+        { id: 'propriedade', rotulo: 'Propriedade', tipo: 'texto' },
+        { id: 'pasto', rotulo: 'Pasto', tipo: 'texto' },
+        { id: 'n', rotulo: 'Animais com ganho medido', tipo: 'inteiro', casas: 0 },
+        { id: 'dias', rotulo: 'Dias-animal', tipo: 'inteiro', casas: 0 },
+        { id: 'ganho_kg', rotulo: 'Ganho atribuído (kg)', tipo: 'kg', casas: 1 },
+        { id: 'gmd', rotulo: 'GMD (kg/dia)', tipo: 'razao', casas: 3 },
+      ],
+      totais: [
+        { id: 'n', rotulo: 'Animais com ganho medido (geral)', tipo: 'inteiro', casas: 0, regra: 'FONTE', explicacao: 'animais distintos com ganho medido no período (um animal que passou por dois pastos conta uma vez)' },
+        { id: 'dias', rotulo: 'Dias-animal', tipo: 'inteiro', casas: 0, regra: 'SOMA', coluna: 'dias' },
+        { id: 'ganho_kg', rotulo: 'Ganho no período (kg)', tipo: 'kg', casas: 1, regra: 'FONTE', explicacao: 'Σ ganho de todos os intervalos medidos no período, arredondado uma vez (a soma dos pastos, já arredondados, pode diferir no último décimo)' },
+        { id: 'gmd', rotulo: 'GMD geral (kg/dia)', tipo: 'razao', casas: 3, regra: 'FONTE', explicacao: 'Σ ganho ÷ Σ dias-animal de todos os pastos, com o n mínimo' },
+      ],
+    },
+    {
+      id: 'sanitario', numero: 11, titulo: 'Histórico sanitário',
+      descricao: 'Os registros sanitários do período (vacinas, vermífugos, tratamentos e exames), um por animal, com o produto, o lote, a dose, o fim da carência e o custo que coube ao animal.',
+      fonte: 'Os registros que valem na aba SANIDADE pelo mesmo item da ficha do animal (HealthService.aplicacoesNoPeriodo: o fim da carência e o custo pelas alocações do evento que valem no fim do período), com o pasto, a propriedade e a categoria do animal no dia da aplicação.',
+      filtros: ['P', 'Pr', 'Pa', 'C', 'An'],
+      datado: 'P',
+      linha: 'um registro sanitário de um animal',
+      ordem: 'data, código do animal e a ordem do lançamento',
+      agrupamento: null,
+      colunas: [
+        { id: 'data', rotulo: 'Data', tipo: 'data' },
+        { id: 'animal', rotulo: 'Animal', tipo: 'texto' },
+        { id: 'procedimento', rotulo: 'Procedimento', tipo: 'texto' },
+        { id: 'produto', rotulo: 'Produto', tipo: 'texto' },
+        { id: 'lote', rotulo: 'Lote', tipo: 'texto' },
+        { id: 'dose', rotulo: 'Dose', tipo: 'razao', casas: 2 },
+        { id: 'unidade', rotulo: 'Unidade da dose', tipo: 'texto' },
+        { id: 'fim_carencia', rotulo: 'Fim da carência', tipo: 'data' },
+        { id: 'custo', rotulo: 'Custo (R$)', tipo: 'centavos' },
+      ],
+      totais: [
+        { id: 'aplicacoes', rotulo: 'Aplicações', tipo: 'inteiro', casas: 0, regra: 'CONTAGEM' },
+        { id: 'animais', rotulo: 'Animais', tipo: 'inteiro', casas: 0, regra: 'CONTAGEM_DISTINTA' },
+        { id: 'custo', rotulo: 'Custo (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'custo' },
+      ],
+    },
+    {
+      id: 'reproducao', numero: 12, titulo: 'Reprodução',
+      descricao: 'As fêmeas expostas em cada estação de monta (a escolhida, ou as que começaram no período), uma por linha, com a exposição, o diagnóstico, o parto, as crias, a desmama e o intervalo entre partos; e os indicadores da estação no fim do período.',
+      fonte: 'As expostas da estação e os indicadores da 8.3 pela mesma conta da tela Reprodução (ReproductionService.femeasDaEstacao e indicadoresDasEstacoes: o parto atribuído pela janela, a prenhez entre as diagnosticadas quando a cobertura do diagnóstico é baixa, a estação aberta "parcial"), com os fatos até o fim do período.',
+      filtros: ['P', 'Pr', 'E'],
+      datado: 'P',
+      linha: 'uma fêmea exposta numa estação de monta',
+      ordem: 'a estação (a que começou primeiro) e a matriz (brinco ou código)',
+      agrupamento: null,
+      subtotais: { por: 'estacao', rotulo: 'Estação' },
+      colunas: [
+        { id: 'estacao', rotulo: 'Estação', tipo: 'texto' },
+        { id: 'matriz', rotulo: 'Matriz', tipo: 'texto' },
+        { id: 'exposicao', rotulo: 'Exposição', tipo: 'data' },
+        { id: 'dg', rotulo: 'Diagnóstico', tipo: 'texto' },
+        { id: 'data_dg', rotulo: 'Data do diagnóstico', tipo: 'data' },
+        { id: 'parto', rotulo: 'Parto', tipo: 'data' },
+        { id: 'crias', rotulo: 'Crias nascidas vivas', tipo: 'inteiro', casas: 0 },
+        { id: 'desmamados', rotulo: 'Desmamados', tipo: 'inteiro', casas: 0 },
+        { id: 'iep_dias', rotulo: 'IEP (dias)', tipo: 'inteiro', casas: 0 },
+      ],
+      totais: [
+        { id: 'expostas', rotulo: 'Expostas', tipo: 'inteiro', casas: 0, regra: 'CONTAGEM' },
+        { id: 'cobertura_dg', rotulo: 'Cobertura do diagnóstico (%)', tipo: 'percentual', casas: 1, regra: 'FONTE', por_grupo: true, explicacao: 'diagnosticadas ÷ expostas (sem as que saíram antes do diagnóstico)' },
+        { id: 'prenhez', rotulo: 'Taxa de prenhez (%)', tipo: 'percentual', casas: 1, regra: 'FONTE', por_grupo: true, explicacao: 'prenhas ÷ expostas; com a cobertura do diagnóstico abaixo do mínimo, prenhas ÷ diagnosticadas (o aviso diz qual)' },
+        { id: 'paricao', rotulo: 'Taxa de parição (%)', tipo: 'percentual', casas: 1, regra: 'FONTE', por_grupo: true, explicacao: 'paridas ÷ expostas (sem as que saíram sem desfecho); parcial com a estação aberta' },
+        { id: 'natalidade', rotulo: 'Natalidade (%)', tipo: 'percentual', casas: 1, regra: 'FONTE', por_grupo: true, explicacao: 'nascidos vivos ÷ expostas (sem as que saíram sem desfecho); parcial com a estação aberta' },
+        { id: 'perda_gestacional', rotulo: 'Perda gestacional (%)', tipo: 'percentual', casas: 1, regra: 'FONTE', por_grupo: true, explicacao: 'abortos e partos que não vieram ÷ prenhas' },
+        { id: 'desmama', rotulo: 'Taxa de desmama (%)', tipo: 'percentual', casas: 1, regra: 'FONTE', por_grupo: true, explicacao: 'desmamados ÷ expostas (sem as que saíram sem desfecho)' },
+        { id: 'mortalidade_ate_desmama', rotulo: 'Mortalidade até a desmama (%)', tipo: 'percentual', casas: 1, regra: 'FONTE', por_grupo: true, explicacao: 'crias mortas antes da desmama ÷ crias nascidas vivas registradas' },
+        { id: 'iep_dias', rotulo: 'IEP médio (dias)', tipo: 'inteiro', casas: 0, regra: 'FONTE', por_grupo: true, explicacao: 'a média dos intervalos entre partos que terminam num parto da estação, com o n mínimo' },
+      ],
+    },
+    {
+      id: 'mortalidade', numero: 13, titulo: 'Mortalidade',
+      descricao: 'As mortes do período, uma por linha, com a categoria, a causa, o pasto e o custo acumulado do animal; as mortes por causa e a taxa de mortalidade do período com o numerador e o denominador.',
+      fonte: 'As mortes do período no recorte (InventoryService.mortalidade, as mesmas do painel), a causa da baixa (BAIXAS), o custo acumulado da passagem que a morte fechou (Custos.listaAnimais) e a taxa = mortes ÷ (cabeças no início do período + entradas nele).',
+      filtros: ['P', 'Pr', 'Pa', 'S', 'C'],
+      datado: 'P',
+      linha: 'a morte de um animal',
+      ordem: 'data e código do animal',
+      agrupamento: null,
+      subtotais: { por: 'causa', rotulo: 'Causa' },
+      colunas: [
+        { id: 'data', rotulo: 'Data', tipo: 'data' },
+        { id: 'animal', rotulo: 'Animal', tipo: 'texto' },
+        { id: 'categoria', rotulo: 'Categoria', tipo: 'texto' },
+        { id: 'causa', rotulo: 'Causa', tipo: 'texto' },
+        { id: 'pasto', rotulo: 'Pasto', tipo: 'texto' },
+        { id: 'custo_acumulado', rotulo: 'Custo acumulado (R$)', tipo: 'centavos' },
+      ],
+      totais: [
+        { id: 'mortes', rotulo: 'Mortes', tipo: 'inteiro', casas: 0, regra: 'CONTAGEM' },
+        { id: 'custo_acumulado', rotulo: 'Custo acumulado (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'custo_acumulado' },
+        { id: 'expostos', rotulo: 'Cabeças expostas (início + entradas)', tipo: 'inteiro', casas: 0, regra: 'FONTE', por_grupo: true, explicacao: 'o denominador da taxa: as cabeças do recorte no início do período mais as que entraram nele (nascimento, compra, volta, transferência para dentro)' },
+        { id: 'taxa', rotulo: 'Taxa de mortalidade (%)', tipo: 'percentual', casas: 2, regra: 'FONTE', por_grupo: true, explicacao: 'mortes ÷ cabeças expostas × 100' },
+      ],
+    },
+    {
+      id: 'custos_animal', numero: 14, titulo: 'Custos por animal',
+      descricao: 'Cada passagem de animal pela fazenda (a aberta no fim do período e as que se fecharam nele), com a aquisição, o custeio por classe, o custo acumulado, o custo diário, as receitas, as despesas de venda, o resultado, a margem por arroba e o critério de cada alocação; os totais e o custeio do período não alocado.',
+      fonte: 'O custo por animal no fim do período (Custos.listaAnimais, a mesma conta da tela Financeiro: custos), pelas alocações do rateio que vale nessa data, e o custeio não alocado do período (Conciliacao.custeioNaoAlocado).',
+      filtros: ['P', 'Pr', 'Pa', 'S', 'C'],
+      datado: 'P',
+      linha: 'a passagem de um animal pela fazenda',
+      ordem: 'código do animal e a data de entrada',
+      agrupamento: null,
+      colunas: [
+        { id: 'animal', rotulo: 'Animal', tipo: 'texto' },
+        { id: 'categoria', rotulo: 'Categoria', tipo: 'texto' },
+        { id: 'pasto', rotulo: 'Pasto', tipo: 'texto' },
+        { id: 'situacao', rotulo: 'Situação', tipo: 'texto' },
+        { id: 'entrada', rotulo: 'Entrada', tipo: 'data' },
+        { id: 'saida', rotulo: 'Saída', tipo: 'data' },
+        { id: 'dias', rotulo: 'Dias no rebanho', tipo: 'inteiro', casas: 0 },
+        { id: 'aquisicao', rotulo: 'Aquisição (R$)', tipo: 'centavos' },
+        { id: 'origem_aquisicao', rotulo: 'Origem da aquisição', tipo: 'texto' },
+        { id: 'sanitario', rotulo: 'Sanitário (R$)', tipo: 'centavos' },
+        { id: 'alimentacao', rotulo: 'Alimentação (R$)', tipo: 'centavos' },
+        { id: 'adicionais', rotulo: 'Adicionais (R$)', tipo: 'centavos' },
+        { id: 'custeio', rotulo: 'Custeio (R$)', tipo: 'centavos' },
+        { id: 'custo_acumulado', rotulo: 'Custo acumulado (R$)', tipo: 'centavos' },
+        { id: 'custo_diario', rotulo: 'Custo diário (R$)', tipo: 'centavos' },
+        { id: 'receitas', rotulo: 'Receitas (R$)', tipo: 'centavos' },
+        { id: 'despesas_venda', rotulo: 'Despesas de venda (R$)', tipo: 'centavos' },
+        { id: 'resultado', rotulo: 'Resultado (R$)', tipo: 'centavos' },
+        { id: 'margem_arroba', rotulo: 'Margem por arroba (R$)', tipo: 'centavos' },
+        { id: 'criterios', rotulo: 'Critério de cada alocação', tipo: 'texto' },
+      ],
+      totais: [
+        { id: 'animais', rotulo: 'Passagens', tipo: 'inteiro', casas: 0, regra: 'CONTAGEM' },
+        { id: 'aquisicao', rotulo: 'Aquisição (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'aquisicao' },
+        { id: 'sanitario', rotulo: 'Sanitário (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'sanitario' },
+        { id: 'alimentacao', rotulo: 'Alimentação (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'alimentacao' },
+        { id: 'adicionais', rotulo: 'Adicionais (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'adicionais' },
+        { id: 'custeio', rotulo: 'Custeio (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'custeio' },
+        { id: 'custo_acumulado', rotulo: 'Custo acumulado (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'custo_acumulado' },
+        { id: 'receitas', rotulo: 'Receitas (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'receitas' },
+        { id: 'despesas_venda', rotulo: 'Despesas de venda (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'despesas_venda' },
+        { id: 'resultado', rotulo: 'Resultado (R$)', tipo: 'centavos', casas: 0, regra: 'FONTE', explicacao: 'a soma do resultado de quem saiu com custo de aquisição conhecido; sem nenhum, vazio (o resultado é um indicador)' },
+        { id: 'custeio_nao_alocado', rotulo: 'Custeio não alocado do período (R$)', tipo: 'centavos', casas: 0, regra: 'FONTE', explicacao: 'o custeio com competência no período que o rateio que vale no fim dele não alocou a nenhum animal (com a parte alocada a um dia fora da passagem); da fazenda inteira' },
+      ],
+    },
+    {
+      id: 'custos_pasto', numero: 15, titulo: 'Custos por pasto',
+      descricao: 'Por pasto e conta, o custeio do período lançado no pasto, o alocado e o não alocado aos animais, o R$/ha e o R$/animal-dia; os totais por posse (próprio e arrendado) e o geral.',
+      fonte: 'O custo por pasto (Custos.listaPastos, a mesma conta da tela Financeiro: custos por pasto): a competência no período dos lançamentos de custeio com o pasto, o alocado pelo rateio que vale no fim do período, os animais-dia ([entrada, saída)) e a área do cadastro.',
+      filtros: ['P', 'Pr'],
+      datado: 'P',
+      linha: 'uma conta de um pasto (o pasto sem custo no período tem uma linha só)',
+      ordem: 'a posse (próprio antes do arrendado), o nome do pasto e a ordem da conta',
+      agrupamento: null,
+      subtotais: { por: 'posse', rotulo: 'Posse' },
+      colunas: [
+        { id: 'pasto', rotulo: 'Pasto', tipo: 'texto' },
+        { id: 'posse', rotulo: 'Posse', tipo: 'texto' },
+        { id: 'conta', rotulo: 'Conta', tipo: 'texto' },
+        { id: 'valor', rotulo: 'Valor (R$)', tipo: 'centavos' },
+        { id: 'alocado', rotulo: 'Alocado (R$)', tipo: 'centavos' },
+        { id: 'nao_alocado', rotulo: 'Não alocado (R$)', tipo: 'centavos' },
+        { id: 'area_ha', rotulo: 'Área (ha)', tipo: 'razao', casas: 2 },
+        { id: 'animais_dia', rotulo: 'Animais-dia', tipo: 'inteiro', casas: 0 },
+        { id: 'custo_ha', rotulo: 'R$/ha', tipo: 'centavos' },
+        { id: 'custo_animal_dia', rotulo: 'R$/animal-dia', tipo: 'centavos' },
+      ],
+      totais: [
+        { id: 'valor', rotulo: 'Valor (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'valor' },
+        { id: 'alocado', rotulo: 'Alocado (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'alocado' },
+        { id: 'nao_alocado', rotulo: 'Não alocado (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'nao_alocado' },
+        { id: 'area_ha', rotulo: 'Área (ha)', tipo: 'razao', casas: 2, regra: 'FONTE', por_grupo: true, explicacao: 'a soma das áreas dos pastos com área no cadastro (cada pasto uma vez)' },
+        { id: 'animais_dia', rotulo: 'Animais-dia', tipo: 'inteiro', casas: 0, regra: 'FONTE', por_grupo: true, explicacao: 'a soma dos animais-dia dos pastos (cada pasto uma vez)' },
+        { id: 'custo_ha', rotulo: 'R$/ha', tipo: 'centavos', casas: 0, regra: 'FONTE', por_grupo: true, explicacao: 'o custo dos pastos com área ÷ a soma das áreas deles (o pasto sem área fica fora)' },
+        { id: 'custo_animal_dia', rotulo: 'R$/animal-dia', tipo: 'centavos', casas: 0, regra: 'FONTE', por_grupo: true, explicacao: 'o custo ÷ os animais-dia dos pastos' },
+      ],
+    },
+    {
+      id: 'fluxo_financeiro', numero: 16, titulo: 'Fluxo financeiro',
+      descricao: 'Mês a mês no período, o recebido e o pago, o que ficou a receber e a pagar, os vencidos em aberto, o líquido, o acumulado e o saldo de caixa no fim do mês (só com o saldo inicial informado).',
+      fonte: 'O fluxo de caixa no fim do período (Caixa.fluxo por mês, a mesma conta da tela Financeiro: caixa): as parcelas pagas até o fim (pelo valor pago, na data do pagamento) e as em aberto nele (pelo vencimento), a partir do saldo inicial informado.',
+      filtros: ['P', 'Pr'],
+      datado: 'P',
+      linha: 'um mês do período',
+      ordem: 'o mês',
+      agrupamento: { por: 'mes', rotulo: 'Mês' },
+      colunas: [
+        { id: 'mes', rotulo: 'Mês', tipo: 'texto' },
+        { id: 'recebido', rotulo: 'Recebido (R$)', tipo: 'centavos' },
+        { id: 'pago', rotulo: 'Pago (R$)', tipo: 'centavos' },
+        { id: 'a_receber', rotulo: 'A receber (R$)', tipo: 'centavos' },
+        { id: 'a_pagar', rotulo: 'A pagar (R$)', tipo: 'centavos' },
+        { id: 'vencido_receber', rotulo: 'Vencido a receber (R$)', tipo: 'centavos' },
+        { id: 'vencido_pagar', rotulo: 'Vencido a pagar (R$)', tipo: 'centavos' },
+        { id: 'liquido', rotulo: 'Líquido (R$)', tipo: 'centavos' },
+        { id: 'acumulado', rotulo: 'Acumulado (R$)', tipo: 'centavos' },
+        { id: 'saldo', rotulo: 'Saldo no fim do mês (R$)', tipo: 'centavos' },
+      ],
+      totais: [
+        { id: 'recebido', rotulo: 'Recebido (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'recebido' },
+        { id: 'pago', rotulo: 'Pago (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'pago' },
+        { id: 'a_receber', rotulo: 'A receber (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'a_receber' },
+        { id: 'a_pagar', rotulo: 'A pagar (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'a_pagar' },
+        { id: 'vencido_receber', rotulo: 'Vencido a receber (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'vencido_receber' },
+        { id: 'vencido_pagar', rotulo: 'Vencido a pagar (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'vencido_pagar' },
+        { id: 'liquido', rotulo: 'Líquido do período (R$)', tipo: 'centavos', casas: 0, regra: 'SOMA', coluna: 'liquido' },
+        { id: 'saldo', rotulo: 'Saldo de caixa no fim do período (R$)', tipo: 'centavos', casas: 0, regra: 'FONTE', explicacao: 'o saldo inicial informado mais o recebido e menos o pago até o fim do período; vazio sem o saldo inicial (e com a propriedade no filtro: o caixa é da fazenda inteira)' },
+      ],
+    },
+    {
+      id: 'patrimonio', numero: 17, titulo: 'Patrimônio pecuário',
+      descricao: 'O rebanho no fim do dia escolhido por categoria (ou por pasto), com as cabeças, o peso vivo, o valor estimado e a cobertura dele, o custo de aquisição e o negociado nos últimos 12 meses; e o total com a cobertura.',
+      fonte: 'A valoração do patrimônio em D (Patrimonio.grupos, a mesma da tela Financeiro: patrimônio): o preço vigente em D pela ordem da seção 7 (valor manual, categoria, geral), o peso vigente, o custo de aquisição pelo rateio que vale em D e as vendas do período até D.',
+      filtros: ['D', 'Pr', 'Pa', 'S', 'C', 'G'],
+      datado: 'D',
+      linha: 'uma categoria (ou um pasto, no agrupamento por pasto) do rebanho no fim do dia',
+      ordem: 'a prioridade da categoria (ou o nome do pasto); Sem categoria e Sem pasto no fim',
+      agrupamento: { por: 'grupo', rotulo: 'Categoria ou pasto' },
+      colunas: [
+        { id: 'grupo', rotulo: 'Categoria ou pasto', tipo: 'texto' },
+        { id: 'cabecas', rotulo: 'Cabeças', tipo: 'inteiro', casas: 0 },
+        { id: 'peso_kg', rotulo: 'Peso vivo (kg)', tipo: 'kg', casas: 1 },
+        { id: 'estimado', rotulo: 'Valor estimado (R$)', tipo: 'centavos' },
+        { id: 'cobertura_pct', rotulo: 'Cobertura (%)', tipo: 'percentual', casas: 1 },
+        { id: 'custo', rotulo: 'Custo de aquisição (R$)', tipo: 'centavos' },
+        { id: 'negociado', rotulo: 'Negociado (R$)', tipo: 'centavos' },
+      ],
+      totais: [
+        { id: 'cabecas', rotulo: 'Cabeças', tipo: 'inteiro', casas: 0, regra: 'SOMA', coluna: 'cabecas' },
+        { id: 'peso_kg', rotulo: 'Peso vivo (kg)', tipo: 'kg', casas: 1, regra: 'FONTE', explicacao: 'Σ peso vigente das cabeças com peso, arredondado uma vez' },
+        { id: 'estimado', rotulo: 'Valor estimado (R$)', tipo: 'centavos', casas: 0, regra: 'FONTE', explicacao: 'Σ valor das cabeças valoradas (a cobertura diz quantas); com cabeças e nenhuma valorada, vazio' },
+        { id: 'cobertura_pct', rotulo: 'Cobertura (%)', tipo: 'percentual', casas: 1, regra: 'FONTE', explicacao: 'cabeças valoradas ÷ cabeças' },
+        { id: 'custo', rotulo: 'Custo de aquisição (R$)', tipo: 'centavos', casas: 0, regra: 'FONTE', explicacao: 'Σ custo de aquisição das cabeças com custo conhecido (o nascido na fazenda custa zero)' },
+        { id: 'negociado', rotulo: 'Negociado (R$)', tipo: 'centavos', casas: 0, regra: 'FONTE', explicacao: 'a receita das vendas do período até D no recorte (pelo animal no dia da venda), também a de quem já saiu' },
+      ],
+    },
   ];
 
   function clonar_(v) {
@@ -339,7 +617,7 @@ var ReportCatalog = (function () {
     for (var i = 0; i < RELATORIOS.length; i++) if (RELATORIOS[i].id === id) return clonar_(RELATORIOS[i]);
     return null;
   }
-  /** A definição de um filtro pelo código (P, D, Pr, Pa, S, C, An, Pc), ou null. */
+  /** A definição de um filtro pelo código (P, D, Pr, Pa, S, C, An, Pc, E, G), ou null. */
   function filtro(codigo) {
     for (var i = 0; i < FILTROS.length; i++) if (FILTROS[i].codigo === codigo) return clonar_(FILTROS[i]);
     return null;
@@ -355,7 +633,7 @@ var ReportCatalog = (function () {
   }
   /**
    * O catálogo para a tela (rota `relatorio.catalogo`): {relatorios: [{id, numero, titulo, descricao, linha, ordem,
-   * agrupamento, subtotais, filtros: [definição de cada filtro aceito, na ordem da tela], colunas, totais}], filtros (os oito),
+   * agrupamento, subtotais, filtros: [definição de cada filtro aceito, na ordem da tela], colunas, totais}], filtros (os dez),
    * tamanho: {padrao, maximo}, motivos}.
    */
   function serializar() {
@@ -389,7 +667,11 @@ var ReportCatalog = (function () {
       numeros[r.numero] = true;
       if (!(r.numero >= 1 && r.numero <= 17 && Math.floor(r.numero) === r.numero)) problemas.push(nome + ': o número é o da §13 (1 a 17)');
       if (!r.titulo || !r.descricao || !r.linha || !r.ordem || !r.fonte) problemas.push(nome + ': falta título, descrição, linha, ordem ou fonte');
-      r.filtros.forEach(function (c) { if (!filtro(c)) problemas.push(nome + ': filtro desconhecido ' + c); });
+      r.filtros.forEach(function (c) {
+        var fd = filtro(c);
+        if (!fd) problemas.push(nome + ': filtro desconhecido ' + c);
+        else if (fd.tipo === 'opcoes' && !(fd.opcoes && fd.opcoes.length && fd.opcoes.some(function (o) { return o.rotulo === fd.padrao || o.rotulo.toLowerCase() === fd.padrao; }))) problemas.push(nome + ': o filtro ' + c + ' de opções precisa das opções e do padrão entre elas');
+      });
       if (r.datado !== null && r.filtros.indexOf(r.datado) < 0) problemas.push(nome + ': o filtro da data (' + r.datado + ') não está entre os aceitos');
       var colunas = {};
       r.colunas.forEach(function (c) {
@@ -410,7 +692,8 @@ var ReportCatalog = (function () {
         if (t.regra === 'RAZAO' && !(t.divisor && t.divisor.parametro)) problemas.push(nome + ': o total ' + t.id + ' (razão) precisa do divisor');
         if (t.se && (t.regra !== 'CONTAGEM' || !colunas[t.se.coluna] || t.se.valor === undefined)) problemas.push(nome + ': o total ' + t.id + ' tem a condição `se` numa regra ou coluna que não a aceita');
         if (t.regra === 'FONTE' && !t.explicacao) problemas.push(nome + ': o total ' + t.id + ' (da fonte) precisa da explicação do que é');
-        if (r.subtotais && t.regra === 'FONTE') problemas.push(nome + ': o total ' + t.id + ' é da fonte e o relatório tem subtotais (o subtotal sai das linhas, pela regra)');
+        if (r.subtotais && t.regra === 'FONTE' && t.por_grupo !== true) problemas.push(nome + ': o total ' + t.id + ' é da fonte e o relatório tem subtotais sem a fonte dar o número de cada grupo (`por_grupo`)');
+        if (t.por_grupo !== undefined && (t.regra !== 'FONTE' || !r.subtotais || t.por_grupo !== true)) problemas.push(nome + ': o total ' + t.id + ' marca `por_grupo` fora de um total da fonte num relatório com subtotais');
       });
       if (r.subtotais && (!colunas[r.subtotais.por] || colunas[r.subtotais.por].tipo !== 'texto' || !r.subtotais.rotulo)) problemas.push(nome + ': os subtotais precisam de uma coluna de texto existente e do rótulo');
     });

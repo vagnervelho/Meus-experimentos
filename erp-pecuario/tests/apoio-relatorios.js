@@ -19,7 +19,12 @@
  *     vez, nenhuma gravação;
  *  6. CSV × obter — o arquivo que o aparelho monta (Reports.html, com todas as páginas) tem o título, os filtros e "dados de"
  *     no cabeçalho, as colunas, as linhas (todas, na ordem) e os totais de `relatorio.obter`, BOM, ";" e CRLF, e nenhuma
- *     célula que o Excel leria como fórmula (o texto que começava com = + - @ sai neutralizado com o apóstrofo).
+ *     célula que o Excel leria como fórmula (o texto que começava com = + - @ sai neutralizado com o apóstrofo);
+ *  7. exportação × obter (CONTRATOS, seção 74) — relatorio.exportar em XLSX e em PDF: o arquivo na pasta Exportações, com o
+ *     desenho do CSV; no XLSX, célula por célula com o tipo do catálogo (data como data, dinheiro como número com formato de
+ *     moeda, kg e % com as casas, texto como texto: "0012" segue texto), os totais e os subtotais do servidor, nenhuma fórmula, o
+ *     texto perigoso neutralizado só no arquivo e a planilha temporária na lixeira; no PDF, paisagem e o texto que a tela mostra;
+ *     a planilha-banco intacta e o orçamento (2 leituras da Sheets API; as gravações só na temporária).
  */
 const assert = require('node:assert/strict');
 const S = require('./apoio-sistema');
@@ -126,6 +131,13 @@ function oraculoTotais(primeira, linhas) {
       if (s.valor !== g.valor || s.n_linhas !== g.linhas.length) out.push('subtotal ' + i + ': o grupo ' + JSON.stringify([s.valor, s.n_linhas]) + ' × as linhas ' + JSON.stringify([g.valor, g.linhas.length]));
       primeira.totais.forEach((t, j) => {
         const st = s.totais[j];
+        if (t.regra === 'FONTE') {
+          // O total da fonte por grupo (`por_grupo`; CONTRATOS, seção 75): a forma aqui, o valor nos testes de consistência.
+          if (!st || st.id !== t.id) out.push('subtotal ' + JSON.stringify(g.valor) + ': falta o total ' + t.id + ' (FONTE) do grupo');
+          else if (st.valor === null ? !st.motivo : typeof st.valor !== 'number' || ((t.tipo === 'inteiro' || t.tipo === 'centavos') && !Number.isInteger(st.valor))) out.push('subtotal ' + JSON.stringify(g.valor) + ', total ' + t.id + ' (FONTE): ' + JSON.stringify([st.valor, st.motivo]) + ' não é número do tipo ' + t.tipo + ' nem vazio com o motivo');
+          if (st && primeira.motivo && st.valor !== null) out.push('subtotal ' + JSON.stringify(g.valor) + ', total ' + t.id + ' (FONTE): com o motivo ' + primeira.motivo + ' o total é vazio');
+          return;
+        }
         const esperado = primeira.motivo ? null : esperadoDoTotal(t, g.linhas);
         if (!st || st.id !== t.id || st.valor !== esperado) out.push('subtotal ' + JSON.stringify(g.valor) + ', total ' + t.id + ': o servidor deu ' + JSON.stringify(st && st.valor) + ', a conta das ' + g.linhas.length + ' linha(s) do grupo dá ' + JSON.stringify(esperado));
         if (st && st.valor === null && !st.motivo) out.push('subtotal ' + JSON.stringify(g.valor) + ', total ' + t.id + ' vazio sem o motivo (R-14)');
@@ -346,9 +358,223 @@ function oraculoCsv(texto, primeira, linhas) {
   return out;
 }
 
+// ------------------------------------------------------------------ exportação XLSX e PDF ----
+/** A regra do saneamento, escrita aqui à parte (a mesma do CSV): texto perigoso que não é número ganha o apóstrofo. */
+function neutralizado(t) {
+  const s = String(t);
+  return PERIGO.test(s) && !NUMERO_BR.test(s) ? "'" + s : s;
+}
+const padraoNum = (casas) => '#,##0' + (casas > 0 ? '.' + '0'.repeat(casas) : '');
+/** O formato de número que a célula do tipo tem no XLSX (a data com dia/mês/ano, o dinheiro em reais, o % sem multiplicar). */
+function formatoXlsx(c) {
+  const casas = c.casas > 0 ? c.casas : 0;
+  if (c.tipo === 'texto') return '@';
+  if (c.tipo === 'data') return 'dd/mm/yyyy';
+  if (c.tipo === 'centavos') return '"R$" #,##0.00';
+  if (c.tipo === 'percentual') return padraoNum(casas) + '"%"';
+  return padraoNum(casas);
+}
+const DIA = 86400000;
+const serial = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse('1899-12-30T00:00:00Z')) / DIA);
+/** A célula do XLSX ({valor, tipo, formato} lida do arquivo) × o valor `v` da consulta numa coluna (ou total) do tipo c. */
+function confereXlsx(c, v, cel) {
+  const x = cel || { valor: null, tipo: 'vazio', formato: null };
+  if (v === null || v === undefined) return x.tipo === 'vazio' ? null : 'esperava vazia, veio ' + JSON.stringify(x);
+  if (x.formato !== formatoXlsx(c)) return 'formato ' + JSON.stringify(x.formato) + ' (esperado ' + JSON.stringify(formatoXlsx(c)) + ')';
+  if (c.tipo === 'texto') return x.tipo === 'texto' && x.valor === neutralizado(v) ? null : 'texto ' + JSON.stringify(x.valor) + ' (' + x.tipo + ') × ' + JSON.stringify(v);
+  if (x.tipo !== 'numero') return 'esperava número, veio ' + x.tipo + ' ' + JSON.stringify(x.valor);
+  if (c.tipo === 'data') return x.valor === serial(v) ? null : 'data ' + x.valor + ' × ' + v + ' (' + serial(v) + ')';
+  if (c.tipo === 'centavos') return Math.round(x.valor * 100) === v ? null : 'dinheiro ' + x.valor + ' × ' + v + ' centavos';
+  return x.valor === v ? null : 'número ' + x.valor + ' × ' + v;
+}
+const textoCel = (cel) => (cel && cel.tipo === 'texto' ? cel.valor : cel && cel.tipo !== 'vazio' ? cel.valor : null);
+/** Uma linha só de textos (o título, o cabeçalho dos rótulos): cada célula texto, com o formato de texto e o saneamento. */
+function linhaDeTextos(cels, esperado) {
+  const lidas = (cels || []).map(textoCel);
+  while (lidas.length && lidas[lidas.length - 1] === null) lidas.pop();
+  const ok = lidas.length === esperado.length && esperado.every((t, i) => lidas[i] === neutralizado(t) && cels[i].formato === '@');
+  return ok ? null : JSON.stringify(lidas) + ' × ' + JSON.stringify(esperado);
+}
+const vaziaX = (l) => !l || l.every((c) => !c || c.tipo === 'vazio');
+/**
+ * As células vazias da consulta (a legenda do arquivo): coluna e motivo, uma vez cada, na ordem das colunas — a mesma conta do
+ * aparelho (Reports.html, vazias), feita aqui à parte.
+ */
+function legendaEsperada(primeira, linhas) {
+  const out = [];
+  primeira.colunas.forEach((c) => {
+    const vistos = [];
+    linhas.forEach((l) => { const m = l.motivos && l.motivos[c.id]; if (m && vistos.indexOf(m) < 0) { vistos.push(m); out.push([c.rotulo, primeira.motivos[m] || m]); } });
+  });
+  return out;
+}
+/** O XLSX × relatorio.obter: o desenho do CSV, célula por célula, com o tipo e o formato do catálogo. */
+function oraculoXlsx(planilha, primeira, linhas, exp) {
+  const out = [];
+  if (planilha.abas.length !== 1) out.push('o XLSX tem ' + planilha.abas.length + ' abas (esperada 1)');
+  const ls = (planilha.abas[0] || { celulas: [] }).celulas;
+  ls.forEach((l, k) => (l || []).forEach((c) => { if (c && c.tipo === 'formula') out.push('linha ' + (k + 1) + ' do XLSX: fórmula ' + JSON.stringify(c.formula)); }));
+  ls.forEach((l, k) => (l || []).forEach((c) => { if (c && c.tipo === 'texto' && PERIGO.test(c.valor) && !NUMERO_BR.test(c.valor)) out.push('linha ' + (k + 1) + ' do XLSX: texto que o Excel leria como fórmula: ' + JSON.stringify(c.valor)); }));
+  let i = 0;
+  const esperadoPre = [primeira.titulo, 'Filtros: ' + primeira.filtros.map((f) => f.rotulo + ': ' + f.texto).join('; '), 'Dados de ' + exp.gerado_em_local].concat(primeira.avisos.map((a) => 'Aviso: ' + a.mensagem));
+  esperadoPre.forEach((t) => { const p = linhaDeTextos(ls[i], [t]); if (p) out.push('cabeçalho, linha ' + (i + 1) + ': ' + p); i++; });
+  if (!vaziaX(ls[i])) out.push('falta a linha em branco depois do cabeçalho');
+  i++;
+  const cab = linhaDeTextos(ls[i], primeira.colunas.map((c) => c.rotulo));
+  if (cab) out.push('rótulos das colunas: ' + cab);
+  i++;
+  linhas.forEach((l, k) => {
+    const cels = ls[i] || [];
+    primeira.colunas.forEach((c, j) => { const p = confereXlsx(c, l.valores[c.id], cels[j]); if (p) out.push('linha ' + (k + 1) + ', coluna ' + c.rotulo + ': ' + p); });
+    if (cels.length > primeira.colunas.length && !cels.slice(primeira.colunas.length).every((x) => !x || x.tipo === 'vazio')) out.push('linha ' + (k + 1) + ' com células a mais');
+    i++;
+  });
+  if (!vaziaX(ls[i])) out.push('o XLSX tem mais linhas de dados que a consulta (' + primeira.n_linhas + ') ou falta a linha em branco antes dos totais');
+  i++;
+  if (linhaDeTextos(ls[i], ['Totais'])) out.push('o XLSX não traz a seção "Totais" depois das linhas: ' + JSON.stringify(ls[i]));
+  i++;
+  primeira.totais.forEach((t) => {
+    const r = ls[i] || [];
+    const nota = t.valor === null ? '(' + (primeira.motivos[t.motivo] || t.motivo) + ')' : t.estimado ? 'estimado' : null;
+    const p = confereXlsx(t, t.valor, r[1]);
+    if (textoCel(r[0]) !== neutralizado(t.rotulo) || p || (textoCel(r[2]) || null) !== (nota === null ? null : neutralizado(nota))) out.push('total ' + t.rotulo + ': ' + (p || JSON.stringify(r.map(textoCel))) + ' × ' + JSON.stringify([t.valor, nota]));
+    i++;
+  });
+  if (primeira.subtotais && primeira.subtotais.grupos.length) {
+    if (!vaziaX(ls[i]) || linhaDeTextos(ls[i + 1], ['Subtotais por ' + primeira.subtotais.rotulo.toLowerCase()])) out.push('o XLSX não traz a seção dos subtotais depois dos totais');
+    const p = linhaDeTextos(ls[i + 2], [primeira.subtotais.rotulo].concat(primeira.totais.map((t) => t.rotulo)));
+    if (p) out.push('rótulos dos subtotais: ' + p);
+    i += 3;
+    primeira.subtotais.grupos.forEach((g) => {
+      const r = ls[i] || [];
+      const nome = g.valor === null ? '(sem ' + primeira.subtotais.rotulo.toLowerCase() + ')' : String(g.valor);
+      const ps = primeira.totais.map((t, j) => confereXlsx(t, g.totais[j].valor, r[j + 1])).filter(Boolean);
+      if (textoCel(r[0]) !== neutralizado(nome) || ps.length) out.push('subtotal ' + nome + ': ' + JSON.stringify(ps.length ? ps : r.map(textoCel)));
+      i++;
+    });
+  }
+  const leg = legendaEsperada(primeira, linhas);
+  if (leg.length) {
+    if (!vaziaX(ls[i]) || linhaDeTextos(ls[i + 1], ['Células vazias', 'Por quê'])) out.push('o XLSX não traz a legenda das células vazias');
+    i += 2;
+    leg.forEach((x) => { const p = linhaDeTextos(ls[i], x); if (p) out.push('legenda: ' + p); i++; });
+  }
+  if (ls.slice(i).some((l) => !vaziaX(l))) out.push('o XLSX tem ' + ls.slice(i).filter((l) => !vaziaX(l)).length + ' linha(s) a mais no fim');
+  return out;
+}
+
+// O PDF: o texto como a tela mostra (Reports.html, textoTela, com o Intl pt-BR do aparelho), escrito aqui à parte.
+const nbsp = (t) => String(t).replace(/ /g, ' ');
+function textoDaTela(c, v) {
+  if (v === null || v === undefined) return '—';
+  const casas = c.casas || 0;
+  if (c.tipo === 'data') return br(v);
+  if (c.tipo === 'centavos') return nbsp(new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v / 100));
+  const n = (x) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas }).format(x);
+  if (c.tipo === 'percentual') return n(v) + '%';
+  if (NUMERICOS.indexOf(c.tipo) >= 0) return n(v);
+  return String(v);
+}
+const desescapar = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+/** As linhas (listas de textos das células) de uma tabela do HTML, pela classe; null se a tabela não está lá. */
+function tabelaHtml(html, classe) {
+  const m = new RegExp('<table class="' + classe + '">([\\s\\S]*?)</table>').exec(html);
+  if (!m) return null;
+  return [...m[1].matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((r) => [...r[1].matchAll(/<t[hd](?:\s[^>]*)?>([\s\S]*?)<\/t[hd]>/g)].map((c) => desescapar(c[1])));
+}
+/** O PDF (o HTML que foi convertido, dentro do PDF falso do harness) × relatorio.obter: paisagem, cabeçalho e tabelas como a tela. */
+function oraculoPdf(bytes, primeira, linhas, exp) {
+  const out = [];
+  const texto = bytes.toString('utf8');
+  if (!/^%PDF-/.test(texto)) return ['o arquivo não começa com %PDF-'];
+  if (!/\/MediaBox \[0 0 842 595\]/.test(texto)) out.push('o PDF não está em paisagem (A4 deitado)');
+  const html = texto.slice(texto.indexOf('<!DOCTYPE'));
+  const um = (re) => { const m = re.exec(html); return m ? desescapar(m[1]) : null; };
+  if (um(/<h1>([\s\S]*?)<\/h1>/) !== primeira.titulo) out.push('título do PDF ' + JSON.stringify(um(/<h1>([\s\S]*?)<\/h1>/)));
+  if (um(/<p class="filtros">([\s\S]*?)<\/p>/) !== 'Filtros: ' + primeira.filtros.map((f) => f.rotulo + ': ' + f.texto).join('; ')) out.push('filtros do PDF ' + JSON.stringify(um(/<p class="filtros">([\s\S]*?)<\/p>/)));
+  if (um(/<p class="dados-de">([\s\S]*?)<\/p>/) !== 'Dados de ' + exp.gerado_em_local) out.push('"Dados de" do PDF ' + JSON.stringify(um(/<p class="dados-de">([\s\S]*?)<\/p>/)));
+  const avisos = [...html.matchAll(/<p class="aviso">([\s\S]*?)<\/p>/g)].map((m) => desescapar(m[1]));
+  if (JSON.stringify(avisos) !== JSON.stringify(primeira.avisos.map((a) => 'Aviso: ' + a.mensagem))) out.push('avisos do PDF ' + JSON.stringify(avisos));
+  const dados = tabelaHtml(html, 'dados') || [];
+  if (JSON.stringify(dados[0]) !== JSON.stringify(primeira.colunas.map((c) => c.rotulo))) out.push('rótulos das colunas do PDF ' + JSON.stringify(dados[0]));
+  if (dados.length - 1 !== linhas.length) out.push('o PDF tem ' + (dados.length - 1) + ' linha(s); a consulta, ' + linhas.length);
+  linhas.forEach((l, k) => {
+    const cels = dados[k + 1] || [];
+    primeira.colunas.forEach((c, j) => { const e = textoDaTela(c, l.valores[c.id]); if (cels[j] !== e) out.push('linha ' + (k + 1) + ', coluna ' + c.rotulo + ' do PDF: ' + JSON.stringify(cels[j]) + ' × a tela ' + JSON.stringify(e)); });
+  });
+  const tot = tabelaHtml(html, 'totais') || [];
+  primeira.totais.forEach((t, k) => {
+    const nota = t.valor === null ? '(' + (primeira.motivos[t.motivo] || t.motivo) + ')' : t.estimado ? 'estimado' : '';
+    const e = [t.rotulo, textoDaTela(t, t.valor), nota];
+    if (JSON.stringify(tot[k]) !== JSON.stringify(e)) out.push('total do PDF ' + JSON.stringify(tot[k]) + ' × ' + JSON.stringify(e));
+  });
+  if (primeira.subtotais && primeira.subtotais.grupos.length) {
+    const sub = tabelaHtml(html, 'subtotais') || [];
+    const e = [[primeira.subtotais.rotulo].concat(primeira.totais.map((t) => t.rotulo))].concat(primeira.subtotais.grupos.map((g) => [g.valor === null ? '(sem ' + primeira.subtotais.rotulo.toLowerCase() + ')' : String(g.valor)].concat(primeira.totais.map((t, j) => textoDaTela(t, g.totais[j].valor)))));
+    if (JSON.stringify(sub) !== JSON.stringify(e)) out.push('subtotais do PDF ' + JSON.stringify(sub).slice(0, 300) + ' × ' + JSON.stringify(e).slice(0, 300));
+  } else if (tabelaHtml(html, 'subtotais')) out.push('o PDF traz subtotais que a consulta não tem');
+  const leg = legendaEsperada(primeira, linhas);
+  const legPdf = tabelaHtml(html, 'legenda');
+  if (JSON.stringify(legPdf ? legPdf.slice(1) : []) !== JSON.stringify(leg)) out.push('legenda do PDF ' + JSON.stringify(legPdf));
+  return out;
+}
+/**
+ * 7. Exportação × obter (CONTRATOS, seção 74): relatorio.exportar em XLSX e em PDF do relatório `id` com os filtros; a resposta e
+ * o arquivo gravado no Drive falso conferidos contra `relatorio.obter` (a primeira página e TODAS as linhas): o arquivo na pasta
+ * ERP Pecuário/Exportações, com o nome, o tipo e as marcas; no XLSX, o desenho do CSV célula por célula (o tipo do catálogo — data
+ * como data, dinheiro como número com formato de moeda, kg e % com as casas, texto como texto —, os totais e os subtotais do
+ * servidor, a legenda, nenhuma fórmula, o texto perigoso neutralizado) e a planilha temporária na lixeira; no PDF, paisagem e o
+ * texto que a tela mostra; a pureza (a planilha-banco igual, célula por célula, e a versão dos dados) e o orçamento (2 leituras
+ * da Sheets API, cada aba uma vez; as gravações só na temporária). o: {formatos (padrão os dois)}.
+ */
+function oraculoExportacao(s, id, filtros, primeira, linhas, o) {
+  const out = [];
+  const props = () => Object.fromEntries(s.gas.props.script._data);
+  const banco = props().SPREADSHEET_ID;
+  const pastas = JSON.parse(props().DRIVE_FOLDERS || '{}');
+  const retrato = () => JSON.stringify(s.gas.planilhas.abas(banco).map((a) => [a, s.gas.planilhas.matrizDuravel(banco, a), s.gas.planilhas.formatos(banco, a)]));
+  for (const formato of (o && o.formatos) || ['XLSX', 'PDF']) {
+    const antes = retrato();
+    const versao = chamar(s, 'sistema.estado', {}).meta.dataVersion;
+    const m = s.gas.requisicoes.medir(() => chamar(s, 'relatorio.exportar', { id, filtros: filtros || {}, formato }));
+    const rot = formato + ': ';
+    if (!m.valor.ok) { out.push(rot + 'recusado: ' + JSON.stringify(m.valor.error)); continue; }
+    const d = m.valor.data;
+    const a = d.arquivo;
+    if (retrato() !== antes || chamar(s, 'sistema.estado', {}).meta.dataVersion !== versao) out.push(rot + 'a exportação mexeu na planilha-banco');
+    if (m.leituras > 2) out.push(rot + m.leituras + ' leituras da Sheets API (o teto é 2: a estrutura e o lote) ' + JSON.stringify(m.porMetodo));
+    Object.keys(m.porAba).forEach((aba) => { if (m.porAba[aba] > 1) out.push(rot + 'a aba ' + aba + ' foi lida ' + m.porAba[aba] + ' vezes'); });
+    const esperadoGrav = formato === 'XLSX' ? 1 : 0;
+    if (m.gravacoes !== esperadoGrav) out.push(rot + m.gravacoes + ' gravação(ões) da Sheets API (esperada(s) ' + esperadoGrav + ', só na planilha temporária)');
+    const nome = new RegExp('^relatorio-' + String(primeira.numero).padStart(2, '0') + '-' + id + '-\\d{4}-\\d{2}-\\d{2}-\\d{4}\\.' + formato.toLowerCase() + '$');
+    if (!nome.test(a.nome)) out.push(rot + 'nome do arquivo ' + a.nome);
+    if (d.relatorio.n_linhas !== primeira.n_linhas || d.relatorio.id !== id || JSON.stringify(d.relatorio.filtros) !== JSON.stringify(primeira.filtros)) out.push(rot + 'a resposta descreve outro relatório: ' + JSON.stringify(d.relatorio).slice(0, 300));
+    if (d.relatorio.gerado_em_local !== primeira.gerado_em_local) out.push(rot + '"dados de" ' + d.relatorio.gerado_em_local + ' × a consulta ' + primeira.gerado_em_local);
+    const f = s.gas.drive.arquivo(a.id);
+    if (!f || f.trashed || f.parents.indexOf(pastas.exportacoes) < 0) out.push(rot + 'o arquivo não está em ERP Pecuário/Exportações');
+    else {
+      const mime = formato === 'XLSX' ? s.gas.drive.MIME_XLSX : 'application/pdf';
+      if (f.mimeType !== mime || a.mime_type !== mime) out.push(rot + 'tipo do arquivo ' + f.mimeType);
+      if (f.name !== a.nome || !f.appProperties || f.appProperties.erp_tipo !== 'EXPORTACAO' || f.appProperties.erp_relatorio !== id || f.appProperties.erp_formato !== formato) out.push(rot + 'marcas do arquivo ' + JSON.stringify([f.name, f.appProperties]));
+      if (a.tamanho_bytes !== f.conteudo.length || !/^https:\/\//.test(a.link) || a.link.indexOf(a.id) < 0) out.push(rot + 'tamanho ou link ' + JSON.stringify([a.tamanho_bytes, f.conteudo.length, a.link]));
+      const bytes = s.gas.drive.conteudo(a.id);
+      if (formato === 'XLSX') {
+        const t = d.temporaria && s.gas.drive.arquivo(d.temporaria.id);
+        if (!t || !t.trashed || !d.temporaria.na_lixeira || t.parents.indexOf(pastas.exportacoes) < 0 || t.appProperties.erp_tipo !== 'EXPORTACAO_TEMPORARIA') out.push(rot + 'a planilha temporária não está na lixeira (ou não é da exportação): ' + JSON.stringify(t && [t.trashed, t.appProperties]));
+        const planilha = js(s.gas.exec(() => s.G.FileService.porta().lerXlsx(a.id)));
+        oraculoXlsx(planilha, primeira, linhas, d.relatorio).forEach((x) => out.push(rot + x));
+      } else {
+        if (d.temporaria !== null) out.push(rot + 'o PDF não usa planilha temporária');
+        oraculoPdf(bytes, primeira, linhas, d.relatorio).forEach((x) => out.push(rot + x));
+      }
+    }
+  }
+  return out.slice(0, 40);
+}
+
 // ------------------------------------------------------------------ todos ----
 /**
- * Os seis oráculos no relatório `id` com os filtros: {totais, paginacao, tempo, pureza, csv} (listas de problemas). o: {D,
+ * Os sete oráculos no relatório `id` com os filtros: {totais, paginacao, tempo, pureza, csv, exportacao} (listas de problemas). o: {D,
  * hoje, depois, rotuloDepois (a viagem no tempo), tamanhos (paginação), cliente (o aparelho no vm, para o CSV)}.
  */
 function todosOsOraculos(s, id, filtros, o) {
@@ -361,6 +587,7 @@ function todosOsOraculos(s, id, filtros, o) {
     paginacao: oraculoPaginacao(s, id, filtros, opc.tamanhos),
     pureza: oraculoPurezaEOrcamento(s, id, filtros),
     csv: oraculoCsv(csvDoCliente(c, t.primeira, t.linhas), t.primeira, t.linhas),
+    exportacao: oraculoExportacao(s, id, filtros, t.primeira, t.linhas),
   };
   r.tempo = opc.D ? oraculoTempo(s, id, filtros, opc) : [];
   return r;
@@ -495,5 +722,6 @@ function massaRelatorios(s) {
 module.exports = {
   chamar, obter, catalogo, todasAsPaginas, semHora, arred, lerCsv, csvDoCliente,
   oraculoTotais, esperadoDoTotal, oraculoPaginacao, oraculoTempo, oraculoTempoDepois, inteira, oraculoPurezaEOrcamento, oraculoCsv, todosOsOraculos, semProblemas,
+  oraculoExportacao, oraculoXlsx, oraculoPdf, neutralizado, textoDaTela, tabelaHtml,
   massaCt08, massaVariada, massaRelatorios, categoria, cmd, ok,
 };

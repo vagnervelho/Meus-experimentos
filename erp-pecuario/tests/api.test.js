@@ -65,17 +65,19 @@ test('erro inesperado: INTERNAL com texto genérico; o detalhe vai para o log e 
   assert.match(log[0].contexto, /dashboard\.obter/);
 });
 
-test('roteador: rota desconhecida e rota de fase futura → NOT_FOUND; pedido malformado e comando sem chave → VALIDATION', () => {
+test('roteador: rota desconhecida → NOT_FOUND (não sobra rota de fase futura); pedido malformado e comando sem chave → VALIDATION', () => {
   const s = S.sistema();
   const v0 = versaoProd(s);
   const ops = s.tabela('OPERACOES').length;
   const nf = chamar(s, { rota: 'animal.apagar', dados: {} });
   assert.deepEqual([nf.error.code, /desconhecida/.test(nf.error.message)], ['NOT_FOUND', true]);
-  // Fase 4, E4.6 (CONTRATOS, seção 60): o preço de referência foi entregue. Fase 5, base (seção 71): relatorio.obter responde
-  // (expectativa mudada de propósito: era NOT_FOUND de fase futura); a exportação pelo servidor continua de etapa futura.
-  const fut = chamar(s, { rota: 'relatorio.exportar', dados: {} });
-  assert.equal(fut.error.code, 'NOT_FOUND');
-  assert.match(fut.error.message, /exportação de relatórios pelo servidor .* ainda não foi entregue/);
+  // Fase 4, E4.6 (CONTRATOS, seção 60): o preço de referência foi entregue. Fase 5, base (seção 71): relatorio.obter responde.
+  // Fase 5, E5.3 (seção 74; expectativa mudada de propósito: era NOT_FOUND de etapa futura): relatorio.exportar, a última rota
+  // anunciada, foi entregue — sem o formato, a recusa diz o que falta; não sobra rota FUTURA no roteador.
+  const exp = chamar(s, { rota: 'relatorio.exportar', dados: { id: 'inventario' } });
+  assert.deepEqual([exp.error.code, exp.error.details[0].campo, exp.error.details[0].codigo], ['VALIDATION', 'formato', 'CAMPO_OBRIGATORIO']);
+  const rotas = S.js(s.G.Api.rotas());
+  assert.deepEqual(Object.keys(rotas).filter((k) => rotas[k].tipo === 'FUTURA'), [], 'nenhuma rota de fase futura');
   for (const [pedido, campo] of [
     [null, null], [[1, 2], null], [{ dados: {} }, 'rota'], [{ rota: 'evento.listar', dados: [1] }, 'dados'],
     [{ rota: 'evento.listar', ambiente: 'PRODUCAO_X' }, 'ambiente'], [{ rota: 'evento.listar', avisosAceitos: 'X' }, 'avisosAceitos'],

@@ -4,7 +4,8 @@
  * consulta única `relatorio.obter` (ReportService) e o relatório 1, Inventário atual, de ponta a ponta — valores esperados
  * calculados à mão, filtros e recusas, consistência com a lista de animais (sistema.bootstrap), a posição do rebanho e a Visão
  * geral (o número tem uma fonte só), o CT-16 nível 1 (o CSV × a consulta, com o animal "=SOMA(A1)" e o brinco "0012") e os
- * seis oráculos de tests/apoio-relatorios.js aplicados a TODO relatório do catálogo.
+ * sete oráculos de tests/apoio-relatorios.js aplicados a TODO relatório do catálogo (desde a E5.3, também a exportação XLSX e PDF × a
+ * consulta; os caminhos da exportação em tests/relatorios.exportacao.test.js).
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -32,7 +33,9 @@ test('o catálogo é declarativo e coerente: ids e números únicos (a numeraç�
   assert.deepEqual(S.js(G.ReportService.fontes()), ids.slice().sort(), 'todo relatório do catálogo tem fonte, e só eles (§20: nada aparece sem função)');
   const cat = catalogo(s);
   assert.deepEqual(cat.relatorios.map((r) => r.id), ids);
-  assert.deepEqual(cat.filtros.map((f) => f.codigo), ['P', 'D', 'Pr', 'Pa', 'S', 'C', 'An', 'Pc'], 'os oito filtros do 07, seção 10');
+  // Expectativa mudada de propósito na etapa dos relatórios 10 a 17 (CONTRATOS, seção 75): os oito filtros do 07, seção 10, e os
+  // dois que a tabela pede por relatório — E (a estação de monta do 12, "E ou P") e G (o agrupamento do 17, "categoria ou pasto").
+  assert.deepEqual(cat.filtros.map((f) => f.codigo), ['P', 'D', 'Pr', 'Pa', 'S', 'C', 'An', 'Pc', 'E', 'G'], 'os oito filtros do 07, seção 10, e E e G');
   assert.deepEqual(cat.tamanho, { padrao: 50, maximo: 1000 });
   const inv = cat.relatorios.find((r) => r.id === 'inventario');
   assert.equal(inv.numero, 1);
@@ -50,7 +53,7 @@ test('o catálogo é declarativo e coerente: ids e números únicos (a numeraç�
   assert.equal(new Set(cat.relatorios.map((r) => r.numero)).size, cat.relatorios.length, 'números únicos');
 });
 
-test('Fase 5: FASE_ATUAL = 5, o módulo Relatórios entregue sob demanda e no menu; relatorio.obter responde e relatorio.exportar continua NOT_FOUND até a etapa da exportação', () => {
+test('Fase 5: FASE_ATUAL = 5, o módulo Relatórios entregue sob demanda e no menu; relatorio.obter responde e, desde a E5.3, relatorio.exportar também', () => {
   const s = S.sistema();
   const G = s.G;
   assert.equal(G.EventCatalog.FASE_ATUAL, 5);
@@ -59,11 +62,12 @@ test('Fase 5: FASE_ATUAL = 5, o módulo Relatórios entregue sob demanda e no me
   const rotas = S.js(G.Api.rotas());
   assert.deepEqual(rotas['relatorio.obter'], { tipo: 'CONSULTA', fase: 1, modulo: null, exigeChave: false });
   assert.deepEqual(rotas['relatorio.catalogo'], { tipo: 'CONSULTA', fase: 1, modulo: null, exigeChave: false });
-  assert.equal(rotas['relatorio.exportar'].tipo, 'FUTURA');
-  const exp = chamar(s, 'relatorio.exportar', { id: 'inventario' });
-  assert.equal(exp.ok, false);
-  assert.equal(exp.error.code, 'NOT_FOUND');
-  assert.match(exp.error.message, /exporta/i, 'a mensagem diz que a exportação ainda não chegou');
+  // Fase 5, E5.3 (CONTRATOS, seção 74; expectativa mudada de propósito: era a rota FUTURA, NOT_FOUND até a etapa da
+  // exportação): a exportação XLSX e PDF pelo servidor é uma consulta; os caminhos dela em tests/relatorios.exportacao.test.js.
+  assert.deepEqual(rotas['relatorio.exportar'], { tipo: 'CONSULTA', fase: 1, modulo: null, exigeChave: false });
+  const exp = chamar(s, 'relatorio.exportar', { id: 'inventario', formato: 'PDF' });
+  assert.equal(exp.ok, true, JSON.stringify(exp.error));
+  assert.equal(exp.data.arquivo.formato, 'PDF');
   const r = chamar(s, 'relatorio.obter', { id: 'inventario' });
   assert.equal(r.ok, true, JSON.stringify(r.error));
   const tela = chamar(s, 'sistema.tela', { nome: 'Reports' });
@@ -262,7 +266,7 @@ test('CT-16 nível 1: na massa do CT-08 com o animal "=SOMA(A1)" de brinco "0012
   assert.deepEqual(t.primeira.totais.map((x) => [x.valor, x.motivo]), [[97, null], [null, 'DADOS_INSUFICIENTES'], [null, 'DADOS_INSUFICIENTES']]);
 });
 
-// ------------------------------------------------------------------ o catálogo inteiro pelos seis oráculos ----
+// ------------------------------------------------------------------ o catálogo inteiro pelos sete oráculos ----
 /** Um recorte de amostra com os filtros que o relatório aceita (para os oráculos rodarem também com filtro). */
 function amostra(s, def) {
   const f = {};
@@ -272,7 +276,7 @@ function amostra(s, def) {
   if (aceita('Pr')) f.property_id = S.PROP;
   return f;
 }
-test('o catálogo inteiro pelos seis oráculos (totais, paginação, tempo, pureza, orçamento de leituras, CSV × obter), sem e com filtros, hoje e numa data passada', () => {
+test('o catálogo inteiro pelos sete oráculos (totais, paginação, tempo, pureza, orçamento de leituras, CSV × obter, XLSX e PDF × obter), sem e com filtros, hoje e numa data passada', () => {
   const s = S.sistema();
   const m = R.massaVariada(s);
   const c = cliente(s);

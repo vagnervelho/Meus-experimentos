@@ -56,9 +56,23 @@ const ORCAMENTO = {
   'consulta relatorio.obter (vendas)': [2, 0, 0, 0],
   'consulta relatorio.obter (pesagens)': [2, 0, 0, 0],
   'consulta relatorio.obter (desempenho)': [2, 0, 0, 0],
+  // Fase 5, relatórios 10 a 17 (CONTRATOS, seção 75): o mesmo lote único, com as abas da fonte de cada um e as dos filtros.
+  'consulta relatorio.obter (desempenho_pasto)': [2, 0, 0, 0],
+  'consulta relatorio.obter (sanitario)': [2, 0, 0, 0],
+  'consulta relatorio.obter (reproducao)': [2, 0, 0, 0],
+  'consulta relatorio.obter (mortalidade)': [2, 0, 0, 0],
+  'consulta relatorio.obter (custos_animal)': [2, 0, 0, 0],
+  'consulta relatorio.obter (custos_pasto)': [2, 0, 0, 0],
+  'consulta relatorio.obter (fluxo_financeiro)': [2, 0, 0, 0],
+  'consulta relatorio.obter (patrimonio)': [2, 0, 0, 0],
   // Fase 5, E5.1 (CONTRATOS, seção 73): o painel inteiro (16 itens e 9 séries) com os filtros e com 60 meses lê o mesmo lote único.
   'consulta dashboard.obter (filtros)': [2, 0, 0, 0],
   'consulta dashboard.obter (60 meses)': [2, 0, 0, 0],
+  // Fase 5, E5.3 (CONTRATOS, seção 74): a exportação lê o relatório como relatorio.obter (a estrutura e o lote: cada aba uma vez).
+  // O XLSX grava 1 vez na planilha TEMPORÁRIA (um batchUpdate por lote de até 20 mil células), nunca na planilha-banco; no
+  // Drive, a temporária (criar, lixeira), a exportação REST e o arquivo. O PDF não grava na Sheets API: no Drive, só o arquivo.
+  'exportacao relatorio.exportar (XLSX)': [2, 1, 6, 3],
+  'exportacao relatorio.exportar (PDF)': [2, 0, 5, 1],
 };
 const NOMES = ['leituras da Sheets API', 'gravações da Sheets API', 'leituras do Drive', 'gravações do Drive'];
 
@@ -129,6 +143,8 @@ function medirCenario() {
   [
     ['pastos', { property_id: prop.property_id }], ['movimentacoes', { pasture_id: pa }], ['historico', { animal_id: ent.animais[0].animal_id }],
     ['nascimentos', { sexo: 'F' }], ['compras', { partner_id: forn }], ['vendas', {}], ['pesagens', { pasture_id: pa }], ['desempenho', { property_id: prop.property_id }],
+    ['desempenho_pasto', { sexo: 'M' }], ['sanitario', { pasture_id: pa }], ['reproducao', {}], ['mortalidade', { pasture_id: pa }],
+    ['custos_animal', { property_id: prop.property_id }], ['custos_pasto', {}], ['fluxo_financeiro', {}], ['patrimonio', { agrupar: 'PASTO' }],
   ].forEach(([id, filtros]) => {
     const r = api('consulta relatorio.obter (' + id + ')', 'relatorio.obter', { id, filtros });
     assert.equal(r.ok, true, id + ': ' + JSON.stringify(r.error));
@@ -141,6 +157,11 @@ function medirCenario() {
     assert.equal(r.ok, true, nome + ': ' + JSON.stringify(r.error));
   });
   assert.equal(envelopes['consulta dashboard.obter (60 meses)'].data.series.rebanho.pontos.length, 60, '60 meses no painel');
+  ['XLSX', 'PDF'].forEach((formato) => {
+    const nome = 'exportacao relatorio.exportar (' + formato + ')';
+    const r = api(nome, 'relatorio.exportar', { id: 'inventario', filtros: { pasture_id: pb }, formato });
+    assert.equal(r.ok, true, nome + ': ' + JSON.stringify(r.error));
+  });
   return { gas, medido, envelopes };
 }
 
@@ -170,4 +191,8 @@ test('orçamento: comando novo cabe 20 vezes por minuto nas leituras (era 5 a 7)
   assert.equal(Math.floor(60 / maxGravacoes), 10);
   for (const k of consultas) assert.ok(ORCAMENTO[k][0] <= 2 && ORCAMENTO[k][1] === 0, k);
   assert.deepEqual(ORCAMENTO['duplicado evento.registrar'], [2, 0, 0, 0]);
+  // A exportação (E5.3) lê como uma consulta e só grava na Sheets API no XLSX, na planilha temporária: 1 gravação por lote (a
+  // planilha-banco intacta é conferida pelo oráculo 7, tests/apoio-relatorios.js, em todo relatório do catálogo).
+  assert.deepEqual(ORCAMENTO['exportacao relatorio.exportar (XLSX)'].slice(0, 2), [2, 1]);
+  assert.deepEqual(ORCAMENTO['exportacao relatorio.exportar (PDF)'].slice(0, 2), [2, 0]);
 });

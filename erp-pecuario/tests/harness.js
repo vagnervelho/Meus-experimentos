@@ -19,6 +19,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { criarMundoPlanilhas, coagirEntrada, tzOffsetMinutes } = require('./fakes/planilha');
 const { criarDrive } = require('./fakes/drive');
+const { deszipar } = require('./fakes/zip');
 
 const SRC_DIR = path.join(__dirname, '..', 'src');
 const ORDENS = ['alpha', 'reverse'];
@@ -61,11 +62,22 @@ function makeBlob(data, contentType, name) {
     setContentType: (c) => { ct = c; return blob; },
     getName: () => nm,
     setName: (n) => { nm = n; return blob; },
-    getAs: () => blob,
+    // HTML → PDF (12, F-38): um PDF falso com a MediaBox da orientação pedida em @page e o HTML inteiro dentro (o teste lê o
+    // que foi para o arquivo); outra conversão devolve o próprio blob.
+    getAs: (tipo) => (tipo === 'application/pdf' && /^text\/html/i.test(ct || '') ? makeBlob(pdfDeHtml(buf.toString('utf8')), 'application/pdf', String(nm || 'documento').replace(/\.html?$/i, '') + '.pdf') : blob),
     copyBlob: () => makeBlob(Buffer.from(buf), ct, nm),
     isGoogleType: () => false,
   };
   return blob;
+}
+
+/**
+ * O PDF que o fake de getAs('application/pdf') devolve para um HTML: cabeçalho %PDF, a página com a MediaBox de A4 em paisagem
+ * (842 × 595 pontos) quando o @page pede "landscape" e em retrato (595 × 842) senão, e o HTML como veio.
+ */
+function pdfDeHtml(html) {
+  const paisagem = /@page\s*\{[^}]*size\s*:[^;}]*landscape/i.test(html);
+  return Buffer.from('%PDF-1.4\n%fake: HTML convertido pelo harness\n1 0 obj << /Type /Page /MediaBox [0 0 ' + (paisagem ? '842 595' : '595 842') + '] >> endobj\n%HTML\n' + html + '\n%%EOF\n', 'utf8');
 }
 
 // ------------------------------------------------------------ Utilities ----
@@ -82,6 +94,8 @@ function makeUtilities(clock, ids) {
     base64Decode: (s) => toSignedBytes(Buffer.from(String(s), 'base64')),
     base64DecodeWebSafe: (s) => toSignedBytes(Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64')),
     newBlob: (data, contentType, name) => makeBlob(data, contentType, name),
+    /** As entradas de um zip (o XLSX exportado pelo Drive), cada uma um blob com o caminho como nome. */
+    unzip: (blob) => deszipar(fromBytes(blob.getBytes())).map((e) => makeBlob(e.dados, null, e.nome)),
     computeDigest: (algorithm, value) => {
       const h = crypto.createHash(algorithm);
       h.update(typeof value === 'string' ? Buffer.from(value, 'utf8') : fromBytes(value));

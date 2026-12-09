@@ -439,9 +439,70 @@ var InventoryService = (function () {
         : !vazio_(l.pasto_origem_id) ? l.pasto_origem_id : Timeline.pastoAntesDaSaida(L.f.linhas(l.animal_id), l.event_date, L.marcoZero).pasture_id;
       var x = { animal: a, pasture_id: nulo_(pasto), property_id: propriedadeDe_(L, pasto, l.event_id) };
       if (!casa_(L, f, x, l.event_date)) return;
-      out.push({ tipo: tipo, data: l.event_date, mes: l.event_date.slice(0, 7), event_id: l.event_id, valor: valor(l, tipo) });
+      out.push({ tipo: tipo, data: l.event_date, mes: l.event_date.slice(0, 7), event_id: l.event_id, valor: valor(l, tipo), animal_id: l.animal_id, pasture_id: x.pasture_id, property_id: x.property_id });
     });
     return out;
+  }
+  /**
+   * Mortalidade de P (07, seção 8.4; o relatório 13): as mortes do período no recorte — as mesmas do painel (item 7, `fluxos_`:
+   * o pasto de origem, a propriedade e a categoria no dia da morte) — e a taxa = mortes ÷ (cabeças no início de P + entradas em
+   * P), em %, 2 casas. As cabeças no início são as do recorte no fim da véspera do início (com P começando no marco zero, o rebanho
+   * inicial, que entra nele); as entradas, cada passagem de fora para dentro do recorte no período pela linha do tempo
+   * (Timeline.passos, a regra do Histórico de movimentações: nascimento, compra, volta e, com o pasto ou a propriedade no filtro, a
+   * transferência para dentro). Taxa vazia: P começa antes do marco zero (ANTERIOR_AO_MARCO_ZERO; 07, 8.4), categoria no filtro
+   * (FILTRO_NAO_APLICAVEL: a categoria muda com a idade, sem fato, e o recorte não tem entrada contável) ou denominador zero
+   * (DADOS_INSUFICIENTES). f: {sexo?, pasture_id?, property_id?, category_id?}. `grupoDe` (opcional): a chave do grupo de cada
+   * morte (o relatório 13 agrupa pela causa da baixa); com ele, `grupos: {chave: {mortes, taxa}}` — a taxa de cada grupo com o
+   * mesmo denominador e a mesma regra. → {motivo, mortes: [linha de fluxo], inicio, entradas, taxa: {valor, motivo, numerador,
+   * denominador, n}, grupos?}.
+   */
+  function mortalidade(L, periodo, f, grupoDe) {
+    var o = f || {};
+    if (periodo.motivo) return { motivo: periodo.motivo, mortes: [], inicio: null, entradas: null, taxa: { valor: null, motivo: periodo.motivo, numerador: null, denominador: null, n: 0 }, grupos: grupoDe ? {} : undefined };
+    var mortes = fluxos_(L, periodo, o).filter(function (x) { return x.tipo === 'mortes'; });
+    var taxaDe = function (num, motivo, den) {
+      var v = motivo ? null : arred_(num / den * 100, 2);
+      return { valor: v, motivo: v === null ? motivo : null, numerador: num, denominador: den, n: den === null ? 0 : den };
+    };
+    var fechar = function (inicio, entradas, motivo, den) {
+      var out = { motivo: null, mortes: mortes, inicio: inicio, entradas: entradas, taxa: taxaDe(mortes.length, motivo, den) };
+      if (grupoDe) {
+        out.grupos = {};
+        mortes.forEach(function (m) { var k = grupoDe(m); (out.grupos[k] = out.grupos[k] || { mortes: 0 }).mortes++; });
+        Object.keys(out.grupos).forEach(function (k) { out.grupos[k].taxa = taxaDe(out.grupos[k].mortes, motivo, den); });
+      }
+      return out;
+    };
+    if (periodo.parcial) return fechar(null, null, 'ANTERIOR_AO_MARCO_ZERO', null);
+    if (!vazio_(o.category_id)) return fechar(null, null, 'FILTRO_NAO_APLICAVEL', null);
+    var recorte = function (e) {
+      if (!e.presente) return false;
+      var a = { pasture_id: e.pasture_id, property_id: propriedadeDe_(L, e.pasture_id, e.entrada ? e.entrada.event_id : null) };
+      if (!vazio_(o.pasture_id) && a.pasture_id !== o.pasture_id) return false;
+      if (!vazio_(o.property_id) && a.property_id !== o.property_id) return false;
+      return true;
+    };
+    var vespera = Utils.somaDias(periodo.inicio, -1);
+    var inicio = 0;
+    if (vespera >= L.marcoZero) {
+      presentes(L, vespera).itens.forEach(function (x) { if (casa_(L, o, x, vespera)) inicio++; });
+    }
+    var entradas = 0;
+    var porAnimal = Utils.agruparPor(L.f.todasAsLinhas(), 'animal_id');
+    Object.keys(porAnimal).forEach(function (id) {
+      var a = L.repo.porId('ANIMAIS', id);
+      if (!a || (!vazio_(o.sexo) && a.sexo !== o.sexo)) return;
+      Timeline.passos(porAnimal[id]).forEach(function (p) {
+        var d = p.linha.event_date;
+        if (d < periodo.inicio || d > periodo.fim) return;
+        if (!recorte(p.antes) && recorte(p.depois)) {
+          // P que começa no marco zero: o rebanho inicial é o do início de P, não entrada.
+          if (d === L.marcoZero && p.linha.event_type === 'ENTRADA_INICIAL') inicio++; else entradas++;
+        }
+      });
+    });
+    var den = inicio + entradas;
+    return fechar(inicio, entradas, den > 0 ? null : 'DADOS_INSUFICIENTES', den);
   }
   /**
    * {animal_id: valor alocado} do lançamento principal do evento (conta COMPRA_ANIMAIS na compra, VENDA_ANIMAIS na
@@ -636,6 +697,8 @@ var InventoryService = (function () {
     meses: meses_,
     fluxos: fluxos_,
     somarFluxos: somarFluxos_,
+    // Fase 5, relatório 13 (CONTRATOS, seção 75): a taxa de mortalidade de P.
+    mortalidade: mortalidade,
     alertas: alertas,
     consultaPosicao: consultaPosicao,
     consultaAlertas: consultaAlertas,

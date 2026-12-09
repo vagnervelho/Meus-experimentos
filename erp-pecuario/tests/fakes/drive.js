@@ -10,6 +10,8 @@
  * export(fileId, mimeType): void.
  */
 
+const { zipar } = require('./zip');
+
 const MIME_PASTA = 'application/vnd.google-apps.folder';
 const MIME_PLANILHA = 'application/vnd.google-apps.spreadsheet';
 const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -23,6 +25,18 @@ const CAMPOS_PADRAO = ['kind', 'id', 'name', 'mimeType'];
 function criarDrive(amb, mundo) {
   const arquivos = new Map();
   const chamadas = [];
+  /** Falhas combinadas pelo teste (apoio.falharNaProxima): {metodo, codigo, mensagem, vezes, filtro(arquivo ou recurso)}. */
+  const falhasCombinadas = [];
+  let tamanhoProximaExportacao = null;
+  /** A falha combinada para esta chamada (consumida), ou null. `alvo`: o arquivo (export, update) ou o recurso (create). */
+  function falhaCombinada(metodo, alvo) {
+    const i = falhasCombinadas.findIndex((x) => x.metodo === metodo && (!x.filtro || x.filtro(alvo || {})));
+    if (i < 0) return null;
+    const x = falhasCombinadas[i];
+    x.vezes -= 1;
+    if (x.vezes <= 0) falhasCombinadas.splice(i, 1);
+    return x;
+  }
   let seq = 0;
   const RAIZ = 'raiz-meu-drive';
   arquivos.set(RAIZ, { id: RAIZ, name: 'Meu Drive', mimeType: MIME_PASTA, parents: [], trashed: false, doApp: true, createdTime: iso(), modifiedTime: iso() });
@@ -129,14 +143,76 @@ function criarDrive(amb, mundo) {
       return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
     }).join(',')).join('\r\n');
   }
+  /**
+   * O XLSX de uma planilha, como o Drive exporta: um zip de verdade (tests/fakes/zip.js) com o workbook, uma aba por aba da
+   * planilha (na ordem), as strings compartilhadas, os estilos (um numFmt por formato de número usado; o de texto é o embutido
+   * 49) e cada célula com o valor e o tipo: texto (t="s"), número, lógico (t="b") ou fórmula (<f> com o valor). O que fica
+   * durável na planilha é o que sai (a exportação lê o arquivo, não a execução).
+   */
+  function xlsxDaPlanilha(id) {
+    const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const col = (i) => { let s = ''; let n = i + 1; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
+    const textos = [];
+    const indiceTexto = new Map();
+    const texto = (t) => { if (!indiceTexto.has(t)) { indiceTexto.set(t, textos.length); textos.push(t); } return indiceTexto.get(t); };
+    const formatos = []; // padrões distintos (fora o de texto): numFmtId 164 + i; estilo (xf) 1 + i
+    const estiloDe = (f) => {
+      if (f === null || f === undefined) return 0;
+      if (f === '@') return 'texto';
+      let i = formatos.indexOf(f);
+      if (i < 0) { formatos.push(f); i = formatos.length - 1; }
+      return 2 + i;
+    };
+    const abas = mundo.apoio.abas(id);
+    const folhas = abas.map((nome) => {
+      const valores = mundo.apoio.matrizDuravel(id, nome);
+      const fmts = mundo.apoio.formatos(id, nome);
+      const linhas = [];
+      const n = Math.max(valores.length, fmts.length);
+      for (let r = 0; r < n; r++) {
+        const lv = valores[r] || [];
+        const lf = fmts[r] || [];
+        const cels = [];
+        for (let c = 0; c < Math.max(lv.length, lf.length); c++) {
+          const v = lv[c];
+          const e = estiloDe(lf[c]);
+          const s = e === 'texto' ? 1 : e;
+          const ref = col(c) + (r + 1);
+          const sa = s ? ' s="' + s + '"' : '';
+          if (v === undefined || v === null || v === '') { if (s) cels.push('<c r="' + ref + '"' + sa + '/>'); continue; }
+          if (typeof v === 'object' && 'formula' in v) {
+            const res = v.valor;
+            cels.push(typeof res === 'number' ? '<c r="' + ref + '"' + sa + '><f>' + esc(String(v.formula).replace(/^=/, '')) + '</f><v>' + res + '</v></c>' : '<c r="' + ref + '"' + sa + ' t="str"><f>' + esc(String(v.formula).replace(/^=/, '')) + '</f><v>' + esc(res === undefined || res === null ? '' : res) + '</v></c>');
+          } else if (typeof v === 'number') cels.push('<c r="' + ref + '"' + sa + '><v>' + v + '</v></c>');
+          else if (typeof v === 'boolean') cels.push('<c r="' + ref + '"' + sa + ' t="b"><v>' + (v ? 1 : 0) + '</v></c>');
+          else cels.push('<c r="' + ref + '"' + sa + ' t="s"><v>' + texto(typeof v === 'object' ? String('data' in v ? v.data : JSON.stringify(v)) : String(v)) + '</v></c>');
+        }
+        if (cels.length) linhas.push('<row r="' + (r + 1) + '">' + cels.join('') + '</row>');
+      }
+      return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + linhas.join('') + '</sheetData></worksheet>';
+    });
+    const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+    const cab = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+    const entradas = [
+      { nome: '[Content_Types].xml', dados: cab + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' + folhas.map((_, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>' },
+      { nome: '_rels/.rels', dados: cab + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { nome: 'xl/workbook.xml', dados: cab + '<workbook ' + ns + '><sheets>' + abas.map((nome, i) => '<sheet name="' + esc(nome) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 3) + '"/>').join('') + '</sheets></workbook>' },
+      { nome: 'xl/_rels/workbook.xml.rels', dados: cab + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>' + abas.map((_, i) => '<Relationship Id="rId' + (i + 3) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '</Relationships>' },
+    ];
+    folhas.forEach((x, i) => entradas.push({ nome: 'xl/worksheets/sheet' + (i + 1) + '.xml', dados: x }));
+    entradas.push({ nome: 'xl/styles.xml', dados: cab + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + (formatos.length ? '<numFmts count="' + formatos.length + '">' + formatos.map((f, i) => '<numFmt numFmtId="' + (164 + i) + '" formatCode="' + esc(f) + '"/>').join('') + '</numFmts>' : '') + '<cellXfs count="' + (2 + formatos.length) + '"><xf numFmtId="0"/><xf numFmtId="49" applyNumberFormat="1"/>' + formatos.map((_, i) => '<xf numFmtId="' + (164 + i) + '" applyNumberFormat="1"/>').join('') + '</cellXfs></styleSheet>' });
+    entradas.push({ nome: 'xl/sharedStrings.xml', dados: cab + '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' + textos.length + '" uniqueCount="' + textos.length + '">' + textos.map((t) => '<si><t xml:space="preserve">' + esc(t) + '</t></si>').join('') + '</sst>' });
+    return zipar(entradas);
+  }
   function exportar(f, mimeType) {
     if (f.mimeType !== MIME_PLANILHA) return { erro: [403, 'Export only supports Docs Editors files.'] };
     let buf;
     if (mimeType === 'text/csv') buf = Buffer.from(csvDaPlanilha(f.id), 'utf8');
-    else if (mimeType === MIME_XLSX) buf = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from(JSON.stringify(mundo.apoio.abas(f.id).map((n) => ({ aba: n, linhas: mundo.apoio.matrizDuravel(f.id, n) }))), 'utf8')]);
+    else if (mimeType === MIME_XLSX) buf = xlsxDaPlanilha(f.id);
     else if (mimeType === 'application/pdf') buf = Buffer.from('%PDF-1.4\n% fake: ' + f.name + '\n' + csvDaPlanilha(f.id), 'utf8');
     else return { erro: [400, 'The requested conversion is not supported.'] };
-    const limite = f.tamanhoExportado === undefined ? buf.length : f.tamanhoExportado;
+    let limite = f.tamanhoExportado === undefined ? buf.length : f.tamanhoExportado;
+    if (tamanhoProximaExportacao !== null) { limite = tamanhoProximaExportacao; tamanhoProximaExportacao = null; }
     if (limite > LIMITE_EXPORT) return { erro: [403, 'This file is too large to be exported.'] };
     return { buf, mimeType };
   }
@@ -148,6 +224,8 @@ function criarDrive(amb, mundo) {
       const r = resource || {};
       const o = optionalArgs || {};
       if (typeof r.name !== 'string' || r.name === '') throw erroApi(400, 'Invalid value for field name.', 'create');
+      const comb = falhaCombinada('create', r);
+      if (comb) throw erroApi(comb.codigo, comb.mensagem, 'create');
       const mimeType = r.mimeType || (mediaData ? mediaData.getContentType() || 'application/octet-stream' : 'application/octet-stream');
       if (mediaData && /^application\/vnd\.google-apps\./.test(mimeType)) throw erroApi(400, 'fake Drive: conversão de mídia para arquivo do Google não é emulada (' + mimeType + ').', 'create');
       const f = {
@@ -179,6 +257,8 @@ function criarDrive(amb, mundo) {
     update: (resource, fileId, mediaData, optionalArgs) => {
       amb.requisicao('drive', 'files.update', 'gravacao');
       const f = exigir(fileId, 'update');
+      const comb = falhaCombinada('update', f);
+      if (comb) throw erroApi(comb.codigo, comb.mensagem, 'update');
       const r = resource || {};
       const o = optionalArgs || {};
       const add = o.addParents ? pais(String(o.addParents).split(','), 'update') : [];
@@ -277,6 +357,8 @@ function criarDrive(amb, mundo) {
     registrar('rest', { id: f.id, exportar: !!m[2], params });
     if (m[2]) {
       if (!params.mimeType) return erro(400, 'Required parameter: mimeType');
+      const comb = falhaCombinada('export', f);
+      if (comb) return erro(comb.codigo, comb.mensagem);
       const r = exportar(f, params.mimeType);
       if (r.erro) return erro(r.erro[0], r.erro[1]);
       return { code: 200, bytes: r.buf, headers: { 'Content-Type': r.mimeType } };
@@ -315,6 +397,14 @@ function criarDrive(amb, mundo) {
     },
     /** Força o tamanho declarado da exportação (para testar o teto de 10 MB sem gerar 10 MB). */
     definirTamanhoExportado: (id, bytes) => { arquivos.get(id).tamanhoExportado = bytes; },
+    /** O tamanho declarado da PRÓXIMA exportação, de qualquer arquivo (a planilha temporária nasce dentro da execução). */
+    definirTamanhoDaProximaExportacao: (bytes) => { tamanhoProximaExportacao = bytes; },
+    /**
+     * A próxima chamada (ou as `vezes` próximas) de `metodo` ('create' | 'update' | 'export') falha com o código HTTP e a mensagem
+     * do Drive, antes de qualquer efeito. filtro(arquivo do update e do export, ou recurso do create) → bool escolhe qual.
+     */
+    falharNaProxima: (metodo, codigo, mensagem, o) => { falhasCombinadas.push({ metodo, codigo, mensagem, vezes: (o && o.vezes) || 1, filtro: (o && o.filtro) || null }); },
+    limparFalhas: () => { falhasCombinadas.length = 0; tamanhoProximaExportacao = null; },
     definirDatas: (id, datas) => { Object.assign(arquivos.get(id), datas); },
     /**
      * Fotografia dos arquivos (cópia rasa de cada um; o conteúdo binário não muda depois de gravado) e do contador de ids,

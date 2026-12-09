@@ -2,7 +2,7 @@
  * TestRunner — testes de nível 2 e base de demonstração (09-plano-de-testes.md, seções 1, 7 e 8; desenho-base 9 e 17).
  *
  * runAcceptanceTests: cria pela Drive API uma planilha temporária ("ERP Pecuário — BASE DE TESTE", pasta Testes, ID em
- * TEST_SPREADSHEET_ID), roda nela o setup e os cenários de aceitação das Fases 1 a 4 com os serviços reais — sempre pela
+ * TEST_SPREADSHEET_ID), roda nela o setup e os cenários de aceitação das Fases 1 a 5 com os serviços reais — sempre pela
  * Api, com `ambiente: 'TESTE'` —, grava o relatório em JSON na pasta Testes e nunca toca a base real (SPREADSHEET_ID e a
  * versão dela são conferidos no fim). É retomável: perto de 4 minutos para, guarda o cursor e continua na chamada
  * seguinte. Cota do Google (QUOTA, depois das novas tentativas da porta Cota): a consulta e o comando com chave esperam
@@ -31,7 +31,8 @@ var TestRunner = (function () {
   // Ritmo: o que cada pedido pode gastar da cota por minuto (o orçamento de tests/cota.orcamento.test.js: comando com até 3
   // leituras e 6 gravações, consulta com até 2 leituras; o setup, 19 e 10). Antes de cada um, o plano espera FORA do lock
   // até ele caber, pelas contas desta execução (Database: esperaPara), em vez de ser recusado sob o lock.
-  var RITMO = Object.freeze({ CONSULTA: { leituras: 3, gravacoes: 0 }, COMANDO: { leituras: 3, gravacoes: 6 }, MANUTENCAO: { leituras: 20, gravacoes: 12 }, LEITURA: { leituras: 2, gravacoes: 0 } });
+  // A exportação (relatorio.exportar, Fase 5) é consulta que grava 1 vez na planilha TEMPORÁRIA do XLSX (CONTRATOS, seção 74).
+  var RITMO = Object.freeze({ CONSULTA: { leituras: 3, gravacoes: 0 }, COMANDO: { leituras: 3, gravacoes: 6 }, MANUTENCAO: { leituras: 20, gravacoes: 12 }, LEITURA: { leituras: 2, gravacoes: 0 }, EXPORTACAO: { leituras: 3, gravacoes: 1 } });
   var VERSAO_CURSOR = 1;
   var SITUACAO = Object.freeze({ PASSOU: 'PASSOU', FALHOU: 'FALHOU', NAO_SE_APLICA: 'NAO_SE_APLICA', PENDENTE: 'PENDENTE_NA_CONTA_DO_DONO' });
   var CENARIOS_RESULTADO_MAX = 8000;
@@ -167,7 +168,7 @@ var TestRunner = (function () {
       // Repetir é seguro na consulta e no comando com chave (o reenvio volta como duplicado, nunca grava duas vezes).
       var repetivel = !!def && (def.tipo === 'CONSULTA' || (def.tipo === 'COMANDO' && !vazio_(e.chave)));
       for (var n = 0; ; n++) {
-        ritmo_(def && RITMO[def.tipo] ? RITMO[def.tipo] : RITMO.MANUTENCAO);
+        ritmo_(rota === 'relatorio.exportar' ? RITMO.EXPORTACAO : def && RITMO[def.tipo] ? RITMO[def.tipo] : RITMO.MANUTENCAO);
         var env = Api.tratar({
           rota: rota, dados: dados || {}, ambiente: run.ambiente, idempotencyKey: e.chave || null, avisosAceitos: e.avisos || [],
           dataVersionEsperada: e.versao === undefined ? null : e.versao,
@@ -403,6 +404,133 @@ var TestRunner = (function () {
   }
   var FORMATO_CSV = { delimitador: ';', codificacao: 'UTF-8', formato_data: 'dd/MM/yyyy', decimal: ',' };
 
+  // ------------------------------------------------------------------ conferência dos arquivos exportados (CT-16, SP-07) ----
+  /** Dia zero das datas da planilha: a data é o número de dias desde 30/12/1899. */
+  var DIA_ZERO_PLANILHA = '1899-12-30';
+  var MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  /**
+   * A regra do saneamento (CONTRATOS, seção 74: começa com = + - @ tabulação ou retorno e não é número escrito em pt-BR),
+   * escrita de novo aqui: a conferência do arquivo não usa o código que ela confere (ReportExport.neutralizar).
+   */
+  function neutralizavel_(s) {
+    return /^[=+\-@\t\r]/.test(s) && !/^-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/.test(s);
+  }
+  /**
+   * A célula do XLSX lido (FileService.lerXlsx) confere com o valor `v` da coluna `c` (o tipo do catálogo)? → null ou o que
+   * diverge. Nunca fórmula. Texto: célula de texto com o mesmo texto; o que começa com = + - @ e não é número escrito sai
+   * neutralizado — com o apóstrofo no texto ou, se o Google o guardar à parte, no estilo (quotePrefix). Data: o número de dias desde 30/12/1899, com formato de data. Dinheiro: os reais, com formato de R$.
+   * Percentual: o número, com %. Inteiro, kg e razão: o número, com formato numérico. Vazio (R-14): célula vazia.
+   */
+  function celulaDivergente_(c, v, cel) {
+    var x = cel || { valor: null, tipo: 'vazio', formato: null, formula: null };
+    if (x.tipo === 'formula') return 'virou fórmula (' + curto_(x.formula, 40) + ')';
+    if (v === null || v === undefined) return x.tipo === 'vazio' ? null : 'esperava vazia; veio ' + x.tipo + ' ' + curto_(x.valor, 40);
+    if (c.tipo === 'texto') {
+      var s = String(v);
+      if (s === '' && x.tipo === 'vazio') return null;
+      var neutro = neutralizavel_(s);
+      var confere = x.tipo === 'texto' && (neutro ? x.valor === "'" + s || (x.valor === s && x.prefixo === true) : x.valor === s);
+      return confere ? null : 'esperava o texto ' + curto_(s, 40) + (neutro ? ' neutralizado' : '') + '; veio ' + x.tipo + ' ' + curto_(x.valor, 40);
+    }
+    var esperado = c.tipo === 'data' ? Utils.diffDias(DIA_ZERO_PLANILHA, v) : c.tipo === 'centavos' ? v / 100 : v;
+    if (x.tipo !== 'numero' || Math.abs(x.valor - esperado) > 1e-9 * Math.max(1, Math.abs(esperado))) return 'esperava o número ' + esperado + '; veio ' + x.tipo + ' ' + curto_(x.valor, 40);
+    var f = String(x.formato || '');
+    var formatoOk = c.tipo === 'data' ? /d/i.test(f) && /y/i.test(f) : c.tipo === 'centavos' ? /R\$/.test(f) : c.tipo === 'percentual' ? /%/.test(f) : /0/.test(f);
+    return formatoOk ? null : 'o formato "' + f + '" não é de ' + c.tipo;
+  }
+  /** As células de uma linha lida, sem as vazias do fim (o Drive pode escrever a célula vazia que só tem estilo). */
+  function semVaziasNoFim_(linha) {
+    var l = (linha || []).slice();
+    while (l.length && l[l.length - 1].tipo === 'vazio') l.pop();
+    return l;
+  }
+  /**
+   * O XLSX lido confere com o relatório? esperado: {titulo, cabecalho: [texto], colunas, linhas: [{valores}], totais: [{rotulo,
+   * tipo, casas, valor}]}. O desenho (ReportExport; CONTRATOS, seção 74): o título, o cabecalho, uma linha vazia, os rótulos
+   * das colunas, uma linha por linha do relatório, uma linha vazia, "Totais" e um total por linha. → [divergência] (até 8).
+   */
+  function divergenciasXlsx_(lido, esperado) {
+    var out = [];
+    var aba = lido && lido.abas && lido.abas[0];
+    if (!aba) return ['o XLSX não tem aba'];
+    var cel = aba.celulas;
+    var txt = function (i, j) { var x = (cel[i] || [])[j]; return x && x.tipo === 'texto' ? x.valor : null; };
+    if (txt(0, 0) !== esperado.titulo) out.push('título: veio ' + curto_(txt(0, 0), 60));
+    esperado.cabecalho.forEach(function (h, i) { if (txt(1 + i, 0) !== h) out.push('cabeçalho ' + (i + 1) + ': esperado ' + curto_(h, 60) + '; veio ' + curto_(txt(1 + i, 0), 60)); });
+    var h = esperado.cabecalho.length + 2;
+    if (semVaziasNoFim_(cel[h - 1]).length) out.push('a linha ' + h + ' devia ser vazia');
+    var rotulos = semVaziasNoFim_(cel[h]).map(function (x) { return x.tipo === 'texto' ? x.valor : null; });
+    if (JSON.stringify(rotulos) !== JSON.stringify(esperado.colunas.map(function (c) { return c.rotulo; }))) out.push('rótulos das colunas: veio ' + curto_(rotulos, 120));
+    esperado.linhas.forEach(function (l, i) {
+      var lida = cel[h + 1 + i] || [];
+      esperado.colunas.forEach(function (c, j) {
+        var d = celulaDivergente_(c, l.valores[c.id], lida[j]);
+        if (d) out.push('linha ' + (i + 1) + ', ' + c.rotulo + ': ' + d);
+      });
+      if (semVaziasNoFim_(lida).length > esperado.colunas.length) out.push('linha ' + (i + 1) + ': células além das colunas');
+    });
+    var t0 = h + 1 + esperado.linhas.length;
+    if (semVaziasNoFim_(cel[t0]).length) out.push('sobra linha depois das ' + esperado.linhas.length + ' do relatório: ' + curto_(cel[t0][0] && cel[t0][0].valor, 40));
+    if (txt(t0 + 1, 0) !== 'Totais') out.push('"Totais" fora do lugar (linha ' + (t0 + 2) + ')');
+    esperado.totais.forEach(function (tt, k) {
+      if (txt(t0 + 2 + k, 0) !== tt.rotulo) out.push('total ' + tt.rotulo + ': o rótulo veio ' + curto_(txt(t0 + 2 + k, 0), 40));
+      var d = celulaDivergente_(tt, tt.valor, (cel[t0 + 2 + k] || [])[1]);
+      if (d) out.push('total ' + tt.rotulo + ': ' + d);
+    });
+    return out.slice(0, 8);
+  }
+  /**
+   * O esperado do XLSX a partir da resposta de relatorio.obter (todas as linhas numa página) e do relatório que a exportação
+   * devolveu (a hora dos dados e os filtros dela): o cabeçalho é "Filtros: ...", "Dados de dd/mm/aaaa hh:mm" e os avisos.
+   */
+  function esperadoDoRelatorio_(obtido, exportado) {
+    var filtros = exportado.filtros.map(function (f) { return f.rotulo + ': ' + f.texto; }).join('; ');
+    return {
+      titulo: obtido.titulo,
+      cabecalho: ['Filtros: ' + filtros, 'Dados de ' + exportado.gerado_em_local].concat((obtido.avisos || []).map(function (a) { return 'Aviso: ' + a.mensagem; })),
+      colunas: obtido.colunas, linhas: obtido.linhas, totais: obtido.totais,
+    };
+  }
+  /** O arquivo exportado está no Drive, fora da lixeira, em ERP Pecuário/Exportações, com o nome, o tipo e as marcas do app. */
+  function conferirNaPasta_(files, a, formato, mime, relatorio) {
+    var f = files.obter(a.id);
+    verificar_(f && f.trashed !== true, 'o arquivo ' + a.nome + ' não está no Drive (ou foi para a lixeira)');
+    var p = files.pastas();
+    var pasta = files.obter(p.exportacoes);
+    verificar_(pasta && pasta.name === FileService.PASTAS.exportacoes && (pasta.parents || []).indexOf(p.raiz) >= 0, 'a pasta Exportações não está dentro de ' + FileService.PASTAS.raiz);
+    verificar_((f.parents || []).indexOf(p.exportacoes) >= 0, 'o arquivo ' + a.nome + ' está fora da pasta ' + a.pasta);
+    igual_([f.name, f.mimeType, a.mime_type, a.pasta], [a.nome, mime, mime, FileService.PASTAS.raiz + '/' + FileService.PASTAS.exportacoes], 'nome, tipo e pasta do ' + formato);
+    var marcas = f.appProperties || {};
+    igual_([marcas.erp_tipo, marcas.erp_relatorio, marcas.erp_formato], ['EXPORTACAO', relatorio, formato], 'as marcas do app no ' + formato);
+    verificar_(/^https:\/\//.test(String(a.link)), 'o link do ' + formato + ' (a tela o abre em nova aba)');
+  }
+  /** O relatório de mentira da sonda do SP-07: uma coluna de cada tipo do catálogo, os casos do saneamento e os vazios (R-14). */
+  function relatorioDaSonda_() {
+    return {
+      titulo: 'Sonda da exportação (diagnóstico)',
+      cabecalho: ['Filtros: nenhum', 'Dados de 31/01/2026 08:00'],
+      colunas: [
+        { id: 'texto', rotulo: 'Texto', tipo: 'texto' }, { id: 'data', rotulo: 'Data', tipo: 'data' },
+        { id: 'valor', rotulo: 'Valor (R$)', tipo: 'centavos', casas: 2 }, { id: 'pct', rotulo: 'Taxa (%)', tipo: 'percentual', casas: 1 },
+        { id: 'peso', rotulo: 'Peso (kg)', tipo: 'kg', casas: 1 }, { id: 'n', rotulo: 'Cabeças', tipo: 'inteiro', casas: 0 },
+        { id: 'ua', rotulo: 'UA/ha', tipo: 'razao', casas: 2 },
+      ],
+      linhas: [
+        { valores: { texto: '0012', data: '2026-01-31', valor: 123456, pct: 91.7, peso: 432.5, n: 12, ua: 1.25 } },
+        { valores: { texto: '=SOMA(A1)', data: '1999-12-31', valor: -5, pct: 0, peso: 0.1, n: 0, ua: 0 } },
+        { valores: { texto: '-5', data: null, valor: null, pct: null, peso: null, n: null, ua: null } },
+        { valores: { texto: '@x +1', data: '2024-02-29', valor: 1, pct: 100, peso: 1234567.8, n: 304, ua: 0.07 } },
+      ],
+      totais: [
+        { rotulo: 'Valor total (R$)', tipo: 'centavos', casas: 2, valor: 123452, nota: null },
+        { rotulo: 'Peso total (kg)', tipo: 'kg', casas: 1, valor: 1235000.4, nota: null },
+        { rotulo: 'UA por hectare', tipo: 'razao', casas: 2, valor: null, nota: '(sem área)' },
+      ],
+      subtotais: null,
+      legenda: [],
+    };
+  }
+
   // ------------------------------------------------------------------ base de teste ----
   // O PREPARO monta a base; um cenário que parou no meio (cota do Google, limite de tempo) roda de novo numa base nova,
   // montada do mesmo jeito: os cenários só dependem do que o PREPARO deixa (pastos e parceiros próprios de cada um).
@@ -441,7 +569,7 @@ var TestRunner = (function () {
     return 'marco zero ' + d0;
   }
 
-  // ------------------------------------------------------------------ cenários de aceitação (Fases 1 a 4) ----
+  // ------------------------------------------------------------------ cenários de aceitação (Fases 1 a 5) ----
   /**
    * Cada CT roda só com o que as fases entregues trazem (09, seção 8, "cenário que usa peça de fase posterior"); a
    * parte que depende de fase futura fica NAO_SE_APLICA, com o motivo, e é conferida na fase que entrega a peça.
@@ -1747,6 +1875,84 @@ var TestRunner = (function () {
       },
     },
     {
+      id: 'CT-16', titulo: 'Exportação XLSX e PDF (nível 2; 09, CT-16 e SP-07): o Inventário atual do pasto do cenário vira arquivo na pasta ERP Pecuário/Exportações do Drive, com as linhas, as colunas e os totais de relatorio.obter; "0012" segue texto; "=SOMA(A1)" sai neutralizado no arquivo e intacto no banco; a planilha temporária vai para a lixeira; o PDF em paisagem',
+      executar: function (t) {
+        var files = FileService.porta();
+        var P = t.pastos('CT-16', ['Pasto']).Pasto;
+        var filtros = { pasture_id: P };
+        var obtido = null;
+        var v0 = null;
+        var pdf = null;
+        t.passo('massa', 'Cinco animais no pasto do cenário (D0+55): a fêmea "=SOMA(A1)" de brinco "0012", "+55 Mimosa", "@Touro" e "-5" (número escrito: não se neutraliza); em D0+60, dois pesos de balança e, em D0+61, um por estimativa; dois sem peso', function () {
+          var ent = t.cmd('evento.registrar', outra_(t.dia(55), [
+            bicho_(t, { brinco: '0012', nome: '=SOMA(A1)', pasto_destino_id: P, data_nascimento: t.dia(-800) }),
+            bicho_(t, { brinco: '7161', nome: '+55 Mimosa', pasto_destino_id: P, data_nascimento: t.dia(-1200) }),
+            bicho_(t, { brinco: '7162', sexo: 'M', nome: '@Touro', pasto_destino_id: P, data_nascimento: t.dia(-500) }),
+            bicho_(t, { brinco: '7163', sexo: 'M', nome: '-5', pasto_destino_id: P }),
+            bicho_(t, { brinco: '7164', pasto_destino_id: P, data_nascimento: t.dia(-300) }),
+          ]), 'ct16-massa').animais;
+          var id = mapa_(ent, 'brinco', 'animal_id');
+          t.cmd('evento.registrar', pesagem_(t.dia(60), [{ animal_id: id['0012'], peso: 412.5 }, { animal_id: id['7161'], peso: 455 }]), 'ct16-pesagem');
+          t.cmd('evento.registrar', pesagem_(t.dia(61), [{ animal_id: id['7164'], peso: 180.4 }], { metodo_pesagem: 'ESTIMATIVA_VISUAL' }), 'ct16-estimativa');
+        });
+        t.passo('1', 'relatorio.obter: as 5 linhas do pasto, com "=SOMA(A1)" e "0012" como estão no banco', function () {
+          obtido = t.ok(t.api('relatorio.obter', { id: 'inventario', filtros: filtros, pagina: 1, tamanho: 1000 }), 'relatorio.obter');
+          igual_([obtido.n_linhas, obtido.n_paginas, obtido.linhas.length], [5, 1, 5], 'as linhas do pasto do cenário');
+          igual_(obtido.linhas.filter(function (l) { return l.valores.brinco === '0012'; }).map(function (l) { return l.valores.nome; }), ['=SOMA(A1)'], 'o nome na consulta');
+          v0 = t.versao();
+          return obtido.n_linhas + ' linhas e ' + obtido.totais.length + ' totais; dados de ' + obtido.gerado_em_local;
+        });
+        t.passo('2', 'XLSX: o arquivo em ERP Pecuário/Exportações (nome, tipo, marcas do app e link) e a planilha temporária na lixeira; lido de volta, o título, os filtros, "Dados de", as colunas, as 5 linhas e os totais de relatorio.obter: "0012" texto, "=SOMA(A1)" texto neutralizado (nenhuma fórmula), a data como data, o peso como número, o vazio vazio', function () {
+          var d = t.ok(t.api('relatorio.exportar', { id: 'inventario', filtros: filtros, formato: 'XLSX' }), 'relatorio.exportar XLSX');
+          var a = d.arquivo;
+          try {
+            conferirNaPasta_(files, a, 'XLSX', MIME_XLSX, 'inventario');
+            verificar_(d.temporaria && d.temporaria.na_lixeira === true, 'a planilha temporária deveria ir para a lixeira: ' + curto_(d.temporaria));
+            var temp = files.obter(d.temporaria.id);
+            verificar_(!temp || temp.trashed === true, 'a planilha temporária ficou fora da lixeira');
+            igual_(d.relatorio.n_linhas, obtido.n_linhas, 'as linhas da exportação');
+            verificar_(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(d.relatorio.gerado_em_local), '"Dados de" em dd/mm/aaaa hh:mm: ' + d.relatorio.gerado_em_local);
+            var esperado = esperadoDoRelatorio_(obtido, d.relatorio);
+            verificar_(esperado.cabecalho[0].indexOf('Pasto (CT-16)') >= 0, 'os filtros nomeiam o pasto: ' + esperado.cabecalho[0]);
+            var div = divergenciasXlsx_(files.lerXlsx(a.id), esperado);
+            verificar_(!div.length, 'o XLSX diverge de relatorio.obter: ' + div.join('; '));
+            return a.nome + ' (' + a.tamanho_bytes + ' bytes) em ' + a.pasta + '; ' + obtido.n_linhas + ' linhas e ' + obtido.totais.length + ' totais conferidos; temporária na lixeira';
+          } finally {
+            files.lixeira(a.id);
+          }
+        });
+        t.passo('3', 'PDF: o arquivo em ERP Pecuário/Exportações (nome, tipo, marcas do app e link), sem planilha temporária, começando por %PDF, com as linhas de relatorio.obter', function () {
+          var d = t.ok(t.api('relatorio.exportar', { id: 'inventario', filtros: filtros, formato: 'PDF' }), 'relatorio.exportar PDF');
+          var a = d.arquivo;
+          try {
+            conferirNaPasta_(files, a, 'PDF', 'application/pdf', 'inventario');
+            igual_([d.temporaria, d.relatorio.n_linhas], [null, obtido.n_linhas], 'sem temporária; as linhas');
+            pdf = files.lerPdf(a.id);
+            verificar_(pdf.versao !== null, 'o arquivo não começa com %PDF');
+            igual_(pdf.tamanho, a.tamanho_bytes, 'o tamanho do PDF lido de volta');
+            return a.nome + ' (' + a.tamanho_bytes + ' bytes, PDF ' + pdf.versao + ') em ' + a.pasta;
+          } finally {
+            files.lixeira(a.id);
+          }
+        });
+        var paisagem = 'O PDF em paisagem (A4 deitado: a página mais larga que alta)';
+        if (!pdf.caixas.length) {
+          t.pendente('4', paisagem, 'O PDF guarda as páginas comprimidas (sem /MediaBox legível): abra um PDF exportado pela tela e confira a orientação (SP-07).');
+        } else {
+          t.passo('4', paisagem, function () {
+            var retrato = pdf.caixas.filter(function (c) { return c.largura <= c.altura; });
+            if (retrato.length) throw falha_('página em retrato: ' + retrato[0].largura + ' × ' + retrato[0].altura + ' pt (' + retrato.length + ' de ' + pdf.caixas.length + ')');
+            return pdf.caixas.length + ' caixa(s) de página; a primeira com ' + pdf.caixas[0].largura + ' × ' + pdf.caixas[0].altura + ' pt';
+          });
+        }
+        t.passo('fim', 'O banco intacto: a exportação não grava na planilha-banco (a versão dos dados não muda) e "=SOMA(A1)" segue como foi digitado; a integridade sem erro', function () {
+          igual_(t.versao(), v0, 'a versão dos dados depois das duas exportações');
+          igual_(t.tabela('ANIMAIS').filter(function (x) { return x.brinco === '0012'; }).map(function (x) { return x.nome; }), ['=SOMA(A1)'], 'o nome no banco');
+          return t.integra('CT-16');
+        });
+      },
+    },
+    {
       id: 'CT-10', titulo: 'Reenvio não duplica; gravações não se intercalam (OUTRA_ENTRADA nos passos 1, 2, 4 e 5; a pesagem no passo 3)',
       executar: function (t) {
         var d1 = Utils.somaDias(t.estado.d0, 10);
@@ -2988,8 +3194,13 @@ var TestRunner = (function () {
     var p = props_().ler();
     var atual = p[Maintenance.chaveDoAmbiente(run.ambiente)];
     var bancos = run.estado.bancos || [];
-    var removidos = { backups: 0, bancos: 0 };
+    var removidos = { backups: 0, bancos: 0, exportacoes: 0 };
     if (!bancos.length) return removidos;
+    // As exportações das bases deste plano que uma execução interrompida deixou (o CT-16 manda as suas para a lixeira no fim).
+    files.listar('exportacoes', {}).forEach(function (f) {
+      var marcas = f.appProperties || {};
+      if (/^EXPORTACAO/.test(marcas.erp_tipo || '') && bancos.indexOf(marcas.erp_banco) >= 0 && files.lixeira(f.id)) removidos.exportacoes += 1;
+    });
     var ctx = Api.contexto({ ambiente: run.ambiente, usuario: run.usuario, props: p });
     Maintenance.listarBackups(ctx, { todos: true }).forEach(function (b) {
       if (bancos.indexOf(b.banco) >= 0 && files.lixeira(b.id)) removidos.backups += 1;
@@ -3241,8 +3452,31 @@ var TestRunner = (function () {
     item('SP-06', 'Rascunho no navegador', function () {
       return { situacao: 'NAO_SE_APLICA', observacao: 'Decidido (seção 17): localStorage com try/catch e, se indisponível, rascunho.salvar no servidor. Conferir no celular com a interface.' };
     });
-    item('SP-07', 'Exportação XLSX e PDF', function () {
-      return { situacao: 'NAO_SE_APLICA', observacao: 'CSV no cliente na Fase 1; XLSX e PDF chegam na Fase 5.' };
+    item('SP-07', 'Exportação XLSX e PDF: as células tipadas do XLSX convertido pelo Drive, o PDF em paisagem, a temporária e a sonda na lixeira', function () {
+      var doc = relatorioDaSonda_();
+      var linhas = ReportExport.linhasXlsx(doc);
+      var feitos = [];
+      try {
+        var x = medir_(function () { return files.exportarXlsx({ nome: 'sonda-exportacao.xlsx', lotes: function (sheetId) { return ReportExport.lotesXlsx(linhas, sheetId, 'America/Sao_Paulo'); }, appProperties: { erp_tipo: 'SONDA' } }); });
+        feitos.push(x.valor.id);
+        var p = medir_(function () { return files.gerarPdf({ nome: 'sonda-exportacao.pdf', html: ReportExport.html(doc), appProperties: { erp_tipo: 'SONDA' } }); });
+        feitos.push(p.valor.id);
+        var div = divergenciasXlsx_(files.lerXlsx(x.valor.id), doc);
+        var pdf = files.lerPdf(p.valor.id);
+        var paisagem = pdf.caixas.length ? pdf.caixas.every(function (c) { return c.largura > c.altura; }) : null;
+        var naLixeira = x.valor.temporaria.na_lixeira && !x.valor.avisos.length;
+        return {
+          situacao: div.length || !pdf.versao || !naLixeira || paisagem === false ? 'FALHOU' : paisagem === null ? 'ALERTA' : 'OK',
+          medidas: {
+            xlsx: { bytes: x.valor.tamanho, ms: x.ms, divergencias: div, temporaria_na_lixeira: naLixeira },
+            pdf: { bytes: p.valor.tamanho, ms: p.ms, versao: pdf.versao, caixas: pdf.caixas.slice(0, 3), paisagem: paisagem },
+          },
+          observacao: (paisagem === null ? 'O PDF guarda as páginas comprimidas: confira a orientação abrindo um PDF exportado pela tela. ' : paisagem === false ? 'A conversão do Apps Script não seguiu o @page (o PDF saiu em retrato): registre em 12, F-38. ' : '') +
+            'A abertura no celular, pelo link em nova aba, se confere à mão com um relatório exportado pela tela (08, seção 13).',
+        };
+      } finally {
+        feitos.forEach(function (id) { files.lixeira(id); });
+      }
     });
     item('SP-08', 'Gráficos', function () {
       return { situacao: 'NAO_SE_APLICA', observacao: 'Decidido: gráficos SVG próprios, sem biblioteca externa.' };

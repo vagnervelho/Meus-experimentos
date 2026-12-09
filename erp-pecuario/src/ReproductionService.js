@@ -600,6 +600,68 @@ var ReproductionService = (function () {
       return { animal_id: id, inicio: inicio, fim: fim, janela: janela, ultimo_dg: dgs.length ? dgs[dgs.length - 1] : null, parto: parto, aborto: aborto, saida: saida };
     });
   }
+  /**
+   * O aborto vale como desfecho até a data enquanto nenhum diagnóstico positivo da estação vem depois dele (a fêmea que perdeu e
+   * emprenhou de novo na mesma estação está prenhe, não com o desfecho do aborto). x: uma fêmea de `expostasDaEstacao_`.
+   */
+  function abortou_(x, data) {
+    return !!x.aborto && x.aborto.data <= data && !(x.ultimo_dg && x.ultimo_dg.data <= data && x.ultimo_dg.resultado === 'POSITIVO' && ordemRegistro_(x.ultimo_dg, x.aborto) > 0);
+  }
+  /** O desfecho da fêmea na estação até a data: PARTO, ABORTO, VAZIA (diagnóstico negativo) ou null (ainda sem desfecho). */
+  function desfecho_(x, data) {
+    if (x.parto && x.parto.data <= data) return 'PARTO';
+    if (abortou_(x, data)) return 'ABORTO';
+    if (x.ultimo_dg && x.ultimo_dg.data <= data && x.ultimo_dg.resultado === 'NEGATIVO') return 'VAZIA';
+    return null;
+  }
+  /** As crias vivas do parto que valem (as linhas CRIA do evento) e as desmamadas até a data. */
+  function criasDoParto_(f, parto, data) {
+    var crias = [];
+    f.linhasDoEvento(parto.event_id).forEach(function (l) { if (l.papel === 'CRIA' && f.vale(l.event_id)) crias.push(l.animal_id); });
+    var desmamadas = crias.filter(function (id) { return f.linhas(id).some(function (l) { return l.event_type === 'DESMAMA' && l.papel === 'SUJEITO' && l.event_date <= data; }); });
+    return { crias: crias, desmamadas: desmamadas };
+  }
+  /**
+   * As fêmeas expostas de uma estação na data D, uma por linha (o relatório 12, Reprodução; 07, seções 8.3 e 10), pelos mesmos
+   * registros e o mesmo desfecho que os indicadores contam (`expostasDaEstacao_`, `desfecho_`, `criasDoParto_`), e os indicadores
+   * da estação sobre elas (`calcular_`, os da tela Reprodução). Cada linha: {animal_id, inicio (a primeira exposição na estação),
+   * dg: {data, resultado} | null (o último diagnóstico conclusivo da estação), desfecho, parto: {data, nascidos_vivos} | null,
+   * crias, desmamados, iep_dias (do parto anterior da matriz ao atribuído à estação; null no primeiro), janela_fim, saida}.
+   */
+  function femeasDaEstacao(L, est, data) {
+    var minimo = typeof L.params.indicador_n_minimo === 'number' ? L.params.indicador_n_minimo : 5;
+    var femeas = expostasDaEstacao_(L, est, data);
+    var linhas = femeas.map(function (x) {
+      var d = desfecho_(x, data);
+      var parto = d === 'PARTO' ? x.parto : null;
+      var cr = parto ? criasDoParto_(L.f, parto, data) : null;
+      var iep = null;
+      if (parto) {
+        var ps = partos(L.f, x.animal_id);
+        var i = ps.map(function (q) { return q.event_id; }).indexOf(parto.event_id);
+        if (i > 0) iep = Utils.diffDias(ps[i - 1].data, ps[i].data);
+      }
+      return {
+        animal_id: x.animal_id, inicio: x.inicio, janela_fim: x.janela.fim, desfecho: d,
+        dg: x.ultimo_dg && x.ultimo_dg.data <= data ? { data: x.ultimo_dg.data, resultado: x.ultimo_dg.resultado } : null,
+        parto: parto ? { data: parto.data, nascidos_vivos: typeof parto.qtd_nascidos_vivos === 'number' ? parto.qtd_nascidos_vivos : 0 } : null,
+        crias: cr ? cr.crias.length : null, desmamados: cr ? cr.desmamadas.length : null, iep_dias: iep,
+        saida: x.saida && x.saida.data <= data ? { data: x.saida.data, tipo: x.saida.tipo } : null,
+      };
+    });
+    return { linhas: linhas, indicadores: calcular_(L, femeas, data, minimo) };
+  }
+  /**
+   * Os indicadores de várias estações juntas na data D (o geral do relatório 12 quando o período tem mais de uma estação): a mesma
+   * conta (`calcular_`) sobre as exposições de todas elas — a fêmea exposta em duas estações conta uma vez em cada uma, com o
+   * desfecho de cada estação. Com uma estação só, é o indicador dela (o da tela Reprodução).
+   */
+  function indicadoresDasEstacoes(L, ests, data) {
+    var minimo = typeof L.params.indicador_n_minimo === 'number' ? L.params.indicador_n_minimo : 5;
+    var femeas = [];
+    ests.forEach(function (est) { femeas = femeas.concat(expostasDaEstacao_(L, est, data)); });
+    return calcular_(L, femeas, data, minimo);
+  }
   /** Indicador com numerador e denominador (07, seção 8.3): denominador abaixo de `indicador_n_minimo` (ou zero) → null. */
   function taxa_(num, den, minimo, extra) {
     var o = { valor: null, motivo: null, numerador: num, denominador: den, n: den };
@@ -626,27 +688,24 @@ var ReproductionService = (function () {
     var cobertura = taxa_(diag.length, baseDg.length, 1);
     var entreDiag = cobertura.valor !== null && cobertura.valor < cobMin;
     var prenhez = entreDiag ? taxa_(prenhas.length, diag.length, minimo, { rotulo: 'Prenhez entre diagnosticadas' }) : taxa_(prenhas.length, baseDg.length, minimo, { rotulo: 'Taxa de prenhez' });
-    // O aborto vale como desfecho até a data enquanto nenhum diagnóstico positivo da estação vem depois dele (a fêmea que
-    // perdeu e emprenhou de novo na mesma estação está prenhe, não com o desfecho do aborto).
-    var abortou = function (x) { return !!x.aborto && x.aborto.data <= data && !(x.ultimo_dg && x.ultimo_dg.data <= data && x.ultimo_dg.resultado === 'POSITIVO' && ordemRegistro_(x.ultimo_dg, x.aborto) > 0); };
-    var desfecho = function (x) {
-      if (x.parto && x.parto.data <= data) return 'PARTO';
-      if (abortou(x)) return 'ABORTO';
-      if (x.ultimo_dg && x.ultimo_dg.data <= data && x.ultimo_dg.resultado === 'NEGATIVO') return 'VAZIA';
-      return null;
-    };
+    var abortou = function (x) { return abortou_(x, data); };
+    var desfecho = function (x) { return desfecho_(x, data); };
     var semDesfecho = femeas.filter(function (x) { return !desfecho(x) && x.saida && x.saida.data <= data && x.saida.data <= x.janela.fim; });
     var base = femeas.filter(function (x) { return semDesfecho.indexOf(x) < 0; });
     var paridas = base.filter(function (x) { return desfecho(x) === 'PARTO'; });
     var abertas = base.filter(function (x) { return !desfecho(x) && x.janela.fim >= data; });
-    var prenhaAberta = abertas.some(function (x) { return x.ultimo_dg && x.ultimo_dg.data <= data && x.ultimo_dg.resultado === 'POSITIVO'; });
+    // "Parcial" enquanto houver fêmea sem desfecho com a janela de parto aberta — a prenha e também a ainda não diagnosticada,
+    // que pode parir (Fase 5, relatório 12: antes do diagnóstico, a parição de 0% não é final; CONTRATOS, seção 75).
+    var semDesfechoAberta = abertas.length > 0;
     var vivos = 0;
     var crias = [];
+    var desmamadas = [];
     paridas.forEach(function (x) {
       vivos += typeof x.parto.qtd_nascidos_vivos === 'number' ? x.parto.qtd_nascidos_vivos : 0;
-      f.linhasDoEvento(x.parto.event_id).forEach(function (l) { if (l.papel === 'CRIA' && f.vale(l.event_id)) crias.push(l.animal_id); });
+      var cr = criasDoParto_(f, x.parto, data);
+      crias = crias.concat(cr.crias);
+      desmamadas = desmamadas.concat(cr.desmamadas);
     });
-    var desmamadas = crias.filter(function (id) { return f.linhas(id).some(function (l) { return l.event_type === 'DESMAMA' && l.papel === 'SUJEITO' && l.event_date <= data; }); });
     // Sem DESMAMA registrada, a desmama se dá por encerrada na idade padrão (07, seção 8.3: "corte em
     // `idade_desmama_padrao_meses`"): a saída depois dela não é perda até a desmama, e a cria passada dela não fica em risco.
     var mesesDesmama = typeof p.idade_desmama_padrao_meses === 'number' ? p.idade_desmama_padrao_meses : null;
@@ -683,7 +742,7 @@ var ReproductionService = (function () {
       return x.janela.fim < data;
     });
     var perdaAberta = prenhasPerda.some(function (x) { return !(x.parto && x.parto.data <= data) && !abortou(x) && x.janela.fim >= data; });
-    var parcialParto = prenhaAberta ? 'parcial' : null;
+    var parcialParto = semDesfechoAberta ? 'parcial' : null;
     // IEP: os intervalos entre partos consecutivos da matriz que terminam num parto atribuído à estação.
     var intervalos = [];
     var idades = [];
@@ -716,7 +775,7 @@ var ReproductionService = (function () {
       paricao: taxa_(paridas.length, base.length, minimo, { rotulo: 'Taxa de parição', parcial: parcialParto }),
       natalidade: taxa_(vivos, base.length, minimo, { rotulo: 'Natalidade', parcial: parcialParto }),
       perda_gestacional: taxa_(perdas.length, prenhasPerda.length, minimo, { rotulo: 'Perda gestacional', parcial: perdaAberta ? 'parcial' : null }),
-      desmama: taxa_(desmamadas.length, base.length, minimo, { rotulo: 'Taxa de desmama', parcial: aoPe.length || prenhaAberta ? 'parcial' : null }),
+      desmama: taxa_(desmamadas.length, base.length, minimo, { rotulo: 'Taxa de desmama', parcial: aoPe.length || semDesfechoAberta ? 'parcial' : null }),
       mortalidade_ate_desmama: taxa_(mortas.length, crias.length, minimo, { rotulo: 'Mortalidade até a desmama', parcial: aoPe.length ? 'parcial' : null }),
       iep_dias: mediaInd(intervalos, 0),
       idade_primeiro_parto_meses: mediaInd(idades, 1),
@@ -988,6 +1047,9 @@ var ReproductionService = (function () {
     cadastros: cadastros,
     leituras: leituras,
     consultaIndicadores: consultaIndicadores,
+    // Fase 5, relatório 12 (CONTRATOS, seção 75): as fêmeas da estação, uma por linha, e os indicadores sobre elas.
+    femeasDaEstacao: femeasDaEstacao,
+    indicadoresDasEstacoes: indicadoresDasEstacoes,
     consultaMatrizes: consultaMatrizes,
     indicadores: indicadores,
     matrizes: matrizes,

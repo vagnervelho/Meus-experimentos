@@ -485,11 +485,14 @@ var Caixa = (function () {
   /**
    * Os movimentos em D: o realizado (cada parcela paga até D, pelo valor pago e na data do pagamento) e o previsto (cada
    * parcela em aberto em D, pelo nominal e no vencimento). {pagos: [{data, valor, tipo}], abertos: [{data, valor, tipo}]}.
+   * `propriedade` (opcional): só os lançamentos com essa propriedade gravada (o filtro Pr do relatório 16 e do painel, item 14:
+   * a propriedade do lançamento, como no recorte de Conciliacao).
    */
-  function movimentosEm_(tx, D) {
+  function movimentosEm_(tx, D, propriedade) {
     var pagos = [];
     var abertos = [];
     lancamentosAte_(tx, D).forEach(function (fin) {
+      if (!vazio_(propriedade) && fin.property_id !== propriedade) return;
       parcelasEm(tx, fin, D).forEach(function (x) {
         if (x.paga) pagos.push({ data: x.p.data_pagamento, valor: x.p.valor_pago || 0, tipo: fin.tipo });
         else abertos.push({ data: x.p.data_vencimento, valor: x.p.valor || 0, tipo: fin.tipo });
@@ -568,7 +571,11 @@ var Caixa = (function () {
    * O fluxo de caixa em D (07, seção 2.1): de cada período, o realizado (os pagamentos até D) e o previsto (as parcelas em
    * aberto em D que vencem no período, a partir de D; as vencidas antes de D ficam à parte, em "vencidos"), e o saldo no fim
    * do período — o realizado até o fim dele (no passado) ou o de D mais o previsto até o fim dele (no futuro), a partir do saldo
-   * inicial informado. dados: {data (D; padrão hoje), de, ate, agrupar (DIA|SEMANA|MES; padrão MES)}.
+   * inicial informado. dados: {data (D; padrão hoje), de, ate, agrupar (DIA|SEMANA|MES; padrão MES), property_id? (só os
+   * lançamentos da propriedade: o saldo de caixa é da fazenda inteira e fica vazio, FILTRO_NAO_APLICAVEL)}. Cada período traz
+   * também os vencidos dele (as parcelas em aberto em D que venceram nele, antes de D: o que devia ter entrado ou saído e não
+   * entrou nem saiu) e o líquido acumulado desde o início (Fase 5, relatório 16, Fluxo financeiro: a mesma conta, por mês);
+   * `vencidos_antes` são os vencidos em aberto em D com vencimento antes de `de` (os do período mais estes = `vencidos`).
    */
   function fluxo(tx, dados) {
     var o = dados || {};
@@ -585,33 +592,44 @@ var Caixa = (function () {
     var lista = periodos(de, ate, agrupar);
     if (lista.length > MAX_PERIODOS) throw validacao_('Período longo demais para o agrupamento: até ' + MAX_PERIODOS + ' linhas. Agrupe por semana ou por mês.', 'ate', 'VALOR_FORA_DA_FAIXA');
     var params = Config.parametros(tx.repo);
-    var mv = movimentosEm_(tx, D);
-    var si = saldoInicialEm_(params, D);
+    var prop = vazio_(o.property_id) ? null : o.property_id;
+    if (prop !== null && tx.repo.carregada('PROPRIEDADES') && !tx.repo.porId('PROPRIEDADES', prop)) throw Validation.erro('NOT_FOUND', 'Propriedade não encontrada. Atualize a tela e tente de novo.');
+    var mv = movimentosEm_(tx, D, prop);
+    // O saldo de caixa é da fazenda inteira: com a propriedade no filtro, o movimento é o dela e o saldo fica vazio.
+    var si = prop === null ? saldoInicialEm_(params, D) : null;
     var vespera = si ? Utils.somaDias(si.data, -1) : null;
     function saldoRealizado(d) { return saldoRealizado_(si, mv, d); }
     var saldoD = saldoRealizado(D);
     var previstos = previstosDesde_(mv, D);
-    var vencidos = somar_(mv.abertos.filter(function (x) { return x.data < D; }), null, null);
+    var abertosVencidos = mv.abertos.filter(function (x) { return x.data < D; });
+    var vencidos = somar_(abertosVencidos, null, null);
+    var acumulado = 0;
     var periodosOut = lista.map(function (pp) {
       var realizado = somar_(mv.pagos, pp.inicio, pp.fim < D ? pp.fim : D);
       if (pp.inicio > D) realizado = { entradas: 0, saidas: 0, liquido: 0 };
       var previsto = somar_(previstos, pp.inicio, pp.fim);
+      var venc = somar_(abertosVencidos, pp.inicio, pp.fim);
       var saldoFim = pp.fim < D ? saldoRealizado(pp.fim) : saldoProjetado_(saldoD, previstos, D, pp.fim, vencidos.liquido);
+      acumulado += realizado.liquido + previsto.liquido;
       return {
         inicio: pp.inicio, fim: pp.fim, rotulo: pp.rotulo, situacao: pp.fim < D ? 'PASSADO' : pp.inicio > D ? 'FUTURO' : 'ATUAL',
-        realizado: realizado, previsto: previsto, liquido: realizado.liquido + previsto.liquido, saldo_fim: saldoFim,
+        realizado: realizado, previsto: previsto, vencidos: { a_receber: venc.entradas, a_pagar: venc.saidas },
+        liquido: realizado.liquido + previsto.liquido, acumulado: acumulado, saldo_fim: saldoFim,
       };
     });
-    var semSaldo = si ? null : 'Sem o saldo de caixa inicial informado até esta data (o valor e a data, nas configurações), o fluxo mostra o movimento, sem o saldo.';
+    var antes = somar_(abertosVencidos, null, Utils.somaDias(de, -1));
+    var semSaldo = prop !== null ? 'O saldo de caixa é da fazenda inteira: com a propriedade no filtro, o fluxo mostra só o movimento dela.'
+      : si ? null : 'Sem o saldo de caixa inicial informado até esta data (o valor e a data, nas configurações), o fluxo mostra o movimento, sem o saldo.';
     return {
-      data: D, de: de, ate: ate, agrupar: agrupar,
+      data: D, de: de, ate: ate, agrupar: agrupar, property_id: prop,
       saldo_inicial: si,
       // O movimento lançado com data anterior à do saldo informado: muda com o pagamento retroativo; o saldo observado, nunca.
       movimento_antes_do_saldo: si ? somar_(mv.pagos, null, vespera).liquido : null,
-      saldo: saldoD === null ? { valor: null, motivo: 'DADOS_INSUFICIENTES', mensagem: semSaldo } : { valor: saldoD, motivo: null, mensagem: null },
+      saldo: saldoD === null ? { valor: null, motivo: prop !== null ? 'FILTRO_NAO_APLICAVEL' : 'DADOS_INSUFICIENTES', mensagem: semSaldo } : { valor: saldoD, motivo: null, mensagem: null },
       realizado: somar_(mv.pagos, de, ate < D ? ate : D),
       previsto: somar_(previstos, de, ate),
       vencidos: { a_receber: vencidos.entradas, a_pagar: vencidos.saidas },
+      vencidos_antes: { a_receber: antes.entradas, a_pagar: antes.saidas },
       periodos: periodosOut,
     };
   }

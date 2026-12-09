@@ -10,6 +10,11 @@
  * rótulo, os avisos e a hora dos dados vêm de relatorio.obter. A tela só formata, pagina pelo servidor e monta o arquivo. O CSV
  * pede as páginas de até `tamanho.maximo` linhas uma a uma (cada resposta fica pequena) e confere a versão dos dados entre
  * elas: se os dados mudaram no meio, recomeça uma vez; o saneamento contra fórmula (=, +, -, @) é só no arquivo (Exportar.celula).
+ *
+ * A planilha (XLSX) e o PDF são gerados no SERVIDOR (Fase 5, E5.3; relatorio.exportar; CONTRATOS, seção 74), com todas as linhas,
+ * as colunas tipadas e os totais do servidor, na pasta ERP Pecuário/Exportações do Drive: a tela mostra "Gerando arquivo…", depois
+ * o link (abre em nova aba: o download dentro do iframe do Apps Script não funciona, 12, F-20) ou o erro (QUOTA e falha do Drive
+ * com "Tentar de novo"; acima de 10 MB, a oferta do CSV).
  */
 var TelaRelatorios = (function () {
   var h = Util.h;
@@ -137,8 +142,14 @@ var TelaRelatorios = (function () {
   }
 
   // ------------------------------------------------------------------ filtros ----
-  /** As opções de um filtro de cadastro (o nome de hoje; o desativado entra com a marca, para a consulta de uma data passada). */
-  function opcoes(codigo) {
+  /**
+   * As opções de um filtro: as fixas do catálogo (`opcoes`, ex.: o agrupamento do relatório 17) ou as do cadastro (o nome de hoje;
+   * o desativado entra com a marca, para a consulta de uma data passada).
+   */
+  function opcoes(f) {
+    var codigo = f.codigo;
+    if (f.opcoes) return f.opcoes.map(function (o) { return [o.valor, o.rotulo]; });
+    if (codigo === 'E') return Store.estacoes().map(function (e) { return [e.estacao_id, e.nome + ' (início em ' + Fmt.data(e.data_inicio) + ')']; });
     if (codigo === 'Pr') return Store.propriedades({ todas: true }).map(function (p) { return [p.property_id, p.nome + (p.status === 'INATIVO' ? ' (desativada)' : '')]; });
     if (codigo === 'Pa') return Store.pastos({ todos: true }).map(function (p) { return [p.pasture_id, p.nome + (p.status === 'INATIVO' ? ' (desativado)' : '')]; });
     if (codigo === 'S') return [['M', 'Machos'], ['F', 'Fêmeas']];
@@ -163,7 +174,7 @@ var TelaRelatorios = (function () {
       }
       var campo = f.campos[0];
       var id = 'rel-' + campo;
-      var sel = h('select', { id: id, dataset: { filtro: f.codigo } }, h('option', { value: '', text: 'Todos (' + f.padrao + ')' }), opcoes(f.codigo).map(function (o) {
+      var sel = h('select', { id: id, dataset: { filtro: f.codigo } }, h('option', { value: '', text: f.vazio || 'Todos (' + f.padrao + ')' }), opcoes(f).map(function (o) {
         return h('option', { value: o[0], text: o[1], selected: atuais[campo] === o[0] });
       }));
       entradas[campo] = sel;
@@ -237,9 +248,12 @@ var TelaRelatorios = (function () {
     var status = h('div', { 'aria-live': 'polite' });
     var ver = UI.botao('Ver relatório', { tipo: 'primario', aoClicar: function () { pedir(1); } });
     var baixar = UI.botao('Baixar CSV', { desabilitado: true, aoClicar: function () { exportar(); } });
+    var gerarXlsx = UI.botao('Gerar planilha (XLSX)', { desabilitado: true, atributos: { dataset: { exportar: 'XLSX' } }, aoClicar: function () { gerarArquivo('XLSX'); } });
+    var gerarPdf = UI.botao('Gerar PDF', { desabilitado: true, atributos: { dataset: { exportar: 'PDF' } }, aoClicar: function () { gerarArquivo('PDF'); } });
+    var gerando = false;
     el.appendChild(h('div', { class: 'tela-cabecalho' }, titulo, link('relatorios', 'Todos os relatórios')));
     el.appendChild(filtrosEl);
-    el.appendChild(h('div', { class: 'acoes' }, ver, baixar, marca));
+    el.appendChild(h('div', { class: 'acoes' }, ver, baixar, gerarXlsx, gerarPdf, marca));
     el.appendChild(status);
     el.appendChild(corpo);
 
@@ -250,6 +264,8 @@ var TelaRelatorios = (function () {
       Util.limpar(status);
       corpo.appendChild(UI.carregando('Montando o relatório…'));
       baixar.disabled = true;
+      gerarXlsx.disabled = true;
+      gerarPdf.disabled = true;
       var destravar = UI.travar(ver, 'Montando…');
       try {
         var r = (await Cliente.consulta('relatorio.obter', pedido)).data;
@@ -272,6 +288,7 @@ var TelaRelatorios = (function () {
       Util.limpar(corpo);
       marca.textContent = 'Dados de ' + r.gerado_em_local;
       baixar.disabled = r.n_linhas === 0;
+      gerarXlsx.disabled = gerarPdf.disabled = gerando || r.n_linhas === 0;
       corpo.appendChild(h('p', { class: 'suave', dataset: { filtrosAplicados: '1' }, text: 'Filtros: ' + textoFiltros(r) }));
       if (r.avisos.length) corpo.appendChild(h('div', { class: 'avisos-relatorio', dataset: { avisos: String(r.avisos.length) } }, r.avisos.map(function (a) {
         var n = UI.nota(a.mensagem, a.codigo === 'FILTRO_NAO_APLICAVEL' ? 'info' : 'aviso');
@@ -308,6 +325,49 @@ var TelaRelatorios = (function () {
         status.appendChild(UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: function () { exportar(); } } }));
       } finally {
         destravar('Baixar CSV');
+      }
+    }
+    /** O bloco de estado da exportação pelo servidor (GERANDO, PRONTO, ERRO, GRANDE_DEMAIS), na região aria-live. */
+    function estadoArquivo(estado, no) { return h('div', { dataset: { exportacao: estado } }, no); }
+    /**
+     * Planilha (XLSX) ou PDF gerado no servidor (relatorio.exportar) com os filtros da consulta na tela. Sem prazo no aparelho: a
+     * conversão pelo Google pode passar dos 45 s de uma consulta comum. A resposta traz o link do arquivo no Drive, que abre em
+     * nova aba (target=_blank), nunca um download dentro do iframe. QUOTA (depois das novas tentativas do Cliente) e falha do Drive:
+     * o erro com "Tentar de novo"; acima de 10 MB (ARQUIVO_GRANDE_DEMAIS): a mensagem do servidor e o botão do CSV.
+     */
+    async function gerarArquivo(formato) {
+      if (!atual || gerando) return;
+      gerando = true;
+      var botao = formato === 'XLSX' ? gerarXlsx : gerarPdf;
+      var rotulo = formato === 'XLSX' ? 'Gerar planilha (XLSX)' : 'Gerar PDF';
+      var destravar = UI.travar(botao, 'Gerando arquivo…');
+      gerarXlsx.disabled = gerarPdf.disabled = true;
+      Util.limpar(status);
+      status.appendChild(estadoArquivo('GERANDO', UI.nota('Gerando ' + (formato === 'XLSX' ? 'a planilha (XLSX)' : 'o PDF') + ' no Google Drive com todas as linhas do relatório. Pode levar até um minuto.', 'info')));
+      try {
+        var d = (await Cliente.consulta('relatorio.exportar', { id: def.id, filtros: pedido.filtros, formato: formato }, { semPrazo: true })).data;
+        if (!vivo) return;
+        var a = d.arquivo;
+        var n = d.relatorio.n_linhas;
+        var abrirArquivo = h('a', { class: 'botao botao-primario', href: a.link, target: '_blank', rel: 'noopener', dataset: { arquivoExportado: a.id } }, 'Abrir o arquivo');
+        Util.limpar(status);
+        status.appendChild(estadoArquivo('PRONTO', UI.nota('Arquivo ' + a.formato + ' pronto: ' + n + (n === 1 ? ' linha' : ' linhas') + ', dados de ' + d.relatorio.gerado_em_local + '. Fica na pasta ' + a.pasta + ' do seu Google Drive por ' + a.validade_dias + ' dias.', 'ok',
+          h('div', null, h('span', { class: 'suave', style: 'display:block;overflow-wrap:anywhere', dataset: { nomeArquivo: '1' }, text: a.nome }), h('div', { class: 'acoes', style: 'margin-top:8px' }, abrirArquivo)))));
+        d.avisos.filter(function (x) { return !atual || !atual.avisos.some(function (y) { return y.codigo === x.codigo; }); }).forEach(function (x) {
+          var nota = UI.nota(x.mensagem, 'aviso');
+          nota.dataset.aviso = x.codigo;
+          status.appendChild(nota);
+        });
+      } catch (e) {
+        if (!vivo) return;
+        Util.limpar(status);
+        var grande = !!(e && e.details && e.details.some(function (x) { return x.codigo === 'ARQUIVO_GRANDE_DEMAIS'; }));
+        if (grande) status.appendChild(estadoArquivo('GRANDE_DEMAIS', UI.nota(e.message, 'aviso', h('div', { class: 'acoes', style: 'margin-top:8px' }, UI.botao('Baixar CSV', { tipo: 'primario', aoClicar: function () { exportar(); } })))));
+        else status.appendChild(estadoArquivo('ERRO', UI.estadoErro(e, { acao: { texto: 'Tentar de novo', aoClicar: function () { gerarArquivo(formato); } } })));
+      } finally {
+        gerando = false;
+        destravar(rotulo);
+        gerarXlsx.disabled = gerarPdf.disabled = !atual || atual.n_linhas === 0;
       }
     }
     async function abrir() {

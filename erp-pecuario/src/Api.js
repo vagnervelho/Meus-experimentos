@@ -2,7 +2,7 @@
  * Api — fronteira do Web App (01-arquitetura.md, seções 3 a 5; desenho-base, seções 2, 15.3, 16.3 e 17).
  *
  * Guarda de dono (com a contingência ALLOW_EMPTY_ACTIVE_USER e o reconhecimento de gatilho por triggerUid), roteador
- * de TODAS as rotas da lista canônica (as de módulo de fase futura respondem NOT_FOUND dizendo a fase), montagem do
+ * de TODAS as rotas da lista canônica (todas entregues desde a Fase 5, E5.3: relatorio.exportar foi a última), montagem do
  * contexto de execução (banco de produção, de TESTE ou de DEMO, escolhido pelo campo `ambiente` do pedido e nunca por
  * ID vindo do cliente) e envelope {ok, data | error, meta: {dataVersion, appVersion, serverTime}}, sempre serializado
  * por JSON (nenhum Date escapa). Comandos vão pela UnitOfWork (dentro dos serviços); consultas, pela leitura otimista.
@@ -69,10 +69,6 @@ var Api = (function () {
   }
   function manutencao_(fn) {
     return { tipo: 'MANUTENCAO', fase: 1, chave: false, executar: fn };
-  }
-  /** Rota do desenho ainda não entregue: NOT_FOUND com a mensagem do módulo e da fase, ou a `mensagem` dada (a etapa que falta). */
-  function futura_(fase, modulo, mensagem) {
-    return { tipo: 'FUTURA', fase: fase, modulo: modulo, chave: false, executar: null, mensagem: mensagem || null };
   }
   /** Consulta que não abre a planilha-banco (a tela sob demanda): sem contexto e sem versão dos dados no envelope. */
   function semBanco_(fn) {
@@ -174,12 +170,12 @@ var Api = (function () {
     'dashboard.obter': consulta_(function (ctx, p) { return DashboardService.consultar(ctx, p.dados); }),
     'alerta.listar': consulta_(function (ctx) { return InventoryService.listarAlertas(ctx, Maintenance.estado(ctx).alertas_estado); }),
     // Fase 5, base (CONTRATOS, seção 71): a consulta única dos relatórios (a página pedida, os totais de todas as linhas, os
-    // filtros aplicados e os avisos) e o catálogo declarativo, que não abre a planilha. A exportação no servidor (PDF, a
-    // planilha no Drive) é de uma etapa seguinte da Fase 5: até lá, o CSV é montado no aparelho com as linhas de
-    // relatorio.obter, e relatorio.exportar responde NOT_FOUND.
+    // filtros aplicados e os avisos) e o catálogo declarativo, que não abre a planilha. Fase 5, E5.3 (CONTRATOS, seção 74): a
+    // exportação XLSX e PDF no servidor, genérica para todo relatório do catálogo, gravada em ERP Pecuário/Exportações (o CSV
+    // continua montado no aparelho, sem rota).
     'relatorio.obter': consulta_(function (ctx, p) { return ReportService.obter(ctx, p.dados); }),
     'relatorio.catalogo': semBanco_(function () { return semDados_(ReportCatalog.serializar()); }),
-    'relatorio.exportar': futura_(5, 'Relatórios', 'A exportação de relatórios pelo servidor (PDF e planilha no Drive) ainda não foi entregue. Por enquanto, use o botão "Baixar CSV" na tela do relatório.'),
+    'relatorio.exportar': consulta_(function (ctx, p) { return ReportExport.exportar(ctx, p.dados); }),
     // Importação (as chaves de importarBloco, concluir e desfazer são derivadas do import_id pelo ImportService)
     'importacao.criar': comando_(function (ctx, p) { return ImportService.criar(ctx, p); }),
     'importacao.validarBloco': comando_(function (ctx, p) { return ImportService.validarBloco(ctx, p); }),
@@ -375,7 +371,6 @@ var Api = (function () {
       rota = p.rota;
       var def = Object.prototype.hasOwnProperty.call(ROTAS, p.rota) ? ROTAS[p.rota] : null;
       if (!def) throw Validation.erro('NOT_FOUND', 'Função desconhecida: "' + p.rota + '". Recarregue a página; se continuar, a versão do app pode estar desatualizada.');
-      if (def.tipo === 'FUTURA') throw Validation.erro('NOT_FOUND', def.mensagem || 'Esta função faz parte do módulo ' + def.modulo + ', que chega na fase ' + def.fase + ' e ainda não foi entregue.');
       if (def.chave && vazio_(p.idempotencyKey)) throw validacao_('Pedido de gravação sem chave de idempotência. Recarregue o formulário e tente de novo.', 'idempotencyKey');
       var pedido = { idempotencyKey: p.idempotencyKey, dados: p.dados, avisosAceitos: p.avisosAceitos, dataVersionEsperada: p.dataVersionEsperada };
       var info = { usuario: usuario, ambiente: p.ambiente, props: props };

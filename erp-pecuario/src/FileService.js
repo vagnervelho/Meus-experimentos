@@ -17,6 +17,12 @@ var FileService = (function () {
   var MIME_PLANILHA = 'application/vnd.google-apps.spreadsheet';
   var PROP_PASTAS = 'DRIVE_FOLDERS';
   var URL_ARQUIVOS = 'https://www.googleapis.com/drive/v3/files/';
+  var MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  var MIME_PDF = 'application/pdf';
+  /** Teto do arquivo exportado (XLSX e PDF): o de `files.export` (12, F-36), o mesmo para os dois formatos. */
+  var TETO_EXPORTACAO = 10 * 1024 * 1024;
+  /** Formatos de número embutidos do XLSX (ECMA-376, 18.8.30) que a leitura do arquivo exportado precisa reconhecer. */
+  var FORMATOS_EMBUTIDOS = Object.freeze({ 0: 'General', 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.00%', 14: 'mm-dd-yy', 49: '@' });
   var PASTAS = Object.freeze({ raiz: 'ERP Pecuário', backups: 'Backups', exportacoes: 'Exportações', anexos: 'Anexos', testes: 'Testes' });
   var SUBPASTAS = Object.freeze(['backups', 'exportacoes', 'anexos', 'testes']);
   var CAMPOS_LISTA = 'nextPageToken,files(id,name,mimeType,createdTime,modifiedTime,appProperties,size,trashed,parents)';
@@ -59,6 +65,43 @@ var FileService = (function () {
    */
   function drive_(rotulo, fn) {
     return Database.cotaDaExecucao().chamar('drive.' + rotulo, fn);
+  }
+  /**
+   * GET na API REST do Drive com o token do script (os bytes de um arquivo, a exportação de uma planilha: 12, F-35). A recusa de
+   * cota (429, ou 403 "userRateLimitExceeded") vira exceção, para a cota esperar e repetir; o resto volta como resposta.
+   */
+  function buscar_(rotulo, nome, url) {
+    return drive_(rotulo, function () {
+      var r = UrlFetchApp.fetch(url, { method: 'get', headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+      var c = r.getResponseCode();
+      if (c === 429 || c === 403) {
+        var corpo = r.getContentText().slice(0, 300);
+        var recusa = new Error('Drive (' + nome + ') respondeu ' + c + ': ' + corpo);
+        recusa.details = { code: c, message: corpo };
+        if (Database.recusaDeCota(recusa)) throw recusa;
+      }
+      return r;
+    });
+  }
+  /** O arquivo passou do teto da exportação (10 MB; 12, F-36): a mensagem oferece o CSV, que é montado no aparelho, sem teto. */
+  function grandeDemais_(bytes) {
+    var msg = 'O arquivo ' + (bytes ? 'tem ' + (Math.round(bytes / 1024 / 1024 * 10) / 10).toString().replace('.', ',') + ' MB e ' : '') + 'passou de 10 MB, o limite do Google para gerar planilha e PDF. Use "Baixar CSV" (montado no aparelho, sem esse limite) ou estreite os filtros.';
+    return Validation.erro('VALIDATION', msg, [Validation.detalhe({ codigo: 'ARQUIVO_GRANDE_DEMAIS', campo: 'formato', mensagem: msg })]);
+  }
+  /**
+   * Falha do Drive (ou da Sheets API) no meio da exportação: AppError (QUOTA, a recusa já tratada, ARQUIVO_GRANDE_DEMAIS) e a
+   * recusa de cota bruta sobem como estão (a Api a converte em QUOTA); o resto vira INTERNAL com a mensagem do que não deu certo
+   * e a causa no log.
+   */
+  function falhaExportacao_(e, acao) {
+    if (Validation.ehAppError(e) || Database.recusaDeCota(e)) return e;
+    var erro = interno_('O Google não conseguiu ' + acao + '. Tente de novo em instantes; se continuar, use "Baixar CSV".');
+    erro.causa = texto_(e);
+    return erro;
+  }
+  /** "No grid with id: 0": a primeira aba da planilha nova não tem o id 0 (a planilha é lida uma vez para saber qual é). */
+  function semAba_(e) {
+    return /no grid with id/i.test(texto_(e)) || /no grid with id/i.test(String((e && e.details && e.details.message) || ''));
   }
   function semDrive_(e, acao) {
     var erro = Validation.erro('CONFIG', 'O sistema não conseguiu ' + acao + ' no Google Drive. Se isso se repetir, autorize o acesso completo ao Drive (escopo "drive") conforme o guia de implantação.');
@@ -235,20 +278,7 @@ var FileService = (function () {
      * do alcance do app → NOT_FOUND; outra falha do Drive → INTERNAL com a causa.
      */
     function lerBytes(fileId) {
-      var resp = drive_('files.get(alt=media)', function () {
-        var r = UrlFetchApp.fetch(URL_ARQUIVOS + encodeURIComponent(fileId) + '?alt=media', {
-          method: 'get', headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true,
-        });
-        // Recusa de cota (429, ou 403 "userRateLimitExceeded") vira exceção, para a cota esperar e repetir.
-        var c = r.getResponseCode();
-        if (c === 429 || c === 403) {
-          var corpo = r.getContentText().slice(0, 300);
-          var recusa = new Error('Drive (alt=media) respondeu ' + c + ': ' + corpo);
-          recusa.details = { code: c, message: corpo };
-          if (Database.recusaDeCota(recusa)) throw recusa;
-        }
-        return r;
-      });
+      var resp = buscar_('files.get(alt=media)', 'alt=media', URL_ARQUIVOS + encodeURIComponent(fileId) + '?alt=media');
       var codigo = resp.getResponseCode();
       if (codigo === 404) throw Validation.erro('NOT_FOUND', 'O arquivo não foi encontrado no Google Drive (pode ter sido apagado).');
       if (codigo !== 200) {
@@ -266,6 +296,144 @@ var FileService = (function () {
       if (!cs) throw Validation.erro('VALIDATION', 'Codificação de arquivo desconhecida: ' + codificacao + '. Use UTF-8 ou ISO-8859-1 (Latin-1).', [Validation.detalhe({ codigo: 'VALOR_FORA_DA_LISTA', campo: 'codificacao', mensagem: 'Codificação desconhecida.' })]);
       var texto = Utilities.newBlob(bytesDeBase64_(base64, 'arquivo')).getDataAsString(cs);
       return texto.charCodeAt(0) === 0xfeff ? texto.slice(1) : texto;
+    }
+    // ---------------------------------------------------------------- exportação (CONTRATOS, seção 74) ----
+    function lote_(ssId, requests) {
+      return Database.cotaDaExecucao().chamar('sheets.spreadsheets.batchUpdate', function () { return Sheets.Spreadsheets.batchUpdate({ requests: requests }, ssId); });
+    }
+    function primeiraAba_(ssId) {
+      var ss = Database.cotaDaExecucao().chamar('sheets.spreadsheets.get', function () { return Sheets.Spreadsheets.get(ssId, { fields: 'sheets.properties.sheetId' }); });
+      var abas = (ss && ss.sheets) || [];
+      if (!abas.length) throw interno_('A planilha temporária da exportação nasceu sem aba.');
+      return abas[0].properties.sheetId;
+    }
+    /**
+     * As células na planilha temporária: um batchUpdate por lote (`lotes(sheetId)` → [[Request]]), na aba de id 0 (a primeira
+     * de uma planilha nova); se o Google disser que ela tem outro id, a planilha é lida uma vez para saber qual e o lote vai de novo.
+     */
+    function preencher_(ssId, lotes) {
+      try {
+        var pedidos = lotes(0);
+        try {
+          lote_(ssId, pedidos[0]);
+        } catch (e) {
+          if (!semAba_(e)) throw e;
+          pedidos = lotes(primeiraAba_(ssId));
+          lote_(ssId, pedidos[0]);
+        }
+        for (var i = 1; i < pedidos.length; i++) lote_(ssId, pedidos[i]);
+      } catch (e2) {
+        throw falhaExportacao_(e2, 'montar a planilha da exportação');
+      }
+    }
+    /** A planilha convertida pela rota REST `files/{id}/export` com o token do script (12, F-35). → bytes. */
+    function exportarBytes_(fileId, mime, acao) {
+      var resp;
+      try {
+        resp = buscar_('files.export', 'export', URL_ARQUIVOS + encodeURIComponent(fileId) + '/export?mimeType=' + encodeURIComponent(mime));
+      } catch (e) {
+        throw falhaExportacao_(e, acao);
+      }
+      var codigo = resp.getResponseCode();
+      if (codigo === 200) return resp.getContent();
+      var corpo = resp.getContentText().slice(0, 300);
+      if (codigo === 403 && /too large|exportSizeLimitExceeded/i.test(corpo)) throw grandeDemais_(null);
+      var erro = interno_('O Google Drive não conseguiu ' + acao + ' (código ' + codigo + '). Tente de novo em instantes; se continuar, use "Baixar CSV".');
+      erro.causa = corpo;
+      throw erro;
+    }
+    /** Grava o arquivo exportado na pasta Exportações. → {id, nome, mimeType, tamanho, link (o de visualização do Drive)}. */
+    function gravarExportacao_(nome, mime, bytes, appProperties) {
+      var f;
+      try {
+        var pai = pastaId_('exportacoes');
+        f = drive_('files.create', function () { return Drive.Files.create({ name: nome, mimeType: mime, parents: [pai], appProperties: appProperties || {} }, Utilities.newBlob(bytes, mime, nome), { fields: 'id,name,webViewLink' }); });
+      } catch (e) {
+        throw falhaExportacao_(e, 'gravar o arquivo na pasta Exportações do Drive');
+      }
+      return { id: f.id, nome: f.name || nome, mimeType: mime, tamanho: bytes.length, link: f.webViewLink || 'https://drive.google.com/file/d/' + f.id + '/view' };
+    }
+    /**
+     * Exportação XLSX (12, F-35): uma planilha TEMPORÁRIA nasce pelo Drive v3 na pasta Exportações (erp_tipo =
+     * EXPORTACAO_TEMPORARIA), recebe as células tipadas (Sheets API, batchUpdate), vira XLSX pela rota REST de exportação e o
+     * XLSX é gravado na mesma pasta. A temporária vai para a lixeira no fim, TAMBÉM quando algo falha no meio: a falha original
+     * sobe e a da lixeira, se houver, vai para o log. Lixeira que falha depois do sucesso: o arquivo é entregue com o aviso
+     * TEMPORARIA_NAO_REMOVIDA, e a limpeza diária leva a temporária (Maintenance.limparExportacoes). Nada vai para a
+     * planilha-banco. a: {nome, lotes(sheetId) → [[Request]], appProperties} → {id, nome, mimeType, tamanho, link, temporaria:
+     * {id, na_lixeira}, avisos}. Erros: VALIDATION ARQUIVO_GRANDE_DEMAIS (acima de 10 MB), QUOTA, INTERNAL.
+     */
+    function exportarXlsx(a) {
+      var props = Utils.clonar(a.appProperties || {});
+      props.erp_tipo = 'EXPORTACAO_TEMPORARIA';
+      var temp;
+      try {
+        temp = criarPlanilha(a.nome.replace(/\.xlsx$/i, '') + ' (temporária)', 'exportacoes', props);
+      } catch (e) {
+        throw falhaExportacao_(e, 'criar a planilha temporária da exportação no Drive');
+      }
+      var erro = null;
+      var feito = null;
+      try {
+        preencher_(temp, a.lotes);
+        var bytes = exportarBytes_(temp, MIME_XLSX, 'converter o relatório em planilha XLSX');
+        if (bytes.length > TETO_EXPORTACAO) throw grandeDemais_(bytes.length);
+        feito = gravarExportacao_(a.nome, MIME_XLSX, bytes, a.appProperties);
+      } catch (e) {
+        erro = e;
+      }
+      var naLixeira = false;
+      var falhaLixeira = null;
+      try {
+        naLixeira = lixeira(temp);
+      } catch (e3) {
+        falhaLixeira = e3;
+        console.error('FileService.exportarXlsx: a planilha temporária ' + temp + ' não foi para a lixeira (a limpeza diária das exportações a leva): ' + texto_(e3));
+      }
+      if (erro) throw erro;
+      feito.temporaria = { id: temp, na_lixeira: naLixeira };
+      feito.avisos = falhaLixeira ? [{ codigo: 'TEMPORARIA_NAO_REMOVIDA', mensagem: 'O arquivo está pronto, mas a planilha temporária da exportação ficou na pasta Exportações; a limpeza diária a leva para a lixeira.' }] : [];
+      return feito;
+    }
+    /**
+     * Exportação PDF (12, F-38): o HTML do relatório (paisagem pelo @page) convertido pelo Apps Script, gravado na pasta
+     * Exportações. Sem planilha temporária. a: {nome, html, appProperties} → {id, nome, mimeType, tamanho, link, temporaria:
+     * null, avisos}. Erros: VALIDATION ARQUIVO_GRANDE_DEMAIS (acima de 10 MB), QUOTA, INTERNAL.
+     */
+    function gerarPdf(a) {
+      var bytes;
+      try {
+        bytes = Utilities.newBlob(a.html, 'text/html', a.nome.replace(/\.pdf$/i, '') + '.html').getAs(MIME_PDF).getBytes();
+      } catch (e) {
+        throw falhaExportacao_(e, 'converter o relatório em PDF');
+      }
+      if (bytes.length > TETO_EXPORTACAO) throw grandeDemais_(bytes.length);
+      var feito = gravarExportacao_(a.nome, MIME_PDF, bytes, a.appProperties);
+      feito.temporaria = null;
+      feito.avisos = [];
+      return feito;
+    }
+    /**
+     * Lê um XLSX gravado pelo app (a conferência da exportação no teste de aceitação, CT-16 nível 2): os bytes pela rota REST,
+     * o zip aberto (Utilities.unzip) e o XML lido. → {abas: [{nome, celulas: [[{valor, tipo, formato, formula}]]}]} (ver
+     * planilhaDoXlsx_).
+     */
+    function lerXlsx(fileId) {
+      var b = lerBytes(fileId);
+      var partes = {};
+      Utilities.unzip(Utilities.newBlob(Utilities.base64Decode(b.base64), 'application/zip', 'exportacao.zip')).forEach(function (p) { partes[p.getName()] = p.getDataAsString('UTF-8'); });
+      return planilhaDoXlsx_(partes);
+    }
+    /**
+     * A geometria de um PDF gravado pelo app (a orientação no teste de aceitação, CT-16 nível 2, e no diagnóstico, SP-07): os
+     * bytes pela rota REST, lidos como Latin-1 (os marcadores do PDF são ASCII). → {versao: '1.4' | null, caixas: [{largura,
+     * altura}] (cada /MediaBox legível, em pontos e na ordem do arquivo; vazio quando o PDF guarda os objetos comprimidos),
+     * tamanho}.
+     */
+    function lerPdf(fileId) {
+      var b = lerBytes(fileId);
+      var r = geometriaDoPdf_(Utilities.newBlob(Utilities.base64Decode(b.base64)).getDataAsString('ISO-8859-1'));
+      r.tamanho = b.tamanho;
+      return r;
     }
     /**
      * Sonda as operações do Drive de que o sistema depende (SP-02): cria, copia, lê os bytes, lista e manda para a
@@ -309,8 +477,123 @@ var FileService = (function () {
       guardarAnexo: guardarAnexo,
       lerBytes: lerBytes,
       textoDeBase64: textoDeBase64,
+      exportarXlsx: exportarXlsx,
+      gerarPdf: gerarPdf,
+      lerXlsx: lerXlsx,
+      lerPdf: lerPdf,
       sondar: sondar,
     };
+  }
+
+  // ------------------------------------------------------------------ leitura do PDF e do XLSX ----
+  /** O cabeçalho (%PDF-x.y) e as /MediaBox [x0 y0 x1 y1] legíveis de um PDF (texto Latin-1). → {versao, caixas}. */
+  function geometriaDoPdf_(texto) {
+    var v = /^%PDF-(\d+\.\d+)/.exec(texto);
+    var caixas = [];
+    var re = /\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/g;
+    var m;
+    while ((m = re.exec(texto))) caixas.push({ largura: Math.round(Number(m[3]) - Number(m[1])), altura: Math.round(Number(m[4]) - Number(m[2])) });
+    return { versao: v ? v[1] : null, caixas: caixas };
+  }
+  function desescapar_(s) {
+    return String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+      .replace(/&#x([0-9a-f]+);/gi, function (m, n) { return String.fromCharCode(parseInt(n, 16)); })
+      .replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(Number(n)); })
+      .replace(/&amp;/g, '&');
+  }
+  function atributo_(tag, nome) {
+    var m = new RegExp('\\s' + nome.replace(':', '\\:') + '="([^"]*)"').exec(tag);
+    return m ? desescapar_(m[1]) : null;
+  }
+  /** O texto de um <si> ou <is>: os <t> concatenados (o texto rico tem um <t> por trecho). */
+  function textosXml_(xml) {
+    var out = '';
+    var re = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g;
+    var m;
+    while ((m = re.exec(xml))) out += desescapar_(m[1]);
+    return out;
+  }
+  function indiceColuna_(ref) {
+    var letras = /^[A-Z]+/.exec(String(ref || ''));
+    if (!letras) return null;
+    var n = 0;
+    for (var i = 0; i < letras[0].length; i++) n = n * 26 + (letras[0].charCodeAt(i) - 64);
+    return n - 1;
+  }
+  /**
+   * O conteúdo de um XLSX a partir das partes do zip ({caminho: XML}): as abas na ordem do workbook.xml (o arquivo de cada uma
+   * pelo workbook.xml.rels), e de cada célula o valor (texto das strings compartilhadas ou em linha, número, lógico), o tipo
+   * ('texto' | 'numero' | 'logico' | 'formula' | 'erro' | 'vazio'), o formato de número (styles.xml: o formatCode do numFmt
+   * do estilo da célula, ou o embutido), a fórmula, se houver, e o prefixo (quotePrefix do estilo: o apóstrofo que o Excel e o
+   * Google guardam fora do texto, a forma que eles dão ao texto neutralizado). → {abas: [{nome, celulas: [[célula]]}]}.
+   */
+  function planilhaDoXlsx_(partes) {
+    var m;
+    var compartilhadas = [];
+    var reSi = /<si(?:\s[^>]*)?>([\s\S]*?)<\/si>|<si\s*\/>/g;
+    while ((m = reSi.exec(partes['xl/sharedStrings.xml'] || ''))) compartilhadas.push(m[1] === undefined ? '' : textosXml_(m[1]));
+    var estilos = partes['xl/styles.xml'] || '';
+    var formatos = {};
+    var reNf = /<numFmt\s[^>]*?\/?>/g;
+    while ((m = reNf.exec(estilos))) formatos[atributo_(m[0], 'numFmtId')] = atributo_(m[0], 'formatCode');
+    var xfs = [];
+    var blocoXfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(estilos);
+    var reXf = /<xf\s[^>]*?\/?>/g;
+    while (blocoXfs && (m = reXf.exec(blocoXfs[1]))) xfs.push({ numFmtId: atributo_(m[0], 'numFmtId') || '0', prefixo: /^(1|true)$/.test(atributo_(m[0], 'quotePrefix') || '') });
+    var estiloDe = function (s) {
+      var xf = (s === null ? null : xfs[Number(s)]) || { numFmtId: '0', prefixo: false };
+      return { formato: formatos[xf.numFmtId] || FORMATOS_EMBUTIDOS[xf.numFmtId] || null, prefixo: xf.prefixo };
+    };
+    var alvos = {};
+    var reRel = /<Relationship\s[^>]*?\/?>/g;
+    while ((m = reRel.exec(partes['xl/_rels/workbook.xml.rels'] || ''))) {
+      var alvo = atributo_(m[0], 'Target') || '';
+      alvos[atributo_(m[0], 'Id')] = alvo.charAt(0) === '/' ? alvo.slice(1) : 'xl/' + alvo;
+    }
+    var abas = [];
+    var reSheet = /<sheet\s[^>]*?\/?>/g;
+    var nAba = 0;
+    while ((m = reSheet.exec(partes['xl/workbook.xml'] || ''))) {
+      nAba += 1;
+      var caminho = alvos[atributo_(m[0], 'r:id')] || 'xl/worksheets/sheet' + nAba + '.xml';
+      abas.push({ nome: atributo_(m[0], 'name'), celulas: celulasDaAba_(partes[caminho] || '', compartilhadas, estiloDe) });
+    }
+    return { abas: abas };
+  }
+  function celulasDaAba_(xml, compartilhadas, estiloDe) {
+    var linhas = [];
+    var reRow = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g;
+    var reC = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+    var r;
+    var proxima = 0;
+    while ((r = reRow.exec(xml))) {
+      var nr = atributo_(' ' + r[1], 'r');
+      var iLinha = nr ? Number(nr) - 1 : proxima;
+      proxima = iLinha + 1;
+      var linha = [];
+      var c;
+      var proximaCol = 0;
+      reC.lastIndex = 0;
+      while ((c = reC.exec(r[2] || ''))) {
+        var attrs = ' ' + c[1];
+        var dentro = c[2] || '';
+        var col = indiceColuna_(atributo_(attrs, 'r'));
+        if (col === null) col = proximaCol;
+        proximaCol = col + 1;
+        var t = atributo_(attrs, 't');
+        var f = /<f(?:\s[^>]*)?>([\s\S]*?)<\/f>/.exec(dentro);
+        var v = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(dentro);
+        var estilo = estiloDe(atributo_(attrs, 's'));
+        var cel = { valor: null, tipo: 'vazio', formato: estilo.formato, formula: f ? desescapar_(f[1]) : null, prefixo: estilo.prefixo };
+        if (t === 's' && v) { cel.valor = compartilhadas[Number(v[1])]; cel.tipo = 'texto'; } else if (t === 'inlineStr') { cel.valor = textosXml_(dentro); cel.tipo = 'texto'; } else if (t === 'str' && v) { cel.valor = desescapar_(v[1]); cel.tipo = 'texto'; } else if (t === 'b' && v) { cel.valor = v[1] === '1'; cel.tipo = 'logico'; } else if (t === 'e' && v) { cel.valor = desescapar_(v[1]); cel.tipo = 'erro'; } else if (v) { cel.valor = Number(v[1]); cel.tipo = 'numero'; }
+        if (f) cel.tipo = 'formula';
+        while (linha.length < col) linha.push({ valor: null, tipo: 'vazio', formato: null, formula: null, prefixo: false });
+        linha[col] = cel;
+      }
+      while (linhas.length < iLinha) linhas.push([]);
+      linhas[iLinha] = linha;
+    }
+    return linhas;
   }
 
   // ------------------------------------------------------------------ comandos de anexo ----

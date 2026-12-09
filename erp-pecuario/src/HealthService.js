@@ -561,6 +561,56 @@ var HealthService = (function () {
 
   // ------------------------------------------------------------------ ficha (bloco F) ----
   /**
+   * Um registro sanitário do animal como a ficha e o relatório 11 o mostram (a fonte única do item): o produto, o lote, a dose, o
+   * fim da carência (`fimCarencia`) e o custo que coube ao animal pelas alocações do evento que valiam em `ref` (`custoAlocado_`).
+   */
+  function itemAplicacao_(L, c, r, animalId, ref) {
+    var ev = L.f.evento(r.event_id);
+    var prot = vazio_(r.protocol_id) || !L.repo.carregada('PROTOCOLOS_SANITARIOS') ? null : L.repo.porId('PROTOCOLOS_SANITARIOS', r.protocol_id);
+    return {
+      event_id: r.event_id, event_subtype: ev ? nulo_(ev.event_subtype) : null, data: r.data_aplicacao, tipo_procedimento: r.tipo_procedimento,
+      nome_produto: nulo_(r.nome_produto), produto_id: nulo_(r.produto_id), protocol_id: nulo_(r.protocol_id), protocolo_nome: prot ? prot.nome : null,
+      dose: nulo_(r.dose), unidade_dose: nulo_(r.unidade_dose), via_aplicacao: nulo_(r.via_aplicacao), lote: nulo_(r.lote), validade: nulo_(r.validade),
+      motivo: nulo_(r.motivo), diagnostico: nulo_(r.diagnostico), resultado_exame: nulo_(r.resultado_exame),
+      data_proxima_aplicacao: nulo_(r.data_proxima_aplicacao), periodo_carencia_dias: nulo_(r.periodo_carencia_dias), data_fim_carencia: fimCarencia(r),
+      custo: custoAlocado_(L.repo, r.event_id, animalId, ref), veterinario: nulo_(r.veterinario), observacoes: nulo_(r.observacoes), seq: c.seq(r.event_id),
+    };
+  }
+  /**
+   * Os registros sanitários do período [de, ate] (o relatório 11, Histórico sanitário; 07, seção 10): de cada animal do rebanho
+   * (sem os externos, anulados e pendentes), as aplicações que valem com a data no período, pelo item da ficha (`itemAplicacao_`,
+   * com o custo pelo rateio que vale em `ate`: o período fechado não muda com o re-rateio de depois). Os filtros pelo animal no dia
+   * da aplicação: o pasto em que estava (Timeline.situacaoEm), a propriedade dele (InventoryService.propriedadeDe) e a categoria
+   * (AnimalService.categoriaEm). f: {pasture_id?, property_id?, category_id?, animal_id?}. → [{animal_id, pasture_id, category_id,
+   * item}] na ordem da data, do animal (código) e do lançamento.
+   */
+  function aplicacoesNoPeriodo(L, de, ate, f) {
+    var o = f || {};
+    var c = contexto(L);
+    var out = [];
+    if (!L.repo.carregada('SANIDADE')) throw Validation.erro('INTERNAL', 'O histórico sanitário precisa ler a aba SANIDADE.');
+    var ids = !vazio_(o.animal_id) ? [o.animal_id] : Utils.unicos(L.repo.vigentes('SANIDADE').map(function (r) { return r.animal_id; }));
+    ids.forEach(function (id) {
+      var a = L.repo.porId('ANIMAIS', id);
+      if (!a || a.situacao_cadastral === 'EXTERNO' || a.situacao_cadastral === 'ANULADO' || a.situacao_cadastral === 'PENDENTE') return;
+      var linhas = L.f.linhas(id);
+      c.aplicacoes(id).forEach(function (r) {
+        if (vazio_(r.data_aplicacao) || r.data_aplicacao < de || r.data_aplicacao > ate) return;
+        var s = Timeline.situacaoEm(linhas, r.data_aplicacao, L.marcoZero);
+        // Saiu no mesmo dia (a aplicação antes da venda ou da morte): o pasto em que estava antes da saída.
+        var antes = s.presente ? s : Timeline.pastoAntesDaSaida(linhas, r.data_aplicacao, L.marcoZero);
+        var pasto = antes && antes.presente ? nulo_(antes.pasture_id) : null;
+        if (!vazio_(o.pasture_id) && pasto !== o.pasture_id) return;
+        if (!vazio_(o.property_id) && InventoryService.propriedadeDe(L, pasto, s.entrada ? s.entrada.event_id : null) !== o.property_id) return;
+        var cat = AnimalService.categoriaEm(L, a, r.data_aplicacao);
+        if (!vazio_(o.category_id) && (!cat || cat.category_id !== o.category_id)) return;
+        out.push({ animal_id: id, codigo_interno: a.codigo_interno || '', pasture_id: pasto, category_id: cat ? cat.category_id : null, item: itemAplicacao_(L, c, r, id, ate) });
+      });
+    });
+    out.sort(function (x, y) { return (x.item.data < y.item.data ? -1 : x.item.data > y.item.data ? 1 : 0) || (x.codigo_interno < y.codigo_interno ? -1 : x.codigo_interno > y.codigo_interno ? 1 : 0) || (x.item.seq - y.item.seq); });
+    return out;
+  }
+  /**
    * Bloco F da ficha (08, seção 3): todos os registros sanitários do animal (do mais recente ao mais antigo), com o custo
    * que coube a ele pelas alocações vigentes (nunca a cópia `SANIDADE.custo`: 03b, seção 6), a carência na data de
    * referência da ficha (`ref`: hoje no rebanho; a da saída para o baixado — se saiu dentro da carência; CONTRATOS, seção 46)
@@ -569,18 +619,7 @@ var HealthService = (function () {
   function blocoFicha(L, a, ref) {
     var c = contexto(L);
     var regs = c.aplicacoes(a.animal_id);
-    var protNome = function (id) { var p = vazio_(id) || !L.repo.carregada('PROTOCOLOS_SANITARIOS') ? null : L.repo.porId('PROTOCOLOS_SANITARIOS', id); return p ? p.nome : null; };
-    var itens = regs.map(function (r) {
-      var ev = L.f.evento(r.event_id);
-      return {
-        event_id: r.event_id, event_subtype: ev ? nulo_(ev.event_subtype) : null, data: r.data_aplicacao, tipo_procedimento: r.tipo_procedimento,
-        nome_produto: nulo_(r.nome_produto), produto_id: nulo_(r.produto_id), protocol_id: nulo_(r.protocol_id), protocolo_nome: protNome(r.protocol_id),
-        dose: nulo_(r.dose), unidade_dose: nulo_(r.unidade_dose), via_aplicacao: nulo_(r.via_aplicacao), lote: nulo_(r.lote), validade: nulo_(r.validade),
-        motivo: nulo_(r.motivo), diagnostico: nulo_(r.diagnostico), resultado_exame: nulo_(r.resultado_exame),
-        data_proxima_aplicacao: nulo_(r.data_proxima_aplicacao), periodo_carencia_dias: nulo_(r.periodo_carencia_dias), data_fim_carencia: fimCarencia(r),
-        custo: custoAlocado_(L.repo, r.event_id, a.animal_id, ref), veterinario: nulo_(r.veterinario), observacoes: nulo_(r.observacoes), seq: c.seq(r.event_id),
-      };
-    });
+    var itens = regs.map(function (r) { return itemAplicacao_(L, c, r, a.animal_id, ref); });
     itens.sort(function (x, y) { return (x.data < y.data ? 1 : x.data > y.data ? -1 : 0) || (y.seq - x.seq); });
     itens.forEach(function (x) { delete x.seq; });
     var car = regs.length ? carenciaEm(regs, vazio_(ref) ? L.hoje : ref, c.seq) : null;
@@ -843,6 +882,8 @@ var HealthService = (function () {
     consultaAgenda: consultaAgenda,
     agenda: agenda,
     blocoFicha: blocoFicha,
+    // Fase 5, relatório 11 (CONTRATOS, seção 75): os registros do período pelo mesmo item da ficha.
+    aplicacoesNoPeriodo: aplicacoesNoPeriodo,
     comandoSalvarProduto: comandoSalvarProduto,
     salvarProduto: salvarProduto,
     produtoPublico: produtoPublico,

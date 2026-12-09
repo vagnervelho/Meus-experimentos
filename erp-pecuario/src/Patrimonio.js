@@ -390,6 +390,49 @@ var Patrimonio = (function () {
     }
     return true;
   }
+  /** O peso vivo dos itens em D (o peso vigente da valoração, em kg com 1 casa): {kg (null com cabeças e nenhum peso), sem_peso, estimados}. */
+  function peso_(itens) {
+    var kg = 0;
+    var com = 0;
+    var estimados = 0;
+    itens.forEach(function (it) {
+      if (!it.peso || typeof it.peso.kg !== 'number') return;
+      kg += it.peso.kg;
+      com++;
+      if (it.peso.estimado) estimados++;
+    });
+    return { kg: itens.length && !com ? null : Utils.arredondar(kg, 1), com_peso: com, sem_peso: itens.length - com, estimados: estimados };
+  }
+  /**
+   * Os grupos do patrimônio pecuário em D (o relatório 17; 07, seções 7 e 10): a valoração da tela (`valoracao`) agrupada pela
+   * categoria ou pelo pasto do animal em D (`porCategoria_`, `porPasto_`: as cabeças, as valoradas, o valor estimado e a cobertura que
+   * `financeiro.patrimonio` mostra), com o peso vivo do grupo (`peso_`), o custo de aquisição dele (`custo_`) e o negociado no período
+   * [de, D] pelo grupo (`negociado_` com a categoria ou o pasto do grupo no filtro: o animal no dia da venda). No grupo sem categoria
+   * ou sem pasto o negociado fica vazio (FILTRO_NAO_APLICAVEL: a venda não se agrupa pelo que falta). E os totais da tela: o estimado
+   * com a cobertura, o custo e o negociado. agrupar: CATEGORIA | PASTO. → {motivo, grupos: [{chave, nome, cabecas, valoradas, valor,
+   * motivo, pct, parcial, peso, custo, negociado}], estimado, cobertura, peso, custo, negociado}.
+   */
+  function grupos(tx, L, D, f, agrupar, de) {
+    var T = tabela(tx.repo);
+    var val = valoracao(L, T, D, f || {});
+    if (val.motivo) return { motivo: val.motivo, grupos: [], estimado: estimado_(val), cobertura: val.cobertura, peso: null, custo: null, negociado: null };
+    var fx = Conciliacao.fatos(tx);
+    var porPasto = agrupar === 'PASTO';
+    var chaveDe = porPasto ? function (it) { return nulo_(it.x.pasture_id); } : function (it) { return it.categoria ? it.categoria.category_id : null; };
+    var lista = porPasto ? porPasto_(L, val.itens) : porCategoria_(L, val.itens);
+    lista.forEach(function (g) {
+      var its = val.itens.filter(function (it) { return chaveDe(it) === g.chave; });
+      g.peso = peso_(its);
+      g.custo = custo_(fx, its, D);
+      if (g.chave === null) g.negociado = { valor: null, motivo: 'FILTRO_NAO_APLICAVEL', cabecas: 0, vendas: 0 };
+      else {
+        var fg = Utils.clonar(f || {});
+        fg[porPasto ? 'pasture_id' : 'category_id'] = g.chave;
+        g.negociado = negociado_(L, fx, fg, de, D);
+      }
+    });
+    return { motivo: null, grupos: lista, estimado: estimado_(val), cobertura: val.cobertura, peso: peso_(val.itens), custo: custo_(fx, val.itens, D), negociado: negociado_(L, fx, f || {}, de, D) };
+  }
   function fimDoMes_(mes) {
     return Utils.somaDias(Utils.somaMeses(mes + '-01', 1), -1);
   }
@@ -854,6 +897,9 @@ var Patrimonio = (function () {
     valoracao: valoracao,
     estimado: estimado_,
     retratoNaData: retratoNaData,
+    // Fase 5, relatório 17 (CONTRATOS, seção 75): os grupos da valoração com o peso, o custo e o negociado.
+    grupos: grupos,
+    inicioDoMes: inicioDoMes_,
     serie: serie,
     leituras: leituras,
     consulta: consulta,

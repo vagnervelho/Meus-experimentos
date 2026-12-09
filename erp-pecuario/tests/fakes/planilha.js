@@ -140,9 +140,11 @@ function criarMundoPlanilhas(amb) {
     for (let i = 0; i < linhas; i++) aba.linhas.push([]);
     return aba;
   }
+  /** O sheetId da primeira aba de uma planilha nova (0 no Google; o teste muda para provar quem não supõe o 0). */
+  let idPrimeiraAba = 0;
   function criarPlanilha(id, nome) {
     if (planilhas.has(id)) throw new Error('fake Sheets: planilha já existe: ' + id);
-    const ss = { id, nome, fuso: opcoes.fuso, locale: opcoes.locale, abas: [novaAba(opcoes.nomeAbaPadrao, 1000, 26, 0)], acessivel: true };
+    const ss = { id, nome, fuso: opcoes.fuso, locale: opcoes.locale, abas: [novaAba(opcoes.nomeAbaPadrao, 1000, 26, idPrimeiraAba)], acessivel: true };
     planilhas.set(id, ss);
     return ss;
   }
@@ -751,6 +753,15 @@ function criarMundoPlanilhas(amb) {
       if (!ops.length) throw erroApi('Invalid ' + onde + ': no known field to update in "' + r.fields + '"');
       return { ops, resposta: () => ({}), abas: [aba.nome] };
     }
+    if (tipo === 'autoResizeDimensions') {
+      // A largura das colunas não é emulada (não muda valor nem formato): confere o pedido e não faz nada.
+      const g = r.dimensions || {};
+      const aba = achaAba(g.sheetId);
+      if (g.dimension !== 'ROWS' && g.dimension !== 'COLUMNS') throw erroApi('Invalid ' + onde + ': dimension must be ROWS or COLUMNS');
+      const max = g.dimension === 'ROWS' ? aba.maxLinhas : aba.maxColunas;
+      if ((g.startIndex || 0) < 0 || (g.endIndex !== undefined && (g.endIndex > max || g.endIndex <= (g.startIndex || 0)))) throw erroApi('Invalid ' + onde + ': range out of bounds');
+      return { ops: [], resposta: () => ({}), abas: [aba.nome] };
+    }
     if (tipo === 'updateSpreadsheetProperties') {
       const p = r.properties || {};
       if (typeof r.fields !== 'string' || r.fields === '') throw erroApi("At least one field must be listed in 'fields'. (Use '*' to indicate all fields.)");
@@ -867,7 +878,7 @@ function criarMundoPlanilhas(amb) {
         reqs.forEach((req) => {
           const tipo = Object.keys(req || {})[0];
           const r = (tipo && req[tipo]) || {};
-          const id = r.sheetId !== undefined ? r.sheetId : r.start ? r.start.sheetId : r.range ? r.range.sheetId : r.properties ? r.properties.sheetId : undefined;
+          const id = r.sheetId !== undefined ? r.sheetId : r.start ? r.start.sheetId : r.range ? r.range.sheetId : r.dimensions ? r.dimensions.sheetId : r.properties ? r.properties.sheetId : undefined;
           const nome = tipo === 'addSheet' ? (r.properties || {}).title : (ss.abas.find((a) => a.sheetId === (id === undefined ? 0 : id)) || {}).nome;
           if (nome !== undefined && abas.indexOf(nome) < 0) abas.push(nome);
         });
@@ -963,6 +974,8 @@ function criarMundoPlanilhas(amb) {
   const valorCru = (cel) => (vazia(cel) ? '' : cel.v && typeof cel.v === 'object' ? Object.assign({}, cel.v) : cel.v);
   const apoio = {
     ids: () => Array.from(planilhas.keys()),
+    /** O sheetId da primeira aba das planilhas criadas daqui em diante (padrão 0, como no Google). */
+    definirIdDaPrimeiraAba: (n) => { idPrimeiraAba = n; },
     existe: (ssId) => planilhas.has(ssId),
     abas: (ssId) => planilhas.get(ssId).abas.map((a) => a.nome),
     propriedades: (ssId) => { const ss = planilhas.get(ssId); return { nome: ss.nome, fuso: ss.fuso, locale: ss.locale }; },

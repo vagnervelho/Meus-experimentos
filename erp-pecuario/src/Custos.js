@@ -130,9 +130,11 @@ var Custos = (function () {
     // As arrobas da venda só existem com a passagem fechada em D: numa data antes da venda, o animal está no rebanho (achado do
     // teste aleatório da E4.4: a margem trazia as arrobas da venda futura).
     if (fechada && venda && venda.arrobas > 0) { margem.arrobas = Math.round(venda.arrobas * 100) / 100; margem.estimado = venda.estimado === true; margem.base = venda.base; }
-    if (resultado.valor === null) margem.motivo = 'DADOS_INSUFICIENTES';
+    // `causa`: o porquê da margem vazia em código (o relatório 14 o mostra como o motivo da célula; a tela, pela `mensagem`).
+    if (resultado.valor === null) { margem.motivo = 'DADOS_INSUFICIENTES'; margem.causa = 'SEM_RESULTADO'; }
     else if (!margem.arrobas) {
       margem.motivo = 'DADOS_INSUFICIENTES';
+      margem.causa = venda && venda.parametrosQuebrados ? 'PARAMETROS_QUEBRADOS' : venda && venda.semParametros ? 'SEM_PARAMETROS_DA_VENDA' : p.saida && p.saida.tipo === 'VENDA' ? 'SEM_PESO_NA_VENDA' : 'SO_NA_VENDA';
       // A arroba guardada fora da forma (revisão da Fase 4, rodada 5, achados 1 a 3) é dado mexido à mão, que a verificação da integridade
       // acusa e cuja correção a trava recusa: a frase não manda corrigir a venda nem fala do peso que ela tem.
       margem.mensagem = venda && venda.parametrosQuebrados ? 'A arroba e o rendimento padrão guardados nesta venda foram mexidos à mão na planilha, e a margem por arroba não é calculada. A verificação da integridade, em Configurações, mostra o que consertar.'
@@ -287,6 +289,14 @@ var Custos = (function () {
     var venda = arrobasNaVenda(tx.repo, p);
     var itens = (alocs[a.animal_id] || []).filter(function (x) { return x.passagem === p; });
     var c = contas(p, itens, D, venda);
+    // O critério de cada alocação da passagem (07, seção 10, relatório 14), por conta: [{conta, criterio}] sem repetir, na ordem
+    // da conta (o código) e do critério. A alocação sem rateio (o lançamento de um animal só) vem com o critério null.
+    var criterios = {};
+    itens.forEach(function (x) {
+      var conta = (fx.contas || {})[x.l.conta_id] || {};
+      var k = (conta.codigo || '') + '|' + (x.r.criterio || '');
+      if (!criterios[k]) criterios[k] = { conta_codigo: conta.codigo || null, conta: conta.nome || null, criterio: x.r.criterio || null };
+    });
     return {
       // A chave da linha é o animal e o dia da entrada (estável na correção do evento de entrada, que troca o identificador dele).
       chave: a.animal_id + '|' + p.entrada.data, animal_id: a.animal_id, codigo_interno: a.codigo_interno || null, brinco: Timeline.brincoEm(L.f, a.animal_id, ref),
@@ -296,6 +306,7 @@ var Custos = (function () {
       dias: c.dias, aquisicao: c.aquisicao, aquisicao_origem: c.aquisicao_origem, sanitario: c.sanitario, alimentacao: c.alimentacao, reproducao: c.reproducao,
       outros: c.outros, adicionais: c.adicionais, custeio: c.custeio, custo_acumulado: c.custo_acumulado, custo_diario: c.custo_diario, receitas: c.receitas,
       despesas_venda: c.despesas_venda, resultado: c.resultado, margem_arroba: c.margem_arroba,
+      criterios: Object.keys(criterios).sort().map(function (k) { return criterios[k]; }),
     };
   }
   /** As datas do pedido: D (`data`, padrão hoje; não futura) e o início do período (`de`, padrão 1º de janeiro do ano de D). */
@@ -430,9 +441,13 @@ var Custos = (function () {
    * competência no período (a 1.1), por conta; o que foi alocado aos animais (pelo rateio que vale em `ate`) e o que não foi, na
    * mesma proporção da competência; os animais-dia no pasto no período (07, 3.3: [entrada, saída), o dia da entrada conta, o da
    * saída não); o R$/ha (pela área do cadastro) e o R$/animal-dia; os totais por posse (próprio × arrendado) e o custeio do
-   * período sem pasto. Lista os pastos com custo ou animal no período e os ativos.
+   * período sem pasto. Lista os pastos com custo ou animal no período e os ativos (os já cadastrados no fim dele). Cada conta traz também o alocado e o não
+   * alocado dela; os totais por posse e o geral, a área dos pastos com área e o R$/ha deles (o custo dos pastos com área ÷ a soma
+   * das áreas: o relatório 15). f (opcional): {property_id} — só os pastos da propriedade e o custeio sem pasto gravado nela.
    */
-  function listaPastos(tx, L, fx, de, ate) {
+  function listaPastos(tx, L, fx, de, ate, f) {
+    var prop = f && !vazio_(f.property_id) ? f.property_id : null;
+    var daPropriedade = function (pid) { var p = L.f.pasto(pid); return prop === null || (p && p.property_id === prop); };
     var mz = L.marcoZero;
     if (vazio_(mz)) return { motivo: 'DADOS_INSUFICIENTES', mensagem: 'Sem o marco zero, o sistema ainda não tem as contas do rebanho.', pastos: [], por_posse: null };
     if (ate < mz) return { motivo: 'ANTERIOR_AO_MARCO_ZERO', mensagem: 'O período termina antes do marco zero (' + br_(mz) + ').', pastos: [], por_posse: null };
@@ -447,7 +462,8 @@ var Custos = (function () {
       if (l.natureza !== 'CUSTEIO' || l.data > ate) return;
       var parte = Conciliacao.competenciaEntre(l, deEf, ate);
       if (!parte) return;
-      if (!l.pasture_id) { semPasto += parte; return; }
+      if (!l.pasture_id) { if (prop === null || l.property_id === prop) semPasto += parte; return; }
+      if (!daPropriedade(l.pasture_id)) return;
       var alocado = Conciliacao.alocadasEm(fx, l, ate).reduce(function (s, a) { return s + a.valor; }, 0);
       var na = Conciliacao.competenciaEntre({ valor: l.valor - alocado, data: l.data, inicio: l.inicio, fim: l.fim }, deEf, ate);
       var g = porPasto[l.pasture_id] = porPasto[l.pasture_id] || { custo: 0, alocado: 0, nao_alocado: 0, contas: {}, lancamentos: [] };
@@ -456,8 +472,10 @@ var Custos = (function () {
       g.alocado += parte - na;
       var c = contasCad[l.conta_id] || {};
       var k = l.conta_id || '-';
-      var gc = g.contas[k] = g.contas[k] || { conta_id: l.conta_id || null, codigo: c.codigo || null, nome: c.nome || null, ordem: typeof c.ordem === 'number' ? c.ordem : 0, valor: 0 };
+      var gc = g.contas[k] = g.contas[k] || { conta_id: l.conta_id || null, codigo: c.codigo || null, nome: c.nome || null, ordem: typeof c.ordem === 'number' ? c.ordem : 0, valor: 0, alocado: 0, nao_alocado: 0 };
       gc.valor += parte;
+      gc.alocado += parte - na;
+      gc.nao_alocado += na;
       var r = Conciliacao.rateioEm(l, ate);
       g.lancamentos.push({
         financial_id: l.financial_id, event_id: l.event_id, descricao: l.descricao, conta_nome: c.nome || null, data_competencia: l.data, competencia_inicio: l.inicio,
@@ -466,10 +484,15 @@ var Custos = (function () {
       });
     });
     var pastos = [];
+    // O pasto cadastrado depois do fim do período (o dia do cadastro no fuso da fazenda), sem custo e sem animal nele, não existia
+    // no período: cadastro novo não muda o passado (CONTRATOS, seções 46 e 75; a mesma regra do Inventário por pasto).
+    var fuso = tx.ctx ? tx.ctx.fuso : null;
+    var cadastradoDepois = function (p) { return !vazio_(p.created_at) && !vazio_(fuso) && Utils.hoje(p.created_at, fuso) > ate; };
     tx.repo.vigentes('PASTOS').forEach(function (p) {
       var g = porPasto[p.pasture_id];
       var dias = diasDoPasto[p.pasture_id] || 0;
-      if (!g && !dias && p.status !== 'ATIVO') return;
+      if (prop !== null && p.property_id !== prop) return;
+      if (!g && !dias && (p.status !== 'ATIVO' || cadastradoDepois(p))) return;
       g = g || { custo: 0, alocado: 0, nao_alocado: 0, contas: {}, lancamentos: [] };
       var arr = vazio_(p.arrendador_id) ? null : tx.repo.porId('PARCEIROS', p.arrendador_id);
       var area = typeof p.area_hectares === 'number' && p.area_hectares > 0 ? p.area_hectares : null;
@@ -479,20 +502,39 @@ var Custos = (function () {
         custo: g.custo, alocado: g.alocado, nao_alocado: g.nao_alocado, animais_dia: dias,
         custo_ha: area === null ? { valor: null, motivo: 'DADOS_INSUFICIENTES', mensagem: 'Sem a área do pasto no cadastro.' } : { valor: razao_(g.custo, area), motivo: null },
         custo_animal_dia: dias > 0 ? { valor: razao_(g.custo, dias), motivo: null } : { valor: null, motivo: 'DADOS_INSUFICIENTES', mensagem: 'Nenhum animal no pasto no período.' },
-        contas: Object.keys(g.contas).map(function (k) { return g.contas[k]; }).sort(function (a, b) { return (a.ordem - b.ordem) || ((a.codigo || '') < (b.codigo || '') ? -1 : 1); }),
+        // O R$/ha e o R$/animal-dia de cada conta do pasto (o relatório 15), pela mesma regra de arredondamento: null sem a área ou
+        // sem animal no período.
+        contas: Object.keys(g.contas).map(function (k) {
+          var c = g.contas[k];
+          c.custo_ha = area === null ? null : razao_(c.valor, area);
+          c.custo_animal_dia = dias > 0 ? razao_(c.valor, dias) : null;
+          return c;
+        }).sort(function (a, b) { return (a.ordem - b.ordem) || ((a.codigo || '') < (b.codigo || '') ? -1 : 1); }),
         lancamentos: Utils.ordenarPor(g.lancamentos, [{ campo: 'data_competencia', desc: true }, 'financial_id']),
       });
     });
     pastos = Utils.ordenarPor(pastos, [function (x) { return x.posse === 'ARRENDADO' ? 1 : 0; }, function (x) { return Utils.normalizarTexto(x.nome || ''); }, 'pasture_id']);
     var porPosse = {};
-    POSSES.forEach(function (k) { porPosse[k] = { posse: k, pastos: 0, custo: 0, alocado: 0, nao_alocado: 0, animais_dia: 0 }; });
-    var total = { pastos: 0, custo: 0, alocado: 0, nao_alocado: 0, animais_dia: 0 };
+    var novo = function (k) { return { posse: k, pastos: 0, custo: 0, alocado: 0, nao_alocado: 0, animais_dia: 0, area_hectares: 0, custo_com_area: 0, sem_area: 0 }; };
+    POSSES.forEach(function (k) { porPosse[k] = novo(k); });
+    var total = novo(null);
+    delete total.posse;
     pastos.forEach(function (x) {
-      var t = porPosse[x.posse] || (porPosse[x.posse] = { posse: x.posse, pastos: 0, custo: 0, alocado: 0, nao_alocado: 0, animais_dia: 0 });
-      [t, total].forEach(function (s) { s.pastos++; s.custo += x.custo; s.alocado += x.alocado; s.nao_alocado += x.nao_alocado; s.animais_dia += x.animais_dia; });
+      var t = porPosse[x.posse] || (porPosse[x.posse] = novo(x.posse));
+      [t, total].forEach(function (s) {
+        s.pastos++; s.custo += x.custo; s.alocado += x.alocado; s.nao_alocado += x.nao_alocado; s.animais_dia += x.animais_dia;
+        if (x.area_hectares === null) s.sem_area++; else { s.area_hectares += x.area_hectares; s.custo_com_area += x.custo; }
+      });
     });
-    Object.keys(porPosse).forEach(function (k) { var t = porPosse[k]; t.custo_animal_dia = t.animais_dia > 0 ? razao_(t.custo, t.animais_dia) : null; });
-    total.custo_animal_dia = total.animais_dia > 0 ? razao_(total.custo, total.animais_dia) : null;
+    // O R$/ha do grupo: o custo dos pastos com área ÷ a soma das áreas (o pasto sem área fica fora, contado em `sem_area`); sem
+    // pasto com área, null.
+    var fechar = function (t) {
+      t.area_hectares = Math.round(t.area_hectares * 10000) / 10000;
+      t.custo_ha = t.area_hectares > 0 ? razao_(t.custo_com_area, t.area_hectares) : null;
+      t.custo_animal_dia = t.animais_dia > 0 ? razao_(t.custo, t.animais_dia) : null;
+    };
+    Object.keys(porPosse).forEach(function (k) { fechar(porPosse[k]); });
+    fechar(total);
     return {
       motivo: null, de: deEf, ate: ate, antes_do_marco_zero: de < mz, pastos: pastos, por_posse: POSSES.map(function (k) { return porPosse[k]; }), total: total,
       custeio_sem_pasto: semPasto, animais_dia_total: dp.base_total || 0,
@@ -546,7 +588,7 @@ var Custos = (function () {
         }
         var fx = Conciliacao.fatos(tx);
         if (visao === 'PASTOS') {
-          var lp = listaPastos(tx, L, fx, dt.de, dt.D);
+          var lp = listaPastos(tx, L, fx, dt.de, dt.D, { property_id: filtros_(L, o).property_id });
           lp.visao = 'PASTOS';
           lp.data = dt.D;
           return lp;

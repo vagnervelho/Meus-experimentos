@@ -10734,7 +10734,8 @@ const ESPECIFICOS_RELATORIO = {
  * totais em toda página); a consulta não grava (nenhuma escrita, a versão dos dados igual) e cada página custa no máximo 2
  * leituras da Sheets API, com cada aba lida no máximo uma vez. No Inventário atual, também: as linhas = os animais no rebanho ao
  * fim do dia pelo replay independente (`presenca`), cada um no pasto do replay, e os totais (cabeças, peso vivo, UA) = os da
- * posição do rebanho na mesma data (inventario.posicao: o número tem uma fonte só).
+ * posição do rebanho na mesma data (inventario.posicao: o número tem uma fonte só). Desde a E5.3, a exportação XLSX ou PDF de um
+ * relatório por passo × relatorio.obter (oráculo 7).
  */
 function oraculoRelatorios(sis, S, k) {
   if (!S.marco || S.marco > HOJE) return [];
@@ -10802,6 +10803,23 @@ function oraculoRelatorios(sis, S, k) {
     });
   });
   if (sis.gas.falhas.escritas() !== escritas0 || sis.versao() !== dv0) ruim('PUREZA', 'a consulta dos relatórios gravou na planilha (' + (sis.gas.falhas.escritas() - escritas0) + ' escrita(s); versão dos dados ' + dv0 + ' → ' + sis.versao() + ')');
+  // Fase 5, E5.3 (CONTRATOS, seção 74): a exportação de um relatório por passo (a vez do passo escolhe o relatório e o formato,
+  // XLSX e PDF alternados) × relatorio.obter, pelo oráculo 7 de tests/apoio-relatorios.js: o arquivo na pasta Exportações com as
+  // linhas, as colunas tipadas, os totais, o cabeçalho e o saneamento; a temporária na lixeira; a planilha-banco intacta; o
+  // orçamento de leituras e gravações. Depois da conferência de pureza acima (a gravação do XLSX é na planilha temporária).
+  const defs = cat.data.relatorios;
+  if (defs.length) {
+    const def = defs[k % defs.length];
+    const formato = Math.floor(k / defs.length) % 2 ? 'PDF' : 'XLSX';
+    const r = sis.api('relatorio.obter', { id: def.id, filtros: {}, tamanho: max });
+    if (!r.ok) ruim('RECUSA', 'exportação ' + def.id + ': relatorio.obter recusado: ' + r.error.code);
+    else {
+      const linhas = r.data.linhas.slice();
+      for (let p = 2; p <= r.data.n_paginas; p++) linhas.push(...sis.api('relatorio.obter', { id: def.id, filtros: {}, pagina: p, tamanho: max }).data.linhas);
+      R.oraculoExportacao(sis, def.id, {}, r.data, linhas, { formatos: [formato] }).forEach((x) => ruim('EXPORTACAO', def.id + ' ' + x));
+      contar('relatórios: exportação ' + formato + ' × obter');
+    }
+  }
   return out;
 }
 

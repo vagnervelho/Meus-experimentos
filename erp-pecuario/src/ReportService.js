@@ -51,6 +51,9 @@ var ReportService = (function () {
   function deReportSources_(id) {
     return { leituras: function () { return ReportSources.leituras(id); }, montar: function (L, v) { return ReportSources[id](L, v); } };
   }
+  function deReportSources2_(id) {
+    return { leituras: function () { return ReportSources2.leituras(id); }, montar: function (L, v) { return ReportSources2[id](L, v); } };
+  }
   var FONTES = {
     inventario: { leituras: function () { return InventoryService.leiturasPosicao(); }, montar: inventario_ },
     pastos: deReportSources_('pastos'),
@@ -61,6 +64,15 @@ var ReportService = (function () {
     vendas: deReportSources_('vendas'),
     pesagens: deReportSources_('pesagens'),
     desempenho: deReportSources_('desempenho'),
+    // Relatórios 10 a 17 (CONTRATOS, seção 75).
+    desempenho_pasto: deReportSources2_('desempenho_pasto'),
+    sanitario: deReportSources2_('sanitario'),
+    reproducao: deReportSources2_('reproducao'),
+    mortalidade: deReportSources2_('mortalidade'),
+    custos_animal: deReportSources2_('custos_animal'),
+    custos_pasto: deReportSources2_('custos_pasto'),
+    fluxo_financeiro: deReportSources2_('fluxo_financeiro'),
+    patrimonio: deReportSources2_('patrimonio'),
   };
 
   /**
@@ -117,7 +129,7 @@ var ReportService = (function () {
 
   // ------------------------------------------------------------------ pedido e filtros ----
   /**
-   * Confere o pedido antes de abrir a planilha: {id (do catálogo), filtros (objeto; chaves dos oito filtros), pagina (inteiro
+   * Confere o pedido antes de abrir a planilha: {id (do catálogo), filtros (objeto; chaves dos filtros do catálogo), pagina (inteiro
    * ≥ 1; padrão 1), tamanho (1 a TAMANHO_MAXIMO; padrão TAMANHO_PADRAO)}. Relatório que não existe → NOT_FOUND; o resto →
    * VALIDATION, no campo.
    */
@@ -145,6 +157,7 @@ var ReportService = (function () {
     var abas = AnimalService.leituras().concat(FONTES[def.id].leituras());
     if (def.filtros.indexOf('Pr') >= 0) abas.push('PROPRIEDADES');
     if (def.filtros.indexOf('Pc') >= 0) abas.push('PARCEIROS');
+    if (def.filtros.indexOf('E') >= 0) abas.push('ESTACOES_MONTA');
     return Utils.unicos(abas);
   }
   function aplicado_(fd, valores, texto) {
@@ -155,7 +168,9 @@ var ReportService = (function () {
    * mesmas regras das outras consultas (InventoryService: data inválida ou futura e sexo fora da lista → VALIDATION; pasto,
    * propriedade, categoria, animal ou parceiro inexistente → NOT_FOUND) e voltam com o rótulo legível; filtro preenchido que
    * o relatório não aceita fica de fora, com o aviso FILTRO_NAO_APLICAVEL. → {valores: {data?, periodo?, filtros: {Pr, Pa, S,
-   * C}, animal_id?, partner_id?}, aplicados: [{codigo, rotulo, valores: {campo: valor}, texto}], avisos}.
+   * C}, animal_id?, partner_id?, estacao_id?, agrupar?}, aplicados: [{codigo, rotulo, valores: {campo: valor}, texto}], avisos}.
+   * E (a estação de monta): inexistente → NOT_FOUND. G (o agrupamento): fora das opções do catálogo → VALIDATION
+   * VALOR_FORA_DA_LISTA; vazio → o padrão (a primeira opção).
    */
   function lerFiltros(L, def, filtros) {
     var aceitos = def.filtros;
@@ -214,12 +229,25 @@ var ReportService = (function () {
           valores.partner_id = pc.partner_id;
         }
         aplicados.push(aplicado_(fd, { partner_id: pc ? pc.partner_id : null }, pc ? pc.nome : fd.padrao));
+      } else if (cod === 'E') {
+        var es = null;
+        if (!vazio_(filtros.estacao_id)) {
+          es = L.repo.porId('ESTACOES_MONTA', filtros.estacao_id);
+          if (!es) throw Validation.erro('NOT_FOUND', 'A estação de monta não existe mais. Atualize a tela e tente de novo.');
+          valores.estacao_id = es.estacao_id;
+        }
+        aplicados.push(aplicado_(fd, { estacao_id: es ? es.estacao_id : null }, es ? es.nome : fd.padrao));
+      } else if (cod === 'G') {
+        var op = vazio_(filtros.agrupar) ? fd.opcoes[0] : fd.opcoes.filter(function (o) { return o.valor === filtros.agrupar; })[0];
+        if (!op) throw validacao_('Agrupe por ' + fd.opcoes.map(function (o) { return o.rotulo.toLowerCase(); }).join(' ou ') + '.', 'filtros.agrupar', 'VALOR_FORA_DA_LISTA');
+        valores.agrupar = op.valor;
+        aplicados.push(aplicado_(fd, { agrupar: op.valor }, op.rotulo));
       }
     });
     return { valores: valores, aplicados: aplicados, avisos: avisos };
   }
   function ordem_(codigo) {
-    return ['P', 'D', 'Pr', 'Pa', 'S', 'C', 'An', 'Pc'].indexOf(codigo);
+    return ['P', 'D', 'E', 'Pr', 'Pa', 'S', 'C', 'G', 'An', 'Pc'].indexOf(codigo);
   }
 
   // ------------------------------------------------------------------ resposta ----
@@ -244,8 +272,9 @@ var ReportService = (function () {
   }
   /**
    * Os subtotais por grupo de linhas (o valor da coluna `subtotais.por`, na ordem da primeira linha de cada grupo), pela regra do
-   * catálogo de cada total sobre as linhas do grupo (o subtotal nunca é da fonte). → {por, rotulo, grupos: [{valor, n_linhas,
-   * totais: [{id, valor, motivo, n, estimado}]}]}.
+   * catálogo de cada total sobre as linhas do grupo; o total FONTE marcado `por_grupo` vem da fonte, em `r.subtotais[valor do
+   * grupo]` (a chave '\u0000' para o grupo vazio; o que a fonte não deu é erro de programação). → {por, rotulo, grupos: [{valor,
+   * n_linhas, totais: [{id, valor, motivo, n, estimado}]}]}.
    */
   function subtotais_(L, def, r) {
     var ordem = [];
@@ -263,7 +292,8 @@ var ReportService = (function () {
         return {
           valor: g.valor, n_linhas: g.linhas.length,
           totais: def.totais.map(function (t) {
-            var v = totalDe_(L, t, { motivo: r.motivo, totais: null }, g.linhas);
+            var daFonte = t.regra === 'FONTE' && r.subtotais && r.subtotais[k] ? r.subtotais[k] : null;
+            var v = totalDe_(L, t, { motivo: r.motivo, totais: daFonte }, g.linhas);
             return { id: t.id, valor: v.valor, motivo: v.valor === null ? v.motivo || 'DADOS_INSUFICIENTES' : null, n: typeof v.n === 'number' ? v.n : null, estimado: v.estimado === true };
           }),
         };
@@ -323,15 +353,30 @@ var ReportService = (function () {
    */
   function consultaObter(dados) {
     var pedido = conferirPedido_(dados);
-    return {
-      rota: 'relatorio.obter', dados: dados || {}, reads: leituras_(pedido.def), acessoCru: true,
-      tratador: function (tx) {
-        var L = AnimalService.leitor(tx);
-        var f = lerFiltros(L, pedido.def, pedido.filtros);
-        var r = FONTES[pedido.def.id].montar(L, f.valores);
-        return responder_(tx, L, pedido, f, r);
-      },
+    return { rota: 'relatorio.obter', dados: dados || {}, reads: leituras_(pedido.def), acessoCru: true, tratador: tratador_(pedido, false) };
+  }
+  /**
+   * O tratador da consulta: o leitor dos animais, os filtros, a fonte e a resposta. `inteira`: a página única com TODAS as
+   * linhas (a exportação no servidor), em vez da página pedida.
+   */
+  function tratador_(pedido, inteira) {
+    return function (tx) {
+      var L = AnimalService.leitor(tx);
+      var f = lerFiltros(L, pedido.def, pedido.filtros);
+      var r = FONTES[pedido.def.id].montar(L, f.valores);
+      var p = inteira ? { def: pedido.def, filtros: pedido.filtros, pagina: 1, tamanho: Math.max(1, r.linhas.length) } : pedido;
+      return responder_(tx, L, p, f, r);
     };
+  }
+  /**
+   * A mesma consulta de `relatorio.obter` com TODAS as linhas numa resposta só (a exportação XLSX e PDF no servidor; CONTRATOS,
+   * seção 74): as mesmas leituras (cada aba uma vez, num lote), os mesmos filtros, totais, subtotais, avisos e motivos; página 1
+   * de 1. dados: {id, filtros} (a página e o tamanho do pedido não contam).
+   */
+  function consultaInteira(dados) {
+    var d = dados || {};
+    var pedido = conferirPedido_({ id: d.id, filtros: d.filtros });
+    return { rota: 'relatorio.exportar', dados: d, reads: leituras_(pedido.def), acessoCru: true, tratador: tratador_(pedido, true) };
   }
   function obter(ctx, dados) { return UnitOfWork.read(ctx, consultaObter(dados)); }
   /** Os ids com fonte (o teste confere que é exatamente o catálogo). */
@@ -340,6 +385,7 @@ var ReportService = (function () {
   return {
     lerFiltros: lerFiltros,
     consultaObter: consultaObter,
+    consultaInteira: consultaInteira,
     obter: obter,
     fontes: fontes,
   };

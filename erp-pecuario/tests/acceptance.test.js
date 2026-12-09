@@ -6,7 +6,8 @@
  * casos de 09, seção 4.1: SANIDADE — lote vencido, estoque insuficiente, carência na agenda e na venda, o exemplo de 05,
  * seção 4.7, e a aplicação única —, ESTOQUE — o exemplo de 03a, seção 4.7 — e REPRODUCAO — RN-060, 061, 064 e 066 e os
  * desfechos da estação), os da Fase 4 (CT-03 inteiro, CT-13 com os 1.000 sorteios, CT-15, CT-19 e os casos de 09, seção 4.1:
- * FINANCEIRO — RN-081 a RN-083 e o 082 — e PATRIMONIO — 085 a 087), CT-10, CT-11, CT-12 com a reconciliação, CT-20 e o ensaio de
+ * FINANCEIRO — RN-081 a RN-083 e o 082 — e PATRIMONIO — 085 a 087), o da Fase 5 (CT-16 nível 2: o XLSX e o PDF do Inventário
+ * atual no Drive, na pasta Exportações, conferidos contra relatorio.obter, a temporária na lixeira; E5.3), CT-10, CT-11, CT-12 com a reconciliação, CT-20 e o ensaio de
  * restauração, com a nota do "cenário que usa peça de fase posterior" (passos NAO_SE_APLICA). O lock disputado, que uma execução real não consegue provocar sozinha, entra por `injetar`. Também: a
  * base real não muda, o teste é retomável, falha de cenário aparece no relatório (e uma conta errada do servidor faz o
  * cenário falhar), a base de demonstração (só por comandos, sem recusa; desde a Fase 4, com o ano financeiro e a conciliação em
@@ -20,7 +21,7 @@ const S = require('./apoio-sistema');
 const FIXTURE = require('./fixtures/coercao.json');
 
 const { js, USUARIO } = S;
-const CENARIOS = ['PREPARO', 'CT-09', 'CT-01', 'CT-02', 'CT-03', 'CT-04', 'CT-05', 'CT-06', 'SANIDADE', 'ESTOQUE', 'REPRODUCAO', 'CT-07', 'CT-08', 'CT-13', 'CT-14', 'CT-17', 'CT-18', 'CT-15', 'CT-19', 'FINANCEIRO', 'PATRIMONIO', 'CT-10', 'CT-12', 'RESTAURACAO', 'CT-20', 'CT-11', 'ISOLAMENTO'];
+const CENARIOS = ['PREPARO', 'CT-09', 'CT-01', 'CT-02', 'CT-03', 'CT-04', 'CT-05', 'CT-06', 'SANIDADE', 'ESTOQUE', 'REPRODUCAO', 'CT-07', 'CT-08', 'CT-13', 'CT-14', 'CT-17', 'CT-18', 'CT-15', 'CT-19', 'FINANCEIRO', 'PATRIMONIO', 'CT-16', 'CT-10', 'CT-12', 'RESTAURACAO', 'CT-20', 'CT-11', 'ISOLAMENTO'];
 /**
  * Passos que ainda não rodam (só na conta do dono ou prova sobre o fake), com a situação esperada. O CT-09 roda inteiro desde a
  * venda e o CT-12 com a reconciliação (Fase 2); o CT-03 inteiro desde a Fase 4 (o resultado gerencial do mês da compra). O
@@ -61,7 +62,7 @@ function situacoes(rel) {
   return Object.fromEntries(rel.cenarios.map((c) => [c.id, c.situacao]));
 }
 
-test('aceitação das Fases 1 a 4 no fake: todos os cenários passam; só ficam de fora os passos de fase posterior; a base real não muda; no fim, projeção = reconstrução na base de teste', () => {
+test('aceitação das Fases 1 a 5 no fake: todos os cenários passam; só ficam de fora os passos de fase posterior; a base real não muda; no fim, projeção = reconstrução na base de teste', () => {
   const s = S.sistema({ order: 'reverse' });
   s.evento('registrar', S.entradaInicial([S.bicho({ brinco: '1' }), S.bicho({ brinco: '2' })]), 'prod-1');
   const antes = retratoProducao(s);
@@ -100,6 +101,15 @@ test('aceitação das Fases 1 a 4 no fake: todos os cenários passam; só ficam 
   assert.deepEqual(JSON.parse(s.gas.drive.conteudo(rel.arquivo.id).toString('utf8')).resumo, rel.resumo);
   assert.equal(Object.keys(p).some((k) => /^TEST_(CURSOR|RESULTADO)/.test(k)), false);
   assert.ok(rel.limpeza.backups >= 3 && rel.limpeza.bancos === 1, JSON.stringify(rel.limpeza));
+  // CT-16 nível 2 (E5.3): os dois arquivos conferidos e a temporária do XLSX foram para a lixeira; a pasta Exportações fica vazia.
+  const ct16 = rel.cenarios.find((c) => c.id === 'CT-16');
+  assert.deepEqual(ct16.passos.map((x) => x.passo), ['massa', '1', '2', '3', '4', 'fim']);
+  assert.match(ct16.passos.find((x) => x.passo === '2').detalhe, /^relatorio-01-inventario-\d{4}-\d{2}-\d{2}-\d{4}\.xlsx \(\d+ bytes\) em ERP Pecuário\/Exportações; 5 linhas e 3 totais conferidos; temporária na lixeira$/);
+  assert.match(ct16.passos.find((x) => x.passo === '4').detalhe, /842 × 595 pt/);
+  const exportacoes = js(s.gas.exec(() => s.G.FileService.porta().listar('exportacoes', {})));
+  assert.deepEqual(exportacoes, [], 'nada sobra na pasta Exportações');
+  const naLixeira = s.gas.drive.fotografar().arquivos.map((x) => x[1]).filter((f) => /^relatorio-01-inventario-/.test(f.name));
+  assert.deepEqual(naLixeira.map((f) => [f.mimeType, f.trashed]).sort(), [['application/pdf', true], ['application/vnd.google-apps.spreadsheet', true], ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', true]]);
   const bancoTesteAtual = s.gas.drive.arquivo(p.TEST_SPREADSHEET_ID);
   assert.notEqual(bancoTesteAtual.trashed, true, 'a base de teste final fica para a página de concorrência');
   // A mesma execução por Code.js (guarda de dono), de novo: base de teste nova, a anterior na lixeira.
@@ -408,6 +418,13 @@ test('diagnóstico do spike (runDiagnostics): itens SP-01 a SP-10, coerção no 
   assert.equal(sp['SP-01'].medidas.atomicidade.atomico, true);
   assert.deepEqual([sp['SP-05'].medidas.linhas, sp['SP-05'].medidas.lidas], [250, 250]);
   assert.deepEqual(sp['SP-09'].medidas, { total: 2, funcoes: ['trgIntegridadeSemanal', 'trgManutencaoDiaria'] });
+  // SP-07 (Fase 5, E5.3): a sonda da exportação — o XLSX convertido pelo Drive lido de volta sem divergência (uma coluna de cada
+  // tipo, o saneamento e os vazios), a temporária na lixeira, o PDF em paisagem; os dois arquivos da sonda também na lixeira.
+  const sp07 = sp['SP-07'];
+  assert.equal(sp07.situacao, 'OK', JSON.stringify(sp07));
+  assert.deepEqual([sp07.medidas.xlsx.divergencias, sp07.medidas.xlsx.temporaria_na_lixeira, sp07.medidas.pdf.versao, sp07.medidas.pdf.paisagem, sp07.medidas.pdf.caixas], [[], true, '1.4', true, [{ largura: 842, altura: 595 }]]);
+  assert.deepEqual(js(s.gas.exec(() => s.G.FileService.porta().listar('exportacoes', {}))), [], 'a sonda não deixa nada na pasta Exportações');
+  assert.deepEqual(s.gas.drive.fotografar().arquivos.map((x) => x[1]).filter((f) => /^sonda-exportacao/.test(f.name)).map((f) => [f.name, f.trashed]).sort(), [['sonda-exportacao (temporária)', true], ['sonda-exportacao.pdf', true], ['sonda-exportacao.xlsx', true]]);
   // Sem dado sensível: nenhum e-mail nem ID de arquivo (o corpus é constante do código).
   const semCorpus = JSON.stringify(rel.itens.map((i) => Object.assign({}, i, { medidas: i.id === 'SP-01' ? null : i.medidas })));
   assert.doesNotMatch(semCorpus, /@gmail\.com|1Plan|1Arq|1Past/);

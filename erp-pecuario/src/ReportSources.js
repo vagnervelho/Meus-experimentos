@@ -589,6 +589,9 @@ var ReportSources = (function () {
   }
 
   return {
+    // Os apoios das fontes, também os das fontes dos relatórios 10 a 17 (ReportSources2): a linha com o motivo de cada célula
+    // vazia, o relatório sem dado, o indicador, o animal pelo brinco da data, os nomes e o porquê do GMD vazio.
+    apoio: { linha: linha_, semDados: semDados_, indicador: indicador_, rotuloAnimal: rotuloAnimal_, nomePasto: nomePasto_, nomePropriedade: nomePropriedade_, motivoGmd: motivoGmd_ },
     leituras: leituras,
     pastos: pastos,
     movimentacoes: movimentacoes,

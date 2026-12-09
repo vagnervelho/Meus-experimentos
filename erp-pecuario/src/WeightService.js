@@ -485,8 +485,11 @@ var WeightService = (function () {
   /**
    * O GMD do período por categoria e o geral (o relatório 9; CONTRATOS, seção 72), pela mesma conta dos grupos de `peso.desempenho`
    * (`somarGanhos_`, `ganhoDoGrupo_`): os animais do rebanho (sem os externos, anulados e pendentes) com o sexo do filtro, as
-   * pesagens do período [de, ate] de cada um. f: {sexo?, pasture_id?, property_id?}. → {geral, por_categoria: {category_id |
-   * SEM_CATEGORIA: indicador}} (indicador: {valor, motivo, n, dias, ganho_kg, explicacao}).
+   * pesagens do período [de, ate] de cada um. f: {sexo?, pasture_id?, property_id?, category_id? (a categoria no início de cada
+   * intervalo)}. → {geral, por_categoria: {category_id | SEM_CATEGORIA: indicador}, por_pasto: {pasture_id | SEM_PASTO: indicador}}
+   * (indicador: {valor, motivo, n, dias, ganho_kg, explicacao}). O por pasto é o ganho atribuído por dias (o ganho de cada
+   * intervalo repartido pelos dias em cada pasto entre as pesagens: o relatório 10, Desempenho por pasto, e o `por_pasto` de
+   * `peso.desempenho`, a mesma conta de `somarGanhos_`).
    */
   function ganhosDoPeriodo(L, de, ate, f) {
     var o = f || {};
@@ -501,7 +504,9 @@ var WeightService = (function () {
     });
     var porCat = {};
     Object.keys(g.porCat).forEach(function (k) { porCat[k] = ganhoDoGrupo_(g.porCat[k], L.params, 'categoria'); });
-    return { geral: ganhoDoGrupo_(g.geral, L.params, !vazio_(o.pasture_id) ? 'pasto' : 'geral'), por_categoria: porCat };
+    var porPasto = {};
+    Object.keys(g.porPasto).forEach(function (k) { porPasto[k] = ganhoDoGrupo_(g.porPasto[k], L.params, 'pasto'); });
+    return { geral: ganhoDoGrupo_(g.geral, L.params, !vazio_(o.pasture_id) ? 'pasto' : !vazio_(o.category_id) ? 'categoria' : 'geral'), por_categoria: porCat, por_pasto: porPasto };
   }
   /**
    * Evolução do peso (07, seção 9, G5; 07, seção 8.1): a média das pesagens individuais (uma por animal e dia, as que
