@@ -15,7 +15,8 @@
  * na conta do dono.
  * Com TEST_PLAN = DEMO, gera a base de demonstração (a composição de 09, seção 7: 304 ativos e três anos de eventos, com
  * o ano financeiro da Fase 4 e as baixas de todos os títulos vencidos, só pelos comandos, sem nenhuma recusa) na planilha
- * DEMO, e confere no fim, pelo servidor, a conciliação das três visões em todo fim de mês.
+ * DEMO, e confere no fim, pelo servidor, a conciliação das três visões em todo fim de mês, o painel com dados em todos os
+ * blocos e um alerta de cada grupo do domínio, e os 17 relatórios com linhas (aceitação da Fase 5).
  * runDiagnostics: os itens do spike (seção 17) com relatório sem dado sensível.
  */
 var TestRunner = (function () {

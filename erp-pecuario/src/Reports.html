@@ -188,6 +188,8 @@ var TelaRelatorios = (function () {
         return out;
       },
       marcarErro: function (campo) { var x = entradas[campo]; if (x) { x.setAttribute('aria-invalid', 'true'); x.focus(); } },
+      /** Um pedido novo: nenhum campo segue marcado inválido pelo erro do pedido anterior. */
+      limparErros: function () { Object.keys(entradas).forEach(function (k) { entradas[k].removeAttribute('aria-invalid'); }); },
     };
   }
 
@@ -226,6 +228,7 @@ var TelaRelatorios = (function () {
   function blocoSubtotais(r) {
     return h('div', { class: 'tabela-rolagem tabela-relatorio-rolagem', tabindex: '0', role: 'region', 'aria-label': 'Subtotais por ' + r.subtotais.rotulo.toLowerCase() },
       h('table', { class: 'tabela tabela-relatorio', dataset: { subtotaisRelatorio: r.id } },
+        h('caption', { class: 'oculto-visual', text: 'Subtotais por ' + r.subtotais.rotulo.toLowerCase() }),
         h('thead', null, h('tr', null, [h('th', { scope: 'col', class: 'coluna-fixa', text: r.subtotais.rotulo })].concat(r.totais.map(function (t) { return h('th', { scope: 'col', class: 'num', text: t.rotulo }); })))),
         h('tbody', null, r.subtotais.grupos.map(function (g) {
           return h('tr', { dataset: { grupo: nomeGrupo(r, g) } }, [h('th', { scope: 'row', class: 'coluna-fixa', text: nomeGrupo(r, g) })].concat(r.totais.map(function (t, j) {
@@ -242,7 +245,8 @@ var TelaRelatorios = (function () {
     var pedido = null;
     var atual = null;
     var titulo = h('h1', { text: 'Relatório' });
-    var marca = h('span', { class: 'suave', dataset: { geradoEm: '1' } });
+    // "Dados de" e a região da exportação: vivas desde a montagem, o leitor de tela anuncia o relatório pronto, o vazio e o arquivo.
+    var marca = h('span', { class: 'suave', role: 'status', 'aria-live': 'polite', dataset: { geradoEm: '1' } });
     var filtrosEl = h('div');
     var corpo = h('div', { dataset: { relatorioCorpo: '1' } });
     var status = h('div', { 'aria-live': 'polite' });
@@ -262,6 +266,7 @@ var TelaRelatorios = (function () {
       escolhidos[def.id] = pedido.filtros;
       Util.limpar(corpo);
       Util.limpar(status);
+      form.limparErros();
       corpo.appendChild(UI.carregando('Montando o relatório…'));
       baixar.disabled = true;
       gerarXlsx.disabled = true;
@@ -297,8 +302,10 @@ var TelaRelatorios = (function () {
       })));
       corpo.appendChild(UI.secao('Totais', blocoTotais(r), { dado: 'totais' }));
       if (r.subtotais && r.subtotais.grupos.length) corpo.appendChild(UI.secao('Subtotais por ' + r.subtotais.rotulo.toLowerCase(), blocoSubtotais(r), { dado: 'subtotais' }));
+      var vazio = r.motivo ? 'Sem dados para este relatório: ' + motivoTexto(r, r.motivo) + '.' : 'Nenhuma linha com estes filtros.';
+      status.appendChild(h('p', { class: 'oculto-visual', dataset: { anuncioRelatorio: '1' }, text: r.n_linhas ? 'Relatório pronto: ' + r.n_linhas + (r.n_linhas === 1 ? ' linha.' : ' linhas.') : vazio }));
       if (!r.n_linhas) {
-        corpo.appendChild(UI.vazio({ texto: r.motivo ? 'Sem dados para este relatório: ' + motivoTexto(r, r.motivo) + '.' : 'Nenhuma linha com estes filtros.' }));
+        corpo.appendChild(UI.vazio({ texto: vazio }));
         return;
       }
       corpo.appendChild(h('p', { class: 'suave', text: r.linha.charAt(0).toUpperCase() + r.linha.slice(1) + ' por linha, em ordem de ' + r.ordem + '.' }));

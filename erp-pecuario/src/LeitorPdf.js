@@ -240,7 +240,9 @@ var LeitorPdf = (function () {
       if (t === null) return;
       var primeiro = Number(valor_(o.dic, 'First'));
       var qtos = Number(valor_(o.dic, 'N'));
-      var cab = t.slice(0, primeiro).trim().split(/\s+/).map(Number);
+      var cab = primeiro > 0 ? t.slice(0, primeiro).trim().split(/\s+/).map(Number) : [];
+      var indiceBom = qtos >= 0 && qtos % 1 === 0 && cab.length >= 2 * qtos && cab.slice(0, 2 * qtos).every(function (x) { return x >= 0 && x % 1 === 0; });
+      if (!indiceBom) { problemas.push('objeto ' + n + ': fluxo de objetos com o índice ilegível'); return; }
       for (var k = 0; k < qtos; k++) {
         var numero = cab[2 * k];
         var de = primeiro + cab[2 * k + 1];
@@ -515,7 +517,7 @@ var LeitorPdf = (function () {
     if (topo !== null) visitar(topo, 0);
     if (!out.length) {
       Object.keys(L.objs).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
-        if (/\/Type\s*\/Page\b/.test(L.objs[n].dic)) out.push(n);
+        if (L.objs[n] && /\/Type\s*\/Page\b/.test(L.objs[n].dic)) out.push(n);
       });
     }
     return out;

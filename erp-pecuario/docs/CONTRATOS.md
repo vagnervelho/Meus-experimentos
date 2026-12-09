@@ -1879,9 +1879,9 @@ falha → exceção (a execução aparece com erro).
 
 | Função | Contrato |
 |---|---|
-| `runAcceptanceTests({usuario, plano?, limiteMs?, reiniciar?, injetar?})` | `plano` = `ACEITACAO` (padrão, ou `TEST_PLAN`) ou `DEMO`. ACEITACAO: base de teste NOVA (a anterior vai para a lixeira) por `Maintenance.setup({ambiente: 'TESTE'})` e os cenários `CENARIOS`, nesta ordem: PREPARO, CT-09, CT-01, CT-02, CT-03, CT-04, CT-05, CT-06, SANIDADE, ESTOQUE, REPRODUCAO (Fase 3; seções 38 a 40), CT-07, CT-08, CT-13, CT-14, CT-17, CT-18, CT-15, CT-19, FINANCEIRO, PATRIMONIO (Fase 4; seção 21.1), CT-10, CT-12, RESTAURACAO, CT-20, CT-11, ISOLAMENTO — todos pela `Api` com `ambiente: 'TESTE'` (os da Fase 2 antes do CT-11, que muda parâmetros e desativa uma categoria). O CT-09 roda inteiro desde a VENDA: venda de animal vendido (1), transferência de animal morto (2), o brinco do vendido (" 0901 " e "901", 3a e 3b; na troca de brinco de outro animal, 3c), identificação de animal morto (3d) e compra de animal vendido antes da saída (recusada) e depois (reentrada com o mesmo `animal_id`) (10). Os cenários da Fase 2 (09, seções 3, 4 e 8) usam as datas do 09 contadas do marco zero (D0+n; D0 = hoje − 365), pastos e parceiros próprios de cada cenário (a contagem por pasto em cada data fica exata na base compartilhada; o total é conferido pela diferença) e terminam em `sistema.integridade` sem erro (projeção = reconstrução e as invariantes do financeiro): CT-01 (parto, tabelas, inventário nas datas, cria e matriz, nome por AUDITORIA e sexo por AJUSTES, gemelar com natimorto), CT-02 (tudo ou nada sem gravar nem a operação, reenvio com a mesma chave, inventário na véspera, 59 dias no pasto), CT-03 (parcelas que não somam; 20 animais, 2 lançamentos, 3 parcelas, 40 alocações, custo 2.560,00, a pagar +51.200,00), CT-04 (revisão pelo servidor e gravação com `dataVersionEsperada`; receita e comissão rateadas pelo peso; a receber e a pagar), CT-07 (original idêntico salvo os caches, auditoria, estorno repetido e do estorno, CONFLICT com o posterior, entrada estornada com o brinco liberado), CT-08 (100 animais; 102/102/96; estornada a venda, 101), CT-13 na compra (a e b, e a entrada embaralhada na revisão), CT-14 (carcaça apurada, rendimento estimado, ARROBA sem base), CT-17 (retroativo que quebra a cadeia, dois movimentos no mesmo dia, identificação e pesagem no dia da venda e no seguinte — no dia vale, no seguinte `FORA_DA_PERMANENCIA` —, transferência no dia da venda) e CT-18 (compra com pesagem, identificação e transferência: correção com os mesmos animais e os três posteriores válidos, unicidade do brinco no estado final, retirada recusada com os três lançamentos que impedem; e a variante da Fase 1, entrada inicial com correção de localização). Fase 3, E3.1: o CT-05 inteiro (0501 no Pasto 1; pesagens de 300,0, 372,8 e 380,0 kg em D0+68, D0+159 e D0+169 com o ganho na resposta; a ficha com 91 dias, 72,8 kg, 0,800 kg/dia e 24,27%, o intervalo de 10 dias sem GMD — DADOS_INSUFICIENTES, nunca zero —, 3 linhas sem coluna de GMD e peso atual 380,0; peso 0 → VALIDATION; 450,0 kg em D0+179, 7,00 kg/dia → PESO_IMPLAUSIVEL, gravado só com o aceite) e o passo 3 do CT-10 (a mesma pesagem duas vezes no dia → NEEDS_CONFIRMATION POSSIVEL_DUPLICIDADE, sem gravar; aceita, grava). Fase 3, E3.2 a E3.5 e aceitação: CT-06 (seção 39); SANIDADE (09, seção 4.1: lote vencido e consumo acima do saldo com os dois avisos e o aceite, saldo negativo visível; RN-072 com o vermífugo de 35 dias — a carência até D0+135 na aplicação e na `sanidade.agenda` no dia, no último dia e livre no seguinte; abate em D0+120 e D0+135 `CARENCIA_ATIVA`, em D0+136 livre; a recria dentro do prazo pede o aceite e grava com ele —; o exemplo de 05, seção 4.7, com a bezerra nascida em D0+40 e o protocolo de aplicação única para fêmeas de 3 a 8 meses — fora antes dos 3 meses, elegível e em dia aos 3, PROXIMA com o vencimento aos 8 meses dez dias antes, cumprida depois da aplicação —; e a aplicação única de machos de 24 meses vencida na agenda e nos alertas); ESTOQUE (o exemplo de 03a, seção 4.7: 30 bezerros, frasco de 50 doses a R$ 1,80 por dose; entrada de 2 frascos por R$ 180,00 → 100 doses, ESTOQUE_INSUMOS com a parcela no vencimento e sem rateio; a vacinação dos 30 → CUSTEIO de R$ 54,00 SEM_CAIXA e 30 alocações de R$ 1,80; perda de 5 e contagem de 60 → acertos de −5 sem lançamento; o estorno da vacinação devolve as 30 doses e cancela o consumo; saldo = Σ dos movimentos vigentes); REPRODUCAO (seção 40, e os desfechos da estação de 07, seção 8.3: aborto, morte de uma cria e a desmama das outras → desmama 75,0%, mortalidade até a desmama 3,2%, perda gestacional 3,1% parcial, sem mudar as taxas de RN-066). Cada um com pastos próprios e o fim em `sistema.integridade` sem erro. O CT-12 inclui a reconciliação (passo 5r: transferência histórica que diverge da fotografia e brinco sem animal; lista no relatório final e na rota, sem bloquear; desfeita, some). Fica `NAO_SE_APLICA`, com o motivo, o CT-20 passo 2 (prova sobre o fake); o CT-03 passo 4 (o resultado gerencial do mês da compra) roda desde a aceitação da Fase 4; o CT-13 roda inteiro desde a Fase 4, E4.3 (c: 900,00 pelos dias de permanência — 31, 16 e 10 dias — num pasto próprio, 489,47, 252,63 e 157,90, base 57; d: base zero num pasto vazio, NEEDS_CONFIRMATION `RATEIO_BASE_ZERO` e, aceita, nada alocado com o motivo gravado; e: valor digitado somando 99,99 de 100,00 → VALIDATION `RATEIO_NAO_FECHA` sem gravar; f: o re-rateio do frete de (a) é outro evento RATEIO, que passa a valer, e as linhas de (a) ficam intactas; seção 57); `PENDENTE_NA_CONTA_DO_DONO`: CT-10 passo 6. Relatório `{plano, completo: true, ok, resumo: {cenarios: {PASSOU, FALHOU}, passos: {PASSOU, FALHOU, NAO_SE_APLICA, PENDENTE_NA_CONTA_DO_DONO}}, cenarios: [{id, titulo, situacao, falha, ms, passos: [{passo, titulo, situacao, detalhe}]}], corpus, limpeza, arquivo: {nome, id}}`, gravado em JSON na pasta Testes. Pausa perto de `limiteMs` (padrão 4 min) → `{completo: false, proximo, mensagem}`; a chamada seguinte continua (cursor `TEST_CURSOR`, resultados `TEST_RESULTADO:<i>`, apagados no fim). Falha de cenário vai para o relatório (e para o log) e os demais seguem; falha no PREPARO encerra. No fim: backups e bancos antigos da rodada para a lixeira; a base de teste final fica (página de concorrência) |
+| `runAcceptanceTests({usuario, plano?, limiteMs?, reiniciar?, injetar?})` | `plano` = `ACEITACAO` (padrão, ou `TEST_PLAN`) ou `DEMO`. ACEITACAO: base de teste NOVA (a anterior vai para a lixeira) por `Maintenance.setup({ambiente: 'TESTE'})` e os cenários `CENARIOS`, nesta ordem: PREPARO, CT-09, CT-01, CT-02, CT-03, CT-04, CT-05, CT-06, SANIDADE, ESTOQUE, REPRODUCAO (Fase 3; seções 38 a 40), CT-07, CT-08, CT-13, CT-14, CT-17, CT-18, CT-15, CT-19, FINANCEIRO, PATRIMONIO (Fase 4; seção 21.1), CT-16, INDICADORES (Fase 5; seção 21.2), CT-10, CT-12, RESTAURACAO, CT-20, CT-11, ISOLAMENTO — todos pela `Api` com `ambiente: 'TESTE'` (os da Fase 2 antes do CT-11, que muda parâmetros e desativa uma categoria). O CT-09 roda inteiro desde a VENDA: venda de animal vendido (1), transferência de animal morto (2), o brinco do vendido (" 0901 " e "901", 3a e 3b; na troca de brinco de outro animal, 3c), identificação de animal morto (3d) e compra de animal vendido antes da saída (recusada) e depois (reentrada com o mesmo `animal_id`) (10). Os cenários da Fase 2 (09, seções 3, 4 e 8) usam as datas do 09 contadas do marco zero (D0+n; D0 = hoje − 365), pastos e parceiros próprios de cada cenário (a contagem por pasto em cada data fica exata na base compartilhada; o total é conferido pela diferença) e terminam em `sistema.integridade` sem erro (projeção = reconstrução e as invariantes do financeiro): CT-01 (parto, tabelas, inventário nas datas, cria e matriz, nome por AUDITORIA e sexo por AJUSTES, gemelar com natimorto), CT-02 (tudo ou nada sem gravar nem a operação, reenvio com a mesma chave, inventário na véspera, 59 dias no pasto), CT-03 (parcelas que não somam; 20 animais, 2 lançamentos, 3 parcelas, 40 alocações, custo 2.560,00, a pagar +51.200,00), CT-04 (revisão pelo servidor e gravação com `dataVersionEsperada`; receita e comissão rateadas pelo peso; a receber e a pagar), CT-07 (original idêntico salvo os caches, auditoria, estorno repetido e do estorno, CONFLICT com o posterior, entrada estornada com o brinco liberado), CT-08 (100 animais; 102/102/96; estornada a venda, 101), CT-13 na compra (a e b, e a entrada embaralhada na revisão), CT-14 (carcaça apurada, rendimento estimado, ARROBA sem base), CT-17 (retroativo que quebra a cadeia, dois movimentos no mesmo dia, identificação e pesagem no dia da venda e no seguinte — no dia vale, no seguinte `FORA_DA_PERMANENCIA` —, transferência no dia da venda) e CT-18 (compra com pesagem, identificação e transferência: correção com os mesmos animais e os três posteriores válidos, unicidade do brinco no estado final, retirada recusada com os três lançamentos que impedem; e a variante da Fase 1, entrada inicial com correção de localização). Fase 3, E3.1: o CT-05 inteiro (0501 no Pasto 1; pesagens de 300,0, 372,8 e 380,0 kg em D0+68, D0+159 e D0+169 com o ganho na resposta; a ficha com 91 dias, 72,8 kg, 0,800 kg/dia e 24,27%, o intervalo de 10 dias sem GMD — DADOS_INSUFICIENTES, nunca zero —, 3 linhas sem coluna de GMD e peso atual 380,0; peso 0 → VALIDATION; 450,0 kg em D0+179, 7,00 kg/dia → PESO_IMPLAUSIVEL, gravado só com o aceite) e o passo 3 do CT-10 (a mesma pesagem duas vezes no dia → NEEDS_CONFIRMATION POSSIVEL_DUPLICIDADE, sem gravar; aceita, grava). Fase 3, E3.2 a E3.5 e aceitação: CT-06 (seção 39); SANIDADE (09, seção 4.1: lote vencido e consumo acima do saldo com os dois avisos e o aceite, saldo negativo visível; RN-072 com o vermífugo de 35 dias — a carência até D0+135 na aplicação e na `sanidade.agenda` no dia, no último dia e livre no seguinte; abate em D0+120 e D0+135 `CARENCIA_ATIVA`, em D0+136 livre; a recria dentro do prazo pede o aceite e grava com ele —; o exemplo de 05, seção 4.7, com a bezerra nascida em D0+40 e o protocolo de aplicação única para fêmeas de 3 a 8 meses — fora antes dos 3 meses, elegível e em dia aos 3, PROXIMA com o vencimento aos 8 meses dez dias antes, cumprida depois da aplicação —; e a aplicação única de machos de 24 meses vencida na agenda e nos alertas); ESTOQUE (o exemplo de 03a, seção 4.7: 30 bezerros, frasco de 50 doses a R$ 1,80 por dose; entrada de 2 frascos por R$ 180,00 → 100 doses, ESTOQUE_INSUMOS com a parcela no vencimento e sem rateio; a vacinação dos 30 → CUSTEIO de R$ 54,00 SEM_CAIXA e 30 alocações de R$ 1,80; perda de 5 e contagem de 60 → acertos de −5 sem lançamento; o estorno da vacinação devolve as 30 doses e cancela o consumo; saldo = Σ dos movimentos vigentes); REPRODUCAO (seção 40, e os desfechos da estação de 07, seção 8.3: aborto, morte de uma cria e a desmama das outras → desmama 75,0%, mortalidade até a desmama 3,2%, perda gestacional 3,1% parcial, sem mudar as taxas de RN-066). Cada um com pastos próprios e o fim em `sistema.integridade` sem erro. O CT-12 inclui a reconciliação (passo 5r: transferência histórica que diverge da fotografia e brinco sem animal; lista no relatório final e na rota, sem bloquear; desfeita, some). Fica `NAO_SE_APLICA`, com o motivo, o CT-20 passo 2 (prova sobre o fake); o CT-03 passo 4 (o resultado gerencial do mês da compra) roda desde a aceitação da Fase 4; o CT-13 roda inteiro desde a Fase 4, E4.3 (c: 900,00 pelos dias de permanência — 31, 16 e 10 dias — num pasto próprio, 489,47, 252,63 e 157,90, base 57; d: base zero num pasto vazio, NEEDS_CONFIRMATION `RATEIO_BASE_ZERO` e, aceita, nada alocado com o motivo gravado; e: valor digitado somando 99,99 de 100,00 → VALIDATION `RATEIO_NAO_FECHA` sem gravar; f: o re-rateio do frete de (a) é outro evento RATEIO, que passa a valer, e as linhas de (a) ficam intactas; seção 57); `PENDENTE_NA_CONTA_DO_DONO`: CT-10 passo 6. Relatório `{plano, completo: true, ok, resumo: {cenarios: {PASSOU, FALHOU}, passos: {PASSOU, FALHOU, NAO_SE_APLICA, PENDENTE_NA_CONTA_DO_DONO}}, cenarios: [{id, titulo, situacao, falha, ms, passos: [{passo, titulo, situacao, detalhe}]}], corpus, limpeza, arquivo: {nome, id}}`, gravado em JSON na pasta Testes. Pausa perto de `limiteMs` (padrão 4 min) → `{completo: false, proximo, mensagem}`; a chamada seguinte continua (cursor `TEST_CURSOR`, resultados `TEST_RESULTADO:<i>`, apagados no fim). Falha de cenário vai para o relatório (e para o log) e os demais seguem; falha no PREPARO encerra. No fim: backups e bancos antigos da rodada para a lixeira; a base de teste final fica (página de concorrência) |
 | `injetar` (só no Node) | `{ocuparLock(), liberarLock()}`: outra execução segura o lock (CT-10, passo 5). Sem ele, o passo é NAO_SE_APLICA |
-| DEMO | Base de demonstração em `DEMO_SPREADSHEET_ID` (criada pelo setup se não existe) com a composição de 09, seção 7, nos eventos entregues (Fases 1 a 3): propriedade, 6 pastos (1 arrendado, capacidades folgadas), D0 = hoje − 1095 (ou o marco zero já gravado), fornecedor, recriador, frigorífico e veterinária (`seed:parceiro`, `seed:comprador`, `seed:frigorifico`, `seed:veterinario`); a 'Vacina (demonstração)' (estoque controlado, R$ 1,50 por dose), o 'Vermífugo (demonstração)' (sem estoque, R$ 0,04 por mL), o protocolo 'Vacina semestral' (180 dias, todo o rebanho), o protocolo 'Vermifugação da recria' (8 a 30 meses, 120 dias) e as três estações de monta (D0+30, D0+395, D0+760; 90 dias cada); 240 em D0 (6 ENTRADA_INICIAL de 40: 110 vacas, 4 touros, 30 novilhas, 48 bezerros ao pé com a mãe, 48 garrotes); 10 compras de 7 (por cabeça com o valor de cada animal ou por kg vivo; frete e duas parcelas; uma corrigida); partos pela estação de monta (Fase 3, aceitação): 60% das vacas sem cria ao pé em D0 parem nos primeiros 60 dias; em cada estação a fêmea exposta (25 meses ou mais, no rebanho no primeiro dia) emprenha com 88% de chance e pare na janela da estação (início + 285 a + 375 dias), a pelo menos 340 dias do parto anterior; até 255 nascidos vivos (262 partos com gêmeos e 11 natimortos; o corte dos 255 só alcança a última estação, cuja janela passa do fim — o gerador recusa o plano que cortasse parto de estação encerrada), com o brinco no nascimento ou nas campanhas de identificação (e uma troca de brinco); a exposição das fêmeas aptas com os touros no primeiro dia de cada estação e o diagnóstico por palpação 150 dias depois (positivo para a que emprenhou no plano; a prenha da última estação com o parto depois do fim fica sem desfecho); desmama aos 8 meses em campanhas a cada 90 dias por DESMAMA com o pasto de destino e o peso de cada bezerro pelo modelo de ganho (fêmeas para o Pasto das Novilhas, machos para a Recria ou o arrendado; os vendidos no dia, desmamados sem pesar: 16 lançamentos, 270 bezerros); castração dos garrotes inteiros do marco zero em D0+30 (cirúrgica, com a visita de R$ 300,00 paga à veterinária e rateada) e dos machos desmamados que ficam na recria 30 dias depois (Burdizzo): 2 lançamentos, 41 animais; 5 ocorrências do curral (lesão, apartação, observação, descorna, ferra; 82 animais); pesagens coletivas de rotina na balança a cada 120 dias (D0+60 a D0+1020) nos pastos da recria, das novilhas e no arrendado, com o peso de cada animal pelo modelo determinístico de ganho (21 lançamentos, 1.237 pesagens); 6 entradas de estoque da vacina (as doses da campanha + 10, pagas em 30 dias) e 6 vacinações do rebanho inteiro pelo protocolo semestral (1.689 aplicações); 9 vermifugações da recria pelo protocolo dela, no dia seguinte a cada pesagem (1.211 aplicações); 240 vendidos (bois por arroba de carcaça com Funrural retido, vacas de descarte por arroba de peso vivo estimada, bezerros por kg vivo com comissão — uma venda corrigida —, novilhas por cabeça); 15 mortes, 5 descartes (um com receita), marcação para descarte e de não localizado, 1 baixa na contagem; ida e volta do pasto arrendado; uma entrada e uma transferência estornadas → 304 ativos; e, desde a aceitação da Fase 4, o ano financeiro e as baixas de toda a demonstração (seção 21.1). Sem carência nem aviso aceito em lançamento nenhum. `geracaoDemo(d0)` simula o rebanho dia a dia (entradas, movimentos e saídas de cada dia, na ordem da gravação) e só planeja o que a linha do tempo aceita; devolve `{d0, comandos: [{n, nome, rota, dados, criados?, mae?, crias?}], animais: {chave: {brinco} \| {mae, data_nascimento, sexo}}, totais: {d0, nascimentos, partos, natimortos, compras, vendas, mortes, descartes, divergencias, ativos}, comandos_por_tipo, lotes, total_ativos}` (577 comandos desde a aceitação da Fase 4: seção 21.1). Os `dados` referem animais, pastos, parceiros, eventos, produtos, protocolos e estações por marcadores (`'@a:<chave>'`, `'@p:<i>'`, `'@f:<papel>'`, `'@e:<n>'`, `'@m:<nome>'`, `'@s:<i>'`), resolvidos ao gravar: o animal pela memória da execução ou pela base (brinco de origem; a cria pela mãe, data e sexo, em `animal.listar`), o evento por `operacao.status('seed:<n>')`. Um passo por comando, chave `seed:<n>` (reexecutar devolve o duplicado e não grava), cursor no passo; no fim, a conferência: `inventario.posicao` = 304, saídas no cadastro (VENDIDO 240, MORTO 15, DESCARTADO 5, BAIXADO_AJUSTE 1), `sistema.integridade` sem erro e os números da Fase 3 lidos do servidor e conferidos com a faixa do plano (`manejoDemo_`: GMD do rebanho entre 0,3 e 0,8 kg/dia; prenhez de cada estação entre 70% e 98%; parição, natalidade e desmama calculadas nas estações encerradas; cobertura de cada protocolo de pelo menos 80%) — número fora da faixa derruba a conferência como um comando recusado. Relatório `{plano: 'DEMO', completo, ok, demonstracao: {cabecas, por_pasto, saidas, totais, comandos, comandos_por_tipo, integridade, fora_desta_fase: [{item, fase}], manejo: {gmd: {valor, n}, estacoes: [{nome, expostas, diagnosticadas, prenhez, paricao, natalidade, desmama, parcial}], protocolos: [{nome, elegiveis, em_dia, cobertura}]}}, faixa}` (`fora_desta_fase`: vazio desde a aceitação da Fase 4; `financeiro`: seção 21.1). Comando recusado para o seed: `{completo: false, ok: false, proximo, falha}` (cursor fica no passo). Na conta do dono, com o tempo real do Sheets, a base completa leva várias chamadas (cada uma pausa perto de 4 minutos e retoma do passo) |
+| DEMO | Base de demonstração em `DEMO_SPREADSHEET_ID` (criada pelo setup se não existe) com a composição de 09, seção 7, nos eventos entregues (Fases 1 a 3): propriedade, 6 pastos (1 arrendado, capacidades folgadas), D0 = hoje − 1095 (ou o marco zero já gravado), fornecedor, recriador, frigorífico e veterinária (`seed:parceiro`, `seed:comprador`, `seed:frigorifico`, `seed:veterinario`); a 'Vacina (demonstração)' (estoque controlado, R$ 1,50 por dose), o 'Vermífugo (demonstração)' (sem estoque, R$ 0,04 por mL), o protocolo 'Vacina semestral' (180 dias, todo o rebanho), o protocolo 'Vermifugação da recria' (8 a 30 meses, 120 dias) e as três estações de monta (D0+30, D0+395, D0+760; 90 dias cada); 240 em D0 (6 ENTRADA_INICIAL de 40: 110 vacas, 4 touros, 30 novilhas, 48 bezerros ao pé com a mãe, 48 garrotes); 10 compras de 7 (por cabeça com o valor de cada animal ou por kg vivo; frete e duas parcelas; uma corrigida); partos pela estação de monta (Fase 3, aceitação): 60% das vacas sem cria ao pé em D0 parem nos primeiros 60 dias; em cada estação a fêmea exposta (25 meses ou mais, no rebanho no primeiro dia) emprenha com 88% de chance e pare na janela da estação (início + 285 a + 375 dias), a pelo menos 340 dias do parto anterior; até 255 nascidos vivos (262 partos com gêmeos e 11 natimortos; o corte dos 255 só alcança a última estação, cuja janela passa do fim — o gerador recusa o plano que cortasse parto de estação encerrada), com o brinco no nascimento ou nas campanhas de identificação (e uma troca de brinco); a exposição das fêmeas aptas com os touros no primeiro dia de cada estação e o diagnóstico por palpação 150 dias depois (positivo para a que emprenhou no plano; a prenha da última estação com o parto depois do fim fica sem desfecho); desmama aos 8 meses em campanhas a cada 90 dias por DESMAMA com o pasto de destino e o peso de cada bezerro pelo modelo de ganho (fêmeas para o Pasto das Novilhas, machos para a Recria ou o arrendado; os vendidos no dia, desmamados sem pesar: 16 lançamentos, 270 bezerros); castração dos garrotes inteiros do marco zero em D0+30 (cirúrgica, com a visita de R$ 300,00 paga à veterinária e rateada) e dos machos desmamados que ficam na recria 30 dias depois (Burdizzo): 2 lançamentos, 41 animais; 5 ocorrências do curral (lesão, apartação, observação, descorna, ferra; 82 animais); pesagens coletivas de rotina na balança a cada 120 dias (D0+60 a D0+1020) nos pastos da recria, das novilhas e no arrendado, com o peso de cada animal pelo modelo determinístico de ganho (21 lançamentos, 1.237 pesagens); 6 entradas de estoque da vacina (as doses da campanha + 10, pagas em 30 dias) e 6 vacinações do rebanho inteiro pelo protocolo semestral (1.689 aplicações); 9 vermifugações da recria pelo protocolo dela, no dia seguinte a cada pesagem (1.211 aplicações); 240 vendidos (bois por arroba de carcaça com Funrural retido, vacas de descarte por arroba de peso vivo estimada, bezerros por kg vivo com comissão — uma venda corrigida —, novilhas por cabeça); 15 mortes, 5 descartes (um com receita), marcação para descarte e de não localizado, 1 baixa na contagem; ida e volta do pasto arrendado; uma entrada e uma transferência estornadas → 304 ativos; e, desde a aceitação da Fase 4, o ano financeiro e as baixas de toda a demonstração (seção 21.1). Sem carência nem aviso aceito em lançamento nenhum. `geracaoDemo(d0)` simula o rebanho dia a dia (entradas, movimentos e saídas de cada dia, na ordem da gravação) e só planeja o que a linha do tempo aceita; devolve `{d0, comandos: [{n, nome, rota, dados, criados?, mae?, crias?}], animais: {chave: {brinco} \| {mae, data_nascimento, sexo}}, totais: {d0, nascimentos, partos, natimortos, compras, vendas, mortes, descartes, divergencias, ativos}, comandos_por_tipo, lotes, total_ativos}` (577 comandos desde a aceitação da Fase 4: seção 21.1; 578 desde a aceitação da Fase 5: seção 21.2). Os `dados` referem animais, pastos, parceiros, eventos, produtos, protocolos e estações por marcadores (`'@a:<chave>'`, `'@p:<i>'`, `'@f:<papel>'`, `'@e:<n>'`, `'@m:<nome>'`, `'@s:<i>'`), resolvidos ao gravar: o animal pela memória da execução ou pela base (brinco de origem; a cria pela mãe, data e sexo, em `animal.listar`), o evento por `operacao.status('seed:<n>')`. Um passo por comando, chave `seed:<n>` (reexecutar devolve o duplicado e não grava), cursor no passo; no fim, a conferência: `inventario.posicao` = 304, saídas no cadastro (VENDIDO 240, MORTO 15, DESCARTADO 5, BAIXADO_AJUSTE 1), `sistema.integridade` sem erro e os números da Fase 3 lidos do servidor e conferidos com a faixa do plano (`manejoDemo_`: GMD do rebanho entre 0,3 e 0,8 kg/dia; prenhez de cada estação entre 70% e 98%; parição, natalidade e desmama calculadas nas estações encerradas; cobertura de cada protocolo de pelo menos 80%) — número fora da faixa derruba a conferência como um comando recusado. Relatório `{plano: 'DEMO', completo, ok, demonstracao: {cabecas, por_pasto, saidas, totais, comandos, comandos_por_tipo, integridade, fora_desta_fase: [{item, fase}], manejo: {gmd: {valor, n}, estacoes: [{nome, expostas, diagnosticadas, prenhez, paricao, natalidade, desmama, parcial}], protocolos: [{nome, elegiveis, em_dia, cobertura}]}}, faixa}` (`fora_desta_fase`: vazio desde a aceitação da Fase 4; `financeiro`: seção 21.1; `painel` e `relatorios`: seção 21.2). Comando recusado para o seed: `{completo: false, ok: false, proximo, falha}` (cursor fica no passo). Na conta do dono, com o tempo real do Sheets, a base completa leva várias chamadas (cada uma pausa perto de 4 minutos e retoma do passo) |
 | `runDiagnostics({usuario, linhas?})` | Itens SP-01 a SP-10 e RUNTIME `{id, titulo, situacao: OK \| FALHOU \| ALERTA \| NAO_SE_APLICA, medidas, observacao}`: corpus nas três formas + coerção Geral (formato do fixture) + atomicidade; sonda do Drive + abertura pelo SpreadsheetApp; lock; e-mail ativo; tempos com `linhas` (padrão 10.000) em EVENTO_ANIMAIS + custo de ler as propriedades; gatilhos; fuso do V8. Planilhas temporárias na pasta Testes (lixeira no fim); sem e-mail nem ID de arquivo no relatório; JSON também na pasta Testes |
 | `paginaConcorrencia()` | HTML autocontido (CT-10, passo 6): 5 gravações com chaves diferentes + 2 com a mesma chave, em paralelo, na base de TESTE; confere 7 respostas boas, 1 duplicada e 6 eventos com `event_seq` distintos |
 | `CENARIOS`, `SITUACAO`, `LIMITE_MS`, `geracaoDemo(d0)` | Constantes e o gerador determinístico |
@@ -1890,7 +1890,11 @@ Testes: `tests/api.test.js` (envelope, guarda, roteador, avisos, duplicado, LOCK
 rascunho, fuso, páginas) e `tests/acceptance.test.js` (os mesmos cenários no fake, nas duas ordens de carga; projeção =
 reconstrução na base de teste no fim; retomada; falha reportada e conta errada do servidor que derruba os cenários; DEMO
 completa, idempotente e retomável depois de um comando recusado, com os manejos da Fase 3 conferidos na base e os números
-do relatório iguais aos das rotas, e um GMD fora da faixa que derruba a conferência; diagnóstico). Aceitação da Fase 3:
+do relatório iguais aos das rotas, e um GMD fora da faixa que derruba a conferência; diagnóstico). Aceitação da Fase 5 (seção
+78): `tests/jornada.fase5.test.js` (um ano só pela `api()`, conferido mês a mês: a Visão geral × as telas do rebanho e do Financeiro
+× os relatórios × um modelo independente, também depois da correção da venda e da compra retroativa) e `tests/regras.fase5.test.js`
+(o mapa RN-105, RN-106 e os critérios da §12, da §13 e do R-14 → teste; os testes de RN-105 e dos três critérios da §12).
+Aceitação da Fase 3:
 `tests/jornada.fase3.test.js` (um ano de manejo só pela `api()`: cadastros de insumos, protocolos e estações; o rebanho
 do marco zero com as crias ao pé; entradas e perda de estoque, vacinações e vermifugações pelo protocolo — uma corrigida, uma
 estornada —, pesagens periódicas — uma corrigida, uma variação brusca recusada sem gravar —, pesagem por lote, desmama com
@@ -1983,6 +1987,41 @@ vermelho, não um valor de lançamento (RN-075 vale para os lançamentos, as par
 demonstração vão nos dias 10 e 25 (até 15 dias depois do vencimento, sem juros, salvo o título marcado no plano). Nenhum comando e
 nenhuma consulta nova: o teste aleatório não ganhou entrada; a leva desta etapa (105 sementes novas × 100 passos, 9740000 a
 9740104) deu 6.222 aceitos, 3.413 recusados e 0 falhas.
+
+### 21.2 Aceitação da Fase 5 — `TestRunner` (o CT-16 completo, o cenário INDICADORES, o painel e os 17 relatórios da demonstração, o contrato do pasto arrendado e a idade da gestação no plano), `LeitorPdf` (novo), `FileService.lerPdf`; `tests/acceptance.test.js`, `tests/jornada.fase5.test.js`, `tests/regras.fase5.test.js` (o detalhe e os testes: seção 78)
+
+**Mapa dos cenários de `runAcceptanceTests`** (a ordem de `CENARIOS`; cada cenário com pastos e parceiros próprios e o fim em
+`sistema.integridade` sem erro):
+
+| Fase | Cenários (na ordem em que rodam) | Fica de fora |
+|---|---|---|
+| 1 | PREPARO (primeiro); CT-10, CT-12, RESTAURACAO, CT-20, CT-11, ISOLAMENTO (no fim) | CT-10 passo 6 (`PENDENTE_NA_CONTA_DO_DONO`: a página de concorrência); CT-20 passo 2 (`NAO_SE_APLICA`: prova sobre o fake) |
+| 2 | CT-09, CT-01, CT-02, CT-03, CT-04, CT-07, CT-08, CT-13 (na compra), CT-14, CT-17, CT-18 | — |
+| 3 | CT-05, CT-06, SANIDADE, ESTOQUE, REPRODUCAO (entre o CT-04 e o CT-07) | — |
+| 4 | CT-15, CT-19, FINANCEIRO, PATRIMONIO; o CT-03 passo 4 e o CT-13 de (c) a (f) e `sorteios` | — |
+| 5 | CT-16, INDICADORES (depois do PATRIMONIO, antes do CT-10) | Na conta do dono, os passos 4 e 5 do CT-16 viram `PENDENTE_NA_CONTA_DO_DONO` só se o PDF gravado não se lê (sem `/MediaBox` legível; o texto numa fonte sem mapa); no fake, nenhum |
+
+| Cenário | Passos |
+|---|---|
+| CT-16 (nível 2, inteiro) | `massa` (cinco animais no pasto do cenário: "=SOMA(A1)" de brinco "0012", "+55 Mimosa", "@Touro", "-5"; dois pesos de balança e um por estimativa; dois sem peso); `1` (`relatorio.obter`: 5 linhas, o texto como está no banco); `2` (XLSX em `ERP Pecuário/Exportações` com o nome, o tipo, as marcas e o link; a temporária "(temporária)" na lixeira; lido de volta por `FileService.lerXlsx`: título, filtros, "Dados de", colunas, linhas e totais de `relatorio.obter` célula por célula, "0012" texto, "=SOMA(A1)" neutralizado, nenhuma fórmula); `3` (PDF na mesma pasta, sem temporária, `%PDF`, o tamanho lido = o gravado); `4` (paisagem: a `/MediaBox` de cada página mais larga que alta, herdada do nó `/Pages` quando a página não tem); `5` (o **conteúdo**: o texto das páginas lido de volta — o inflate dos fluxos, os objetos dentro de `/ObjStm`, o mapa `ToUnicode` das fontes, `LeitorPdf` — tem, na ordem, o título, os filtros, "Dados de", os avisos, as colunas, cada célula como a tela a mostra, os totais com o motivo do vazio e a legenda: `TestRunner.divergenciasPdf`); `fim` (a versão dos dados igual depois das duas exportações, "=SOMA(A1)" intacto no banco, a integridade sem erro) |
+| INDICADORES | R-14 em todo indicador sem dado, nunca zero inventado: `massa` (seis animais em D0+3, sem peso e sem preço; três pesados em D0+40); `antes` (painel com Df antes do marco zero: os 16 itens e as séries mês a mês null com `ANTERIOR_AO_MARCO_ZERO` e a mensagem; o Inventário atual na véspera e as Movimentações do trimestre anterior sem linhas, os totais null com o motivo e o aviso); `preco` (sem preço de referência: as cabeças contadas, o valor estimado null com `SEM_VALOR_DE_REFERENCIA`, o peso e a UA null com `DADOS_INSUFICIENTES`; o Patrimônio pecuário e `financeiro.patrimonio` com o mesmo vazio e a cobertura "0 de 6 cabeças valoradas"); `minimo` (o mês com 3 pesagens: o ponto do G5 null com `DADOS_INSUFICIENTES`, `n` = 3 e "Só 3 pesagens no mês (mínimo 5)."; os fluxos do mesmo painel 0 sem motivo — zero é informação); `saldo` (sem o saldo inicial do caixa: o Fluxo financeiro com o saldo null `SEM_SALDO_INICIAL` no total e em cada mês, o movimento com números, o aviso; `financeiro.fluxoCaixa` sem saldo; o alerta de saldo projetado "não avaliado" com `DADOS_INSUFICIENTES`, nenhum alerta calculado de um saldo zero); `filtro` (o caixa líquido do painel com o pasto null `FILTRO_NAO_APLICAVEL`, sem filtro um número; o Fluxo financeiro com pasto e sexo: um aviso `FILTRO_NAO_APLICAVEL` por filtro, os dois de fora, o mesmo relatório que sem eles); `fim` |
+
+**A base de demonstração (Fase 5).** `geracaoDemo(d0)` passa a 578 comandos: o diagnóstico de gestação por palpação leva a idade
+da gestação de cada positiva (`idade_gestacional_dias` = 285 − os dias do diagnóstico até o parto do plano; a previsão do parto cai no
+dia do plano, e os partos dos próximos dias da última estação entram nas pendências), e o último comando antes do fechamento é o contrato
+do pasto arrendado renovado (`pasto.salvar` com `capacidade_estimada_cabecas` = 25, `DEMO_CAPACIDADE_ARRENDADO`; o gado que já está
+lá passa disso). O preparo grava o saldo do caixa no marco zero (`caixa_saldo_inicial` = R$ 150.000,00 em D0,
+`DEMO_SALDO_INICIAL_REAIS`). Depois do passo `conferir`, dois passos (cada um cabe numa execução): `painel` (`painelDemo_`:
+`dashboard.obter` sem filtro com os 16 itens com valor e as 9 séries G1 a G9 com pontos com valor; `alerta.listar` com pelo menos
+um alerta de cada grupo do domínio, `DEMO_GRUPOS_ALERTA` = REBANHO, SANIDADE, REPRODUCAO, PESAGENS, PASTOS, FINANCEIRO, e nenhum
+deles "não avaliado") e `relatorios` (`relatoriosDemo_`: os 17 do catálogo com linhas — o Histórico individual de um animal do
+rebanho — e nenhum total vazio). Lido do servidor, nada recalculado; número fora derruba a conferência como comando recusado.
+Relatório: `demonstracao.painel: {itens, series: {nome: pontos com valor}, alertas: {grupo: [código]}, nao_avaliados}` e
+`demonstracao.relatorios: {id: n_linhas}`. A conciliação das três visões continua conferida em todo fim de mês (`financeiroDemo_`).
+
+**`FileService.lerPdf`** devolve `{versao, caixas, paginas: [{largura, altura, texto}], texto, legivel, sem_fonte, sem_mapa,
+problemas, tamanho}` pelo `LeitorPdf` (seção 78.2; antes `{versao, caixas, tamanho}` das `/MediaBox` do arquivo cru). O SP-07 continua
+lendo só `versao` e `caixas`.
 
 ## 22. Interface: núcleo e componentes (E1.9, parte 1) — `Index`, `Styles`, `JavaScript`, `Components`, `Dashboard`
 
@@ -8586,3 +8625,191 @@ do estado, como em `alerta.listar`); o painel com os alertas é conferido igual 
   desempenho rodando o teste aleatório ao mesmo tempo). `npm run ui:check`: estática verde (página inicial montada com 393 KB de 450
   KB; o Início não é módulo sob demanda; o maior sob demanda, Financial, 89 KB de 150 KB) e **301 testes de navegador, 301
   aprovados, 0 falhas** (672,9 s), os 5 de `tests/ui/alertas.test.js` entre eles.
+
+## 78. Fase 5, aceitação — `TestRunner` (o CT-16 completo, o cenário INDICADORES, `sequenciaPdf`, `divergenciasPdf`, a demonstração com o painel e os 17 relatórios: seção 21.2), `LeitorPdf` (novo), `FileService` (`lerPdf` pelo `LeitorPdf`; `geometriaDoPdf_` saiu), `Dashboard` e `Reports` (o "Dados de" numa região viva, o anúncio do relatório pronto, o `caption` dos subtotais, o `aria-invalid` que sai com a correção), `Styles` (o foco do campo de data); `tests/harness.js` (o Latin-1 de verdade e o PDF falso com as páginas comprimidas), `tests/apoio-relatorios.js` (o texto do PDF no oráculo 7), `tests/leitorpdf.test.js`, `tests/exportacao.tela.fase5.test.js`, `tests/jornada.fase5.test.js`, `tests/regras.fase5.test.js`, `tests/ui/fase5.exportacao.tela.test.js`, `tests/ui/fase5.acessibilidade.test.js` (novos), `tests/acceptance.test.js` e os testes com a expectativa mudada de propósito (78.10)
+
+O desenho: 09, seções 6.1, 7 e 8 (a linha da Fase 5: "CT-16; indicadores `null` com motivo | XLSX e PDF | Dashboard, relatórios,
+acessibilidade | Exportação × tela nos 17 relatórios"), CT-16, R-14, 05 (RN-105, RN-106), ESPECIFICACAO_MESTRE §12 e §13, 08 (seções 11
+e 13) e 12 (F-38). Nenhuma rota, nenhum comando e nenhuma consulta nova; nenhum escopo OAuth novo (o `LeitorPdf` lê os bytes pela
+mesma rota REST do Drive que o `lerPdf` já usava).
+
+### 78.1 O que entrou
+
+| Item do pedido | Onde |
+|---|---|
+| (a) CT-16 inteiro no nível 2 e os indicadores `null` com motivo | `TestRunner`: o passo 5 do CT-16 (o conteúdo do PDF) e o cenário INDICADORES (seção 21.2); `LeitorPdf`; `tests/acceptance.test.js` |
+| (b) A base de demonstração com dados em todo bloco | `TestRunner`: `painelDemo_`, `relatoriosDemo_`, o saldo do caixa no marco zero, a idade da gestação na palpação, o contrato do pasto arrendado (seção 21.2) |
+| (c) Exportação × tela nos 17 | `tests/exportacao.tela.fase5.test.js` (Node: CSV, XLSX e PDF × `relatorio.obter`), `tests/ui/fase5.exportacao.tela.test.js` (navegador: a prévia × `relatorio.obter` e o PDF de verdade do Chromium) |
+| (d) A jornada de um ano | `tests/jornada.fase5.test.js` |
+| (e) O mapa das regras e dos critérios | `tests/regras.fase5.test.js` |
+| (f) Interface a 360 e 1280 px e acessibilidade | `tests/ui/fase5.acessibilidade.test.js` e os cinco consertos de tela (78.8) |
+
+### 78.2 O `LeitorPdf` e o passo 5 do CT-16
+
+O conversor do Apps Script grava as páginas comprimidas (FlateDecode), às vezes dentro de fluxos de objetos, com fontes subconjunto
+(Type0, Identity-H) que só se leem pelo mapa ToUnicode (12, F-38). Antes desta etapa, `lerPdf` só achava as `/MediaBox` no arquivo cru e
+o passo do conteúdo não existia. `LeitorPdf` (puro, sem global do Apps Script; os bytes chegam como texto Latin-1, um caractere por
+byte):
+
+- `inflar(bytes)`: o inflate (RFC 1950 e 1951) em JavaScript — blocos guardados, Huffman fixo e dinâmico; o fluxo truncado ou corrompido
+  dá "PDF ilegível: …", nunca lixo calado.
+- `ler(texto)` → `{versao, caixas, paginas: [{largura, altura, texto}], texto, legivel, sem_fonte, sem_mapa, problemas}`: os objetos
+  soltos e os de dentro de `/ObjStm`, o `/Length` por referência, as páginas na ordem da árvore `/Pages` (a dos `/Kids`, não a do número
+  do objeto) com a `/MediaBox` herdada do nó, as fontes de cada página (ToUnicode com `bfchar` e `bfrange`; sem ele, a fonte simples em
+  WinAnsi) e o texto de `Tj`, `TJ` (o recuo grande vira espaço), `'` e `"` de cada fluxo de conteúdo e dos formulários `/XObject` que ele
+  desenha (`Do`). Sem página legível, cai nas `/MediaBox` soltas. O que não se lê vira dado: `sem_fonte` (trechos numa fonte sem mapa),
+  `sem_mapa` (códigos fora do mapa), `problemas` (o objeto que não abriu).
+- `faltaNaOrdem(texto, trechos)` → o primeiro trecho que falta depois do anterior (sem olhar espaços: o PDF quebra a linha da célula), ou
+  null.
+
+`TestRunner.sequenciaPdf(obtido, exportado)` é o texto que o PDF exportado tem de ter, na ordem em que `ReportExport.html` o desenha (o
+título, "Filtros: …", "Dados de …", os avisos, os rótulos, cada célula como a tela a mostra por `ReportExport.textoPdf` — o vazio "—" —,
+"Totais" com o rótulo, o valor e a nota de cada total, os subtotais e a legenda das células vazias); `divergenciasPdf(lido, obtido,
+exportado)` usa `faltaNaOrdem` e acusa também `sem_fonte`/`sem_mapa`. É a mesma regra no CT-16 nível 2 (na conta do dono), no oráculo 7
+do nível 1 (`oraculoExportacao`, também no teste aleatório) e no navegador (o PDF que o Chromium imprime).
+
+**Achado e conserto (o teste antes):** o `/ObjStm` sem `/First` legível (ou com o índice que não é uma lista de pares de inteiros) fazia
+o leitor tomar o fluxo inteiro como índice e ler objetos de lixo; agora vira problema "objeto N: fluxo de objetos com o índice ilegível"
+e o resto do arquivo segue (`tests/leitorpdf.test.js` e o caso "comprimido" de `tests/relatorios.exportacao.test.js`, que falhavam).
+
+**O fake (`tests/harness.js`).** `getAs('application/pdf')` imita o conversor no que o leitor precisa: o catálogo, a árvore `/Pages`, uma
+página com a `/MediaBox` de A4 deitado (842 × 595) quando o `@page` pede landscape, o texto do corpo num fluxo de conteúdo **comprimido**
+numa fonte Type0 Identity-H com o ToUnicode também comprimido; o HTML continua depois do `%%EOF` (o oráculo lê as tabelas dele).
+`getDataAsString('ISO-8859-1')` é o Latin-1 de verdade (como o Java do Apps Script: 0x80 a 0x9F viram o mesmo código; o `TextDecoder`
+do Node trocaria por windows-1252).
+
+### 78.3 O cenário INDICADORES (R-14)
+
+Os cinco casos de dado ausente pela `Api`, cada um conferido com o motivo e nunca com zero: antes do marco zero
+(`ANTERIOR_AO_MARCO_ZERO` no painel inteiro, nas séries e nos totais dos relatórios), sem preço de referência
+(`SEM_VALOR_DE_REFERENCIA`, a cobertura "0 de 6 cabeças valoradas"), abaixo do mínimo de pesagens (`DADOS_INSUFICIENTES` com `n` = 3 e
+"mínimo 5"), sem o saldo inicial do caixa (`SEM_SALDO_INICIAL` no fluxo; o saldo projetado "não avaliado") e o filtro que não se
+aplica (`FILTRO_NAO_APLICAVEL` no caixa do painel com pasto e no Fluxo financeiro com pasto e sexo, o mesmo relatório que sem eles). Nos
+fluxos do mesmo painel, 0 nascimentos, compras, vendas e mortes sem motivo: zero é informação. Os passos: seção 21.2.
+
+### 78.4 A base de demonstração
+
+O painel dos últimos 12 meses com os 16 itens e as 9 séries com dados; as pendências com alerta dos seis grupos do domínio (o parto
+previsto pela idade da gestação informada na palpação; o pasto do vizinho acima das 25 cabeças do contrato renovado no fim; o sanitário,
+o sem pesagem, os títulos e o rebanho pela própria composição), nada "não avaliado" (o saldo do caixa no marco zero, R$ 150.000,00); os 17
+relatórios com linhas e nenhum total vazio (o Fluxo financeiro com o saldo de cada mês, o do período = o do último mês); nenhum comando
+recusado e a conciliação das três visões fechando em todo fim de mês (`financeiroDemo_`, como desde a Fase 4). 578 comandos.
+
+### 78.5 Exportação × tela nos 17 relatórios
+
+Na massa conhecida (`massa1017`: os 17 com linhas), para cada relatório e com todas as linhas de `relatorio.obter`:
+
+- **Nível 1** (`tests/exportacao.tela.fase5.test.js`, 2 testes): o CSV que o aparelho monta (`TelaRelatorios.csv`, no vm, com o código
+  da tela), o XLSX gravado e lido de volta (`FileService.lerXlsx`: célula por célula, com o tipo do catálogo) e o PDF (paisagem, o HTML
+  convertido e o **texto das páginas comprimidas lido de volta** pela regra do CT-16) = `relatorio.obter`; e, em cada um dos 17, uma
+  célula trocada em `relatorio.obter` aparece no CSV, no XLSX, no HTML do PDF e no texto lido (o oráculo não aceita qualquer coisa).
+- **Nível 3** (`tests/ui/fase5.exportacao.tela.test.js`, 3 testes): a prévia de cada um na tela, a 1280 e a 360 px = `relatorio.obter`
+  (o título, os filtros, "Dados de", os avisos, os rótulos, cada célula — o vazio com o motivo —, os totais — o estimado marcado — e os
+  subtotais), o CSV baixado pela tela = `relatorio.obter`; e o **PDF de verdade**: o HTML que o servidor mandou converter, impresso pelo
+  Chromium (Skia, fontes subconjunto com ToUnicode, páginas comprimidas) e lido pelo `LeitorPdf`, em A4 deitado em todas as páginas e
+  com o texto de `relatorio.obter` na ordem; um total trocado aparece.
+
+### 78.6 A jornada (`tests/jornada.fase5.test.js`)
+
+Um ano (2025-11 a 2026-10) só pela `api()`, com o relógio andando: três pastos, o preço de referência, o saldo inicial do caixa, o
+rebanho do marco zero com peso e valor de abertura; a compra de 8 garrotes (paga no mês seguinte), o salário de cada mês, 6 partos, duas
+pesagens do rebanho, as novilhas para a Maternidade, a morte de um garrote, a venda de 4 garrotes por kg vivo, a **correção da venda**
+(o preço conferido um mês depois, antes do recebimento) e o **fato retroativo** (a compra de 3 novilhas em março, lançada em setembro).
+No fim de cada mês (o relógio no dia 1º do seguinte), o mês inteiro em todas as visões: a Visão geral (`dashboard.obter`) × a tela do
+rebanho (`inventario.posicao`, `pasto.listar`) × as telas do Financeiro (`financeiro.resultado`, `financeiro.fluxoCaixa`,
+`financeiro.patrimonio`, `financeiro.custosAnimal`) × dez relatórios, e as contagens, os fluxos e o caixa contra um modelo independente.
+Depois da correção e do retroativo, todos os meses passados de novo: os que o fato muda mudam em todas as visões juntas (e pelo modelo);
+os de antes ficam como foram vistos no fim deles (seção 46). No fim, as séries G1, G6, G7 e G8 mês a mês e a integridade sem erro.
+
+### 78.7 O mapa das regras (`tests/regras.fase5.test.js`)
+
+| Regra ou critério | Testes |
+|---|---|
+| RN-105 (o arquivo só para o dono, sem dado sensível fora) | "RN-105 na exportação" (os 17 em XLSX e PDF com filtros de pasto, parceiro e animal: o arquivo só em `ERP Pecuário/Exportações`, criado pelo app, sem compartilhamento — nenhuma chamada de permissão no Drive —; link, nome, marcas e URLs sem dado de negócio; o log sem dado de negócio nem e-mail, também na falha); `tests/regras.fase1.test.js`; `tests/relatorios.exportacao.test.js`; `tests/anexos.test.js`; a aceitação |
+| RN-106 (o texto perigoso neutralizado no arquivo, intacto no banco) | CT-16 nível 1 (`tests/relatorios.test.js`, `tests/relatorios.exportacao.test.js` no XLSX e no PDF, o saneamento do XLSX = a regra do CSV), `tests/exportacao.tela.fase5.test.js`, o celular (`tests/ui/relatorios.test.js`, `tests/ui/relatorios.exportacao.test.js`), o CT-16 nível 2 |
+| R-14 (null com o motivo; parcial e cobertura; estimado rotulado; zero nos fluxos) | o cenário INDICADORES, os testes do painel e dos relatórios e "§12, ausente nunca é zero" |
+| §12, não misturar histórico com projeção | "§12, histórico × projeção": a data futura recusada (`DATA_FUTURA`) no painel, nos relatórios com data ou período e na exportação; nenhuma série do painel passa do mês de hoje; o caixa do painel e do relatório 16 é o realizado — a parcela em aberto e a do mês que vem ficam fora —; a projeção da tela do fluxo de caixa vem à parte (previsto, mês `FUTURO`) |
+| §12, exibir a data de atualização | "§12, data de atualização": o painel, as pendências, os 17 relatórios e os arquivos XLSX e PDF com "Dados de" no fuso da fazenda; o relógio anda e a hora anda junto (nada guardado) |
+| §12, não apresentar ausente como zero | "§12, ausente nunca é zero": antes do marco zero, cada total dos 17 vazio com o motivo — no XLSX a célula vazia e o motivo ao lado, no PDF "—" e o motivo no texto lido —; no fluxo, o mês sem nascimento é zero de verdade |
+| §13 (os 17 relatórios com CSV, XLSX e PDF) | o catálogo declarativo (`tests/relatorios.test.js`), a exportação × tela nos 17 (Node e navegador), o leitor de PDF (`tests/relatorios.exportacao.test.js`, `tests/leitorpdf.test.js`), a demonstração |
+| A fonte única, também depois de correção e de fato retroativo | `tests/dashboard.test.js` (fonte única), o relatório 2 × a tela dos pastos, o relatório 17 × a tela do patrimônio, a jornada |
+
+O primeiro teste confere o mapa: cada teste citado existe (pelo nome, no arquivo), a linha da Fase 5 da seção 8 do 09 é a esperada, os
+passos do CT-16 (`massa`, 1 a 5, `fim`) e do INDICADORES estão inteiros no `TestRunner`, e os três níveis e a exportação × tela têm teste.
+
+### 78.8 Interface e acessibilidade (`tests/ui/fase5.acessibilidade.test.js`, 4 testes: o painel e os relatórios com a exportação, a 1280 e a 360 px)
+
+A auditoria roda no navegador, com o estilo computado:
+
+- **Rótulos**: todo campo, seletor, botão, link e `summary` com nome acessível; nenhum `tabindex` positivo. No painel, os 6 filtros na
+  ordem (início, fim, propriedade, pasto, sexo, categoria); nos relatórios, os filtros de cada um (data, período, animal, parceiro,
+  agrupar) com `label`.
+- **Teclado**: o Tab percorre todos os focáveis na ordem do documento, sem voltar para cima e para a esquerda; cada parada com contorno de
+  2 px ou mais, contraste de 3:1 ou mais com o fundo, e na tela. A 360 px, a folha de filtros do painel abre pelo Enter, prende o foco (14
+  Tabs dentro dela) e o Esc a fecha devolvendo o foco ao botão que a abriu. A prévia do relatório é uma região focável com nome.
+- **Contraste** (a razão de WCAG 2.1, com a cor sobre o fundo efetivo, composto): todo texto visível ≥ 4,5:1, as marcas das séries do kit
+  de gráficos e as amostras da legenda ≥ 3:1. As cores do tema, calculadas: as 8 séries do kit (`#1f5f30`, `#0a4fc4`, `#8a3b00`,
+  `#5b2a86`, `#a8201a`, `#00646a`, `#5f5000`, `#4a4a4a`) de 6,93:1 a 9,90:1 sobre o branco dos cartões (e o texto branco dentro da barra,
+  o mesmo par); texto 17,56:1 (branco) e 15,91:1 (fundo); texto suave 8,08:1, 7,32:1 e 6,73:1 (branco, fundo, superfície 2); borda
+  4,69:1 (branco); foco 7,17:1; aviso, erro, informação e ok sobre o próprio fundo de 6,89:1 a 7,77:1.
+- **SVG**: cada gráfico com `role="img"` e `aria-labelledby` apontando para o `<title>` e o `<desc>` dele; os SVG decorativos com
+  `aria-hidden`.
+- **Tabelas**: `caption` (ou nome), `thead` com `th scope="col"`, a primeira célula da linha `th scope="row"`; a prévia com "página 1 de
+  1" no `caption`.
+- **Estados anunciados**: o carregando (`role="status"`, polite: "Calculando o painel", "Montando o relatório"), o pronto ("Dados de …"
+  numa região viva que já estava na tela; "Relatório pronto: N linhas."), o vazio ("Nenhuma linha com estes filtros"), o erro
+  (`role="alert"`: "Sem conexão"; a data futura com `aria-invalid` no campo), a exportação (polite: "Gerando a planilha…", "Arquivo XLSX
+  pronto"; a falha do Drive em `role="alert"`). Sem rolagem horizontal; sem erro no console.
+
+**Consertos** (cada um com o teste escrito antes e conferido falhando; desfeito o conserto, o teste volta a falhar):
+
+1. O foco sumia no botão do calendário do campo de data (o Chromium tira o `:focus` e o `:focus-visible` do campo nessa parada interna do
+   Tab): `input[type=date]:focus-within` com o mesmo contorno do foco (`Styles`).
+2. O painel pronto não era anunciado (`main#conteudo` é `aria-live="off"`): o "Dados de" do painel numa região viva (`role="status"`,
+   polite) que já está na tela desde o "Carregando…" (`Dashboard`).
+3. O relatório pronto também não: o "Dados de" na região viva e, no estado da prévia, o texto só para o leitor de tela "Relatório pronto:
+   N linhas." ou o vazio com o motivo (`Reports`, `data-anuncio-relatorio`).
+4. A tabela dos subtotais sem `caption`: "Subtotais por …" (oculto na tela, lido pelo leitor) (`Reports`).
+5. O `aria-invalid` da data futura ficava no campo depois de corrigido: cada pedido limpa as marcas (`limparErros`) antes de mostrar as
+   novas (`Reports`).
+
+### 78.9 Decisões
+
+- "Alertas de cada tipo" na demonstração = cada **grupo** do domínio (REBANHO, SANIDADE, REPRODUCAO, PESAGENS, PASTOS, FINANCEIRO). Vários
+  códigos contradizem uma base bem cuidada (lançamento sem conta, animal sem pasto, saldo projetado negativo, título vencido há mais de 30
+  dias, que a própria conferência financeira da demonstração recusa); o SISTEMA depende da conta (backup, importação, integridade).
+- O pasto acima da capacidade vem do contrato do pasto arrendado renovado no **último** comando antes do fechamento: nenhum lançamento
+  antigo muda (a capacidade é cadastro, seção 46) e o plano continua sem recusa nem aviso aceito.
+- O parto previsto vem da idade da gestação que o veterinário informa na palpação (o campo existe desde a Fase 3); sem ela, a previsão
+  caía fora da janela das pendências.
+- O saldo do caixa no marco zero (R$ 150.000,00) é configuração do preparo da demonstração, não lançamento: sem ele, o Fluxo financeiro
+  ficaria com o saldo vazio (R-14) e o saldo projetado "não avaliado".
+- O CT-16 usa um pasto próprio (`Pasto (CT-16)`): a base de teste é compartilhada pelos cenários e o relatório é filtrado por pasto.
+- O PDF é conferido pelo texto que a tela mostra (`ReportExport.textoPdf`), na ordem, sem interpretar o layout; a orientação pela
+  `/MediaBox` de cada página.
+- `financeiro.fluxoCaixa.saldo` é o saldo realizado de hoje (a projeção do mês corrente vem à parte, previsto e `FUTURO`); o relatório 16
+  termina em D e mostra só o realizado (§12).
+- A marca `estimado` do total do relatório 17 quer dizer peso estimado, não "valor estimado": o rótulo "Valor estimado (R$)" já marca a
+  estimativa do valor; o teste confere o rótulo e as colunas, não a marca.
+- RN-105 no Node é conferida pelas chamadas ao Drive falso (nenhuma de permissão), pelos nomes, marcas e URLs e pelos logs (o fake não
+  tem modelo de permissões; a checagem estática do código está em `tests/regras.fase1.test.js`).
+
+### 78.10 Testes com a expectativa mudada de propósito
+
+- `tests/relatorios.exportacao.test.js`, "o leitor de PDF": `lerPdf` devolve também as páginas, o texto, `legivel`, `sem_fonte`,
+  `sem_mapa` e `problemas` (era `{versao, caixas, tamanho}`), e `caixas` é a `/MediaBox` de cada **página** (a do nó `/Pages` é herdada por
+  quem não tem; antes contava como uma caixa a mais); o PDF só com `/ObjStm` ilegível tem o problema anotado; o PDF da exportação tem o
+  texto de `relatorio.obter` na ordem e uma célula trocada aparece.
+- `tests/acceptance.test.js`: a lista dos cenários ganhou o INDICADORES (depois do CT-16) e os passos do CT-16 ganharam o `5` (o conteúdo
+  do PDF).
+
+### 78.11 Teste aleatório
+
+Nenhuma consulta nova nesta etapa; o oráculo 7 (`oraculoExportacao`, chamado pelo `oraculoRelatorios` do teste aleatório) passou a
+conferir também o texto do PDF lido de volta pelo `LeitorPdf`.
+
+«LEVA»
+
+### 78.12 Números
+
+«NUMEROS»

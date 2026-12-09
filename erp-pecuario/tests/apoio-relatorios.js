@@ -523,8 +523,8 @@ function oraculoPdf(bytes, primeira, linhas, exp) {
  * o arquivo gravado no Drive falso conferidos contra `relatorio.obter` (a primeira página e TODAS as linhas): o arquivo na pasta
  * ERP Pecuário/Exportações, com o nome, o tipo e as marcas; no XLSX, o desenho do CSV célula por célula (o tipo do catálogo — data
  * como data, dinheiro como número com formato de moeda, kg e % com as casas, texto como texto —, os totais e os subtotais do
- * servidor, a legenda, nenhuma fórmula, o texto perigoso neutralizado) e a planilha temporária na lixeira; no PDF, paisagem e o
- * texto que a tela mostra; a pureza (a planilha-banco igual, célula por célula, e a versão dos dados) e o orçamento (2 leituras
+ * servidor, a legenda, nenhuma fórmula, o texto perigoso neutralizado) e a planilha temporária na lixeira; no PDF, paisagem, o
+ * texto que a tela mostra e o texto lido de volta das páginas comprimidas (LeitorPdf, na ordem; aceitação da Fase 5); a pureza (a planilha-banco igual, célula por célula, e a versão dos dados) e o orçamento (2 leituras
  * da Sheets API, cada aba uma vez; as gravações só na temporária). o: {formatos (padrão os dois)}.
  */
 function oraculoExportacao(s, id, filtros, primeira, linhas, o) {
@@ -566,6 +566,11 @@ function oraculoExportacao(s, id, filtros, primeira, linhas, o) {
       } else {
         if (d.temporaria !== null) out.push(rot + 'o PDF não usa planilha temporária');
         oraculoPdf(bytes, primeira, linhas, d.relatorio).forEach((x) => out.push(rot + x));
+        // O texto do PDF lido de volta (FileService.lerPdf → LeitorPdf: o inflate das páginas e o mapa ToUnicode), como o CT-16
+        // nível 2 o confere na conta real (TestRunner.divergenciasPdf): o relatório inteiro, na ordem.
+        const lido = js(s.gas.exec(() => s.G.FileService.porta().lerPdf(a.id)));
+        if (!lido.legivel || lido.problemas.length) out.push(rot + 'o texto do PDF não se lê: ' + JSON.stringify(lido.problemas));
+        else js(s.G.TestRunner.divergenciasPdf(lido, Object.assign({}, primeira, { linhas }), d.relatorio)).forEach((x) => out.push(rot + 'texto lido: ' + x));
       }
     }
   }

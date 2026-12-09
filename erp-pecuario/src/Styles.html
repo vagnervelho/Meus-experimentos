@@ -66,6 +66,9 @@ p { margin: 0 0 12px; }
 /* Foco visível em tudo que recebe teclado (critério de 08, seção 14). */
 :focus { outline: none; }
 :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; box-shadow: 0 0 0 2px var(--superficie); }
+/* O campo de data tem paradas internas no Tab (dia, mês, ano e o botão do calendário); no botão do calendário o Chromium tira o
+   :focus e o :focus-visible do campo (fica só o :focus-within), e o foco sumia. */
+input[type=date]:focus-within { outline: 3px solid var(--foco); outline-offset: 2px; box-shadow: 0 0 0 2px var(--superficie); }
 .opcao:has(input:focus-visible), .marca:has(input:focus-visible) { outline: 3px solid var(--foco); outline-offset: 2px; }
 #conteudo:focus-visible, .tela-titulo:focus-visible { outline-offset: 4px; }
 

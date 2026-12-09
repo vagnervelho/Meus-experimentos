@@ -3841,3 +3841,40 @@ nova; nenhum número mudou.
 - Executado nesta etapa, com o código final: `npm test` **1.279 testes, 1.279 aprovados, 0 falhas** (1.916,6 s). `npm run ui:check`:
   estática verde (página inicial montada com 393 KB de 450 KB; Financial, o maior sob demanda, 89 KB de 150 KB) e **301 testes de
   navegador, 301 aprovados, 0 falhas** (672,9 s).
+
+## 09/12/2026 — Fase 5, aceitação: CT-16 inteiro, indicadores sem dado, demonstração completa, exportação × tela e acessibilidade
+
+- **O que mudou**: o teste de aceitação de nível 2 (`runAcceptanceTests`) confere agora o **conteúdo** do PDF exportado (o passo 5 do
+  CT-16: o texto das páginas, lido de volta, tem o relatório de `relatorio.obter` na ordem) e ganhou o cenário **INDICADORES** (R-14: o
+  painel e os relatórios com o período antes do marco zero, o animal sem preço de referência, o mês com menos pesagens que o mínimo, o
+  fluxo sem o saldo inicial do caixa e o filtro que não se aplica — null com o motivo, nunca zero; nos fluxos, zero é informação). A base
+  de demonstração confere no fim o painel com os 16 itens e os 9 gráficos com dados, as pendências com um alerta de cada grupo do domínio
+  (rebanho, sanidade, reprodução, pesagens, pastos, financeiro), nada "não avaliado" e os 17 relatórios com linhas (CONTRATOS, 21.2 e 78).
+- **Por quê**: a aceitação da Fase 5 (09, seção 8: "CT-16; indicadores `null` com motivo | XLSX e PDF | Dashboard, relatórios,
+  acessibilidade | Exportação × tela nos 17 relatórios"). O CT-16 parava na orientação do PDF: o conversor do Apps Script grava as páginas
+  comprimidas, e o conteúdo não se conferia.
+- **`LeitorPdf`** (novo, puro): o inflate em JavaScript, os objetos soltos e os de dentro de fluxos de objetos, as páginas na ordem da
+  árvore com a `/MediaBox` herdada, as fontes pelo mapa ToUnicode e o texto de cada página; o que não se lê vira dado (`sem_fonte`,
+  `sem_mapa`, `problemas`), nunca some. `FileService.lerPdf` usa ele (devolve também as páginas e o texto). Achado pelo teste: o fluxo
+  de objetos com o índice ilegível lia lixo; agora fica anotado como problema e o resto segue.
+- **Demonstração**: o saldo do caixa no marco zero (R$ 150.000,00), a idade da gestação informada na palpação (o parto previsto nas
+  pendências) e o contrato do pasto arrendado renovado no fim para 25 cabeças (o pasto acima da capacidade), sem nenhum lançamento antigo
+  mudar e sem recusa; 578 comandos.
+- **Acessibilidade** (cada conserto com o teste escrito antes e conferido falhando): o foco aparece também no botão do calendário do
+  campo de data; o painel pronto e o relatório pronto são anunciados ao leitor de tela ("Dados de …" numa região viva; "Relatório pronto:
+  N linhas." ou o vazio com o motivo); a tabela dos subtotais tem legenda; o campo corrigido perde a marca de erro.
+- **Testes novos**: `tests/leitorpdf.test.js` (5: o inflate contra o zlib do Node em 400 fluxos, a árvore das páginas, os fluxos de
+  objetos, as fontes Type0, o ilegível e a busca na ordem), `tests/exportacao.tela.fase5.test.js` (2: nos 17, o CSV do aparelho, o XLSX e o
+  PDF — também o texto lido de volta — = `relatorio.obter`, e uma célula trocada aparece em cada um), `tests/jornada.fase5.test.js` (um ano
+  pela `api()`, mês a mês, a Visão geral × as telas × os relatórios × um modelo, também depois da correção da venda e da compra
+  retroativa), `tests/regras.fase5.test.js` (5: o mapa RN-105, RN-106, §12, §13 e R-14 → teste, e os testes de RN-105 e dos três critérios
+  da §12), `tests/ui/fase5.exportacao.tela.test.js` (3 de navegador: a prévia dos 17 a 1280 e 360 px = `relatorio.obter`, e o PDF de
+  verdade impresso pelo Chromium e lido de volta) e `tests/ui/fase5.acessibilidade.test.js` (4 de navegador: o painel e os relatórios com
+  a exportação a 1280 e 360 px — rótulos, ordem do Tab e foco visível, contraste calculado do texto, dos cartões e do kit de gráficos,
+  `title` e `desc` nos SVG, tabelas com `th` e `scope`, os estados anunciados).
+- **Testes com a expectativa mudada de propósito** (CONTRATOS, 78.10): `tests/relatorios.exportacao.test.js` ("o leitor de PDF": a forma
+  nova de `lerPdf`, a caixa de cada página em vez de cada `/MediaBox` do arquivo) e `tests/acceptance.test.js` (o cenário INDICADORES e o
+  passo 5 do CT-16).
+- **Fake** (`tests/harness.js`): o PDF convertido tem as páginas comprimidas numa fonte Type0 com ToUnicode, como o conversor de verdade;
+  `getDataAsString('ISO-8859-1')` é o Latin-1 de verdade.
+«NUMEROS»

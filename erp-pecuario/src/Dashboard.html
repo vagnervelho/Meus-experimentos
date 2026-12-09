@@ -429,7 +429,8 @@ var TelaInicio = (function () {
   }
   function montar(el) {
     var vivo = true;
-    var marca = h('span', { class: 'suave', dataset: { geradoEm: '1' }, text: 'Carregando…' });
+    // "Dados de" numa região viva que já está na tela: o leitor de tela anuncia o painel pronto (e a hora dos dados).
+    var marca = h('span', { class: 'suave', role: 'status', 'aria-live': 'polite', dataset: { geradoEm: '1' }, text: 'Carregando…' });
     var corpo = h('div');
     var atualizar = UI.botao('Atualizar', { aoClicar: function () { abrir(true); } });
     el.appendChild(h('div', { class: 'tela-cabecalho' }, h('h1', { text: 'Início' }), marca, atualizar));

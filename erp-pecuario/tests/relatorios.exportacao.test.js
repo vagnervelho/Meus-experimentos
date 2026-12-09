@@ -499,19 +499,32 @@ test('o leitor de XLSX (FileService.lerXlsx, usado no CT-16 nível 2 e no SP-07)
   assert.deepEqual(q.abas[1].celulas[1][1].valor, 'x');
 });
 
-test('o leitor de PDF (FileService.lerPdf, usado no CT-16 nível 2 e no SP-07): a versão e cada /MediaBox legível, em pontos arredondados; sem MediaBox legível (objetos comprimidos), nenhuma caixa; sem %PDF, sem versão', () => {
+test('o leitor de PDF (FileService.lerPdf → LeitorPdf.ler, usado no CT-16 nível 2 e no SP-07): a versão, a /MediaBox de cada página (herdada do nó /Pages) em pontos arredondados e o texto das páginas; o PDF da exportação lido de volta tem o relatório na ordem (TestRunner.divergenciasPdf); sem páginas, as /MediaBox soltas; o fluxo de objetos com o índice ilegível vira problema, não erro; sem %PDF, sem versão', () => {
+  // Aceitação da Fase 5 (mudança de propósito): antes o leitor só achava as /MediaBox no arquivo cru ({versao, caixas, tamanho},
+  // uma caixa por /MediaBox, a do nó /Pages também); agora abre as páginas e lê o texto (o CT-16 confere o conteúdo do PDF).
   const s = S.sistema();
   R.massaRelatorios(s);
   const r = exportar(s, 'inventario', {}, 'PDF');
   assert.equal(r.ok, true, JSON.stringify(r.error));
   const ler = (id) => S.js(s.gas.exec(() => s.G.FileService.porta().lerPdf(id)));
-  assert.deepEqual(ler(r.data.arquivo.id), { versao: '1.4', caixas: [{ largura: 842, altura: 595 }], tamanho: r.data.arquivo.tamanho_bytes }, 'o PDF da exportação: A4 deitado');
+  const lido = ler(r.data.arquivo.id);
+  assert.deepEqual([lido.versao, lido.caixas, lido.tamanho, lido.paginas.length, lido.legivel, lido.sem_fonte, lido.sem_mapa, lido.problemas], ['1.4', [{ largura: 842, altura: 595 }], r.data.arquivo.tamanho_bytes, 1, true, 0, 0, []], 'o PDF da exportação: A4 deitado, com texto');
+  const obtido = R.obter(s, 'inventario', {}, 1, 1000);
+  assert.deepEqual(S.js(s.G.TestRunner.divergenciasPdf(lido, obtido, r.data.relatorio)), [], 'o texto do PDF é o de relatorio.obter, na ordem');
+  const mexido = Object.assign({}, lido, { texto: lido.texto.replace(obtido.linhas[0].valores[obtido.colunas[0].id], '???') });
+  assert.equal(s.G.TestRunner.divergenciasPdf(mexido, obtido, r.data.relatorio).length, 1, 'uma célula trocada no PDF aparece');
   const guardar = (nome, texto) => s.gas.exec(() => s.G.FileService.porta().guardarArquivo({ nome, mimeType: 'application/pdf', base64: Buffer.from(texto, 'latin1').toString('base64'), pasta: 'testes' })).id;
   const duas = '%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj << /Type /Pages /MediaBox [ 0 0 841.89 595.28 ] >> endobj\n2 0 obj << /Type /Page /Parent 1 0 R /MediaBox [-10 -10 585 832] >> endobj\n%%EOF\n';
-  assert.deepEqual(ler(guardar('manual.pdf', duas)), { versao: '1.7', caixas: [{ largura: 842, altura: 595 }, { largura: 595, altura: 842 }], tamanho: Buffer.byteLength(duas, 'latin1') }, 'a caixa do nó das páginas e a da página, cada uma com a sua orientação');
+  const l2 = ler(guardar('manual.pdf', duas));
+  assert.deepEqual([l2.versao, l2.caixas, l2.tamanho, l2.legivel], ['1.7', [{ largura: 595, altura: 842 }], Buffer.byteLength(duas, 'latin1'), false], 'a caixa da própria página (a do nó das páginas é herdada só por quem não tem)');
+  const herdada = '%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 841.89 595.28] >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n';
+  assert.deepEqual(ler(guardar('herdada.pdf', herdada)).caixas, [{ largura: 842, altura: 595 }], 'a caixa herdada do nó /Pages');
   const comprimido = '%PDF-1.5\n1 0 obj << /Type /ObjStm /Filter /FlateDecode /N 3 >> stream\nx\x9c\x03\x00\nendstream endobj\n%%EOF\n';
-  assert.deepEqual(ler(guardar('comprimido.pdf', comprimido)).caixas, [], 'as páginas comprimidas: nenhuma caixa legível (o CT-16 fica PENDENTE e o SP-07 em ALERTA)');
-  assert.deepEqual(ler(guardar('texto.pdf', 'olá')), { versao: null, caixas: [], tamanho: 3 });
+  const l3 = ler(guardar('comprimido.pdf', comprimido));
+  assert.deepEqual([l3.caixas, l3.paginas, l3.legivel], [[], [], false], 'nada legível: nenhuma caixa nem página (o CT-16 fica PENDENTE e o SP-07 em ALERTA)');
+  assert.match(l3.problemas.join(' | '), /objeto 1: fluxo de objetos com o índice ilegível/);
+  const t = ler(guardar('texto.pdf', 'olá'));
+  assert.deepEqual([t.versao, t.caixas, t.paginas, t.legivel, t.tamanho], [null, [], [], false, 3]);
 });
 
 // ------------------------------------------------------------------ o saneamento: a mesma regra do CSV ----

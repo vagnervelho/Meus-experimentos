@@ -201,6 +201,26 @@ test('base de demonstração (TEST_PLAN = DEMO): a composição de 09, seção 7
   const boot = js(s.gas.exec(() => s.G.api({ rota: 'sistema.bootstrap', ambiente: 'DEMO', dados: {} })));
   assert.deepEqual([boot.data.ambiente.faixa, boot.data.animais.n, boot.data.pastos.length], ['BASE DE TESTE', 304, 6]);
   assert.equal(boot.data.pastos.filter((p) => p.posse === 'ARRENDADO').length, 1, 'um pasto arrendado');
+  // Aceitação da Fase 5: o painel (os últimos 12 meses) com os 16 itens e as 9 séries com dados; as pendências com um alerta de
+  // cada grupo do domínio (o parto previsto pela idade da gestação na palpação; o pasto do vizinho acima das 25 cabeças do
+  // contrato renovado no fim) e nada "não avaliado" (o saldo do caixa no marco zero); os 17 relatórios com linhas e nenhum
+  // total vazio.
+  assert.equal(d.painel.itens, 16);
+  assert.deepEqual(Object.keys(d.painel.series).sort(), ['categoria', 'compras_vendas', 'nascimentos_mortes', 'pasto', 'peso', 'rebanho', 'receitas_custos', 'sexo', 'valor_estimado']);
+  assert.deepEqual(Object.keys(d.painel.series).filter((k) => !d.painel.series[k]), [], 'toda série com pontos com valor');
+  assert.equal(d.painel.series.rebanho, 12, 'o rebanho de cada fim de mês dos 12');
+  assert.deepEqual(['REBANHO', 'SANIDADE', 'REPRODUCAO', 'PESAGENS', 'PASTOS', 'FINANCEIRO'].filter((g) => !d.painel.alertas[g]), [], 'um alerta de cada grupo');
+  assert.ok(d.painel.alertas.REPRODUCAO.includes('PARTO_PREVISTO') && d.painel.alertas.PASTOS.includes('PASTO_ACIMA_DA_CAPACIDADE'), JSON.stringify(d.painel.alertas));
+  assert.deepEqual(d.painel.nao_avaliados, [], 'com o saldo inicial do caixa, o saldo projetado é avaliado');
+  assert.equal(Object.keys(d.relatorios).length, 17);
+  assert.deepEqual(Object.keys(d.relatorios).filter((k) => !(d.relatorios[k] > 0)), [], 'nenhum relatório vazio: ' + JSON.stringify(d.relatorios));
+  const pedirDemo = (rota, dados) => { const r = js(s.gas.exec(() => s.G.api({ rota, ambiente: 'DEMO', dados }))); assert.equal(r.ok, true, rota + ': ' + JSON.stringify(r.error)); return r.data; };
+  const fluxo = pedirDemo('relatorio.obter', { id: 'fluxo_financeiro', filtros: {}, tamanho: 100 });
+  const saldo = fluxo.totais.find((x) => x.id === 'saldo');
+  assert.ok(typeof saldo.valor === 'number' && fluxo.linhas.every((l) => typeof l.valores.saldo === 'number'), 'o saldo de cada mês no Fluxo financeiro: ' + JSON.stringify(saldo));
+  assert.equal(saldo.valor, fluxo.linhas[fluxo.linhas.length - 1].valores.saldo, 'o saldo do período é o do último mês');
+  const pasto = pedirDemo('pasto.listar', {}).find((p) => p.posse === 'ARRENDADO');
+  assert.ok(pasto && pasto.capacidade_estimada_cabecas === 25 && pasto.cabecas > 25, 'o pasto do vizinho acima das 25 cabeças do contrato: ' + JSON.stringify(pasto && [pasto.capacidade_estimada_cabecas, pasto.cabecas]));
   // Tudo pelos comandos do app, nenhum falhou; um comando por passo do plano.
   const eventos = s.tabela('EVENTOS', demo);
   assert.ok(eventos.every((e) => e.source === 'APP' && e.status !== 'FALHOU'), 'tudo pelos comandos do app');
