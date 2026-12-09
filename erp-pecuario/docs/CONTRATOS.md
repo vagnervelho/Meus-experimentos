@@ -8808,8 +8808,16 @@ A auditoria roda no navegador, com o estilo computado:
 Nenhuma consulta nova nesta etapa; o oráculo 7 (`oraculoExportacao`, chamado pelo `oraculoRelatorios` do teste aleatório) passou a
 conferir também o texto do PDF lido de volta pelo `LeitorPdf`.
 
-«LEVA»
+A leva desta etapa, no código final: **110 sementes novas × 100 passos** (18100000 a 18100109, três processos de 37, 37 e 36),
+7.100 comandos aceitos, 3.196 recusados, **0 falhas** (cerca de 33 min por processo, com o `npm test` rodando ao mesmo tempo). A
+exportação × `relatorio.obter` conferida 3.412 vezes no XLSX e 3.321 no PDF (com o texto lido de volta); o painel 4.490 vezes hoje e
+2.243 numa data passada; os relatórios 2 a 9 e 10 a 17 na viagem no tempo 10.962 e 12.336 vezes; a paginação 55.581.
 
 ### 78.12 Números
 
-«NUMEROS»
+Executado nesta etapa, com o código final: `npm test` **1.292 testes, 1.292 aprovados, 0 falhas** (1.476,8 s, com a leva do teste
+aleatório rodando ao mesmo tempo; eram 1.279 — os 13 novos de `tests/leitorpdf.test.js`, `tests/exportacao.tela.fase5.test.js`,
+`tests/jornada.fase5.test.js` e `tests/regras.fase5.test.js`). `npm run ui:check`: estática verde (a página inicial montada com 394 KB
+de 450 KB; Relatórios sob demanda com 19 KB e o maior, o Financeiro, com 89 KB de 150 KB) e **308 testes de navegador, 308 aprovados,
+0 falhas** (648,1 s; eram 301 — os 3 de `tests/ui/fase5.exportacao.tela.test.js` e os 4 de `tests/ui/fase5.acessibilidade.test.js`).
+Teste aleatório: 110 sementes novas × 100 passos, 0 falhas (78.11).

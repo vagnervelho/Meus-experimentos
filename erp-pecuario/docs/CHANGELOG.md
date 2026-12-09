@@ -3877,4 +3877,8 @@ nova; nenhum número mudou.
   passo 5 do CT-16).
 - **Fake** (`tests/harness.js`): o PDF convertido tem as páginas comprimidas numa fonte Type0 com ToUnicode, como o conversor de verdade;
   `getDataAsString('ISO-8859-1')` é o Latin-1 de verdade.
-«NUMEROS»
+- **Teste aleatório**: 110 sementes novas (18100000 a 18100109) × 100 passos, 7.100 comandos aceitos, 3.196 recusados, 0 falhas; a
+  exportação × `relatorio.obter` conferida 3.412 vezes no XLSX e 3.321 no PDF, agora com o texto lido de volta (CONTRATOS, 78.11).
+- Executado nesta etapa, com o código final: `npm test` **1.292 testes, 1.292 aprovados, 0 falhas** (1.476,8 s). `npm run ui:check`:
+  estática verde (página inicial montada com 394 KB de 450 KB; Relatórios 19 KB e Financeiro, o maior sob demanda, 89 KB de 150 KB) e
+  **308 testes de navegador, 308 aprovados, 0 falhas** (648,1 s).
