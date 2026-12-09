@@ -137,6 +137,8 @@ body.tela-cheia .barra-inferior { display: none; }
 .barra-item { position: relative; }
 .barra-item .menu-contador { position: absolute; top: 2px; left: calc(50% + 4px); }
 .pendencias-vistas { margin-top: 8px; }
+.linha-acao[data-gravidade="ALTA"] > .campo-linha > .icone { color: var(--erro); }
+.linha-acao[data-gravidade="MEDIA"] > .campo-linha > .icone { color: var(--aviso); }
 .barra-registrar[aria-current="page"] { background: var(--acao-escura); color: var(--acao-texto); }
 
 @media (min-width: 900px) {

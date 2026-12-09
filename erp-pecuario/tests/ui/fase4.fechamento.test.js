@@ -40,8 +40,11 @@ for (const largura of [1280, 360]) {
     await page.waitForSelector('[data-alerta="PARCELA_VENCIDA"]');
     assert.match(await textoTela(page, '[data-alerta="PARCELA_VENCIDA"]'), /1 título vencido e em aberto: R\$ 300,00 a pagar\. Venceu em 05\/11\/2026/);
     assert.match(await textoTela(page, '[data-alerta="PARCELA_A_VENCER"]'), /1 título vence até 20\/11\/2026 \(nos próximos 7 dias\): R\$ 300,00 a pagar/);
-    // O "não avaliado" do saldo (sem o saldo inicial) fica no Financeiro, não no Início.
-    assert.equal(await page.locator('[data-nao-avaliado="SALDO_PROJETADO_NEGATIVO"]').count(), 0);
+    // Fase 5, E5.4 (CONTRATOS, seção 77; expectativa mudada de propósito): o "não avaliado" do saldo (sem o saldo inicial) também
+    // vem ao Início, com o caminho para informar o saldo e o "Já vi" (antes ficava só no Financeiro, para não ficar para sempre
+    // no Início de quem não usa o caixa; agora quem não usa o tira da lista).
+    assert.match(await textoTela(page, '[data-pendencias] [data-nao-avaliado="SALDO_PROJETADO_NEGATIVO"]'), /Não avaliado: Sem o saldo inicial do caixa/);
+    assert.equal(await page.locator('[data-nao-avaliado="SALDO_PROJETADO_NEGATIVO"] [data-ciencia="N:SALDO_PROJETADO_NEGATIVO"]').count(), 1);
     await semProblemasDeLeiaute(page, largura, 'Início com os alertas');
     await page.click('[data-alerta="PARCELA_VENCIDA"] a');
     await A.esperarTela(page, 'Financeiro');
