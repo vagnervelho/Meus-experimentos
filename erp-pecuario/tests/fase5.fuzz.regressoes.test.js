@@ -14,12 +14,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const F = require('./apoio-fuzz');
 
-// A semente e os passos: a base final tem compras e vendas com rateio, mortes dos dois sexos, carência em curso, categorias que
-// mudam com a idade e o marco zero antes do período padrão (escolhida entre as da leva da seção 80 pela cobertura dos quatro).
-const SEMENTE = __SEMENTE__;
-const PASSOS = __PASSOS__;
+// A semente e os passos: escolhida entre as sementes 14830000 a 14830007 (fora das levas da seção 80), 70 passos cada, por ser a
+// única em que os quatro remendos são pegos (a base final tem a morte de uma fêmea, carência em curso e lançamentos rateados).
+const SEMENTE = 14830003;
+const PASSOS = 70;
 // Os sorteios conferidos (o sorteio de datas e filtros de cada oráculo depende da semente e do número do sorteio: `sorteadorF5`).
-const SORTEIOS = Array.from({ length: __SORTEIOS__ }, (_, k) => k);
+const SORTEIOS = Array.from({ length: 48 }, (_, k) => k);
 
 let base = null;
 function sistema() {
