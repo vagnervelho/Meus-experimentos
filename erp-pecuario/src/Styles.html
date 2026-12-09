@@ -128,6 +128,15 @@ body.tela-cheia .barra-inferior { display: none; }
 }
 .barra-item[aria-current="page"] { color: var(--acao); background: var(--acao-fundo); }
 .barra-registrar { background: var(--acao); color: var(--acao-texto); }
+/* O contador de pendências no item Início (Fase 5, E5.4): o número que o servidor contou, nunca recalculado no aparelho. */
+.menu-contador {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px;
+  border-radius: 999px; background: var(--erro); color: #ffffff; font-size: 0.75rem; font-weight: 700; line-height: 1;
+}
+.menu-item .menu-contador { margin-left: auto; }
+.barra-item { position: relative; }
+.barra-item .menu-contador { position: absolute; top: 2px; left: calc(50% + 4px); }
+.pendencias-vistas { margin-top: 8px; }
 .barra-registrar[aria-current="page"] { background: var(--acao-escura); color: var(--acao-texto); }
 
 @media (min-width: 900px) {

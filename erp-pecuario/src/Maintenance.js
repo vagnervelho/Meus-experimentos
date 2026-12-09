@@ -24,6 +24,7 @@ var Maintenance = (function () {
   var NOMES_BANCO_TESTE = Object.freeze({ TESTE: 'ERP Pecuário — BASE DE TESTE', DEMO: 'ERP Pecuário — BASE DE TESTE (demonstração)' });
   var FUSO_PADRAO = 'America/Porto_Velho';
   var ESPERA_LOCK_MS = 25000;
+  var CHAVE_CIENCIA = 'ALERTAS_CIENCIA:';
   var GATILHOS = Object.freeze([
     { funcao: 'trgManutencaoDiaria', descricao: 'diário, de madrugada (03h)', hora: 3 },
     { funcao: 'trgIntegridadeSemanal', descricao: 'semanal, domingo (05h)', hora: 5, semanal: true },
@@ -611,16 +612,60 @@ var Maintenance = (function () {
       integridade = { erro: 'Resumo ilegível: ' + texto_(e) };
     }
     var backups = listarBackups(ctx);
+    // Fase 5, E5.4 (CONTRATOS, seção 77): o que o dono já viu nos alertas ("já vi"), fora da planilha. Ilegível: null (a lista sai
+    // inteira, sem nada como visto, com o aviso) e o registro no log.
+    var ciencia;
+    try {
+      ciencia = AlertService.lerMapa(p[CHAVE_CIENCIA + ctx.banco]);
+    } catch (e) {
+      console.error('alertas: a ciência guardada está ilegível e foi ignorada: ' + texto_(e));
+      ciencia = null;
+    }
     return {
       banco: ctx.banco, primitiva: p['IO_PRIMITIVE:' + ctx.banco] || p[PROP_PRIMITIVA] || null, data_version: UnitOfWork.versao(ctx), backups: backups,
       ultimo_backup: backups[0] || null, integridade: integridade,
       gatilhos: ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); }),
-      // O estado que InventoryService.consultaAlertas espera (BACKUP_ATRASADO, INTEGRIDADE_COM_ERRO).
+      // O estado que InventoryService.consultaAlertas espera (BACKUP_ATRASADO, INTEGRIDADE_COM_ERRO) e a volumetria da última
+      // verificação (E5.5, VOLUMETRIA: as abas perto do limiar de arquivamento e as células da planilha; null sem verificação ou
+      // com o resumo de antes da Fase 5, que não a tinha).
       alertas_estado: {
         backup: { ultimo_em: backups[0] ? backups[0].instante : null },
         integridade: integridade && !integridade.erro ? { verificado_em: integridade.gerado_em, erros: integridade.erros } : null,
+        volumetria: integridade && !integridade.erro && integridade.volumetria ? { verificado_em: integridade.gerado_em, perto: integridade.volumetria.perto, celulas_pct: integridade.volumetria.celulas_pct } : null,
+        ciencia: ciencia,
       },
     };
+  }
+
+  /**
+   * `alerta.ciencia` (Fase 5, E5.4; CONTRATOS, seção 77): marca um alerta como visto ("já vi") ou desmarca ("mostrar de novo"),
+   * contra a lista de agora (AlertService.novaCiencia: recusa o código fora da lista e a gravidade ALTA; tira a ciência que não
+   * vale mais). Guardada nas propriedades do script (`ALERTAS_CIENCIA:<banco>`), fora da planilha: não muda a versão dos dados;
+   * a restauração de um backup (outra base) começa sem nada visto. Devolve {dados: a lista de alerta.listar, dataVersion}.
+   * Erros: VALIDATION, LOCKED.
+   */
+  function cienciaDeAlerta(ctx, dados) {
+    var pedido = AlertService.lerPedidoCiencia(dados);
+    var est = estado(ctx).alertas_estado;
+    var r = UnitOfWork.read(ctx, AlertService.consultaCiencia(est, pedido));
+    var base = r.dados;
+    if (!ctx.lock.tentar(ESPERA_LOCK_MS)) throw Validation.erro('LOCKED', 'O sistema está ocupado gravando outra operação. Aguarde alguns segundos e tente de novo.');
+    var mapa;
+    try {
+      var atual;
+      try {
+        atual = AlertService.lerMapa(ctx.props.ler()[CHAVE_CIENCIA + ctx.banco]);
+      } catch (e) {
+        console.error('alertas: a ciência guardada estava ilegível e foi refeita: ' + texto_(e));
+        atual = {};
+      }
+      mapa = AlertService.novaCiencia(atual, base, pedido, ctx.clock.agora());
+      if (Object.keys(mapa).length) ctx.props.gravar(CHAVE_CIENCIA + ctx.banco, JSON.stringify(mapa));
+      else ctx.props.remover(CHAVE_CIENCIA + ctx.banco);
+    } finally {
+      if (ctx.lock.tem()) ctx.lock.soltar();
+    }
+    return { dados: AlertService.publicar(base, mapa, null), dataVersion: r.dataVersion };
   }
 
   return {
@@ -644,5 +689,7 @@ var Maintenance = (function () {
     garantirGatilhos: garantirGatilhos,
     listarGatilhos: listarGatilhos,
     estado: estado,
+    cienciaDeAlerta: cienciaDeAlerta,
+    CHAVE_CIENCIA: CHAVE_CIENCIA,
   };
 })();

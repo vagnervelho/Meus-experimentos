@@ -51,7 +51,7 @@ test('createGas carrega src/*.js nas duas ordens, com relógio, IDs e sessão de
   for (const gas of [a, b]) {
     // Code.js é a exceção da regra: declara as funções públicas (01, seção 4.1) em vez de um namespace.
     fontes.forEach((f) => {
-      if (f === 'Code.js') ['doGet', 'api', 'setup', 'runAcceptanceTests', 'runDiagnostics', 'verifyIntegrity', 'trgManutencaoDiaria', 'trgIntegridadeSemanal'].forEach((fn) => assert.equal(typeof gas.G[fn], 'function', 'Code.js declara ' + fn));
+      if (f === 'Code.js') ['doGet', 'api', 'setup', 'runAcceptanceTests', 'runDiagnostics', 'runPerformanceCheck', 'verifyIntegrity', 'trgManutencaoDiaria', 'trgIntegridadeSemanal'].forEach((fn) => assert.equal(typeof gas.G[fn], 'function', 'Code.js declara ' + fn));
       else assert.equal(typeof gas.G[f.replace(/\.js$/, '')], 'object', f + ' declara o namespace');
     });
     assert.equal(gas.run('new Date().toISOString()'), '2026-11-13T14:00:00.000Z');

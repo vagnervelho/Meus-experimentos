@@ -16,7 +16,7 @@ var TelaRebanho = (function () {
   var SITUACOES = [['ATIVO', 'Ativos'], ['EXTERNO', 'De fora do rebanho'], ['SAIRAM', 'Todos que saíram'], ['VENDIDO', 'Vendidos'], ['MORTO', 'Mortos'], ['DESCARTADO', 'Descartados'], ['BAIXADO_AJUSTE', 'Baixados por ajuste'], ['HISTORICO', 'Do histórico'], ['', 'Todas as situações']];
   var ATALHOS = [['SEM_PASTO', 'Sem pasto'], ['SEM_BRINCO', 'Sem brinco'], ['SEM_CATEGORIA', 'Sem categoria']];
   var SEM = '__SEM__';
-  var filtros = { texto: '', pasto: '', sexo: '', categoria: '', situacao: 'ATIVO', faixa: '', atalho: '' };
+  var filtros = { texto: '', pasto: '', sexo: '', categoria: '', situacao: 'ATIVO', faixa: '', atalho: '', ids: null, ids_rotulo: '' };
 
   // ------------------------------------------------------------------ regras da listagem (puras) ----
   function semAcento(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
@@ -42,13 +42,17 @@ var TelaRebanho = (function () {
   }
   /**
    * Filtra as linhas leves do store. f: {texto, pasto (id | __SEM__), sexo, categoria (id | __SEM__), situacao (código,
-   * SAIRAM ou vazio = todas), faixa (id de `faixas`), atalho (SEM_PASTO | SEM_BRINCO | SEM_CATEGORIA)}. ctx: {cortes, ignoraZeros}.
+   * SAIRAM ou vazio = todas), faixa (id de `faixas`), atalho (SEM_PASTO | SEM_BRINCO | SEM_CATEGORIA), ids (os animais de um alerta
+   * do Início, como o servidor os listou; Fase 5, E5.4)}. ctx: {cortes, ignoraZeros}.
    */
   function filtrar(animais, f, ctx) {
     var fx = f.faixa ? faixas(ctx.cortes).filter(function (x) { return x.id === f.faixa; })[0] : null;
+    var soIds = null;
+    if (Array.isArray(f.ids)) { soIds = {}; f.ids.forEach(function (id) { soIds[id] = true; }); }
     return animais.filter(function (a) {
       var sit = a.situacao_cadastral;
       if (sit === 'ANULADO' || sit === 'PENDENTE') return false;
+      if (soIds && !soIds[a.animal_id]) return false;
       if (f.situacao === 'SAIRAM' ? BAIXADOS.indexOf(sit) < 0 : f.situacao && sit !== f.situacao) return false;
       if (!casaTexto(a, f.texto, ctx.ignoraZeros)) return false;
       if (f.pasto === SEM ? !(sit === 'ATIVO' && !a.pasto_atual_id) : f.pasto && a.pasto_atual_id !== f.pasto) return false;
@@ -88,6 +92,7 @@ var TelaRebanho = (function () {
     if (f.categoria) p.push('categoria: ' + (f.categoria === SEM ? 'sem categoria' : (Store.categoria(f.categoria) || {}).nome));
     if (f.faixa) p.push('idade: ' + (faixas(Store.param('faixas_etarias_meses')).filter(function (x) { return x.id === f.faixa; })[0] || {}).rotulo);
     if (f.atalho) p.push((ATALHOS.filter(function (x) { return x[0] === f.atalho; })[0] || [0, f.atalho])[1].toLowerCase());
+    if (Array.isArray(f.ids)) p.push((f.ids_rotulo || 'os animais do alerta').toLowerCase());
     return p.join(' · ');
   }
   function linhasCsv(linhas) {
@@ -216,6 +221,10 @@ var TelaRebanho = (function () {
       b.setAttribute('data-atalho', x[0]);
       atalhos.appendChild(b);
     });
+    // Os animais de um alerta do Início (a lista do servidor): o filtro diz qual e sai com um toque.
+    if (Array.isArray(filtros.ids)) {
+      atalhos.appendChild(UI.botao('Tirar o filtro "' + (filtros.ids_rotulo || 'do alerta') + '"', { atributos: { 'data-limpar-ids': '1' }, aoClicar: function () { filtros.ids = null; filtros.ids_rotulo = ''; Roteador.ir('rebanho', { forcar: true, substituir: true }); } }));
+    }
     el.appendChild(atalhos);
     var resumo = h('p', { class: 'dado', role: 'status', dataset: { contagem: '1' } });
     var barraSel = h('div', { class: 'acoes', dataset: { barraSelecao: '1' } });
@@ -649,9 +658,9 @@ var TelaRebanho = (function () {
     });
     return function () { vivo = false; };
   }
-  /** Abre a listagem com um filtro (atalho do início: "sem brinco", "sem pasto", "sem categoria"). */
+  /** Abre a listagem com um filtro (ação de um alerta do Início: o atalho "sem brinco", "sem pasto", "sem categoria" ou os ids). */
   function abrirCom(f) {
-    filtros = { texto: '', pasto: '', sexo: '', categoria: '', situacao: 'ATIVO', faixa: '', atalho: '' };
+    filtros = { texto: '', pasto: '', sexo: '', categoria: '', situacao: 'ATIVO', faixa: '', atalho: '', ids: null, ids_rotulo: '' };
     Object.keys(f || {}).forEach(function (k) { filtros[k] = f[k]; });
     Roteador.ir('rebanho', { forcar: true });
   }

@@ -1,11 +1,12 @@
 /**
  * Code — as únicas funções globais públicas do projeto (01-arquitetura.md, seção 4.1). Toda função global sem "_" no
- * fim é chamável do navegador por google.script.run; por isso a lista é fechada nestas oito e cada uma começa pela
+ * fim é chamável do navegador por google.script.run; por isso a lista é fechada nestas nove e cada uma começa pela
  * guarda de dono. A lógica fica nos namespaces (Api, Maintenance, TestRunner...).
  *
  *  - doGet: a página do app (ou a de acesso negado);
  *  - api: a única porta de negócio (todas as rotas; devolve sempre o envelope, nunca lança);
- *  - setup, runAcceptanceTests, runDiagnostics, verifyIntegrity: o dono roda no editor do Apps Script;
+ *  - setup, runAcceptanceTests, runDiagnostics, runPerformanceCheck, verifyIntegrity: o dono roda no editor do Apps Script
+ *    (ou pelo clasp run, RUNBOOK_SESSAO_LOCAL, seção 5);
  *  - trgManutencaoDiaria, trgIntegridadeSemanal: gatilhos de tempo (reconhecidos pelo triggerUid).
  *
  * Cada uma começa uma execução do Apps Script: logo depois da guarda, abre a cota da execução
@@ -62,6 +63,18 @@ function runDiagnostics() {
   Database.iniciarExecucao({ perfil: 'LONGA' });
   return Api.executarNoEditor('runDiagnostics', function () {
     return TestRunner.runDiagnostics({ usuario: guarda.usuario });
+  });
+}
+
+/**
+ * Medição de desempenho na base do dono (E5.5): tempos e requisições da abertura, do painel, de um relatório e de uma consulta
+ * pesada, só com consultas. `ambiente`: 'PRODUCAO' (padrão) ou 'TESTE'. Repita enquanto vier `completo: false`.
+ */
+function runPerformanceCheck(ambiente) {
+  var guarda = assertOwner_();
+  Database.iniciarExecucao({ perfil: 'LONGA' });
+  return Api.executarNoEditor('runPerformanceCheck', function () {
+    return TestRunner.runPerformanceCheck({ usuario: guarda.usuario, ambiente: ambiente === 'TESTE' ? 'TESTE' : 'PRODUCAO' });
   });
 }
 

@@ -6362,6 +6362,89 @@ function oraculoAlertas(sis, S) {
   const sc = al.get('LANCAMENTO_SEM_CONTA');
   if (JSON.stringify(sc ? sc.ids.slice().sort() : []) !== JSON.stringify(semConta)) out.push(falha('ALERTAS:LANCAMENTO_SEM_CONTA', 'lançamento sem conta: ' + JSON.stringify(sc ? sc.ids : []) + ' × ' + JSON.stringify(semConta)));
   contar('alertas: conferidos');
+  out.push(...oraculoAlertasConsolidados(sis, S, r.data));
+  return out;
+}
+
+/**
+ * Fase 5, E5.4 (CONTRATOS, seção 77): a lista consolidada de alerta.listar — a forma (tipo, título, gravidade, data de referência,
+ * contagem, texto, ação), a ordem (gravidade e, nela, a data mais antiga primeiro), sem duplicata (um código numa lista só), a
+ * contagem do servidor e nada visto (o fuzz não marca o "já vi"); e a fonte única: o pasto acima da capacidade = os cartões de
+ * pasto.listar, os sanitários = sanidade.agenda, o estoque abaixo do mínimo = o modelo das linhas cruas, o sem pesagem só com
+ * animais ativos sem pesagem dentro do limite; a cada 4 conferências, dashboard.obter com os alertas = alerta.listar.
+ */
+function oraculoAlertasConsolidados(sis, S, l) {
+  const out = [];
+  const GRAV = ['ALTA', 'MEDIA', 'BAIXA'];
+  const f = (cod, msg) => out.push(falha('ALERTAS5:' + cod, msg));
+  const dataOk = (d) => d === null || /^\d{4}-\d{2}-\d{2}$/.test(d);
+  l.alertas.forEach((a) => {
+    if (a.tipo !== a.codigo || !a.titulo || !GRAV.includes(a.gravidade) || a.contagem !== a.n || !a.mensagem || !a.acao || !a.acao.rota || !a.acao.rotulo || !dataOk(a.data_referencia)) f('FORMA', a.codigo + ': ' + JSON.stringify(a).slice(0, 400));
+    if (a.ciente !== false || a.pode_ciencia !== (a.gravidade !== 'ALTA')) f('CIENCIA', a.codigo + ': ciente ' + a.ciente + ', pode ' + a.pode_ciencia);
+    if (Array.isArray(a.ids) && a.ids.length && a.ids.length !== a.n) f('CONTAGEM', a.codigo + ': n ' + a.n + ' × ' + a.ids.length + ' itens');
+  });
+  l.nao_avaliados.forEach((a) => {
+    if (a.tipo !== a.codigo || !GRAV.includes(a.gravidade) || !a.motivo || !a.mensagem || !a.acao || !a.acao.rota || a.ciente !== false || a.pode_ciencia !== true) f('FORMA_NAO_AVALIADO', JSON.stringify(a).slice(0, 400));
+  });
+  const chave = (a) => GRAV.indexOf(a.gravidade) + ':' + (a.data_referencia === null ? '9999-12-31' : a.data_referencia);
+  for (let i = 1; i < l.alertas.length; i++) {
+    if (chave(l.alertas[i - 1]) > chave(l.alertas[i])) f('ORDEM', l.alertas.map((a) => a.codigo + '/' + a.gravidade + '/' + a.data_referencia).join(', '));
+  }
+  const cods = l.alertas.map((a) => a.codigo);
+  const naos = l.nao_avaliados.map((a) => a.codigo);
+  if (new Set(cods).size !== cods.length || new Set(naos).size !== naos.length || cods.some((c) => naos.includes(c))) f('DUPLICATA', cods.join(',') + ' | ' + naos.join(','));
+  const por = { ALTA: 0, MEDIA: 0, BAIXA: 0 };
+  l.alertas.forEach((a) => { por[a.gravidade] += 1; });
+  const cont = { alertas: cods.length, nao_avaliados: naos.length, vistos: 0, pendentes: cods.length + naos.length, por_gravidade: por };
+  if (JSON.stringify(l.contagem) !== JSON.stringify(cont)) f('CONTAGEM_GERAL', JSON.stringify(l.contagem) + ' × ' + JSON.stringify(cont));
+  const al = new Map(l.alertas.map((a) => [a.codigo, a]));
+  const idsDe = (cod) => (al.get(cod) ? al.get(cod).ids.slice().sort() : []);
+  const igual = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  // O pasto acima da capacidade: os cartões da lista de pastos de hoje (a mesma lotação).
+  const pl = sis.api('pasto.listar', {});
+  if (!pl.ok) f('PASTO:RECUSA', JSON.stringify(pl.error).slice(0, 300));
+  else {
+    const acima = pl.data.filter((c) => c.acima_da_capacidade && (c.acima_da_capacidade.cabecas === true || c.acima_da_capacidade.ua_ha === true)).map((c) => c.pasture_id).sort();
+    if (!igual(idsDe('PASTO_ACIMA_DA_CAPACIDADE'), acima)) f('PASTO', 'pasto acima da capacidade: alerta ' + JSON.stringify(idsDe('PASTO_ACIMA_DA_CAPACIDADE')) + ' × lista de pastos ' + JSON.stringify(acima));
+    if (acima.length) contar('alertas consolidados: pasto acima da capacidade conferido');
+  }
+  // Os sanitários: a agenda de hoje (vencidos, próximos, carência).
+  const ag = sis.api('sanidade.agenda', {});
+  if (!ag.ok) f('AGENDA:RECUSA', JSON.stringify(ag.error).slice(0, 300));
+  else if (!ag.data.motivo) {
+    const anim = (sit) => Array.from(new Set(ag.data.pendencias.filter((p) => p.situacao === sit).map((p) => p.animal_id))).sort();
+    const car = Array.from(new Set(ag.data.carencia.map((c) => c.animal_id))).sort();
+    const venc = anim('VENCIDA');
+    if (!igual(idsDe('SANITARIO_VENCIDO'), venc)) f('SANITARIO_VENCIDO', 'alerta ' + idsDe('SANITARIO_VENCIDO').length + ' × agenda ' + venc.length);
+    if (!igual(idsDe('SANITARIO_PROXIMO'), anim('PROXIMA'))) f('SANITARIO_PROXIMO', 'alerta ' + idsDe('SANITARIO_PROXIMO').length + ' × agenda ' + anim('PROXIMA').length);
+    if (!igual(idsDe('EM_CARENCIA'), car)) f('EM_CARENCIA', 'alerta ' + idsDe('EM_CARENCIA').length + ' × agenda ' + car.length);
+    const sv = al.get('SANITARIO_VENCIDO');
+    if (sv && sv.data_referencia !== ag.data.pendencias.filter((p) => p.situacao === 'VENCIDA').map((p) => p.vencimento).sort()[0]) f('SANITARIO_DATA', 'data de referência ' + sv.data_referencia);
+    if (venc.length || car.length) contar('alertas consolidados: sanitários × agenda conferidos');
+  }
+  // O estoque abaixo do mínimo pelas linhas cruas (o saldo projetado e o mínimo do produto).
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  const baixos = (S.t.PRODUTOS || []).filter((p) => p.controla_estoque === true && num(p.estoque_atual) && num(p.estoque_minimo) && p.estoque_atual < p.estoque_minimo).map((p) => p.product_id).sort();
+  if (!igual(idsDe('ESTOQUE_ABAIXO_DO_MINIMO'), baixos)) f('ESTOQUE', 'alerta ' + JSON.stringify(idsDe('ESTOQUE_ABAIXO_DO_MINIMO')) + ' × modelo ' + JSON.stringify(baixos));
+  if (baixos.length) contar('alertas consolidados: estoque abaixo do mínimo conferido');
+  // O sem pesagem: só animal ativo, sem pesagem ou com a última pesagem fora do limite.
+  const limite = Number(S.config.get('alerta_sem_pesagem_dias') || 180);
+  const dias = (de, ate) => Math.round((Date.parse(ate + 'T00:00:00Z') - Date.parse(de + 'T00:00:00Z')) / 86400000);
+  idsDe('SEM_PESAGEM').forEach((id) => {
+    const a = S.animais.get(id);
+    if (!a || a.situacao_cadastral !== 'ATIVO' || (a.data_ultima_pesagem && dias(a.data_ultima_pesagem, HOJE) <= limite)) f('SEM_PESAGEM', id + ': ' + (a ? a.situacao_cadastral + ', pesado em ' + a.data_ultima_pesagem : 'desconhecido'));
+  });
+  if (al.get('SEM_PESAGEM')) contar('alertas consolidados: sem pesagem conferido');
+  // O Início pede o painel com os alertas numa leitura só: a mesma lista.
+  sis.conferenciasConsolidadas = (sis.conferenciasConsolidadas || 0) + 1;
+  if (sis.conferenciasConsolidadas % 4 === 1) {
+    const d = sis.api('dashboard.obter', { com_alertas: true });
+    const semHora = (x) => Object.assign({}, x, { geradoEm: null });
+    if (!d.ok) f('PAINEL:RECUSA', JSON.stringify(d.error).slice(0, 300));
+    else if (!igual(semHora(d.data.alertas), semHora(l))) f('PAINEL', 'dashboard.obter com_alertas difere de alerta.listar');
+    else contar('alertas consolidados: painel com os alertas = alerta.listar');
+  }
+  contar('alertas consolidados: conferidos');
   return out;
 }
 

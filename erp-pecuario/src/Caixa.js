@@ -798,6 +798,8 @@ var Caixa = (function () {
       codigo: situacao === 'VENCIDOS' ? 'PARCELA_VENCIDA' : 'PARCELA_A_VENCER', nivel: 'AVISO', mensagem: mensagem, n: n,
       ids: itens.map(function (x) { return x.parcela_id; }), entidade: 'PARCELAS', grupo: 'FINANCEIRO', rota: 'financeiro/alertas',
       a_pagar: pagar, a_receber: receber, ate: ate || null, itens: itens.slice(0, MAX_ITENS_ALERTA).map(itemTitulo_),
+      // Fase 5, E5.4: a data de referência da lista consolidada (o vencimento mais antigo dos vencidos, o mais próximo dos a vencer).
+      data_referencia: primeiro,
       itens_mensagem: notaDosItens_(n, 'os outros estão em "A pagar e a receber"'),
     };
   }

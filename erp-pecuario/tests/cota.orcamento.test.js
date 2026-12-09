@@ -68,11 +68,39 @@ const ORCAMENTO = {
   // Fase 5, E5.1 (CONTRATOS, seção 73): o painel inteiro (16 itens e 9 séries) com os filtros e com 60 meses lê o mesmo lote único.
   'consulta dashboard.obter (filtros)': [2, 0, 0, 0],
   'consulta dashboard.obter (60 meses)': [2, 0, 0, 0],
+  // Fase 5, E5.4 (CONTRATOS, seção 77): o Início pede o painel com os alertas numa leitura só (a união das abas; o Drive é a
+  // lista dos backups do estado, como em alerta.listar); o "já vi" lê como a lista e grava só nas propriedades, nunca na planilha.
+  'consulta dashboard.obter (com alertas)': [2, 0, 7, 0],
+  'manutencao alerta.ciencia': [2, 0, 7, 0],
   // Fase 5, E5.3 (CONTRATOS, seção 74): a exportação lê o relatório como relatorio.obter (a estrutura e o lote: cada aba uma vez).
   // O XLSX grava 1 vez na planilha TEMPORÁRIA (um batchUpdate por lote de até 20 mil células), nunca na planilha-banco; no
   // Drive, a temporária (criar, lixeira), a exportação REST e o arquivo. O PDF não grava na Sheets API: no Drive, só o arquivo.
   'exportacao relatorio.exportar (XLSX)': [2, 1, 6, 3],
   'exportacao relatorio.exportar (PDF)': [2, 0, 5, 1],
+  // Fase 5, E5.5 (CONTRATOS, seção 76): as consultas das telas medidas na base sintética de 500 cabeças (scripts/medir-desempenho.js)
+  // que ainda não tinham orçamento: cada uma lê a estrutura (1) e as abas dela num lote só (1), cada aba uma vez, inclusive a
+  // série mensal do patrimônio (reprodução em memória, nunca uma leitura por mês). A verificação de integridade lê a grade (a
+  // estrutura com as linhas e colunas de cada aba, para a volumetria) no lugar da estrutura, os cabeçalhos e o lote: 3.
+  'consulta animal.ficha': [2, 0, 0, 0],
+  'consulta animal.resolver': [2, 0, 0, 0],
+  'consulta evento.obter': [2, 0, 0, 0],
+  'consulta inventario.posicao': [2, 0, 0, 0],
+  'consulta inventario.elegiveis': [2, 0, 0, 0],
+  'consulta peso.desempenho': [2, 0, 0, 0],
+  'consulta reproducao.matrizes': [2, 0, 0, 0],
+  'consulta reproducao.indicadores': [2, 0, 0, 0],
+  'consulta financeiro.lancamento': [2, 0, 0, 0],
+  'consulta financeiro.periodos': [2, 0, 0, 0],
+  'consulta financeiro.resultado': [2, 0, 0, 0],
+  'consulta financeiro.resultado (ano)': [2, 0, 0, 0],
+  'consulta financeiro.conciliacao': [2, 0, 0, 0],
+  'consulta financeiro.custosAnimal': [2, 0, 0, 0],
+  'consulta financeiro.custosAnimal (pastos)': [2, 0, 0, 0],
+  'consulta financeiro.patrimonio': [2, 0, 0, 0],
+  'consulta financeiro.patrimonio (serie 36 meses)': [2, 0, 0, 0],
+  'consulta financeiro.fluxoCaixa (60 meses)': [2, 0, 0, 0],
+  'consulta auditoria.listar': [2, 0, 0, 0],
+  'manutencao sistema.integridade': [3, 0, 0, 0],
 };
 const NOMES = ['leituras da Sheets API', 'gravações da Sheets API', 'leituras do Drive', 'gravações do Drive'];
 
@@ -157,11 +185,50 @@ function medirCenario() {
     assert.equal(r.ok, true, nome + ': ' + JSON.stringify(r.error));
   });
   assert.equal(envelopes['consulta dashboard.obter (60 meses)'].data.series.rebanho.pontos.length, 60, '60 meses no painel');
+  const comAlertas = api('consulta dashboard.obter (com alertas)', 'dashboard.obter', { com_alertas: true });
+  assert.equal(comAlertas.ok, true, JSON.stringify(comAlertas.error));
+  assert.deepEqual(comAlertas.data.alertas, envelopes['consulta alerta.listar'].data, 'a mesma lista de alerta.listar, na leitura do painel');
+  const visto = comAlertas.data.alertas.alertas.find((a) => a.pode_ciencia) || null;
+  const naoAval = comAlertas.data.alertas.nao_avaliados[0] || null;
+  assert.ok(visto || naoAval, 'há o que marcar como visto');
+  const ci = api('manutencao alerta.ciencia', 'alerta.ciencia', visto ? { codigo: visto.codigo } : { codigo: naoAval.codigo, nao_avaliado: true });
+  assert.equal(ci.ok, true, JSON.stringify(ci.error));
   ['XLSX', 'PDF'].forEach((formato) => {
     const nome = 'exportacao relatorio.exportar (' + formato + ')';
     const r = api(nome, 'relatorio.exportar', { id: 'inventario', filtros: { pasture_id: pb }, formato });
     assert.equal(r.ok, true, nome + ': ' + JSON.stringify(r.error));
   });
+  // Fase 5, E5.5: as consultas das telas que faltavam (a ficha, a resolução de brincos, a posição, o desempenho, a reprodução, o
+  // resultado, a conciliação, os custos, o patrimônio com a série, o fluxo de 60 meses, a auditoria) e a verificação de integridade.
+  const animal = ent.animais[0].animal_id;
+  [
+    ['consulta animal.ficha', 'animal.ficha', { animal_id: animal }],
+    ['consulta animal.resolver', 'animal.resolver', { data: '2026-11-12', textos: ['O1', 'O2', 'X9'] }],
+    ['consulta evento.obter', 'evento.obter', { event_id: energia.event_id }],
+    ['consulta inventario.posicao', 'inventario.posicao', { data: '2026-11-11', pasture_id: pb }],
+    ['consulta inventario.elegiveis', 'inventario.elegiveis', { tipo: 'PESAGEM', data: '2026-11-12' }],
+    ['consulta peso.desempenho', 'peso.desempenho', {}],
+    ['consulta reproducao.matrizes', 'reproducao.matrizes', {}],
+    ['consulta reproducao.indicadores', 'reproducao.indicadores', {}],
+    ['consulta financeiro.lancamento', 'financeiro.lancamento', { financial_id: fids[0] }],
+    ['consulta financeiro.periodos', 'financeiro.periodos', {}],
+    ['consulta financeiro.resultado', 'financeiro.resultado', {}],
+    ['consulta financeiro.resultado (ano)', 'financeiro.resultado', { ano: 2026 }],
+    ['consulta financeiro.conciliacao', 'financeiro.conciliacao', { ate: '2026-11-12' }],
+    ['consulta financeiro.custosAnimal', 'financeiro.custosAnimal', { situacao: 'NO_REBANHO' }],
+    ['consulta financeiro.custosAnimal (pastos)', 'financeiro.custosAnimal', { visao: 'PASTOS', de: '2026-01-01', data: '2026-11-12' }],
+    ['consulta financeiro.patrimonio', 'financeiro.patrimonio', {}],
+    ['consulta financeiro.patrimonio (serie 36 meses)', 'financeiro.patrimonio', { serie_meses: 36 }],
+    ['consulta financeiro.fluxoCaixa (60 meses)', 'financeiro.fluxoCaixa', { de: '2021-12-01', ate: '2026-11-30' }],
+    ['consulta auditoria.listar', 'auditoria.listar', { entidade: 'EVENTOS', por_pagina: 10 }],
+    ['manutencao sistema.integridade', 'sistema.integridade', {}],
+  ].forEach(([nome, rota, dados]) => {
+    const r = api(nome, rota, dados);
+    assert.equal(r.ok, true, nome + ': ' + JSON.stringify(r.error));
+  });
+  assert.equal(envelopes['consulta financeiro.patrimonio (serie 36 meses)'].data.serie.length, 36, 'a série de 36 meses, na mesma leitura');
+  assert.equal(envelopes['manutencao sistema.integridade'].data.ok, true);
+  assert.deepEqual(envelopes['manutencao sistema.integridade'].data.volumetria.perto, [], 'a volumetria sai da mesma leitura da grade');
   return { gas, medido, envelopes };
 }
 

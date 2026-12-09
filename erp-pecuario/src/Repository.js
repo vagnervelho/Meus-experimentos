@@ -121,11 +121,24 @@ var Repository = (function () {
     var alertas = base ? base.alertas : [];
     var retrato = !!base;
     var proprias = {}; // retrato: tabela → {índice: true} das linhas já copiadas (as demais são do repositório de origem)
-    var memo = {}; // derivados das linhas: vigentes, índices, avaliações — refeitos quando algo muda
+    var memo = {}; // derivados das linhas: vigentes, avaliações, posições — refeitos quando algo muda
+    // Os índices, à parte (E5.5): tabela → {c: {campos: índice das linhas cruas}, v: {campos: índice das vigentes}}. A consulta
+    // ao índice é o caminho mais quente de um comando (centenas de milhares de vezes): sem montar uma chave de texto a cada vez.
+    var indices = {};
     var contadores = {};
+    var estat = { indices: 0 }; // índices montados nesta memória (o caminho dos índices em memória é testado por ele)
 
     function invalidar_() {
       memo = {};
+      indices = {};
+    }
+    /** Esquece o que foi derivado das linhas de UMA aba: índices, vigentes (e as listas derivadas delas), chaves vigentes. */
+    function esquecerAba_(tabela, posicoes) {
+      delete indices[tabela];
+      Object.keys(memo).forEach(function (k) {
+        var p = k.split(SEP);
+        if (((p[0] === 'v' || p[0] === 's') && p[1] === tabela) || (posicoes && p[0] === 'p' && p[1] === tabela)) delete memo[k];
+      });
     }
     /**
      * Depois de mudar células de uma aba: só a memória dela (índices, vigentes, chaves vigentes) é refeita, salvo quando o
@@ -134,10 +147,7 @@ var Repository = (function () {
     function invalidarAba_(tabela, campos) {
       var gatilho = CAMPOS_DA_VIGENCIA[tabela];
       if (gatilho && campos.some(function (c) { return gatilho.indexOf(c) >= 0; })) { invalidar_(); return; }
-      Object.keys(memo).forEach(function (k) {
-        var p = k.split(SEP);
-        if ((p[0] === 'i' && p[2] === tabela) || ((p[0] === 'v' || p[0] === 's') && p[1] === tabela)) delete memo[k];
-      });
+      esquecerAba_(tabela, false);
     }
     function carregada(tabela) {
       return Object.prototype.hasOwnProperty.call(dados, tabela);
@@ -156,7 +166,9 @@ var Repository = (function () {
         });
         dados[t] = { registros: lido[t].registros, linhas: lido[t].linhas, cabecalho: lido[t].cabecalho, coercidas: coercidas };
       });
-      invalidar_();
+      // Nada do que já foi derivado muda (E5.5): só se deriva de abas lidas (a que falta é erro, nunca resposta vazia), as abas
+      // lidas não mudam com a leitura de outras e cada aba vem com as de que a vigência dela depende.
+      faltam.forEach(function (t) { esquecerAba_(t, true); });
     }
     function tabela_(tabela) {
       if (!carregada(tabela)) throw interno_('A tabela ' + tabela + ' não foi declarada nas leituras (reads) deste comando ou consulta.');
@@ -171,15 +183,21 @@ var Repository = (function () {
       return tabela_(tabela).registros;
     }
     function indice_(tabela, campos, soVigentes) {
-      return lembrar_('i' + SEP + (soVigentes ? 'v' : 'c') + SEP + tabela + SEP + nomeIndice_(campos), function () {
-        var idx = mapa_();
-        (soVigentes ? vigentes(tabela) : cru(tabela)).forEach(function (r) {
-          var k = chave_(r, campos);
-          if (k === null) return;
-          (idx[k] = idx[k] || []).push(r);
-        });
-        return idx;
+      var daAba = indices[tabela] || (indices[tabela] = { c: mapa_(), v: mapa_() });
+      var grupo = soVigentes ? daAba.v : daAba.c;
+      var nome = nomeIndice_(campos);
+      var idx = grupo[nome];
+      if (idx !== undefined) return idx;
+      estat.indices += 1;
+      idx = mapa_();
+      (soVigentes ? vigentes(tabela) : cru(tabela)).forEach(function (r) {
+        var k = chave_(r, campos);
+        if (k === null) return;
+        (idx[k] = idx[k] || []).push(r);
       });
+      // A montagem não muda a memória (vigentes e avaliações só leem): o grupo continua o desta tabela.
+      grupo[nome] = idx;
+      return idx;
     }
     function posicoes_(tabela) {
       return lembrar_('p' + SEP + tabela, function () {
@@ -435,7 +453,11 @@ var Repository = (function () {
         t.registros.push(io.normalizar(tabela, r));
         t.linhas.push(inicio + i);
       });
-      invalidar_();
+      // Linha nova numa aba de que a vigência de outras depende (CAMPOS_DA_VIGENCIA: OPERACOES, IMPORTACOES, EVENTOS, FINANCEIRO,
+      // RATEIOS): tudo é refeito. Noutra aba, só o que foi derivado dela, com as posições (E5.5: as abas grandes — EVENTO_ANIMAIS,
+      // ALOCACOES_FINANCEIRAS, PESAGENS — não são remontadas a cada linha anexada de outra aba).
+      if (CAMPOS_DA_VIGENCIA[tabela]) invalidar_();
+      else esquecerAba_(tabela, true);
     }
     /** Espelha na memória células que acabaram de ser gravadas (só UnitOfWork). No retrato, a linha é copiada antes da 1ª mudança. */
     function alterar(tabela, id, campos) {
@@ -504,6 +526,8 @@ var Repository = (function () {
       alertas: function () { return alertas.slice(); },
       resolver: resolver, incluir: incluir, alterar: alterar, bifurcar: bifurcar,
       publico: publico, leituraCrua: leituraCrua,
+      /** {indices}: quantos índices esta memória montou (medição de desempenho; não muda resposta nenhuma). */
+      estatisticas: function () { return { indices: estat.indices }; },
     };
   }
 

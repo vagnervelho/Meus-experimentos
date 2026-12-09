@@ -167,8 +167,11 @@ var Api = (function () {
     'reproducao.indicadores': consulta_(function (ctx, p) { return ReproductionService.indicadores(ctx, p.dados); }),
     'reproducao.matrizes': consulta_(function (ctx, p) { return ReproductionService.matrizes(ctx, p.dados); }),
     'peso.desempenho': consulta_(function (ctx, p) { return WeightService.desempenho(ctx, p.dados); }),
-    'dashboard.obter': consulta_(function (ctx, p) { return DashboardService.consultar(ctx, p.dados); }),
-    'alerta.listar': consulta_(function (ctx) { return InventoryService.listarAlertas(ctx, Maintenance.estado(ctx).alertas_estado); }),
+    // Fase 5, E5.4 (CONTRATOS, seção 77): a lista única dos alertas (AlertService), só de hoje; o "já vi" fora da planilha
+    // (`alerta.ciencia`, manutenção sem chave); e o painel com os alertas numa leitura só (`com_alertas: true`).
+    'dashboard.obter': consulta_(function (ctx, p) { return painelComAlertas_(ctx, p.dados); }),
+    'alerta.listar': consulta_(function (ctx, p) { return AlertService.listar(ctx, Maintenance.estado(ctx).alertas_estado, p.dados); }),
+    'alerta.ciencia': manutencao_(function (ctx, p) { return Maintenance.cienciaDeAlerta(ctx, p.dados); }),
     // Fase 5, base (CONTRATOS, seção 71): a consulta única dos relatórios (a página pedida, os totais de todas as linhas, os
     // filtros aplicados e os avisos) e o catálogo declarativo, que não abre a planilha. Fase 5, E5.3 (CONTRATOS, seção 74): a
     // exportação XLSX e PDF no servidor, genérica para todo relatório do catálogo, gravada em ERP Pecuário/Exportações (o CSV
@@ -402,6 +405,18 @@ var Api = (function () {
   }
 
   // ------------------------------------------------------------------ rotas com lógica própria ----
+  /** `dashboard.obter`: com `com_alertas: true`, o painel e a lista dos alertas na mesma leitura (o Início, sem reler as abas). */
+  function painelComAlertas_(ctx, dados) {
+    var d = dados || {};
+    if (d.com_alertas !== undefined && typeof d.com_alertas !== 'boolean') throw validacao_('"com_alertas" é sim ou não.', 'com_alertas');
+    if (d.com_alertas !== true) {
+      if (d.com_alertas === undefined) return DashboardService.consultar(ctx, d);
+      var sem = {};
+      Object.keys(d).forEach(function (k) { if (k !== 'com_alertas') sem[k] = d[k]; });
+      return DashboardService.consultar(ctx, sem);
+    }
+    return UnitOfWork.read(ctx, AlertService.consultaComPainel(d, Maintenance.estado(ctx).alertas_estado));
+  }
   /**
    * `sistema.bootstrap` (desenho-base, seção 8): com `dados.dataVersion` igual à versão atual e sem gravação em
    * curso, devolve só {atual: true} (o cache do cliente vale). Senão, numa leitura validada: configurações, listas,
@@ -421,7 +436,7 @@ var Api = (function () {
     var partes = {
       pastos: PastureService.consultaListar({ incluir_inativos: true }),
       animais: AnimalService.consultaCargaInicial(),
-      alertas: InventoryService.consultaAlertas(estado.alertas_estado),
+      alertas: AlertService.consulta(estado.alertas_estado, {}),
     };
     var reads = Config.LEITURAS_CADASTROS.concat(['PROPRIEDADES', 'ESTACOES_MONTA'], HealthService.LEITURAS_CADASTRO);
     var cru = false;

@@ -708,6 +708,16 @@ var Store = (function () {
   }
 
   function carregado() { return !!est.dados; }
+  /**
+   * A lista mais nova dos alertas (alerta.listar, o painel com os alertas ou a resposta do "Já vi"; CONTRATOS, seção 77): o contador
+   * do menu mostra a contagem do servidor. A ciência não muda a versão dos dados, por isso a lista chega por aqui, não pela carga.
+   */
+  function definirAlertas(lista) {
+    if (!est.dados || !lista || !lista.contagem) return;
+    est.dados.alertas = lista;
+    gravarCache_();
+    avisar_('alertas');
+  }
   function versao() { return est.dados ? est.dados.dataVersion : null; }
   function param(chave) { return est.params[chave] === undefined ? null : est.params[chave]; }
   function lista(nome) { return (est.listas[nome] || []).filter(function (l) { return l.ativo !== false; }); }
@@ -867,7 +877,7 @@ var Store = (function () {
     return est.baixados;
   }
   return {
-    configurar: configurar, carregar: carregar, aplicarResultado: aplicarResultado, assinar: assinar, carregado: carregado, versao: versao,
+    configurar: configurar, carregar: carregar, aplicarResultado: aplicarResultado, assinar: assinar, carregado: carregado, versao: versao, definirAlertas: definirAlertas,
     param: param, lista: lista, itemLista: itemLista, rotuloLista: rotuloLista, pastos: pastos, pasto: pasto, propriedades: propriedades, propriedade: propriedade,
     parceiros: parceiros, parceiro: parceiro, contas: contas, conta: conta, categorias: categorias, categoria: categoria, animais: animais, animal: animal, filhosDe: filhosDe,
     produtos: produtos, produto: produto, protocolos: protocolos, protocolo: protocolo, estacoes: estacoes, estacao: estacao,
@@ -1308,7 +1318,7 @@ var App = (function () {
     Util.limpar(el.menu);
     var ul = h('ul', { class: 'menu-lista' });
     itensMenu().forEach(function (m) {
-      ul.appendChild(h('li', null, h('a', { class: 'menu-item', href: Roteador.href(m.rota), dataset: { rota: m.rota, modulo: m.modulo } }, UI.icone(m.icone), m.rotulo)));
+      ul.appendChild(h('li', null, h('a', { class: 'menu-item', href: Roteador.href(m.rota), dataset: { rota: m.rota, modulo: m.modulo } }, UI.icone(m.icone), m.rotulo, contador_(m))));
     });
     el.menu.appendChild(ul);
 
@@ -1326,9 +1336,29 @@ var App = (function () {
     barra.forEach(function (b) { el.barra.appendChild(b); });
     el.barra.hidden = barra.length === 0;
     marcarAtual_();
+    contadorAlertas_();
   }
   function itemBarra_(m) {
-    return Util.h('a', { class: 'barra-item', href: Roteador.href(m.rota), dataset: { rota: m.rota, modulo: m.modulo } }, UI.icone(m.icone), m.curto);
+    return Util.h('a', { class: 'barra-item', href: Roteador.href(m.rota), dataset: { rota: m.rota, modulo: m.modulo } }, UI.icone(m.icone), m.curto, contador_(m));
+  }
+  /** O lugar do contador de pendências: no item Início (a faixa Pendências é dele). */
+  function contador_(m) {
+    if (m.modulo !== 'DASHBOARD') return null;
+    return Util.h('span', { class: 'menu-contador', hidden: true, dataset: { contadorAlertas: '1' } }, Util.h('span', { 'aria-hidden': 'true' }), Util.h('span', { class: 'oculto-visual' }));
+  }
+  /**
+   * O contador de pendências (Fase 5, E5.4): `contagem.pendentes` da última lista do servidor (a carga, o painel ou o "Já vi"),
+   * sem recalcular no aparelho; zero ou sem a contagem = nada.
+   */
+  function contadorAlertas_() {
+    var c = Store.alertas().contagem;
+    var n = c && typeof c.pendentes === 'number' ? c.pendentes : 0;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-contador-alertas]'), function (el) {
+      el.hidden = n <= 0;
+      el.setAttribute('data-n', String(n));
+      el.children[0].textContent = n > 99 ? '99+' : String(n);
+      el.children[1].textContent = ', ' + n + (n === 1 ? ' pendência' : ' pendências');
+    });
   }
   function abrirMais_(itens, origem) {
     var h = Util.h;
@@ -1511,6 +1541,8 @@ var App = (function () {
     Rascunhos.aoGuardar(function () { removerFaixa('rascunho-falhou'); });
     document.addEventListener('click', aoClicar_);
     document.addEventListener('visibilitychange', conferirVersao_);
+    // A lista nova dos alertas (painel, "Já vi") atualiza o contador e a faixa da importação sem redesenhar a casca.
+    Store.assinar(function (motivo) { if (motivo === 'alertas') { contadorAlertas_(); faixasDoSistema_(); } });
     var pular = document.getElementById('pular');
     if (pular) pular.addEventListener('click', function () { var t = el.conteudo.querySelector('h1') || el.conteudo; t.setAttribute('tabindex', '-1'); t.focus(); });
     ultimaConferencia = Fmt.agoraMs();

@@ -5,7 +5,9 @@
  * INTEIRA; ESPECIFICACAO_MESTRE §12; CONTRATOS, seção 73). Faixas, de cima para baixo:
  * - Topo: os 6 filtros (De, Até, Propriedade, Pasto, Sexo, Categoria; no celular, numa folha com "Aplicar": uma ida ao
  *   servidor), "Dados de dd/mm/aaaa hh:mm" (geradoEm, no fuso da fazenda) e "Atualizar";
- * - Pendências: alerta.listar e os registros não concluídos, cada um com a sua ação;
+ * - Pendências: a lista consolidada dos alertas (Fase 5, E5.4; CONTRATOS, seção 77) em ordem de gravidade e data, cada um com a ação
+ *   que o servidor diz (a tela e o filtro), o "Já vi" e os já vistos à parte; os "não avaliados" com o motivo; e os registros não
+ *   concluídos. O painel e os alertas vêm numa ida só (dashboard.obter com `com_alertas`), e a contagem vai para o menu;
  * - Rebanho: 7 cartões de posição na data final (cabeças, machos, fêmeas, UA, peso médio, peso vivo total, valor estimado);
  * - Movimento: 4 cartões do período (nascimentos, compras, vendas, mortes);
  * - Financeiro: 3 cartões por competência (receita de vendas, custos operacionais, resultado com o caixa líquido ao lado e, com
@@ -25,35 +27,33 @@ var TelaInicio = (function () {
   var cache = { versao: null, paineis: {}, alertas: null };
   /** Os filtros escolhidos na tela (só os preenchidos); vazio = o padrão do servidor (os últimos 12 meses até hoje). */
   var filtros = {};
-  var ACOES = {
-    ATIVO_SEM_PASTO: { texto: 'Ver os animais sem pasto', atalho: 'SEM_PASTO' },
-    SEM_BRINCO: { texto: 'Ver os animais sem brinco', atalho: 'SEM_BRINCO' },
-    SEM_CATEGORIA: { texto: 'Ver os animais sem categoria', atalho: 'SEM_CATEGORIA' },
-    BACKUP_ATRASADO: { texto: 'Fazer backup agora', rota: 'config/sistema' },
-    INTEGRIDADE_COM_ERRO: { texto: 'Ver a verificação', rota: 'config/sistema' },
-    IMPORTACAO_INCOMPLETA: { texto: 'Ver a importação', rota: 'importar' },
-    // Fase 4, E4.7: os alertas financeiros levam ao Financeiro (a aba Alertas, com os itens; o saldo, ao fluxo de caixa).
-    PARCELA_VENCIDA: { texto: 'Ver os títulos vencidos', rota: 'financeiro/alertas' },
-    PARCELA_A_VENCER: { texto: 'Ver o que vence', rota: 'financeiro/alertas' },
-    SALDO_PROJETADO_NEGATIVO: { texto: 'Ver o fluxo de caixa', rota: 'financeiro/fluxo' },
-    RATEIO_DESATUALIZADO: { texto: 'Ver os rateios', rota: 'financeiro/alertas' },
-    LANCAMENTO_SEM_CONTA: { texto: 'Ver os lançamentos', rota: 'financeiro/alertas' },
-  };
   function chave(f) { return CAMPOS.map(function (k) { return f[k] || ''; }).join('|'); }
-  /** O painel e os alertas: da memória, quando a versão dos dados e os filtros são os mesmos; senão, do servidor. */
+  /**
+   * O painel e os alertas: da memória, quando a versão dos dados e os filtros são os mesmos; senão, do servidor — numa ida só quando
+   * faltam os dois (dashboard.obter com `com_alertas`: cada aba lida uma vez). A lista dos alertas vai também para o contador do menu.
+   */
   async function carregar(forcar) {
     if (cache.versao !== Store.versao()) cache = { versao: Store.versao(), paineis: {}, alertas: null };
     var k = chave(filtros);
     var painel = forcar ? null : cache.paineis[k] || null;
     var alertas = forcar ? null : cache.alertas;
-    var r = await Promise.all([
-      painel || Cliente.consulta('dashboard.obter', Util.clonar(filtros)).then(function (x) { return x.data; }),
-      alertas || Cliente.consulta('alerta.listar', {}).then(function (x) { return x.data; }),
-    ]);
+    var r;
+    if (!painel && !alertas) {
+      var x = (await Cliente.consulta('dashboard.obter', Object.assign(Util.clonar(filtros), { com_alertas: true }))).data;
+      alertas = x.alertas;
+      delete x.alertas;
+      r = [x, alertas];
+    } else {
+      r = await Promise.all([
+        painel || Cliente.consulta('dashboard.obter', Util.clonar(filtros)).then(function (x) { return x.data; }),
+        alertas || Cliente.consulta('alerta.listar', {}).then(function (x) { return x.data; }),
+      ]);
+    }
     if (cache.versao !== Store.versao()) cache = { versao: Store.versao(), paineis: {}, alertas: null };
     if (Object.keys(cache.paineis).length >= MAX_GUARDADAS) cache.paineis = {};
     cache.paineis[k] = r[0];
     cache.alertas = r[1];
+    Store.definirAlertas(r[1]);
     return { painel: r[0], alertas: r[1] };
   }
 
@@ -275,26 +275,65 @@ var TelaInicio = (function () {
   function quantosFiltros() { return ['property_id', 'pasture_id', 'sexo', 'category_id'].filter(function (k) { return filtros[k]; }).length; }
 
   // ------------------------------------------------------------------ pendências ----
+  /** O ícone pela gravidade (o servidor diz qual): alta = erro, média = aviso, baixa = informação. */
+  var ICONE_GRAVIDADE = { ALTA: 'erro', MEDIA: 'aviso', BAIXA: 'info' };
+  var NOME_GRAVIDADE = { ALTA: 'Gravidade alta', MEDIA: 'Gravidade média', BAIXA: 'Gravidade baixa' };
+  /**
+   * A ação que resolve (a do servidor: {rota, rotulo, filtro}). No rebanho, o filtro: o atalho da lista ou os animais do próprio
+   * alerta; nas outras telas, o link. Sem a tela neste aparelho (módulo desligado), nada.
+   */
   function acaoDoAlerta(a) {
-    var def = ACOES[a.codigo];
-    if (!def) return null;
-    if (def.atalho) {
+    var ac = a.acao;
+    if (!ac || !ac.rota) return null;
+    var f = ac.filtro;
+    if (ac.rota === 'rebanho' && f && (f.atalho || f.ids_do_alerta)) {
       if (typeof TelaRebanho === 'undefined' || !Telas.existe('rebanho')) return null;
-      return UI.botao(def.texto, { aoClicar: function () { TelaRebanho.abrirCom({ atalho: def.atalho }); } });
+      var filtro = f.atalho ? { atalho: f.atalho } : { ids: (a.ids || []).slice(), ids_rotulo: f.rotulo || a.titulo };
+      return UI.botao(ac.rotulo, { atributos: { 'data-acao-alerta': a.codigo }, aoClicar: function () { TelaRebanho.abrirCom(filtro); } });
     }
-    var rota = def.rota === 'importar' && a.ids && a.ids[0] ? 'importar/' + a.ids[0] : def.rota;
-    if (!Telas.existe(rota)) return null;
-    return h('a', { class: 'botao botao-secundario', href: Roteador.href(rota), dataset: { rota: rota } }, def.texto);
+    if (!Telas.existe(ac.rota)) return null;
+    return h('a', { class: 'botao botao-secundario', href: Roteador.href(ac.rota), dataset: { rota: ac.rota, acaoAlerta: a.codigo } }, ac.rotulo);
   }
-  function desenharPendencias(lista, alertas) {
-    (alertas.alertas || []).forEach(function (a) {
-      lista.appendChild(h('li', { class: 'linha-acao', dataset: { alerta: a.codigo } }, h('span', { class: 'campo-linha' }, UI.icone(a.nivel === 'ERRO' ? 'erro' : 'aviso'), h('span', { text: a.mensagem })), acaoDoAlerta(a)));
+  /**
+   * "Já vi" (ciente) ou "Mostrar de novo": alerta.ciencia grava só nas propriedades do script (não muda a versão dos dados) e
+   * devolve a lista de novo, que a faixa redesenha. O de gravidade alta não tem o botão (só sai quando resolvido).
+   */
+  function botaoCiencia(a, nao, ciente, aoMudar) {
+    var texto = ciente ? 'Já vi' : 'Mostrar de novo';
+    var b = UI.botao(texto, { tipo: 'texto', rotulo: texto + ': ' + a.titulo, atributos: { 'data-ciencia': (nao ? 'N:' : 'A:') + a.codigo } });
+    b.addEventListener('click', async function () {
+      var destravar = UI.travar(b, 'Enviando…');
+      var pedido = { codigo: a.codigo, ciente: ciente };
+      if (nao) pedido.nao_avaliado = true;
+      try {
+        var r = await Cliente.consulta('alerta.ciencia', pedido);
+        aoMudar(r.data, ciente ? 'Marcado como visto: sai das pendências e volta sozinho se mudar.' : 'De volta às pendências.');
+      } catch (e) {
+        destravar(texto);
+        UI.aviso('Não foi possível marcar (' + e.message + ').', { tipo: 'erro', duracaoMs: 10000 });
+      }
     });
-    // O "não avaliado" do financeiro (o saldo projetado sem o saldo inicial) fica na aba Alertas do Financeiro: o saldo inicial é
-    // opcional, e a linha ficaria para sempre no Início de quem não usa o caixa.
-    (alertas.nao_avaliados || []).filter(function (a) { return a.grupo !== 'FINANCEIRO'; }).forEach(function (a) {
-      lista.appendChild(h('li', { class: 'linha-acao suave', dataset: { naoAvaliado: a.codigo } }, h('span', { class: 'campo-linha' }, UI.icone('info'), h('span', { text: 'Não avaliado: ' + a.mensagem }))));
-    });
+    return b;
+  }
+  function linhaAlerta(a, nao, aoMudar) {
+    var texto = nao ? h('span', null, h('strong', { text: 'Não avaliado: ' }), a.mensagem) : h('span', null, h('span', { class: 'oculto-visual', text: NOME_GRAVIDADE[a.gravidade] + ': ' }), h('strong', { text: a.titulo + ': ' }), a.mensagem);
+    var acoes = h('div', { class: 'acoes', style: 'margin-top:0' }, acaoDoAlerta(a), a.pode_ciencia ? botaoCiencia(a, nao, !a.ciente, aoMudar) : null);
+    var dado = nao ? { naoAvaliado: a.codigo } : { alerta: a.codigo, gravidade: a.gravidade };
+    return h('li', { class: 'linha-acao' + (nao ? ' suave' : ''), dataset: dado }, h('span', { class: 'campo-linha' }, UI.icone(nao ? 'info' : ICONE_GRAVIDADE[a.gravidade] || 'aviso'), texto), acoes.children.length ? acoes : null);
+  }
+  /**
+   * Os pendentes (alertas e "não avaliados" que ninguém marcou como vistos) na lista, em ordem do servidor; os vistos, numa caixa
+   * "Já vistos (n)" que se abre, cada um com "Mostrar de novo". Fase 5, E5.4: o "não avaliado" do financeiro também vem ao Início
+   * (antes ficava só na aba Alertas do Financeiro): com o "Já vi", quem não usa o caixa o tira da lista.
+   */
+  function desenharPendencias(lista, vistos, alertas, aoMudar) {
+    if (alertas.aviso_ciencia) lista.appendChild(h('li', { dataset: { avisoCiencia: '1' } }, UI.nota(alertas.aviso_ciencia, 'aviso')));
+    var jaVistos = [];
+    (alertas.alertas || []).forEach(function (a) { if (a.ciente) jaVistos.push([a, false]); else lista.appendChild(linhaAlerta(a, false, aoMudar)); });
+    (alertas.nao_avaliados || []).forEach(function (a) { if (a.ciente) jaVistos.push([a, true]); else lista.appendChild(linhaAlerta(a, true, aoMudar)); });
+    if (!jaVistos.length) return;
+    var ul = h('ul', { class: 'lista-simples' }, jaVistos.map(function (x) { return linhaAlerta(x[0], x[1], aoMudar); }));
+    vistos.appendChild(h('details', { class: 'detalhe pendencias-vistas', dataset: { vistos: String(jaVistos.length) } }, h('summary', { text: 'Já vistos (' + jaVistos.length + ')' }), ul));
   }
   function desenharRascunhos(el, lista) {
     return Rascunhos.listar().then(function (rs) {
@@ -353,9 +392,29 @@ var TelaInicio = (function () {
     if (v.mensagem) el.appendChild(UI.nota(v.mensagem, 'info'));
     else if (v.periodo.parcial) el.appendChild(UI.nota('O período começa antes do marco zero (' + Fmt.data(v.marco_zero) + '): os fluxos contam a partir dele.', 'info', null));
     var lista = h('ul', { class: 'lista-simples', dataset: { pendencias: '1' } });
-    el.appendChild(faixa('Pendências', 'pendencias', lista));
-    desenharPendencias(lista, c.alertas);
-    desenharRascunhos(el, lista).then(function () { if (el.isConnected && !lista.children.length) lista.appendChild(h('li', { class: 'suave', text: 'Nenhuma pendência.' })); });
+    var vistos = h('div');
+    var secao = faixa('Pendências', 'pendencias', h('div', null, lista, vistos));
+    el.appendChild(secao);
+    var vez = 0;
+    function pintar(alertas) {
+      var minha = ++vez;
+      // Uma lista nova a cada desenho: os rascunhos (lidos sem esperar) de um desenho anterior caem na lista antiga, fora da tela.
+      var nova = h('ul', { class: 'lista-simples', dataset: { pendencias: '1' } });
+      lista.replaceWith(nova);
+      lista = nova;
+      Util.limpar(vistos);
+      desenharPendencias(lista, vistos, alertas, function (doServidor, aviso) {
+        cache.alertas = doServidor;
+        Store.definirAlertas(doServidor);
+        pintar(doServidor);
+        var t = secao.querySelector('h2');
+        t.setAttribute('tabindex', '-1');
+        t.focus();
+        UI.aviso(aviso, { tipo: 'ok' });
+      });
+      desenharRascunhos(el, lista).then(function () { if (el.isConnected && minha === vez && !lista.children.length) lista.appendChild(h('li', { class: 'suave', text: 'Nenhuma pendência.' })); });
+    }
+    pintar(c.alertas);
     el.appendChild(faixaRebanho(v));
     var semFiltro = !quantosFiltros();
     if (!v.motivo && semFiltro && v.itens.cabecas.valor === 0) {

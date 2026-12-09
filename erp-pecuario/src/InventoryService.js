@@ -550,8 +550,18 @@ var InventoryService = (function () {
     });
     return out;
   }
-  function alerta_(codigo, nivel, mensagem, ids, entidade) {
-    return { codigo: codigo, nivel: nivel, mensagem: mensagem, n: ids.length, ids: ids, entidade: entidade };
+  /** `dataRef` (Fase 5, E5.4): a data de referência do alerta (o vencimento mais antigo, a previsão, o último backup); sem ela, hoje. */
+  function alerta_(codigo, nivel, mensagem, ids, entidade, dataRef) {
+    var o = { codigo: codigo, nivel: nivel, mensagem: mensagem, n: ids.length, ids: ids, entidade: entidade };
+    if (dataRef !== undefined) o.data_referencia = dataRef;
+    return o;
+  }
+  /** O dia (no fuso da base) de um instante ISO; null sem instante. */
+  function diaDo_(L, instante) {
+    return vazio_(instante) || !Utils.instanteValido(instante) || vazio_(L.tx.ctx && L.tx.ctx.fuso) ? null : Utils.hoje(instante, L.tx.ctx.fuso);
+  }
+  function menor_(lista) {
+    return lista.reduce(function (m, x) { return vazio_(x) || (m !== null && m <= x) ? m : x; }, null);
   }
   function naoAvaliado_(codigo, mensagem) {
     return { codigo: codigo, motivo: 'DADOS_INSUFICIENTES', mensagem: mensagem };
@@ -580,39 +590,43 @@ var InventoryService = (function () {
     (ag.pendencias || []).forEach(function (p) { porSit[p.situacao][p.animal_id] = true; });
     var vencidos = Object.keys(porSit.VENCIDA);
     var proximos = Object.keys(porSit.PROXIMA).filter(function (id) { return !porSit.VENCIDA[id]; });
-    if (vencidos.length) lista.push(alerta_('SANITARIO_VENCIDO', 'AVISO', ag.resumo.vencidas + ' procedimento(s) sanitário(s) vencido(s) em ' + vencidos.length + ' animal(is). Veja a agenda sanitária.', vencidos, 'ANIMAIS'));
+    var vencimentoDe = function (sit) { return menor_((ag.pendencias || []).filter(function (p) { return p.situacao === sit; }).map(function (p) { return p.vencimento; })); };
+    if (vencidos.length) lista.push(alerta_('SANITARIO_VENCIDO', 'AVISO', ag.resumo.vencidas + ' procedimento(s) sanitário(s) vencido(s) em ' + vencidos.length + ' animal(is). Veja a agenda sanitária.', vencidos, 'ANIMAIS', vencimentoDe('VENCIDA')));
     if (proximos.length || ag.resumo.proximas) {
       var comProxima = Object.keys(porSit.PROXIMA);
-      lista.push(alerta_('SANITARIO_PROXIMO', 'AVISO', ag.resumo.proximas + ' procedimento(s) sanitário(s) para os próximos dias em ' + comProxima.length + ' animal(is). Veja a agenda sanitária.', comProxima, 'ANIMAIS'));
+      lista.push(alerta_('SANITARIO_PROXIMO', 'AVISO', ag.resumo.proximas + ' procedimento(s) sanitário(s) para os próximos dias em ' + comProxima.length + ' animal(is). Veja a agenda sanitária.', comProxima, 'ANIMAIS', vencimentoDe('PROXIMA')));
     }
-    if (ag.carencia && ag.carencia.length) lista.push(alerta_('EM_CARENCIA', 'AVISO', ag.carencia.length + ' animal(is) em carência sanitária hoje: não podem ser abatidos até o fim dela.', ag.carencia.map(function (c) { return c.animal_id; }), 'ANIMAIS'));
+    if (ag.carencia && ag.carencia.length) lista.push(alerta_('EM_CARENCIA', 'AVISO', ag.carencia.length + ' animal(is) em carência sanitária hoje: não podem ser abatidos até o fim dela.', ag.carencia.map(function (c) { return c.animal_id; }), 'ANIMAIS', menor_(ag.carencia.map(function (c) { return c.fim; }))));
+    // Sem a presença de hoje (sem o marco zero), a agenda não é calculada: o alerta sanitário vai para os não avaliados (P9).
+    if (ag.motivo) nao.push({ codigo: 'SANITARIO_VENCIDO', motivo: ag.motivo, mensagem: ag.motivo === 'ANTERIOR_AO_MARCO_ZERO' ? 'A agenda sanitária de hoje não é calculada: hoje é antes do marco zero.' : 'A agenda sanitária não é calculada sem o marco zero (a data do rebanho inicial, nas configurações).' });
     // Reprodução (desenho-base, seção 6, alertas: "parto previsto; prenhez com previsão vencida"): pela previsão de parto
     // das prenhas (ReproductionService, a mesma conta da tela de reprodução), sempre estimativa salvo a informada.
     if (L.repo.carregada('REPRODUCAO')) {
       var rep = ReproductionService.alertasHoje(L);
       var ids = function (cod) { return rep.itens.filter(function (x) { return x.codigo === cod; }).map(function (x) { return x.animal_id; }); };
-      if (rep.PARTO_PREVISTO) lista.push(alerta_('PARTO_PREVISTO', 'AVISO', rep.PARTO_PREVISTO + ' parto(s) previsto(s) para os próximos ' + L.params.alerta_parto_previsto_dias + ' dias (estimativa). Veja a tela de reprodução.', ids('PARTO_PREVISTO'), 'ANIMAIS'));
-      if (rep.PRENHEZ_VENCIDA) lista.push(alerta_('PRENHEZ_VENCIDA', 'AVISO', rep.PRENHEZ_VENCIDA + ' prenhez(es) com a previsão de parto vencida, sem parto nem aborto registrado. Confira as vacas e registre o parto ou o aborto.', ids('PRENHEZ_VENCIDA'), 'ANIMAIS'));
+      var previsao = function (cod) { return menor_(rep.itens.filter(function (x) { return x.codigo === cod; }).map(function (x) { return x.data_prevista; })); };
+      if (rep.PARTO_PREVISTO) lista.push(alerta_('PARTO_PREVISTO', 'AVISO', rep.PARTO_PREVISTO + ' parto(s) previsto(s) para os próximos ' + L.params.alerta_parto_previsto_dias + ' dias (estimativa). Veja a tela de reprodução.', ids('PARTO_PREVISTO'), 'ANIMAIS', previsao('PARTO_PREVISTO')));
+      if (rep.PRENHEZ_VENCIDA) lista.push(alerta_('PRENHEZ_VENCIDA', 'AVISO', rep.PRENHEZ_VENCIDA + ' prenhez(es) com a previsão de parto vencida, sem parto nem aborto registrado. Confira as vacas e registre o parto ou o aborto.', ids('PRENHEZ_VENCIDA'), 'ANIMAIS', previsao('PRENHEZ_VENCIDA')));
     }
     var limite = L.params.alerta_backup_atrasado_dias;
     if (e.backup === undefined) nao.push(naoAvaliado_('BACKUP_ATRASADO', 'A situação do backup não foi informada.'));
     else {
       var ultimo = e.backup && !vazio_(e.backup.ultimo_em) ? e.backup.ultimo_em : null;
       if (ultimo !== null && !Utils.instanteValido(ultimo)) throw Validation.erro('INTERNAL', 'Instante de backup inválido: ' + ultimo + '.');
-      if (ultimo === null) lista.push(alerta_('BACKUP_ATRASADO', 'ERRO', 'Ainda não há nenhuma cópia de segurança da base. Faça um backup agora.', [], 'SISTEMA'));
+      if (ultimo === null) lista.push(alerta_('BACKUP_ATRASADO', 'ERRO', 'Ainda não há nenhuma cópia de segurança da base. Faça um backup agora.', [], 'SISTEMA', null));
       else {
         var dias = Math.floor((Date.parse(L.tx.agora) - Date.parse(ultimo)) / DIA_MS);
-        if (typeof limite === 'number' && dias > limite) lista.push(alerta_('BACKUP_ATRASADO', 'ERRO', 'O último backup foi há ' + dias + ' dias (o limite é ' + limite + '). Faça um backup agora.', [], 'SISTEMA'));
+        if (typeof limite === 'number' && dias > limite) lista.push(alerta_('BACKUP_ATRASADO', 'ERRO', 'O último backup foi há ' + dias + ' dias (o limite é ' + limite + '). Faça um backup agora.', [], 'SISTEMA', diaDo_(L, ultimo)));
       }
     }
     if (e.integridade === undefined) nao.push(naoAvaliado_('INTEGRIDADE_COM_ERRO', 'O resultado da verificação de integridade não foi informado.'));
     else if (e.integridade === null) nao.push(naoAvaliado_('INTEGRIDADE_COM_ERRO', 'A verificação de integridade ainda não foi feita.'));
     else if (typeof e.integridade.erros === 'number' && e.integridade.erros > 0) {
-      lista.push(alerta_('INTEGRIDADE_COM_ERRO', 'ERRO', 'A última verificação de integridade' + (vazio_(e.integridade.verificado_em) ? '' : ' (' + Timeline.dataBr(String(e.integridade.verificado_em).slice(0, 10)) + ')') + ' encontrou ' + e.integridade.erros + ' problema(s). Abra o relatório em Configurações › Sistema.', [], 'SISTEMA'));
+      lista.push(alerta_('INTEGRIDADE_COM_ERRO', 'ERRO', 'A última verificação de integridade' + (vazio_(e.integridade.verificado_em) ? '' : ' (' + Timeline.dataBr(String(e.integridade.verificado_em).slice(0, 10)) + ')') + ' encontrou ' + e.integridade.erros + ' problema(s). Abra o relatório em Configurações › Sistema.', [], 'SISTEMA', diaDo_(L, e.integridade.verificado_em)));
     }
     var importando = L.repo.vigentes('IMPORTACOES').filter(function (i) { return i.status === 'IMPORTANDO'; });
     if (importando.length) {
-      lista.push(alerta_('IMPORTACAO_INCOMPLETA', 'ERRO', 'Importação incompleta' + (importando.length > 1 ? ' (' + importando.length + ')' : '') + ': ' + importando.map(function (i) { return i.arquivo_nome || i.tipo; }).join(', ') + '. Retome ou desfaça antes de lançar outros dados.', importando.map(function (i) { return i.import_id; }), 'IMPORTACOES'));
+      lista.push(alerta_('IMPORTACAO_INCOMPLETA', 'ERRO', 'Importação incompleta' + (importando.length > 1 ? ' (' + importando.length + ')' : '') + ': ' + importando.map(function (i) { return i.arquivo_nome || i.tipo; }).join(', ') + '. Retome ou desfaça antes de lançar outros dados.', importando.map(function (i) { return i.import_id; }), 'IMPORTACOES', menor_(importando.map(function (i) { return diaDo_(L, i.created_at); }))));
     }
     // Fase 4, E4.7: os alertas financeiros (títulos vencidos e a vencer, saldo projetado negativo, rateio desatualizado,
     // lançamento sem conta), pela mesma conta das telas do Financeiro (Caixa.alertas).

@@ -336,6 +336,69 @@ var AuditService = (function () {
     return UnitOfWork.read(ctx, consultaListar(filtros));
   }
 
+  // ------------------------------------------------------------------ volumetria (06, seção 11; R-18, R-19; E5.5) ----
+  /** Células por planilha usadas no planejamento (06, seção 11; 12-fatos-de-plataforma, F-01: 10 milhões; 20 sem confirmação). */
+  var CELULAS_LIMITE = 10000000;
+  /** A partir de quanto do limiar de linhas (ou do limite de células) a verificação avisa: dá tempo de planejar o arquivamento. */
+  var VOLUME_AVISO_PCT = 80;
+  /** Uso mínimo (dias desde o marco zero) para projetar o crescimento: menos que isso não diz o ritmo do ano (R-14). */
+  var VOLUME_DIAS_MIN = 90;
+  function pctDe_(n, de) {
+    return de > 0 ? Utils.arredondar(100 * n / de, 1) : null;
+  }
+  /**
+   * Volumetria da planilha-banco, pura (a verificação de integridade e a medição de desempenho na conta real usam a mesma conta).
+   * e: {linhas: {TABELA: linhas com dado}, grade: {aba: {linhas, colunas}} | null (a grade de TODAS as abas da planilha, pela
+   * estrutura: célula vazia também conta no limite), limiar (arquivamento_limiar_linhas), marco_zero, hoje}.
+   * Devolve {limiar, aviso_pct, dias_de_uso, abas: [{tabela, linhas, pct, situacao (OK | PERTO | ACIMA), por_ano,
+   * anos_ate_limiar}] (da mais cheia), perto: [as PERTO e ACIMA], celulas: {total, limite, pct, situacao, motivo}}.
+   * por_ano = linhas por ano desde o marco zero; null com motivo DADOS_INSUFICIENTES antes de 90 dias de uso (sem projeção
+   * inventada). anos_ate_limiar: 0 quando já passou; null sem ritmo ou sem crescimento.
+   */
+  function volumetria(e) {
+    var limiar = typeof e.limiar === 'number' && e.limiar > 0 ? e.limiar : null;
+    var dias = !vazio_(e.marco_zero) && Utils.dataValida(e.marco_zero) && Utils.dataValida(e.hoje) && e.hoje >= e.marco_zero ? Utils.diffDias(e.marco_zero, e.hoje) : null;
+    var comRitmo = dias !== null && dias >= VOLUME_DIAS_MIN;
+    // A situação pela conta exata (n × 100 ≥ limite × 80), não pelo percentual arredondado (79,998% não é 80%).
+    var situacao = function (n, de) { return !de ? 'OK' : n >= de ? 'ACIMA' : n * 100 >= de * VOLUME_AVISO_PCT ? 'PERTO' : 'OK'; };
+    var abas = Object.keys(e.linhas || {}).map(function (t) {
+      var n = e.linhas[t];
+      var porAno = comRitmo ? Utils.arredondar(n * 365 / dias, 0) : null;
+      var ate = limiar === null || porAno === null ? null : n >= limiar ? 0 : porAno > 0 ? Utils.arredondar((limiar - n) / porAno, 1) : null;
+      return { tabela: t, linhas: n, pct: limiar ? pctDe_(n, limiar) : null, situacao: situacao(n, limiar), por_ano: porAno, motivo_por_ano: porAno === null ? 'DADOS_INSUFICIENTES' : null, anos_ate_limiar: ate };
+    }).sort(function (a, b) { return b.linhas - a.linhas || (a.tabela < b.tabela ? -1 : 1); });
+    var celulas = { total: null, limite: CELULAS_LIMITE, pct: null, situacao: 'OK', motivo: 'DADOS_INSUFICIENTES' };
+    if (e.grade) {
+      var total = 0;
+      Object.keys(e.grade).forEach(function (aba) { var g = e.grade[aba]; total += (g.linhas || 0) * (g.colunas || 0); });
+      celulas = { total: total, limite: CELULAS_LIMITE, pct: pctDe_(total, CELULAS_LIMITE), situacao: situacao(total, CELULAS_LIMITE), motivo: null };
+    }
+    return {
+      limiar: limiar, aviso_pct: VOLUME_AVISO_PCT, dias_de_uso: dias, abas: abas,
+      perto: abas.filter(function (a) { return a.situacao !== 'OK'; }), celulas: celulas,
+    };
+  }
+  /** A checagem VOLUMETRIA da verificação: um alerta por aba perto (ou acima) do limiar e um para as células da planilha. */
+  function conferirVolumetria_(col, vol) {
+    col.aplicar('VOLUMETRIA');
+    var n = function (x) { return Utils.formatarNumero(x, 0); };
+    vol.perto.forEach(function (a) {
+      var quando = a.situacao === 'ACIMA' ? 'já passou do limiar de arquivamento (' + n(vol.limiar) + ' linhas)' : 'está com ' + Utils.formatarNumero(a.pct, 1) + '% do limiar de arquivamento (' + n(vol.limiar) + ' linhas)';
+      var ritmo = a.por_ano === null ? '' : a.situacao === 'ACIMA' ? ' Cresce cerca de ' + n(a.por_ano) + ' linhas por ano.' : a.anos_ate_limiar === null ? '' : ' No ritmo de ' + n(a.por_ano) + ' linhas por ano, chega ao limiar em cerca de ' + Utils.formatarNumero(a.anos_ate_limiar, 1) + ' ano(s).';
+      col.achado('VOLUMETRIA', { tabela: a.tabela, campo: 'linhas', mensagem: 'A aba ' + a.tabela + ' tem ' + n(a.linhas) + ' linhas e ' + quando + '.' + ritmo + ' Os comandos e as telas ficam mais lentos com a aba cheia: planeje o arquivamento dos fatos antigos.' });
+    });
+    if (vol.celulas.situacao !== 'OK') {
+      col.achado('VOLUMETRIA', { campo: 'celulas', mensagem: 'A planilha tem ' + n(vol.celulas.total) + ' células, ' + Utils.formatarNumero(vol.celulas.pct, 1) + '% do limite de ' + n(vol.celulas.limite) + ' usado no planejamento. Acima dele a planilha para de aceitar linhas: planeje o arquivamento.' });
+    }
+  }
+  /** O resumo da volumetria que fica no relatório e no resumo da última verificação (sem as abas pequenas). */
+  function resumoVolumetria_(vol) {
+    return {
+      limiar: vol.limiar, aviso_pct: vol.aviso_pct, dias_de_uso: vol.dias_de_uso, celulas: vol.celulas,
+      maiores: vol.abas.slice(0, 5), perto: vol.perto,
+    };
+  }
+
   // ------------------------------------------------------------------ verificação de integridade ----
   var LIMITE_ACHADOS = 300;
   var CHECAGENS = Object.freeze([
@@ -365,6 +428,7 @@ var AuditService = (function () {
     { codigo: 'FUSO_LOCALE', rotulo: 'Fuso e localidade da planilha', severidade: 'ERRO', correcao: 'Executar a configuração (setup).' },
     { codigo: 'CONTADORES', rotulo: 'Numeração de eventos e animais sem repetição', severidade: 'ERRO', correcao: 'Investigar edição manual.' },
     { codigo: 'PENDENCIAS', rotulo: 'Animal ativo sem pasto, sem brinco ou sem categoria', severidade: 'ALERTA', correcao: 'Pendência visível na ficha.' },
+    { codigo: 'VOLUMETRIA', rotulo: 'Aba perto do limiar de arquivamento ou planilha perto do limite de células', severidade: 'ALERTA', correcao: 'Planejar o arquivamento dos fatos antigos (06, seção 11) antes de a aba passar do limiar.' },
   ]);
   /**
    * Checagens cujo achado é sempre a FONTE da reconstrução quebrada (linha dos animais, detalhe ou registro de que outra
@@ -604,7 +668,12 @@ var AuditService = (function () {
     if (temMotor) conferirInventario_(tx, col, dom.fonte, params);
     conferirEventos_(tx, col);
     conferirBaseRateio_(tx, col);
-    return finalizar_(tx, col.relatorio(), estrutura);
+    // Volumetria (06, seção 11): as linhas com dado de cada aba lida × o limiar de arquivamento, e a grade da planilha × células.
+    var linhasPorAba = {};
+    abas.forEach(function (t) { linhasPorAba[t] = cru.cru(t).length; });
+    var vol = volumetria({ linhas: linhasPorAba, grade: estrutura.meta ? estrutura.meta.grade || null : null, limiar: params.arquivamento_limiar_linhas, marco_zero: params.data_marco_zero, hoje: tx.hoje });
+    conferirVolumetria_(col, vol);
+    return finalizar_(tx, col.relatorio(), estrutura, resumoVolumetria_(vol));
   }
   /** Pendências de cada animal ativo (alerta, 06, seção 9): sem pasto, sem brinco, sem categoria hoje. */
   function pendencias_(tx, col) {
@@ -2153,7 +2222,7 @@ var AuditService = (function () {
       }
     });
   }
-  function finalizar_(tx, r, estrutura) {
+  function finalizar_(tx, r, estrutura, volume) {
     var erros = 0;
     var alertas = 0;
     var reparavel = false;
@@ -2177,7 +2246,7 @@ var AuditService = (function () {
     return {
       gerado_em: tx.agora, banco: tx.ctx.banco, data_version: tx.dataVersion, ok: erros === 0, erros: erros, alertas: alertas,
       reparavel: reparavel, reparo_impedido: impedido, abas_ausentes: estrutura.ausentes.slice(), checagens: checagens, achados: r.lista, truncado: r.truncado,
-      duracao_ms: null,
+      volumetria: volume || null, duracao_ms: null,
     };
   }
   /**
@@ -2191,10 +2260,12 @@ var AuditService = (function () {
   function verificarIntegridade(ctx) {
     var inicio = ctx.clock.agoraMs();
     var todas = Schema.nomesTabelas();
+    // A grade (volumetria) antes dos cabeçalhos: a leitura dela renova a estrutura guardada, que os cabeçalhos usam.
+    var grade = ctx.io.grade();
     var cabecalhos = ctx.io.lerCabecalhos(todas);
     var ausentes = todas.filter(function (t) { return !cabecalhos[t]; });
     var meta = ctx.io.meta();
-    var estrutura = { cabecalhos: cabecalhos, meta: { fuso: meta.fuso, locale: meta.locale }, ausentes: ausentes };
+    var estrutura = { cabecalhos: cabecalhos, meta: { fuso: meta.fuso, locale: meta.locale, grade: grade }, ausentes: ausentes };
     var leitura = todas.filter(function (t) {
       return Repository.dependencias([t]).every(function (d) { return ausentes.indexOf(d) < 0; });
     });
@@ -2220,7 +2291,10 @@ var AuditService = (function () {
    */
   function guardarResumo_(ctx, r) {
     var rel = r.dados;
-    ctx.props.gravar(CHAVE_RESUMO + ctx.banco, JSON.stringify({ gerado_em: rel.gerado_em, ok: rel.ok, erros: rel.erros, alertas: rel.alertas }));
+    var vol = rel.volumetria;
+    // A volumetria vai no resumo só com as abas perto do limiar (o resumo é pequeno: Script Properties).
+    var volume = vol ? { celulas_pct: vol.celulas.pct, perto: vol.perto.map(function (a) { return { tabela: a.tabela, linhas: a.linhas, pct: a.pct, situacao: a.situacao, anos_ate_limiar: a.anos_ate_limiar }; }) } : null;
+    ctx.props.gravar(CHAVE_RESUMO + ctx.banco, JSON.stringify({ gerado_em: rel.gerado_em, ok: rel.ok, erros: rel.erros, alertas: rel.alertas, volumetria: volume }));
     return r;
   }
   /**
@@ -3164,6 +3238,9 @@ var AuditService = (function () {
     trilha: trilha,
     LEITURAS_TRILHA: LEITURAS_TRILHA,
     CHECAGENS: CHECAGENS,
+    CELULAS_LIMITE: CELULAS_LIMITE,
+    VOLUME_AVISO_PCT: VOLUME_AVISO_PCT,
+    volumetria: volumetria,
     verificarIntegridade: verificarIntegridade,
     repararIntegridade: repararIntegridade,
     CHECAGENS_DOMINIO: CHECAGENS_DOMINIO,

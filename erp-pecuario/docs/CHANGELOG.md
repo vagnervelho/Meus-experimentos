@@ -3761,4 +3761,6 @@ nova (`relatorio.obter` serve os 17).
   `tests/ui/relatorios.test.js` (a lista com os 17; o relatório de teste injetado passou para o número 18) e
   `tests/financeiro.custos.test.js` (a margem por arroba vazia diz também a `causa`); em `tests/relatorios.10a17.test.js`, desta etapa,
   o texto do vazio SEM_CUSTO do relatório 11 e os desmamados da matriz com cria ao pé (vazio com CRIA_AO_PE).
-- NUMEROS_SUITE
+- Executado nesta etapa, com o código final: `npm test` **1.255 testes, 1.255 aprovados, 0 falhas** (1.224,5 s). `npm run ui:check`:
+  estática verde (página inicial montada com 389 KB de 450 KB; Reports 18 KB de 150 KB) e **296 testes de navegador, 296 aprovados,
+  0 falhas** (660,9 s).

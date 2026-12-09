@@ -164,11 +164,14 @@ test('rotina diária: backup e retenção → exportações velhas → anexos te
   // Semanal: relatório e resumo guardado.
   const sem = s.exec((ctx) => G.Maintenance.integridadeSemanal(ctx));
   assert.equal(sem.ok, true);
-  assert.deepEqual(Object.keys(JSON.parse(s.props()['INTEGRIDADE:' + s.banco()])).sort(), ['alertas', 'erros', 'gerado_em', 'ok']);
+  const resumoSem = JSON.parse(s.props()['INTEGRIDADE:' + s.banco()]);
+  assert.deepEqual(Object.keys(resumoSem).sort(), ['alertas', 'erros', 'gerado_em', 'ok', 'volumetria']);
+  assert.deepEqual(resumoSem.volumetria.perto, [], 'Fase 5 (E5.5): nenhuma aba perto do limiar de arquivamento');
   const est = s.exec((ctx) => G.Maintenance.estado(ctx));
   assert.equal(est.ultimo_backup.motivo, 'DIARIO');
   assert.deepEqual(est.gatilhos.sort(), ['trgIntegridadeSemanal', 'trgManutencaoDiaria']);
-  assert.deepEqual(est.alertas_estado, { backup: { ultimo_em: rel.backup.instante }, integridade: { verificado_em: sem.gerado_em, erros: 0 } });
+  // Fase 5, E5.4 (CONTRATOS, seção 77): o estado leva também a ciência dos alertas ("já vi"; nada visto numa base nova).
+  assert.deepEqual(est.alertas_estado, { backup: { ultimo_em: rel.backup.instante }, integridade: { verificado_em: sem.gerado_em, erros: 0 }, volumetria: { verificado_em: sem.gerado_em, perto: [], celulas_pct: resumoSem.volumetria.celulas_pct }, ciencia: {} });
   const alertas = s.read(G.InventoryService.consultaAlertas(est.alertas_estado));
   assert.deepEqual(alertas.nao_avaliados, [], 'o estado da manutenção alimenta os alertas de backup e integridade');
   assert.ok(!alertas.alertas.some((a) => a.codigo === 'BACKUP_ATRASADO' || a.codigo === 'INTEGRIDADE_COM_ERRO'));

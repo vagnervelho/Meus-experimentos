@@ -8071,4 +8071,7 @@ Cada um dos oito: 2 leituras da Sheets API (a estrutura e o lote; cada aba no m�
   mortalidade × painel e custos 12.076; custos por animal × `financeiro.custosAnimal` 12.076; custos por pasto × PASTOS 12.076; fluxo
   financeiro × `financeiro.fluxoCaixa` 12.076 e × `financeiro.conciliacao` 6.038; patrimônio × `financeiro.patrimonio` 12.076; os
   oráculos genéricos (`<id> conferido`) 12.076 em cada um dos oito; viagem no tempo, relatórios 10 a 17 comparados em D: 11.172.
-NUMEROS_SUITE
+- Executado nesta etapa, com o código final (depois da outra etapa terminar as suas, para as duas suítes não rodarem juntas):
+  `npm test` **1.255 testes, 1.255 aprovados, 0 falhas** (1.224,5 s; `tests/relatorios.10a17.test.js` 30 de 30). `npm run ui:check`:
+  estática verde (página inicial montada com 389 KB de 450 KB; Reports 18 KB de 150 KB; os outros módulos sob demanda sem mudança) e
+  **296 testes de navegador, 296 aprovados, 0 falhas** (660,9 s; `tests/ui/relatorios.10a17.test.js` 4 de 4).

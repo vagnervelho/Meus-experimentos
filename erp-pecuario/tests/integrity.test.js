@@ -31,7 +31,9 @@ function base(opcoes) {
 test('integridade limpa: todas as checagens executadas, sem achados; o relatório tem a forma do contrato', () => {
   const { s } = base();
   const r = s.integridade();
-  assert.deepEqual(Object.keys(r).sort(), ['abas_ausentes', 'achados', 'alertas', 'banco', 'checagens', 'data_version', 'duracao_ms', 'erros', 'gerado_em', 'ok', 'reparavel', 'reparo_impedido', 'truncado']);
+  assert.deepEqual(Object.keys(r).sort(), ['abas_ausentes', 'achados', 'alertas', 'banco', 'checagens', 'data_version', 'duracao_ms', 'erros', 'gerado_em', 'ok', 'reparavel', 'reparo_impedido', 'truncado', 'volumetria']);
+  // Fase 5 (E5.5): o relatório traz a volumetria (as abas perto do limiar de arquivamento e as células da planilha).
+  assert.deepEqual(Object.keys(r.volumetria).sort(), ['aviso_pct', 'celulas', 'dias_de_uso', 'limiar', 'maiores', 'perto']);
   assert.equal(r.checagens.length, s.G.AuditService.CHECAGENS.length);
   assert.deepEqual(r.checagens.filter((c) => c.situacao !== 'OK').map((c) => c.codigo), [], 'todas executadas e OK');
   assert.equal(r.reparavel, false);

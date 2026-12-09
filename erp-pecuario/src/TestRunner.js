@@ -539,7 +539,7 @@ var TestRunner = (function () {
     var antiga = props_().ler().TEST_SPREADSHEET_ID;
     if (vazio_(antiga)) return 'não havia base de teste';
     FileService.porta().lixeira(antiga);
-    [Maintenance.chaveDoAmbiente('TESTE'), UnitOfWork.chaveVersao(antiga), UnitOfWork.chaveMarcador(antiga), 'IO_PRIMITIVE:' + antiga, 'INTEGRIDADE:' + antiga].forEach(function (k) { props_().remover(k); });
+    [Maintenance.chaveDoAmbiente('TESTE'), UnitOfWork.chaveVersao(antiga), UnitOfWork.chaveMarcador(antiga), 'IO_PRIMITIVE:' + antiga, 'INTEGRIDADE:' + antiga, Maintenance.CHAVE_CIENCIA + antiga].forEach(function (k) { props_().remover(k); });
     return 'base anterior descartada';
   }
   /**
@@ -3208,7 +3208,7 @@ var TestRunner = (function () {
     bancos.forEach(function (b) {
       if (b === atual) return;
       if (files.lixeira(b)) removidos.bancos += 1;
-      [UnitOfWork.chaveVersao(b), UnitOfWork.chaveMarcador(b), 'IO_PRIMITIVE:' + b, 'INTEGRIDADE:' + b].forEach(function (k) { props_().remover(k); });
+      [UnitOfWork.chaveVersao(b), UnitOfWork.chaveMarcador(b), 'IO_PRIMITIVE:' + b, 'INTEGRIDADE:' + b, Maintenance.CHAVE_CIENCIA + b].forEach(function (k) { props_().remover(k); });
     });
     return removidos;
   }
@@ -3506,6 +3506,148 @@ var TestRunner = (function () {
     return rel;
   }
 
+  // ------------------------------------------------------------------ medição de desempenho na conta real (E5.5) ----
+  var PROP_DESEMPENHO = 'DESEMPENHO_CURSOR';
+  var VERSAO_DESEMPENHO = 1;
+  /** Pausa entre medições (a cota é por minuto, 12-fatos F-14: uma medição não pega carona no fôlego da anterior). */
+  var DESEMPENHO_PAUSA_MS = 5000;
+  /** Cada consulta é medida duas vezes seguidas: a primeira com a execução fria, a segunda para ver a variação. */
+  var DESEMPENHO_VEZES = 2;
+  /** O que cada consulta gasta da cota (o orçamento de tests/cota.orcamento.test.js: 2 leituras, nenhuma gravação). */
+  var DESEMPENHO_LEITURAS_POR_CONSULTA = 2;
+  /**
+   * As medições, em ordem: a abertura do app (as três consultas da tela Início), o painel com 60 meses, um relatório (o de
+   * pesagens, o mais pesado do catálogo na base de 5 anos) e uma consulta pesada (o patrimônio com a série de 36 meses). Só
+   * consultas: nada é gravado na planilha. `dados(estado)` monta o pedido com o que a abertura devolveu (o fim do período e o
+   * marco zero), que fica só no cursor, nunca no relatório.
+   */
+  var MEDIDAS_DESEMPENHO = Object.freeze([
+    { id: 'ABERTURA', titulo: 'Abertura do app: as três consultas da tela Início', pedidos: [
+      { rota: 'sistema.bootstrap', dados: function () { return {}; } },
+      { rota: 'dashboard.obter', dados: function () { return {}; } },
+      { rota: 'alerta.listar', dados: function () { return {}; } },
+    ] },
+    { id: 'PAINEL_60_MESES', titulo: 'Painel com 60 meses (do marco zero, se ele for mais recente)', pedidos: [
+      { rota: 'dashboard.obter', dados: function (e) { return e.inicio60 ? { data_inicio: e.inicio60 } : null; } },
+    ] },
+    { id: 'RELATORIO', titulo: 'Relatório de pesagens (a prévia da tela Relatórios)', pedidos: [
+      { rota: 'relatorio.obter', dados: function () { return { id: 'pesagens', filtros: {} }; } },
+    ] },
+    { id: 'CONSULTA_PESADA', titulo: 'Patrimônio com a série de 36 meses (Financeiro)', pedidos: [
+      { rota: 'financeiro.patrimonio', dados: function () { return { serie_meses: 36 }; } },
+    ] },
+  ]);
+  function lerCursorDesempenho_() {
+    var t = props_().ler()[PROP_DESEMPENHO];
+    if (vazio_(t)) return null;
+    var c = JSON.parse(t);
+    return c && c.versao === VERSAO_DESEMPENHO ? c : null;
+  }
+  /** Primeiro dia do mês 59 meses antes do fim do período (60 meses com o do fim), ou o marco zero se for mais recente. */
+  function inicio60_(fim, marcoZero) {
+    if (!Utils.dataValida(fim)) return null;
+    var total = Number(fim.slice(0, 4)) * 12 + Number(fim.slice(5, 7)) - 1 - 59;
+    var inicio = String(Math.floor(total / 12)).padStart(4, '0') + '-' + String(total % 12 + 1).padStart(2, '0') + '-01';
+    return !vazio_(marcoZero) && Utils.dataValida(marcoZero) && marcoZero > inicio ? marcoZero : inicio;
+  }
+  /**
+   * Medição de desempenho na base do dono (E5.5; CONTRATOS, seção 76), pela mesma porta da tela (Api.tratar): para cada consulta,
+   * o tempo (ms, pelo relógio da execução), as requisições à Sheets API (leituras e gravações, pela porta Cota) e o tamanho da
+   * resposta, duas vezes; e a volumetria da planilha (linhas e células de cada aba do sistema, pela estrutura: 1 leitura). Sem dado
+   * sensível (só rotas, números e nomes de aba do sistema; nenhum ID, nome ou e-mail). Respeita a cota: pausa entre as medições e
+   * espera a janela de 1 minuto ter espaço antes de cada uma (esperaPara); sem tempo para a próxima antes de 4 min, guarda o cursor
+   * (DESEMPENHO_CURSOR) e devolve `completo: false` — rode de novo para continuar. No fim, grava o JSON na pasta Testes e limpa o
+   * cursor. opcoes: {usuario, ambiente (PRODUCAO padrão | TESTE), limiteMs, pausaMs}.
+   */
+  function runPerformanceCheck(opcoes) {
+    var o = opcoes || {};
+    var clock = Database.clock();
+    var cota = Database.cotaDaExecucao();
+    var inicio = clock.agoraMs();
+    var limite = typeof o.limiteMs === 'number' ? o.limiteMs : LIMITE_MS;
+    var pausa = typeof o.pausaMs === 'number' ? o.pausaMs : DESEMPENHO_PAUSA_MS;
+    var ambiente = o.ambiente === 'TESTE' ? 'TESTE' : 'PRODUCAO';
+    var cursor = lerCursorDesempenho_();
+    if (!cursor || cursor.ambiente !== ambiente) {
+      cursor = { versao: VERSAO_DESEMPENHO, ambiente: ambiente, iniciado_em: clock.agora(), proximo: 0, execucoes: 0, estado: {}, medidas: [] };
+    }
+    cursor.execucoes += 1;
+    function salvar_() {
+      var t = JSON.stringify(cursor);
+      if (t.length > 8500) throw Validation.erro('INTERNAL', 'O cursor da medição de desempenho passou do tamanho que as propriedades aceitam.');
+      props_().gravar(PROP_DESEMPENHO, t);
+    }
+    function pedir_(rota, dados) {
+      var c0 = cota.contagem();
+      var t0 = clock.agoraMs();
+      var env = Api.tratar({ rota: rota, dados: dados, ambiente: ambiente }, { usuario: o.usuario || null });
+      var ms = clock.agoraMs() - t0;
+      var c1 = cota.contagem();
+      return {
+        env: env,
+        medida: { ms: ms, leituras: c1.leituras - c0.leituras, gravacoes: c1.gravacoes - c0.gravacoes, kb: Utils.arredondar(JSON.stringify(env).length / 1024, 1), ok: env.ok === true, erro: env.ok ? null : env.error.code },
+      };
+    }
+    while (cursor.proximo < MEDIDAS_DESEMPENHO.length) {
+      var def = MEDIDAS_DESEMPENHO[cursor.proximo];
+      var pedidos = def.pedidos.map(function (p) { return { rota: p.rota, dados: p.dados(cursor.estado) }; });
+      var custo = { leituras: DESEMPENHO_LEITURAS_POR_CONSULTA * DESEMPENHO_VEZES * pedidos.length, gravacoes: 0 };
+      var espera = (cursor.proximo > 0 ? pausa : 0) + cota.esperaPara(custo);
+      // Sem tempo para esperar e medir antes do limite: pausa com o cursor (a medição seguinte vem na próxima execução).
+      if (clock.agoraMs() - inicio + espera > limite) {
+        salvar_();
+        return semSensiveis_({ completo: false, pausa: 'TEMPO', mensagem: 'Medição pausada para não passar do limite de execução. Rode runPerformanceCheck de novo para continuar.', proxima: def.id, execucoes: cursor.execucoes, medidas: cursor.medidas });
+      }
+      Database.pausa(espera);
+      var item = { id: def.id, titulo: def.titulo, consultas: [] };
+      pedidos.forEach(function (p) {
+        if (p.dados === null) { item.consultas.push({ rota: p.rota, motivo: 'DADOS_INSUFICIENTES', mensagem: 'A abertura não trouxe o fim do período do painel: não há como montar os 60 meses para medir.' }); return; }
+        var vezes = [];
+        for (var v = 0; v < DESEMPENHO_VEZES; v++) {
+          var r = pedir_(p.rota, p.dados);
+          vezes.push(r.medida);
+          // A abertura diz o fim do período e o marco zero (para o painel de 60 meses): ficam no cursor, não no relatório.
+          if (p.rota === 'dashboard.obter' && def.id === 'ABERTURA' && r.env.ok) cursor.estado.inicio60 = inicio60_(r.env.data.periodo && r.env.data.periodo.fim, r.env.data.marco_zero);
+        }
+        item.consultas.push({ rota: p.rota, vezes: vezes });
+      });
+      item.total_ms = item.consultas.reduce(function (t, c) { return t + (c.vezes ? c.vezes[0].ms : 0); }, 0);
+      cursor.medidas.push(item);
+      cursor.proximo += 1;
+      salvar_();
+    }
+    // Volumetria: a grade de cada aba (a da estrutura que esta execução já leu, sem gravar nada depois; senão, 1 leitura) e as
+    // linhas com dado de cada aba do sistema (a grade menos o cabeçalho: as abas nascem na dimensão exata e crescem com as linhas
+    // gravadas), × o limiar de arquivamento; a configuração (limiar e marco zero), 1 leitura.
+    var ctx = Api.contexto({ ambiente: ambiente, usuario: o.usuario || null });
+    var c0 = cota.contagem();
+    var gradeLida = ctx.io.grade();
+    var params = UnitOfWork.read(ctx, { rota: 'sistema.desempenho', reads: ['CONFIGURACOES'], tratador: function (tx) { return { limiar: Config.parametros(tx.repo).arquivamento_limiar_linhas, marco_zero: Config.parametros(tx.repo).data_marco_zero, hoje: tx.hoje }; } });
+    var c1 = cota.contagem();
+    var sistema = Schema.nomesTabelas();
+    var linhas = {};
+    var grade = {};
+    var outras = 0;
+    Object.keys(gradeLida).forEach(function (aba) {
+      var g = gradeLida[aba];
+      grade[aba] = { linhas: g.linhas, colunas: g.colunas };
+      if (sistema.indexOf(aba) >= 0) linhas[aba] = Math.max(0, g.linhas - 1);
+      else outras += 1;
+    });
+    var vol = AuditService.volumetria({ linhas: linhas, grade: grade, limiar: params.dados.limiar, marco_zero: params.dados.marco_zero, hoje: params.dados.hoje });
+    var rel = semSensiveis_({
+      gerado_em: clock.agora(), app_version: Api.APP_VERSION, ambiente: ambiente, completo: true, execucoes: cursor.execucoes, iniciado_em: cursor.iniciado_em,
+      medidas: cursor.medidas,
+      volumetria: { leituras: c1.leituras - c0.leituras, limiar: vol.limiar, dias_de_uso: vol.dias_de_uso, celulas: vol.celulas, outras_abas: outras, abas: vol.abas.map(function (a) { return { tabela: a.tabela, linhas: a.linhas, colunas: grade[a.tabela].colunas, pct: a.pct, situacao: a.situacao, por_ano: a.por_ano }; }) },
+      cota: cota.estatisticas(),
+    });
+    var nome = 'ERP Pecuário — desempenho ' + rel.gerado_em + '.json';
+    FileService.porta().guardarArquivo({ nome: nome, mimeType: 'application/json', texto: JSON.stringify(rel, null, 2), pasta: 'testes', appProperties: { erp_tipo: 'DESEMPENHO' } });
+    props_().remover(PROP_DESEMPENHO);
+    rel.arquivo = nome;
+    return rel;
+  }
+
   // ------------------------------------------------------------------ página de concorrência (CT-10, passo 6) ----
   /**
    * HTML autocontido servido por doGet(?pagina=concorrencia): dispara ao mesmo tempo 5 gravações com chaves diferentes
@@ -3565,6 +3707,8 @@ var TestRunner = (function () {
     CENARIOS: CENARIOS.map(function (c) { return c.id; }),
     runAcceptanceTests: runAcceptanceTests,
     runDiagnostics: runDiagnostics,
+    runPerformanceCheck: runPerformanceCheck,
+    MEDIDAS_DESEMPENHO: MEDIDAS_DESEMPENHO.map(function (m) { return m.id; }),
     paginaConcorrencia: paginaConcorrencia,
     geracaoDemo: geracaoDemo_,
   };

@@ -18,7 +18,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(SRC_DIR, 'appsscript.json'
 const COM_PLATAFORMA = ['Code.js', 'Api.js', 'Config.js', 'Database.js', 'FileService.js', 'Maintenance.js'];
 const GLOBAIS_GAS = ['SpreadsheetApp', 'Sheets', 'Drive', 'LockService', 'PropertiesService', 'Session', 'ScriptApp', 'HtmlService', 'Utilities', 'UrlFetchApp', 'CacheService'];
 /** Superfície pública fechada: só estas funções de topo, e só em Code.js. Auxiliar de topo termina em _. */
-const PUBLICAS = ['doGet', 'api', 'setup', 'runAcceptanceTests', 'runDiagnostics', 'verifyIntegrity', 'trgManutencaoDiaria', 'trgIntegridadeSemanal'];
+const PUBLICAS = ['doGet', 'api', 'setup', 'runAcceptanceTests', 'runDiagnostics', 'runPerformanceCheck', 'verifyIntegrity', 'trgManutencaoDiaria', 'trgIntegridadeSemanal'];
 
 // ------------------------------------------------------------------ leitor de código ----
 /**
@@ -386,7 +386,7 @@ function funcoesDeTopo(codigo) {
   return out;
 }
 
-test('Code.js: superfície pública EXATA (as oito do desenho), cada uma começando pela guarda de dono; o resto termina em _', () => {
+test('Code.js: superfície pública EXATA (as nove: as do desenho, runDiagnostics e runPerformanceCheck), cada uma começando pela guarda de dono; o resto termina em _', () => {
   const funcoes = funcoesDeTopo(fontes['Code.js']);
   const publicas = funcoes.filter((f) => !/_$/.test(f.nome));
   assert.deepEqual(publicas.map((f) => f.nome).sort(), PUBLICAS.slice().sort());
@@ -395,7 +395,7 @@ test('Code.js: superfície pública EXATA (as oito do desenho), cada uma começa
   // Autoteste do leitor: pega função a mais e guarda fora do começo.
   const ruim = funcoesDeTopo('function api(p) {\n  return Api.tratar(p);\n}\nfunction extra(e) {\n  var guarda = assertOwner_(e);\n}\n');
   assert.deepEqual(ruim.map((f) => [f.nome, /^var guarda = assertOwner_\(/.test(f.primeira)]), [['api', false], ['extra', true]]);
-  // Carregadas, as oito existem como funções globais (as demais globais são namespaces ou terminam em _: teste de carga).
+  // Carregadas, as nove existem como funções globais (as demais globais são namespaces ou terminam em _: teste de carga).
   const gas = createGas({ order: 'reverse' });
   PUBLICAS.forEach((f) => assert.equal(typeof gas.G[f], 'function', f));
 });
