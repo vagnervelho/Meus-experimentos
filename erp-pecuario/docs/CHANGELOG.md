@@ -3475,3 +3475,34 @@ Detalhe em `docs/CONTRATOS.md`, seção 70.
   passos: 1.773 aceitos, 782 recusados, 0 falhas). `npm run ui:check`: estática verde (página inicial montada com 373 KB de 450 KB; sob
   demanda, Financial 89 KB de 150 KB) e **276 testes de navegador, 276 aprovados, 0 falhas** (753,3 s). A execução anterior do
   `ui:check`, ao lado da leva de sementes, teve 275 de 276 (a corrida acima); a registrada aqui é a seguinte.
+
+## 08 e 09/12/2026 — Fase 4, relatório da convergência da revisão (rodadas 4 a 6)
+
+Só documentos: `docs/RELATORIO_FASE4.md` e este `CHANGELOG`. Nenhuma mudança de código, de teste, do `CONTRATOS.md` nem de
+`docs/fase-0/`. Esta etapa não rodou commit nem push; o `ebddbe7` ("WIP") é um salvamento automático do fluxo de trabalho feito
+durante ela, só com documentos.
+
+- **Seção 6.6 nova, "Convergência da revisão"**: as três rodadas extras sobre os consertos da rodada anterior, até uma sem achado
+  ALTO confirmado. Rodada 4: 16 achados (2 altos, 11 médios e 3 baixos), 15 corrigidos e 1 refutado pelo conserto (o 14, baixo, de
+  acordo com o desenho). Rodada 5: 17 (3 altos, o mesmo defeito de três lentes; 12 médios e 2 baixos), 17 corrigidos. Rodada 6: 7
+  (nenhum alto, 5 médios e 2 baixos), 7 corrigidos. Para cada rodada: os achados por lente e gravidade, os pares iguais e a decisão
+  do conserto, com os testes do caminho. A etapa da cota da Sheets API, entre as rodadas 5 e 6, está registrada à parte (6.6.4).
+- **Nenhum achado refutado ou rebaixado pela verificação independente** nas rodadas 4 a 6 (`refutados` vazio e nenhum
+  `rebaixado_de` nos registros das três rodadas): os 5 altos foram confirmados e corrigidos, e o zero da rodada 6 não veio de
+  rebaixamento.
+- **O veredito reescrito** (6.6.6 e seção 7): a última rodada (a 6) terminou sem achado ALTO confirmado, e o critério da
+  convergência foi cumprido. Os 7 consertos dela não foram revisados; nas rodadas 4 a 6, de 71% a 82% dos achados eram de consertos
+  da rodada anterior. A classe do rateio e da passagem numa data teve achado nas seis rodadas. Os altos das rodadas extras vieram
+  de fato congelado novo sem checagem na integridade e na trava (a composição dos dias, a arroba guardada na venda). A fase continua
+  sem fechar: depende da conta do dono e da implantação da versão da convergência (o `VERSAO.txt` aponta a entrega, `7ef1dee`).
+- **O que rodou na conta do dono** (seção 3 e a regra de honestidade): o `setup`, o `runDiagnostics` e a base de demonstração,
+  em 06/12/2026, com a versão da entrega (`docs/implantacao/resultados/`). O relatório dizia que nada tinha rodado lá.
+- A seção 6.5 passou a ser o balanço das três primeiras rodadas. O "Em resumo", a seção 1 (a linha da convergência) e a seção 2
+  (a 2.0 nova, a execução desta etapa, com os 11 arquivos de teste novos desde a entrega rodados um a um: 61 testes de Node e 17 de
+  navegador, todos aprovados) foram atualizados com os números abaixo. As tabelas por arquivo das seções 2.1 e 2.2 continuam as da
+  entrega.
+- Executado nesta etapa (08 e 09/12/2026), com o código final da convergência (o `src/` e os testes do commit `4ec59dd`): `npm test`
+  **1.155 testes, 1.155 aprovados, 0 falhas** (1.295,7 s; as 46 sementes fixas × 60 passos: 1.773 aceitos, 782 recusados, 0 falhas).
+  `npm run ui:check`: estática verde (página inicial montada com 373 KB de 450 KB; sob demanda, Financial 89 KB, Reproduction 67 KB,
+  Weights 64 KB, Import 48 KB, Settings 41 KB, Events 31 KB e Health 24 KB, de 150 KB cada) e **276 testes de navegador, 276
+  aprovados, 0 falhas** (783,7 s).

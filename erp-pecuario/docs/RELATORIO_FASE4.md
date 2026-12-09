@@ -1,15 +1,17 @@
 # Relatório da Fase 4 — Financeiro
 
-Data: 29/11/2026 (as execuções desta etapa rodaram entre 28 e 29/11/2026). Versão do app: 0.1.0. Plano: `docs/fase-0/10-plano-de-implementacao.md`, seção 4 (entregas E4.1 a E4.7) e seção 8
+Data: 29/11/2026 (a entrega; as execuções dela rodaram entre 28 e 29/11/2026), atualizado em 08 e 09/12/2026 com a convergência da
+revisão (seção 6.6), a etapa da cota da Sheets API e o que rodou na conta do dono (seção 3). Versão do app: 0.1.0. Plano: `docs/fase-0/10-plano-de-implementacao.md`, seção 4 (entregas E4.1 a E4.7) e seção 8
 (checklist). Relatório da fase anterior: `docs/RELATORIO_FASE3.md`.
 
 ## Em resumo
 
 - **O código da Fase 4 está completo no repositório** (`erp-pecuario/src/`: 32 arquivos `.js`, 14 `.html` e o manifesto; entraram
   `Caixa`, `Rateio`, `Conciliacao`, `Custos`, `Patrimonio`, `Fechamento` e a tela `Financial`) e passou em todos os testes que rodam
-  aqui, inclusive os das Fases 1 a 3: **`npm test` com 1.090 testes, 1.090 aprovados, 0 falhas** e **`npm run ui:check` com 258
-  testes de navegador, 258 aprovados, 0 falhas** (execução desta etapa, 28 e 29/11/2026, sobre o código final da fase; nesta etapa só
-  mudaram documentos).
+  aqui, inclusive os das Fases 1 a 3: **`npm test` com 1.155 testes, 1.155 aprovados, 0 falhas** e **`npm run ui:check` com 276
+  testes de navegador, 276 aprovados, 0 falhas** (execução de 08 e 09/12/2026, na etapa do relatório da convergência, sobre o código
+  final da convergência da revisão, o do commit `4ec59dd`; nessa etapa só mudaram documentos). Na entrega (29/11/2026), eram 1.090 e
+  258.
 - O dinheiro da fazenda fica em **três visões que fecham entre si ao centavo** (07, seção 2): o caixa (o que entrou e saiu,
   realizado e previsto), o resultado gerencial por competência (do mês e do ano, por natureza e por conta) e o custo e o resultado
   por animal, com a posição no custo (o custo do rebanho ativo, os insumos em estoque, o a receber e o a pagar). A identidade do 07,
@@ -27,24 +29,30 @@ Data: 29/11/2026 (as execuções desta etapa rodaram entre 28 e 29/11/2026). Ver
   substituto, estornar, importar e desfazer quando houver, base de demonstração), e o que ele grava é conferido pela mesma função
   da verificação de integridade e da trava única (`AuditService.conferirDominio_`). Todo número pedido numa data usa só os fatos até
   ela e o rateio que valia nela (o oráculo de viagem no tempo cobre cada consulta datada nova), e a correção mantém o que foi
-  congelado (a tabela do CONTRATOS 50.4 passou de 23 para 32 valores).
+  congelado (a tabela do CONTRATOS 50.4 passou de 23 para 34 valores: 32 na entrega, mais os parâmetros da arroba guardados na venda e
+  na compra, da convergência).
 - **Telas sob demanda (risco R-31).** Para dar folga à página inicial, `Events` e `Settings` também passaram a vir sob demanda. A
-  página inicial tem 370 KB de 450 KB (378.778 bytes de 460.800: sobram 82.022); sob demanda, Financial 84 KB, Events 31 KB,
-  Settings 41 KB, Import 48 KB, Weights 64 KB, Health 24 KB e Reproduction 67 KB, de 150 KB cada. Que o quadro (iframe) do
-  HtmlService rode a tela injetada continua hipótese (NV), e agora pesa também no histórico e nas configurações.
-- **Nada foi implantado nem executado na conta Google do dono.** Continuam **PENDENTES NA CONTA DO DONO** os itens das Fases 1 a 3
-  e, da Fase 4: **conferir as três visões com um mês real**, **definir os preços de referência**, `runAcceptanceTests` com os 27
-  cenários (planos ACEITACAO e DEMO), abrir o Financeiro, o histórico e as configurações no app real, e os tempos no Sheets. Pela
-  regra de honestidade, **a Fase 4 não está fechada** até esses resultados chegarem.
-- O **teste aleatório** rodou 5.562 sementes novas na fase, mais as 46 fixas, e achou 26 defeitos do sistema e 6 do
-  próprio modelo, todos corrigidos e fixados em teste. A **revisão independente** teve três rodadas: **24** achados (8 altos), **22**
-  (5 altos) e **17** (2 altos), 63 no total (57 distintos), todos corrigidos com teste do caminho conferido falhando no código de
-  antes, nenhum refutado nem adiado.
-- **A última rodada não terminou sem achado alto**: a rodada 3 teve 2 altos (a integridade que não conferia a marca de retida e a
-  referência fora dos lançamentos permitidos; a correção incompleta do rateio por dias de quem saiu e voltou). Os 17 consertos da
-  rodada 3 não passaram por outra revisão. Os números caíram rodada a rodada (total 24, 22, 17; altos 8, 5, 2), como nas três
-  primeiras rodadas da Fase 3 (altos 14, 8, 5), que depois voltaram a subir; sem uma quarta rodada, não se sabe se a queda se
-  mantém. Uma classe repetiu com alto nas três rodadas: o rateio e a passagem do animal pela fazenda numa data (seção 6.5).
+  página inicial tem 373 KB de 450 KB (382.417 bytes de 460.800: sobram 78.383); sob demanda, Financial 89 KB, Events 31 KB,
+  Settings 41 KB, Import 48 KB, Weights 64 KB, Health 24 KB e Reproduction 67 KB, de 150 KB cada (medido em 09/12/2026). Que o
+  quadro (iframe) do HtmlService rode a tela injetada continua hipótese (NV), e agora pesa também no histórico e nas configurações.
+- **A versão da entrega (`7ef1dee`) foi implantada na conta do dono em 06/12/2026**, pela sessão local, num projeto de teste: o
+  `setup`, o `runDiagnostics` e a base de demonstração rodaram (seção 3). A demonstração esbarrou no limite de 60 leituras por minuto
+  da Sheets API, que a etapa da cota tratou (seção 6.6.4). **A versão da convergência ainda não foi implantada.** Continuam
+  **PENDENTES NA CONTA DO DONO** os itens das Fases 1 a 3 e, da Fase 4: **conferir as três visões com um mês real**, **definir os
+  preços de referência**, `runAcceptanceTests` no plano ACEITACAO com os 27 cenários, abrir o Financeiro, o histórico e as
+  configurações no app real, e os tempos no Sheets. Pela regra de honestidade, **a Fase 4 não está fechada** até esses resultados
+  chegarem.
+- O **teste aleatório** rodou 7.062 sementes novas na fase (5.562 até a entrega e 1.500 nas rodadas extras e na etapa da cota),
+  mais as 46 fixas, e achou 28 defeitos do sistema e 11 do próprio modelo ou oráculo, todos corrigidos e fixados em teste. A
+  **revisão independente** teve seis rodadas: as três da entrega, com **24**, **22** e **17** achados (8, 5 e 2 altos), e as três da
+  convergência, com **16**, **17** e **7** (2, 3 e 0 altos). São 103 no total (87 distintos, 20 altos): 102 corrigidos com teste do
+  caminho conferido falhando no código de antes e 1 refutado pelo conserto (baixo, de acordo com o desenho), nenhum adiado. Nas
+  rodadas 4 a 6, a verificação independente não refutou nem rebaixou nenhum (as rodadas 1 a 3 não a registraram à parte).
+- **A última rodada terminou sem achado ALTO confirmado.** A rodada 6 teve 7 achados (5 médios e 2 baixos), todos corrigidos, e
+  nenhum alto; a verificação não rebaixou nada para chegar a esse zero. O critério da convergência foi cumprido. Mas os 7 consertos
+  da rodada 6 não passaram por outra revisão, e de 71% a 82% dos achados das rodadas 4 a 6 eram de consertos da rodada anterior. A
+  classe do rateio e da passagem do animal pela fazenda numa data teve achado nas seis rodadas (alto nas quatro primeiras). Os altos
+  das rodadas extras vieram de fato congelado novo sem checagem na integridade e na trava (seção 6.6.6).
 - Como atualizar a implantação: `docs/GUIA_DE_IMPLANTACAO.md`, seção 11.3, com o roteiro do fechamento do mês.
 
 ## Regra de honestidade (09-plano-de-testes.md, seção 1)
@@ -63,7 +71,9 @@ ligado ao backend real do harness, não dentro do quadro (iframe) do HtmlService
 também roda aqui, mas sobre os fakes do harness (`tests/acceptance.test.js`); com os serviços reais do Google, só na conta do dono.
 Os números de etapas anteriores citados neste relatório (as levas do teste aleatório, as contagens de cada rodada) são os dos
 registros dessas etapas (`docs/CHANGELOG.md`, `docs/CONTRATOS.md`); só os da seção 2, a medida da trava (seção 5, item 9) e a
-confirmação da seção 6.5 foram executados nesta etapa.
+confirmação da seção 6.5 foram executados na etapa da documentação da entrega (28 e 29/11/2026), e os da seção 2.0 na
+etapa do relatório da convergência (08 e 09/12/2026). Os números das rodadas 4 a 6 e da cota (seção 6.6) são os dos registros
+dessas etapas.
 
 ## 1. Entregas
 
@@ -84,9 +94,65 @@ confirmação da seção 6.5 foram executados nesta etapa.
 
 ## 2. Resultados dos testes executados aqui
 
-Ambiente: Node 22.23.4 (Linux, 4 núcleos), Playwright 1.63.0 com Chromium. As execuções são de 28 e 29/11/2026, nesta etapa, sobre o
-código final da fase: o `src/` e os testes do commit `21b6330` (o último salvamento automático da orquestração, no conserto da rodada
-3); nesta etapa só mudaram documentos. Ordem: o `npm test` completo, antes de mexer em documento; as mudanças nos documentos que os testes leem (`CONTRATOS.md` e os da
+### 2.0 A execução da etapa do relatório da convergência (08 e 09/12/2026)
+
+Ambiente: Node 22.23.4 (Linux, 4 núcleos), Playwright 1.63.0 com Chromium. As execuções rodaram sobre o código final da convergência
+da revisão: o `src/` e os testes do commit `4ec59dd` (o fim do conserto da rodada 6). Ordem: o `npm test` completo (das 23:26 às
+23:47 de 08/12, UTC); o `npm run ui:check`, logo depois (até as 00:00 de 09/12), sem outro processo de teste ao lado; e os 11
+arquivos novos desde a entrega, cada um num processo próprio (09/12). Durante as execuções só mudaram este relatório e o
+`CHANGELOG`, que nenhum teste lê (nenhum arquivo de `tests/`, `scripts/` ou `src/` os cita). O commit `ebddbe7` ("WIP"), um
+salvamento automático do fluxo de trabalho feito durante o `ui:check`, levou só documentos; o `src/` e os testes continuam os do
+`4ec59dd` (`git diff 4ec59dd` fora de `docs/` vazio).
+
+| Suíte | Arquivos | Testes | Aprovados | Falhas | Cancelados | Pulados | Duração |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `npm test` (`node --test tests/*.test.js`) | 115 | 1.155 | 1.155 | 0 | 0 | 0 | 1.295,7 s (21 min 36 s de relógio) |
+| `npm run ui:check`, parte Playwright (`tests/ui/*.test.js`) | 43 | 276 | 276 | 0 | 0 | 0 | 783,7 s (13 min 4 s de relógio com a parte estática) |
+| `npm run ui:check`, parte estática | 14 páginas `.html` | — | verde | 0 | — | — | — |
+
+- Saída do `npm test`: `# tests 1155 · # pass 1155 · # fail 0 · # cancelled 0 · # skipped 0 · # todo 0`, saída 0. As 46 sementes
+  fixas do teste aleatório, dentro dele: `FUZZ: 46 sementes × 60 passos: 1773 aceitos, 782 recusados, 0 falhas`, iguais às da
+  entrega.
+- Saída do Playwright: `# tests 276 · # pass 276 · # fail 0 · # cancelled 0 · # skipped 0 · # todo 0`, saída 0, com as 6 sementes
+  fixas da tela do curral e do tronco.
+- Parte estática, pela linha do `ui:check`: 14 arquivos `.html` conferidos (a página inicial montada pelo `doGet` e as telas sob
+  demanda), sem recurso externo e dentro do orçamento; página inicial montada com 373 KB de 450 KB; sob demanda, Import 48 KB,
+  Weights 64 KB, Health 24 KB, Reproduction 67 KB, Financial 89 KB, Events 31 KB e Settings 41 KB, de 150 KB cada. Em bytes, pelas
+  mesmas funções (`doGet` e `sistema.tela` pelo harness): a página inicial tem **382.417 bytes** (373 KB) de 460.800, e sobram **78.383** (82.022 na entrega). Sob demanda, de 153.600 cada: Financial
+  91.405 (85.545 na entrega), Weights 65.950, Reproduction 68.246, Import 49.584, Settings 41.948, Events 31.328 e Health 25.078.
+- Pelos registros das etapas da convergência, o fim de cada uma deu, em testes de Node e de navegador: rodada 4, 1.103 e 263; rodada
+  5, 1.123 e 266; a cota, 1.145 e 267; rodada 6, 1.155 e 276.
+
+Os arquivos novos desde a entrega, cada um rodado sozinho nesta etapa, depois do `ui:check` (`node --test <arquivo>`; os de
+navegador com `--test-concurrency=1`, como o `ui:check` roda):
+
+| Arquivo | Testes | Aprovados | Falhas | O que cobre |
+|---|---:|---:|---:|---|
+| `tests/revisao4.fase4.rateio.test.js` | 6 | 6 | 0 | Rodada 4: o trecho da composição fora de passagem em D é custeio não alocado; a composição gravada diferente da refeita deixa o rateio desatualizado; a trava compara as passagens encerradas no mês fechado |
+| `tests/revisao4.fase4.periodo.test.js` | 5 | 5 | 0 | Rodada 4: o período fechado e o tempo pelo cadastro (a categoria nova, o bloco importado com pesagem do histórico, a margem por arroba de venda passada, a posse e a área do pasto) |
+| `tests/revisao5.fase4.arroba.test.js` | 9 | 9 | 0 | Rodada 5: `parametros_arroba` na integridade e na trava (a forma, a cadeia da correção, o valor pela AUDITORIA); a venda gravada antes dos parâmetros; a compra por arroba |
+| `tests/revisao5.fase4.periodo.test.js` | 4 | 4 | 0 | Rodada 5: os animais-dia e o R$ por animal-dia, o patrimônio por categoria e o custo e o patrimônio por pasto no mês fechado |
+| `tests/revisao5.fase4.rateio.test.js` | 7 | 7 | 0 | Rodada 5: a parte sem passagem como sem alocar (ficha, custo do animal, detalhe do lançamento); o rateio por dias sem a composição; a data do alocado na lista |
+| `tests/revisao6.fase4.rateio.test.js` | 10 | 10 | 0 | Rodada 6: o rateio antigo do escopo CATEGORIA pelos dias de presença; cada trecho da composição repartido pelos dias em D |
+| `tests/cota.test.js` | 18 | 18 | 0 | Cota: a nova tentativa só para a recusa de cota, os tetos da espera, o código QUOTA no cliente, o reenvio com a mesma chave |
+| `tests/cota.orcamento.test.js` | 2 | 2 | 0 | Cota: o orçamento medido de leituras e gravações da Sheets API por comando |
+| `tests/ui/revisao4.fase4.test.js` | 5 | 5 | 0 | Rodada 4, pela tela: o "Motivo da mudança" da categoria e do pasto como a justificativa do aviso do mês fechado |
+| `tests/ui/revisao5.fase4.test.js` | 3 | 3 | 0 | Rodada 5, pela tela: os valores do Financeiro sem quebra a 1280 px; a data do "Sem alocar"; a ficha com a parte sem passagem |
+| `tests/ui/revisao6.fase4.test.js` | 9 | 9 | 0 | Rodada 6, pela tela: o alocado em D no detalhe do lançamento; o custo do animal numa data passada; a espera da cota nas consultas; a frase da margem a 1280 px |
+
+Somam 61 testes de Node e 17 de navegador, todos aprovados (em segundos de relógio, sozinhos: `cota.test.js` 88 e
+`ui/revisao5.fase4.test.js` 132; os outros, até 7). Da entrega para cá, o `npm test` passou de 1.090 para 1.155 testes (+65) e o
+Playwright de 258 para 276 (+18); os outros 4 de Node e o outro de navegador estão em arquivos que já existiam.
+
+As tabelas por arquivo das seções 2.1 e 2.2 são as da entrega (29/11/2026, 1.090 e 258 testes) e não foram refeitas. As expectativas
+mudadas de propósito em arquivos que já existiam estão no `CHANGELOG` de cada rodada e no CONTRATOS, seções 67 a 70.
+
+### 2.0.1 A execução da entrega (28 e 29/11/2026)
+
+Ambiente: Node 22.23.4 (Linux, 4 núcleos), Playwright 1.63.0 com Chromium. As execuções desta parte e das seções 2.1 a 2.3 são de 28 e
+29/11/2026, na etapa da documentação da entrega ("esta etapa", nelas), sobre o código final da fase: o `src/` e os testes do commit
+`21b6330` (o último salvamento automático da orquestração, no conserto da rodada 3); nesta etapa só mudaram documentos. Ordem: o
+`npm test` completo, antes de mexer em documento; as mudanças nos documentos que os testes leem (`CONTRATOS.md` e os da
 `docs/fase-0/`); o `npm run ui:check`, sozinho; o `npm test` completo de novo (a execução final), com a primeira metade da leva de
 confirmação do teste aleatório ao lado; cada arquivo de Node novo ou alterado num processo próprio, com a segunda metade da leva ao
 lado; cada arquivo de navegador novo ou alterado, sozinho; e a medida da trava (`npm run trava:medir`), sozinha. Depois disso só
@@ -864,8 +930,8 @@ defeito. Suíte no fim da rodada: `npm test` 1.155 de 1.155 e `ui:check` 276 de 
 | 6 (os consertos da 5 e a cota) | 7 | 6 | 0 | 5 | 2 | 5 (71%) | 0 |
 | **Total** | **103** | **87** | **20** | **60** | **23** | | **0 nas rodadas 4 a 6** |
 
-As rodadas 1 a 3 não registraram a verificação à parte; os achados delas foram todos confirmados pelo conserto. Nas seis rodadas, o conserto refutou um achado (o 14 da rodada 4, BAIXA) e não adiou nenhum: 102 corrigidos, cada um com o teste do
-caminho.
+As rodadas 1 a 3 não registraram a verificação à parte; os achados delas foram todos confirmados pelo conserto. Nas seis rodadas, o
+conserto refutou um achado (o 14 da rodada 4, BAIXA) e não adiou nenhum: 102 corrigidos, cada um com o teste do caminho.
 
 **A última rodada terminou sem achado ALTO confirmado? Sim.** A rodada 6 não teve nenhum achado alto, e a verificação independente
 não rebaixou nada para chegar a esse zero. O critério da convergência foi cumprido na terceira rodada extra. Os 7 achados dela (5
@@ -912,8 +978,8 @@ Pela leitura desta etapa, os achados das rodadas extras se distribuem assim:
 5, 300 da cota e 300 da 6, mais as levas interrompidas, sem contagem registrada) acharam 2 defeitos do sistema, os dois anteriores
 à rodada em que apareceram (13520240 e 13620147), e 4 falhas do próprio oráculo (13400008 e 13400194, a mesma; 13510151; o teto
 de leituras da recusa da importação; 13620173); as sementes fixas acharam mais uma (o pasto novo no retrato do fechado, rodada 4).
-As três rodadas acharam 40. Como antes, uma leva limpa mostra que os oráculos não acham defeito com o
-código; não mostra que não haja defeito que eles não enxerguem. Cada rodada acrescentou oráculos para o que achou. Na rodada 6, a
+As três rodadas acharam 40. Como antes, uma leva limpa mostra que os oráculos não acham defeito no código;
+não mostra que não haja defeito que eles não enxerguem. Cada rodada acrescentou oráculos para o que achou. Na rodada 6, a
 leva rodada sobre o código de antes pegou o defeito do achado 2.
 
 **O que continua em aberto:**
@@ -932,43 +998,62 @@ leva rodada sobre o código de antes pegou o defeito do achado 2.
 ## 7. Veredito (09, seção 10)
 
 ```text
-RELATÓRIO DE TESTES, FASE 4, 29/11/2026 (com as três passadas do teste aleatório e as três rodadas da revisão): o código de
-comportamento e os testes são os do commit 21b6330, salvamento automático da orquestração durante o conserto da rodada 3; esta
-etapa só mudou documentos e não fez commit nem push
+RELATÓRIO DE TESTES, FASE 4, 08 e 09/12/2026 (com as três passadas do teste aleatório, as três rodadas da revisão
+da entrega, as três rodadas da convergência e a etapa da cota da Sheets API): o código de comportamento e os testes
+são os do commit 4ec59dd, salvamento automático da orquestração no fim do conserto da rodada 6; esta etapa só
+mudou documentos e não rodou commit nem push (o ebddbe7, "WIP", é um salvamento automático do fluxo de trabalho
+feito durante ela, só com documentos)
 
 1. EXECUTADO AQUI (Node)
-   comando: npm test      resultado: 1090/1090 (1.473,0 s; 46 sementes fixas do teste aleatório: 1.773 aceitos, 0 falhas)
+   comando: npm test      resultado: 1.155/1.155 (1.295,7 s; 46 sementes fixas do teste aleatório: 1.773 aceitos, 0 falhas)
    cenários: CT-13 completo ok | CT-15 ok | CT-19 ok | CT-03 passo 4 ok | RN-081 a RN-083 e o caso 082 ok |
              085 a 087 ok | a conciliação sobre a base do seed ok | um ano financeiro pela api ok |
              as Fases 1 a 3 ok | consultas datadas do financeiro numa data passada ok | correção sem mudança e
-             fato congelado ok | o cliente não calcula ok
-   interface (Playwright): executado, 258/258 (569,9 s; 6 sementes fixas da tela do curral e do tronco);
-             página inicial 370 KB de 450 KB (sobram 82.022 bytes); Financial 84 KB de 150 KB
-   teste aleatório desta etapa: motor, 100 sementes × 100 passos (6.407 aceitos, 2.947
-             recusados, 0 falhas)
+             fato congelado ok | o cliente não calcula ok | o orçamento de leituras da cota por comando ok
+   interface (Playwright): executado, 276/276 (783,7 s; 6 sementes fixas da tela do curral e do tronco);
+             página inicial 373 KB de 450 KB; Financial 89 KB de 150 KB
+   teste aleatório das rodadas extras e da cota: 1.500 sementes × 100 passos, a leva final de cada uma com 0
+             falhas
 
-2. A EXECUTAR NA CONTA DO DONO (nível 2)
-   conferir as três visões com um mês real   PENDENTE   os três números e o extrato
-   definir os preços de referência           PENDENTE   os preços e a cobertura
-   runAcceptanceTests()                      PENDENTE   relatório JSON (27 cenários; ACEITACAO e DEMO)
-   CT-15 no nível 2                          PENDENTE   o mesmo relatório
-   saldo inicial do caixa e o 1º fechamento  PENDENTE   o valor, a data e o mês fechado
-   telas sob demanda no app real             PENDENTE   Financeiro, Eventos e Configurações abrem
-   tempos no Sheets                          PENDENTE   títulos, fluxo, resultado, custos, patrimônio, trava
-   decisões da Fase 4                        PENDENTE   ratificar (seção 4; duas contrariam a Fase 0, uma estende a RN-082)
-   itens das Fases 1 a 3                     PENDENTE   (spike SP-01 a SP-10, CT-10 passo 6, modo curral...)
+2. EXECUTADO PELO DONO (pela sessão local, 06/12/2026, com a versão da ENTREGA, 7ef1dee)
+   setup                        ok          34 abas, integridade sem erro
+   runDiagnostics               ok          SP-01 a SP-05 e SP-09 ok; SPREADSHEET_APP com 4 divergências (não adotada)
+   base de demonstração (DEMO)  completa    88 chamadas sob a cota; 304 cabeças; integridade sem erro; a
+                                            conciliação das três visões fechando em 37 fins de mês
 
-3. HIPÓTESES NÃO CONFERIDAS NA PLATAFORMA
+3. A EXECUTAR NA CONTA DO DONO (nível 2)
+   implantar a versão da convergência         PENDENTE   depois da verificação da sessão de nuvem (VERSAO.txt)
+   conferir as três visões com um mês real    PENDENTE   os três números e o extrato
+   definir os preços de referência            PENDENTE   os preços e a cobertura
+   runAcceptanceTests() no plano ACEITACAO    PENDENTE   relatório JSON (27 cenários), com a versão nova
+   CT-15 no nível 2                           PENDENTE   o mesmo relatório
+   saldo inicial do caixa e o 1º fechamento   PENDENTE   o valor, a data e o mês fechado
+   telas sob demanda no app real              PENDENTE   Financeiro, Eventos e Configurações abrem
+   tempos no Sheets e a espera da cota        PENDENTE   títulos, fluxo, resultado, custos, patrimônio, trava
+   decisões da Fase 4                         PENDENTE   ratificar (seção 4; duas contrariam a Fase 0, uma estende a RN-082)
+   itens das Fases 1 a 3                      PENDENTE   (CT-10 passo 6, modo curral, PRs: seção 3)
+
+4. HIPÓTESES NÃO CONFERIDAS NA PLATAFORMA
    tela sob demanda no iframe (NV), agora também para o histórico e as configurações; tempo do Sheets com
-   o financeiro e com a trava do período fechado; as das Fases 1 a 3
+   o financeiro e com a trava do período fechado; a nova tentativa e a espera da cota com o Google de
+   verdade (a versão implantada é anterior à etapa da cota); as das Fases 1 a 3
 
-4. FALHAS CONHECIDAS E DECISÃO
+5. FALHAS CONHECIDAS E DECISÃO
    nenhuma falha de teste; limitações na seção 5
-   revisão: 3 rodadas, 63 achados (15 altos), todos corrigidos com teste, nenhum refutado nem adiado; a
-   última rodada teve 2 altos, e os 17 consertos dela não foram revisados (seção 6.5)
+   revisão: 6 rodadas, 103 achados (20 altos), 102 corrigidos com teste do caminho e 1 refutado (baixo, de
+   acordo com o desenho), nenhum adiado; nas rodadas 4 a 6, a verificação independente não refutou nem
+   rebaixou nenhum (as rodadas 1 a 3 não a registraram à parte)
+   a última rodada (6): 0 altos, 5 médios e 2 baixos, todos corrigidos; os 7 consertos dela não foram
+   revisados (seção 6.6.6)
 
-5. VEREDITO: a fase fecha? não — depende da execução na conta do dono (seção 3), sobretudo de conferir as
-   três visões com um mês real e definir os preços de referência; e, antes disso, de uma revisão dos 17
-   consertos da rodada 3, sobretudo do rateio por dias de quem saiu e voltou e da integridade das marcas
-   do financeiro (seção 6.5)
+6. VEREDITO
+   a convergência da revisão terminou? sim — a rodada 6 terminou sem achado ALTO confirmado, e o zero não
+   veio de rebaixamento (seção 6.6.6)
+   a fase fecha? não — depende da execução na conta do dono (seção 3), sobretudo de implantar a versão da
+   convergência, conferir as três visões com um mês real e definir os preços de referência; e convém uma
+   revisão dos 7 consertos da rodada 6, sobretudo da regra dos trechos do rateio por dias (diasDoTrecho_),
+   a classe que teve achado nas seis rodadas
 ```
+
+O veredito da entrega (29/11/2026) dizia que a rodada 3 terminou com 2 altos e pedia a revisão dos 17 consertos dela. As rodadas 4
+a 6 (seção 6.6) são essa revisão e as duas seguintes; o pedido passou para os 7 consertos da rodada 6.
