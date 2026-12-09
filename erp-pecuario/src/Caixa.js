@@ -84,8 +84,33 @@ var Caixa = (function () {
    * (`desdobramentos`: {parcela de origem: dia}): ele fica no lugar do dia do registro das que nasceram dela, que é o da correção
    * (revisão da Fase 4, rodada 1, achado 1); o primeiro pagamento entre elas continua valendo.
    */
-  function diaDoDesdobramento(tx, fin, p, filhas) {
-    return diaDoDesdobramento_(tx, filhas, congeladoDaDivisao_(tx, fin, p));
+  function diaDoDesdobramento(tx, fin, p, filhas, filhasDe) {
+    var d = diaDoDesdobramento_(tx, filhas, congeladoDaDivisao_(tx, fin, p));
+    // Fuzz das Fases 1 a 5, passada 2 (CONTRATOS, seção 81.5, achado 2): o pagamento de uma neta (a que nasceu de uma filha
+    // dividida de novo, como a baixa em parte com a data no passado) também diz que a parcela já estava dividida naquele dia —
+    // a filha existia e foi paga em parte nele. Sem isso, a avó valia inteira até o registro das filhas e o pagamento da neta
+    // ficava fora do caixa realizado da data dele (e a avó, vencida), enquanto o painel e o resultado o contavam no dia dele.
+    // `filhasDe` (opcional): parcela_id -> as que nasceram dela, para descer a cadeia; sem ele, só as filhas (como antes).
+    if (typeof filhasDe === 'function') {
+      var pg = primeiroPagamentoAbaixo_(filhas, filhasDe);
+      if (pg !== null && (d === null || pg < d)) d = pg;
+    }
+    return d;
+  }
+  /** O primeiro pagamento (data_pagamento da LIQUIDADA) entre as que nasceram das `filhas`, em qualquer geração abaixo, ou null. */
+  function primeiroPagamentoAbaixo_(filhas, filhasDe) {
+    var d = null;
+    var visto = {};
+    var pilha = [];
+    (filhas || []).forEach(function (q) { (filhasDe(q.parcela_id) || []).forEach(function (r) { pilha.push(r); }); });
+    while (pilha.length) {
+      var q = pilha.pop();
+      if (visto[q.parcela_id]) continue;
+      visto[q.parcela_id] = true;
+      if (q.status === 'LIQUIDADA' && !vazio_(q.data_pagamento) && (d === null || q.data_pagamento < d)) d = q.data_pagamento;
+      (filhasDe(q.parcela_id) || []).forEach(function (r) { pilha.push(r); });
+    }
+    return d;
   }
   /** O dia da divisão congelado no payload do evento do lançamento (`desdobramentos`), ou null. */
   function congeladoDaDivisao_(tx, fin, p) {
@@ -109,7 +134,9 @@ var Caixa = (function () {
   }
   /**
    * As parcelas do lançamento como estavam no fim do dia D (D vazio = hoje, as que valem): [{p (a linha), paga (até D)}]. A
-   * parcela desdobrada até D dá lugar às que nasceram dela; a desdobrada depois de D ainda vale em D (em aberto).
+   * parcela desdobrada até D dá lugar às que nasceram dela; a desdobrada depois de D ainda vale em D (em aberto). O dia da
+   * divisão conta o primeiro pagamento em qualquer geração abaixo dela (CONTRATOS, seção 81.5, achado 2): a parcela paga com
+   * data até D está no realizado de D, por mais funda que seja na cadeia.
    */
   function parcelasEm(tx, fin, D) {
     var todas = tx.cru ? tx.cru.cruPor('PARCELAS', 'financial_id', fin.financial_id) : tx.repo.por('PARCELAS', 'financial_id', fin.financial_id);
@@ -121,7 +148,7 @@ var Caixa = (function () {
       if (p.status === 'CANCELADA') {
         // Cancelada sem as do desdobramento: a fonte quebrada (a verificação acusa); não vale.
         if (!f.length) return;
-        var dia = diaDoDesdobramento(tx, fin, p, f);
+        var dia = diaDoDesdobramento(tx, fin, p, f, function (id) { return filhas[id] || []; });
         if (D === null || (dia !== null && dia <= D)) { f.forEach(expandir); return; }
         out.push({ p: p, paga: false });
         return;

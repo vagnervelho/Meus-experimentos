@@ -37,7 +37,7 @@ function tituloDivididoDuasVezes() {
   assert.deepEqual(netas.map((p) => [p.valor, p.status, p.data_pagamento || null]).sort(), [[10000, 'LIQUIDADA', '2026-03-10'], [35000, 'ABERTA', null]]);
   return s;
 }
-const fluxo = (s, D) => s.ok('financeiro.fluxoCaixa', { data: D, de: '2026-03-01', ate: D, agrupar: 'MES' });
+const fluxo = (s, D, ate) => s.ok('financeiro.fluxoCaixa', { data: D, de: '2026-03-01', ate: ate || D, agrupar: 'MES' });
 
 test('o pagamento da neta (a baixa em parte com data passada de uma parcela que nasceu de outra dividida depois) entra no caixa realizado da data dele, e a avó não fica vencida', () => {
   const s = tituloDivididoDuasVezes();
@@ -49,8 +49,11 @@ test('o pagamento da neta (a baixa em parte com data passada de uma parcela que 
   // O painel conta o mesmo caixa (item 14), pela mesma regra do pagamento na data dele.
   const d = s.ok('dashboard.obter', { data_inicio: '2026-03-01', data_fim: '2026-03-16' });
   assert.deepEqual([d.itens.resultado.caixa_liquido.entradas, d.itens.resultado.caixa_liquido.saidas], [f16.realizado.entradas, f16.realizado.saidas], 'o caixa do painel = o realizado do fluxo');
-  // Antes do pagamento (09/03), a avó vale inteira e ainda não venceu; hoje, o mesmo realizado de 16/03.
-  const f09 = fluxo(s, '2026-03-09');
+  // O previsto de 16/03 até maio: o que ficou em aberto da mãe (R$ 350,00, abril) e a irmã (R$ 450,00, maio).
+  assert.equal(fluxo(s, '2026-03-16', '2026-05-31').previsto.saidas, 80000, 'o previsto em 16/03 até maio');
+  // Antes do pagamento (09/03), a avó vale inteira e ainda não venceu (o previsto de março tem os R$ 900,00 de 15/03); hoje, o
+  // mesmo realizado de 16/03.
+  const f09 = fluxo(s, '2026-03-09', '2026-03-31');
   assert.deepEqual([f09.realizado.saidas, f09.vencidos.a_pagar, f09.previsto.saidas], [0, 0, 90000], 'em 09/03, a parcela inteira em aberto');
   assert.equal(fluxo(s, '2026-03-20').realizado.saidas, 10000, 'hoje');
 });

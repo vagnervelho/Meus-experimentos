@@ -10528,10 +10528,18 @@ function diaDoRegistroModelo(S, p, f, guarda) {
   f.forEach((q) => { const x = q.created_at ? diaNoFuso(String(q.created_at)) : null; if (x && (dia === null || x < dia)) dia = x; });
   return dia;
 }
-/** O dia da divisão em D: o do registro dela (pela fonte) ou o primeiro pagamento entre as que nasceram dela, o que vier antes. */
+/**
+ * O dia da divisão em D: o do registro dela (pela fonte) ou o primeiro pagamento entre as que nasceram dela — em qualquer geração
+ * abaixo (CONTRATOS, seção 81.5, achado 2: a neta paga em 10/03 diz que a avó já estava dividida em 10/03) —, o que vier antes.
+ */
 function diaDaDivisaoModelo(S, p, f) {
   let dia = diaDoRegistroModelo(S, p, f);
-  f.forEach((q) => { const x = q.status === 'LIQUIDADA' ? q.data_pagamento || null : null; if (x && (dia === null || x < dia)) dia = x; });
+  const todas = S.t.PARCELAS.filter((q) => q.financial_id === p.financial_id);
+  const abaixo = [];
+  const descer = (q, n) => { abaixo.push(q); if (n < 50) todas.filter((y) => y.parcela_origem_id === q.parcela_id).forEach((y) => descer(y, n + 1)); };
+  f.forEach((q) => descer(q, 0));
+  abaixo.forEach((q) => { const x = q.status === 'LIQUIDADA' ? q.data_pagamento || null : null; if (x && (dia === null || x < dia)) dia = x; });
+  if (abaixo.length > f.length && abaixo.some((q) => !f.includes(q) && q.status === 'LIQUIDADA')) contar('caixa em D: divisão com neta paga');
   const fin = S.t.FINANCEIRO.find((x) => x.financial_id === p.financial_id);
   const ev = fin && S.ev.get(fin.event_id);
   if (ev && ev.payload_json && ev.payload_json.desdobramentos && ev.payload_json.desdobramentos[p.parcela_id]) contar('caixa em D: dia da divisão do substituto derivado do registro corrigido');

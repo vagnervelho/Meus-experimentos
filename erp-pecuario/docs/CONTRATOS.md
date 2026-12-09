@@ -4515,7 +4515,8 @@ recebimento em que vence (a mesma data, pelo nominal), e o recebimento quitado l
 
 **Regra de tempo** (o número pedido numa data D; RELATORIO_FASE3, seção 6.6): só o lançamento com competência até D, a parcela paga
 até D e as parcelas como estavam em D (`Caixa.parcelasEm`): a desdobrada vale até o dia do desdobramento (o primeiro pagamento das
-que nasceram dela ou o dia em que ele foi registrado, no fuso da fazenda) e, depois, as que nasceram dela. O saldo inicial é uma
+que nasceram dela — em qualquer geração abaixo, seção 81.5, achado 2 — ou o dia em que ele foi registrado, no fuso da fazenda) e,
+depois, as que nasceram dela. O saldo inicial é uma
 observação do dono, um fato da data dela: numa D anterior à véspera dela não existe (o saldo fica `DADOS_INSUFICIENTES`); o
 pagamento lançado depois com data anterior a ela muda `movimento_antes_do_saldo`, nunca o saldo observado. Os nomes (conta,
 parceiro) são os de hoje (cadastro vigente). As `acoes` e o `hoje` só existem em D = hoje. A viagem no tempo confere os dois (grupos
