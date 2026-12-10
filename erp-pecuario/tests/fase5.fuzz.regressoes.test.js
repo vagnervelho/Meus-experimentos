@@ -25,6 +25,15 @@
  * propriedade dá a fazenda inteira e nada disso aparece.
  * E a sequência mínima da semente 14860151 (achado 2 da seção 81.5: o pagamento de netas da parcela dividida no caixa de uma data
  * passada), fixada depois do conserto.
+ *
+ * Fuzz das Fases 1 a 5, passada 3 (CONTRATOS, seção 82): numa base com o GMD medido, a estação cheia e a aplicação que mudou (a
+ * semente 14890001), os oráculos limpos em todos os sorteios, também o dirigido do dia do fato, e os modelos novos conferindo
+ * números (o GMD por categoria e por pasto, a reprodução, o patrimônio, o item 11 e o G9). E cada erro que só os modelos novos pegam:
+ * - o GMD pela categoria de hoje na conta comum (`WeightService.somarGanhos_`: os relatórios 9 e 10 e a tela de pesagens erram juntos);
+ * - o desempenho por pasto (relatório 10) sem o filtro de sexo e sem o de categoria;
+ * - a reprodução (relatório 12) com os registros depois de D e sem o filtro de estação;
+ * - a valoração pela categoria de hoje na conta comum (`Patrimonio.valoracao`: o item 11, o G9, o relatório 17 e a tela erram juntos);
+ * - o sanitário (relatório 11) pela categoria de hoje e pelo pasto de hoje (a pendência da seção 81.6), pelo oráculo dirigido.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -305,4 +314,118 @@ test('fuzz F5, passada 2: semente 14860151 — os pagamentos de netas (a parcela
   assert.deepEqual([f.data.realizado.entradas, f.data.realizado.saidas], [caixa.entradas, caixa.saidas], 'o realizado do fluxo = o caixa do painel');
   assert.equal(f.data.realizado.saidas, 5123, 'as saídas com os R$ 2,12 das netas pagas em 15/09');
   assert.equal(f.data.vencidos.a_pagar, 64, 'vencidos em 07/11: a de R$ 0,01 (05/09) e o resto de R$ 0,63 (04/11), não a avó de R$ 4,99');
+});
+
+// ------------------------------------------------------------------ passada 3 (CONTRATOS, seção 82) ----
+// A base da passada 3: uma semente a partir de 14890000 com o GMD medido, a estação cheia e a aplicação que mudou (a opção
+// `ganhoMedido`, 82.2), 70 passos, fora das levas da seção 82.6. Na base final há intervalos de GMD que contam (o geral com número),
+// uma estação com fêmeas expostas e diagnosticadas, registros sanitários de animais que mudaram de pasto e de categoria depois da
+// aplicação, preços por categoria e as duas propriedades: cada modelo novo confere números, não só a célula vazia.
+const SEMENTE3 = 14890001;
+let base3 = null;
+function sistemaP3() {
+  if (base3) return base3;
+  const fora = {};
+  const r = F.rodar(SEMENTE3, PASSOS, fora);
+  assert.equal(r.falha, null, 'a semente ' + SEMENTE3 + ' passa limpa: ' + (r.falha ? r.falha.assinatura + ' ' + r.falha.mensagem : ''));
+  assert.equal(r.opcoes.ganhoMedido, true, 'a semente sorteia o GMD medido');
+  base3 = fora.sis;
+  return base3;
+}
+function comRemendoP3(remendar, oraculo) {
+  const sis = sistemaP3();
+  const desfazer = remendar(sis.G);
+  try {
+    const S = F.estado(F.tabelas(sis));
+    for (const k of SORTEIOS) {
+      const f = oraculo(sis, S, k);
+      if (f.length) return Object.assign({ k }, f[0]);
+    }
+    return null;
+  } finally { desfazer(); }
+}
+/** `AnimalService.categoriaEm` com a categoria de hoje quando chamada de dentro da função `nome` do servidor (a conta comum errada). */
+function categoriaDeHojeDentroDe(G, nome) {
+  const o = G.AnimalService.categoriaEm;
+  const dentro = new RegExp('at ' + nome + ' ');
+  G.AnimalService.categoriaEm = function (L, a, d) { return dentro.test(new Error().stack) ? o(L, a, L.hoje) : o(L, a, d); };
+  return () => { G.AnimalService.categoriaEm = o; };
+}
+
+test('fuzz F5, passada 3: na base com o GMD medido, os oráculos da Fase 5 e o dirigido ficam limpos em todos os sorteios, e os modelos novos conferem números', () => {
+  const sis = sistemaP3();
+  const S = F.estado(F.tabelas(sis));
+  const antes = JSON.parse(JSON.stringify(F.COBERTURA));
+  const achadas = [];
+  SORTEIOS.forEach((k) => {
+    F.oraculoPainelModelo(sis, S, k).concat(F.oraculoDirigidoF5(sis, S, k), k % 4 === 0 ? F.oraculoRelatoriosFiltrados(sis, S, k) : [])
+      .forEach((x) => achadas.push(k + ': ' + x.assinatura + ' ' + x.mensagem.slice(0, 300)));
+  });
+  F.oraculoAlertasModelo(sis, S).forEach((x) => achadas.push('alertas: ' + x.assinatura + ' ' + x.mensagem.slice(0, 300)));
+  assert.deepEqual(achadas, []);
+  // Conferências de cada modelo novo nesta base (a chave da cobertura começa com o nome e contém o trecho).
+  const novos = (p, trecho) => Object.keys(F.COBERTURA).filter((c) => c.indexOf(p) === 0 && (!trecho || c.indexOf(trecho) >= 0)).reduce((t, c) => t + F.COBERTURA[c] - (antes[c] || 0), 0);
+  [['relatórios × modelo: GMD por categoria', '(GMD com número)'], ['relatórios × modelo: desempenho por pasto', '(GMD com número)'],
+    ['relatórios × modelo: reprodução (fêmeas, indicadores e subtotais)', '(estação escolhida)'], ['relatórios × modelo: patrimônio (grupos e total estimado)', '(com valor)'],
+    ['painel × modelo: item 11 (valor estimado e cobertura)'], ['painel × modelo: G9 (valor estimado no fim de cada mês)'],
+    ['dirigido: sanitário: a categoria'], ['dirigido: sanitário: o pasto'], ['dirigido: reprodução: a estação na véspera de um registro'],
+    ['dirigido: patrimônio: a categoria em D'], ['dirigido: patrimônio: o pasto em D'], ['dirigido: desempenho por pasto: a categoria no início do intervalo']]
+    .forEach(([p, trecho]) => assert.ok(novos(p, trecho) > 0, 'nada conferido: ' + p + (trecho ? ' ' + trecho : '')));
+});
+
+test('fuzz F5, passada 3: o GMD pela categoria de hoje na conta comum dos relatórios 9 e 10 e da tela de pesagens é pego pelo modelo dos ganhos', () => {
+  const remendo = (G) => categoriaDeHojeDentroDe(G, 'somarGanhos_');
+  const r = comRemendoP3(remendo, F.oraculoRelatoriosFiltrados);
+  assert.ok(r, 'nenhum sorteio dos relatórios pegou o GMD pela categoria de hoje');
+  assert.match(r.assinatura, /^RELATORIO5:(DESEMPENHO_GMD_MODELO|DESEMPENHO_PASTO_MODELO)$/);
+  const d = comRemendoP3(remendo, F.oraculoDirigidoF5);
+  assert.ok(d, 'nenhum caso dirigido pegou o GMD pela categoria de hoje');
+  assert.equal(d.assinatura, 'DIRIGIDO5:DESEMPENHO_PASTO_MODELO');
+});
+
+test('fuzz F5, passada 3: o desempenho por pasto (relatório 10) sem o filtro de sexo e sem o de categoria é pego pelo modelo', () => {
+  [['sexo', 'sexo'], ['categoria', 'category_id']].forEach(([nome, campo]) => {
+    const f = comRemendoP3((G) => semFiltro(G, 'ReportSources2', 'desempenho_pasto', (v) => Object.assign({}, v, { filtros: Object.assign({}, v.filtros, { [campo]: null }) })), F.oraculoRelatoriosFiltrados);
+    assert.ok(f, nome + ': nenhum sorteio pegou o filtro esquecido');
+    assert.equal(f.assinatura, 'RELATORIO5:DESEMPENHO_PASTO_MODELO', nome);
+  });
+});
+
+test('fuzz F5, passada 3: a reprodução (relatório 12) com os registros depois de D e sem o filtro de estação é pega pelo modelo', () => {
+  const depoisDeD = (G) => {
+    const a = duranteFonte(G, 'ReportSources2', 'reproducao', () => [G.ReproductionService, 'femeasDaEstacao'], (o, L) => function (L2, e) { return o(L2, e, L.hoje); });
+    const b = duranteFonte(G, 'ReportSources2', 'reproducao', () => [G.ReproductionService, 'indicadoresDasEstacoes'], (o, L) => function (L2, es) { return o(L2, es, L.hoje); });
+    return () => { b(); a(); };
+  };
+  const d = comRemendoP3(depoisDeD, F.oraculoDirigidoF5);
+  assert.ok(d, 'nenhum caso dirigido (a véspera de um registro) pegou os registros depois de D');
+  assert.equal(d.assinatura, 'DIRIGIDO5:REPRODUCAO_MODELO');
+  const r = comRemendoP3(depoisDeD, F.oraculoRelatoriosFiltrados);
+  assert.ok(r, 'nenhum sorteio dos relatórios pegou os registros depois de D');
+  assert.equal(r.assinatura, 'RELATORIO5:REPRODUCAO_MODELO');
+  const s = comRemendoP3((G) => semFiltro(G, 'ReportSources2', 'reproducao', (v) => Object.assign({}, v, { estacao_id: null })), F.oraculoRelatoriosFiltrados);
+  assert.ok(s, 'nenhum sorteio pegou a estação esquecida');
+  assert.equal(s.assinatura, 'RELATORIO5:REPRODUCAO_MODELO');
+});
+
+test('fuzz F5, passada 3: a valoração pela categoria de hoje (a conta comum do item 11, do G9, do relatório 17 e da tela do patrimônio) é pega pelo modelo', () => {
+  const remendo = (G) => categoriaDeHojeDentroDe(G, 'valoracao');
+  const p = comRemendoP3(remendo, F.oraculoPainelModelo);
+  assert.ok(p, 'nenhum sorteio do painel pegou a valoração pela categoria de hoje');
+  assert.match(p.assinatura, /^PAINEL5:(ITEM11_MODELO|G9_MODELO)$/);
+  const r = comRemendoP3(remendo, F.oraculoRelatoriosFiltrados);
+  assert.ok(r, 'nenhum sorteio dos relatórios pegou a valoração pela categoria de hoje');
+  assert.equal(r.assinatura, 'RELATORIO5:PATRIMONIO_MODELO');
+});
+
+test('fuzz F5, passada 3: o sanitário (relatório 11) pela categoria de hoje e pelo pasto de hoje é pego pelo oráculo dirigido (pendência da seção 81.6)', () => {
+  const casos = [
+    ['categoria', (G) => duranteFonte(G, 'ReportSources2', 'sanitario', () => [G.AnimalService, 'categoriaEm'], (o, L) => function (L2, a) { return o(L2, a, L.hoje); })],
+    ['pasto', (G) => duranteFonte(G, 'ReportSources2', 'sanitario', () => [G.Timeline, 'situacaoEm'], (o, L) => function (ls, d, mz) { return o(ls, L.hoje, mz); })],
+  ];
+  casos.forEach(([nome, remendo]) => {
+    const f = comRemendoP3(remendo, F.oraculoDirigidoF5);
+    assert.ok(f, nome + ' de hoje: nenhum caso dirigido pegou');
+    assert.match(f.assinatura, /^DIRIGIDO5:(DIA_DO_FATO|SANITARIO_MODELO)$/, nome);
+  });
 });

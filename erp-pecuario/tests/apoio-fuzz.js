@@ -10276,10 +10276,10 @@ function escolherRodada3(sis, S, r6, cmd) {
 }
 /**
  * Fuzz das Fases 1 a 5, passada 3 (CONTRATOS, seção 82.2; gerador à parte `r8`, perto de 1 em 8 passos, só nas sementes com
- * `ganhoMedido`): o GMD medido (a primeira pesagem de balança de até 8 animais, de preferência do mesmo pasto, e, depois, a segunda
+ * `ganhoMedido`): o GMD medido (a primeira pesagem de balança de 5 a 12 animais, do mesmo pasto quando ele tem 5, e, depois, a segunda
  * pesagem dos animais de uma das pesagens de balança com mais animais, 30 a 120 dias adiante, na mesma permanência, com um ganho
- * plausível), a estação cheia (a estação de monta, a exposição de até 8 fêmeas nela e o diagnóstico de todas as expostas ainda sem
- * diagnóstico) e a aplicação que mudou (a vacinação de até 6 animais de um pasto numa data passada e, depois, a transferência deles
+ * plausível), a estação cheia (a estação de monta, a exposição de 5 a 8 fêmeas adultas nela, de preferência na estação com mais
+ * expostas, e o diagnóstico de todas as expostas ainda sem diagnóstico) e a aplicação que mudou (a vacinação de até 6 animais de um pasto numa data passada e, depois, a transferência deles
  * para outro pasto ou a reclassificação de um deles, numa data depois da aplicação). Os modelos do GMD por categoria (relatório 9),
  * por pasto (relatório 10), do G5 e da reprodução (relatório 12) passam a conferir números, não só a célula vazia, e o oráculo
  * dirigido (`oraculoDirigidoF5`) ganha os registros sanitários de animais que mudaram de pasto ou de categoria depois da aplicação.
@@ -10313,7 +10313,8 @@ function interacaoP3F5(sis, S, r8, qual) {
     // pesagem dá o intervalo que conta a vários animais de uma vez (o n mínimo dos grupos). Sem ela, o preparo.
     const evs = Array.from(porEvento.entries()).filter(([, ps]) => ps.length >= 3 && ps[0].data_pesagem <= somaDias(HOJE, -28)).sort((a, b) => b[1].length - a[1].length || cmp(a[0], b[0]));
     const eid = evs.length ? sorteio(r8, evs.filter((x) => x[1].length * 2 >= evs[0][1].length).map((x) => x[0])) : null;
-    if (!eid) return null;
+    // Uma vez em quatro, outra primeira pesagem (o preparo), para o GMD de mais animais e de mais pastos.
+    if (!eid || r8() < 0.25) return null;
     const ps = porEvento.get(eid);
     const d0 = ps[0].data_pesagem;
     const D = menorData(HOJE, somaDias(d0, sorteio(r8, [30, 45, 61, 90, 120])));
@@ -10330,18 +10331,32 @@ function interacaoP3F5(sis, S, r8, qual) {
     return registrar({ tipo: 'PESAGEM', data: D, momento: 'ROTINA', metodo: 'BALANCA', jejum: false, itens, lote: null }, 'a segunda pesagem de balança (o GMD medido)');
   }
   if (qual === 'estacaoCheia') {
-    const est = sorteio(r8, (S.t.ESTACOES_MONTA || []).filter((e) => e.data_inicio >= marco && e.data_inicio <= HOJE).sort((a, b) => cmp(String(a.estacao_id), String(b.estacao_id))));
+    const todos = vigentesDe(S, 'REPRODUCAO');
+    const nExp = (e) => new Set(todos.filter((r) => r.estacao_id === e.estacao_id && EXPOEM_MODELO.indexOf(r.tipo_evento) >= 0).map((r) => r.animal_id)).size;
+    // De preferência a estação com mais expostas (a que chega ao n mínimo dos índices), senão uma qualquer.
+    const ests = (S.t.ESTACOES_MONTA || []).filter((e) => e.data_inicio >= marco && e.data_inicio <= HOJE).sort((a, b) => nExp(b) - nExp(a) || cmp(String(a.estacao_id), String(b.estacao_id)));
+    const est = ests.length && r8() < 0.7 ? ests[0] : sorteio(r8, ests);
     if (!est) return null;
-    const regs = vigentesDe(S, 'REPRODUCAO').filter((r) => r.estacao_id === est.estacao_id);
+    const regs = todos.filter((r) => r.estacao_id === est.estacao_id);
     const expostas = Array.from(new Set(regs.filter((r) => EXPOEM_MODELO.indexOf(r.tipo_evento) >= 0).map((r) => r.animal_id))).sort();
     const comDg = new Set(regs.filter((r) => r.tipo_evento === 'DIAGNOSTICO_GESTACAO').map((r) => r.animal_id));
     const fim = est.data_fim && est.data_fim >= est.data_inicio ? est.data_fim : est.data_inicio;
+    const ids = [];
+    const De = ateHoje(somaDias(est.data_inicio, Math.floor(r8() * (diasEntre(est.data_inicio, fim) + 1))));
     if (expostas.length < 5 || r8() < 0.3) {
-      const D = ateHoje(somaDias(est.data_inicio, Math.floor(r8() * (diasEntre(est.data_inicio, fim) + 1))));
-      const ids = alguns(r8, MOVEIS(S).filter((id) => fem(S, id) && existe(S, id) && presenca(S, id, D).dia && expostas.indexOf(id) < 0), 8);
-      if (!ids.length) return null;
-      const s = { tipo: 'REPRODUCAO', sub: 'EXPOSICAO', data: D, itens: ids.map((x) => ({ id: x })), estacao: est.estacao_id, custo: null };
+      // As fêmeas em idade reprodutiva no dia (sem o aviso IDADE_REPRODUTIVA, que a exposição dirigida não quer provocar).
+      const adulta = (id) => { const n = (S.animais.get(id) || {}).data_nascimento; return vazioF5(n) || somaMesesModelo(n, numeroModelo(sis, S, 'idade_min_reprodutiva_meses', 24)) <= De; };
+      // De 5 a 8 delas, quando há; sem nenhuma, o diagnóstico das expostas que ainda não têm (abaixo), em vez de outra estação.
+      const cands = MOVEIS(S).filter((id) => fem(S, id) && existe(S, id) && presenca(S, id, De).dia && expostas.indexOf(id) < 0 && adulta(id));
+      for (let n = Math.min(cands.length, 5 + Math.floor(r8() * 4)); ids.length < n;) ids.push(cands.splice(Math.floor(r8() * cands.length), 1)[0]);
+      if (!ids.length && expostas.every((id) => comDg.has(id))) return null;
+    }
+    if (ids.length) {
+      const s = { tipo: 'REPRODUCAO', sub: 'EXPOSICAO', data: De, itens: ids.map((x) => ({ id: x })), estacao: est.estacao_id, custo: null };
       preencherReproducao(S, r8, s);
+      // Sem touro nem fim próprio (o fim da estação): as recusas do touro e da data já têm o gerador delas (REPRODUCAO).
+      s.touros = [];
+      s.fim = null;
       return registrar(s, 'a estação cheia (a exposição)');
     }
     const D = ateHoje(somaDias(fim, sorteio(r8, [30, 45, 60])));
@@ -10349,7 +10364,7 @@ function interacaoP3F5(sis, S, r8, qual) {
     if (!alvo.length) return null;
     const s = { tipo: 'REPRODUCAO', sub: 'DIAGNOSTICO_GESTACAO', data: D, itens: alvo.slice(0, 10).map((x) => ({ id: x })), estacao: est.estacao_id, custo: null };
     preencherReproducao(S, r8, s);
-    s.itens.forEach((x) => { if (x.resultado === null) x.resultado = r8() < 0.6 ? 'POSITIVO' : 'NEGATIVO'; });
+    s.itens.forEach((x) => { if (x.resultado === null || x.resultado === 'INCONCLUSIVO') x.resultado = r8() < 0.6 ? 'POSITIVO' : 'NEGATIVO'; x.idade = null; x.prevista = null; });
     return registrar(s, 'a estação cheia (o diagnóstico das expostas)');
   }
   if (qual === 'sanitarioMudou') {
@@ -10387,8 +10402,13 @@ function preparoP3F5(sis, S, r8, qual, k) {
     if (!pres.length) return null;
     const pasto = presenca(S, sorteio(r8, pres), D).pasto;
     const doPasto = pres.filter((id) => presenca(S, id, D).pasto === pasto);
-    const ids = alguns(r8, doPasto.length >= 5 || r8() < 0.3 ? doPasto : pres, 8);
-    const spec = { tipo: 'PESAGEM', data: D, momento: 'ROTINA', metodo: 'BALANCA', jejum: false, itens: itensPesagem(S, r8, ids, D), lote: null };
+    // De 5 a 12 animais (o n mínimo dos grupos), do mesmo pasto quando ele tem 5.
+    const base = (doPasto.length >= 5 ? doPasto : pres).slice();
+    const ids = [];
+    for (let n = Math.min(base.length, 5 + Math.floor(r8() * 8)); ids.length < n;) ids.push(base.splice(Math.floor(r8() * base.length), 1)[0]);
+    // O peso plausível de cada um (as recusas do peso já têm o gerador delas, PESAGEM).
+    const itens = itensPesagem(S, r8, ids, D).map((x) => ({ id: x.id, peso: typeof x.peso === 'number' && x.peso > 30 && x.peso < 1200 ? Math.round(x.peso * 10) / 10 : 300 }));
+    const spec = { tipo: 'PESAGEM', data: D, momento: 'ROTINA', metodo: 'BALANCA', jejum: false, itens, lote: null };
     return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'passada 3 (fase 5): preparo, a primeira pesagem de balança' };
   }
   if (qual === 'estacaoCheia') {
@@ -10401,7 +10421,9 @@ function preparoP3F5(sis, S, r8, qual, k) {
     if (!pres.length) return null;
     const pasto = presenca(S, sorteio(r8, pres), D).pasto;
     const ids = alguns(r8, pres.filter((id) => presenca(S, id, D).pasto === pasto), 6);
-    const spec = propostaSanidade(sis, S, r8, 'VACINACAO', D, ids);
+    // A vacinação simples (o nome do produto, a dose por cabeça): as recusas da aplicação já têm o gerador delas (SANIDADE).
+    const spec = { tipo: 'SANIDADE', sub: 'VACINACAO', data: D, itens: ids.map((id) => ({ id, dose: null, resultado: null })), protocolo: null, carencia: null, proxima: null, lote: null, validade: null, custo: null,
+      prod: null, nome: 'Vacina polivalente', modo: 'POR_CABECA', doseRef: 2, qtd: null, unidade: 'mL', motivo: null, diag: null };
     return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'passada 3 (fase 5): preparo, a aplicação sanitária no passado' };
   }
   return null;
