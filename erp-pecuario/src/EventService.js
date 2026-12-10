@@ -467,6 +467,7 @@ var EventService = (function () {
       else if (tipo === 'OCORRENCIA') itemOcorrencia_(m, ctxEv, it);
       else itemEntrada_(m, ctxEv, it);
     });
+    if (tipo === 'COMPRA' || tipo === 'VENDA') propriedadeDoNegocio_(m, ctxEv);
     if (tipo === 'NASCIMENTO') crias_(m, ctxEv, d.crias);
     if (tipo === 'REPRODUCAO') fecharReproducao_(m, ctxEv);
     if (tipo === 'DESMAMA') fecharDesmama_(m, ctxEv);
@@ -4200,6 +4201,47 @@ var EventService = (function () {
       if (!m.f.pasto(c.pasto_origem_id)) erroGeral_(m, 'pasto_origem_id', 'NAO_ENCONTRADO', 'O pasto de origem não existe.');
       else ctxEv.pastoOrigem = c.pasto_origem_id;
     }
+  }
+  /**
+   * A propriedade da compra e da venda (CONTRATOS, seção 83.1): a do pasto dos animais — o de destino na compra, o de onde saem
+   * na venda —, a mesma que o painel usa para o fato (itens 4 a 7: InventoryService.propriedadeDe) e que vai para os lançamentos
+   * do negócio (itens 12 a 14, pela propriedade do lançamento) e para os relatórios 6 e 7 (pela do evento). Vazia no pedido, é
+   * tirada do pasto (não a padrão das configurações); outra, é recusada (PROPRIEDADE_DO_PASTO); animais em pastos de duas
+   * propriedades no mesmo lançamento, também (PROPRIEDADES_DIFERENTES: uma compra ou uma venda por propriedade). O pasto não
+   * muda de propriedade (pasto.salvar: CAMPO_IMUTAVEL), então a regra vale em qualquer data. Os animais sem pasto não decidem (a
+   * propriedade deles é a do próprio lançamento); o registro histórico (antes do marco zero, sem efeito no inventário) fica
+   * com a pedida.
+   */
+  function propriedadeDoNegocio_(m, ctxEv) {
+    if (ctxEv.ev.pre_marco_zero === true) return;
+    var venda = ctxEv.tipo === 'VENDA';
+    var pastos = {};
+    var ordem = [];
+    ctxEv.itens.forEach(function (it) {
+      var l = it.linhaEA;
+      if (!l) return;
+      var pid = venda ? l.pasto_origem_id : l.pasto_destino_id;
+      var p = vazio_(pid) ? null : m.f.pasto(pid);
+      if (!p || vazio_(p.property_id)) return;
+      if (!pastos[p.property_id]) { pastos[p.property_id] = []; ordem.push(p.property_id); }
+      if (pastos[p.property_id].indexOf(p.nome) < 0) pastos[p.property_id].push(p.nome);
+    });
+    if (!ordem.length) return;
+    var nome = function (id) { var x = m.repo.porId('PROPRIEDADES', id); return x ? x.nome : 'a propriedade ' + id; };
+    var onde = function (id) { return (pastos[id].length > 1 ? 'os pastos ' : 'o ') + pastos[id].join(', ') + (pastos[id].length > 1 ? ' ficam' : ' fica') + ' na ' + nome(id); };
+    if (ordem.length > 1) {
+      erroGeral_(m, 'property_id', 'PROPRIEDADES_DIFERENTES', 'Os animais ' + (venda ? 'saem' : 'vão para') + ' pastos de propriedades diferentes (' + ordem.map(onde).join('; ') +
+        '): ' + (venda ? 'registre uma venda' : 'registre uma compra') + ' para cada propriedade, para a receita e o custo ficarem na propriedade dos animais.');
+      return;
+    }
+    var dona = ordem[0];
+    if (!vazio_(ctxEv.campos.property_id) && ctxEv.campos.property_id !== dona) {
+      var nomes = pastos[dona];
+      erroGeral_(m, 'property_id', 'PROPRIEDADE_DO_PASTO', 'Os animais ' + (venda ? 'saem d' : 'vão para ') + (nomes.length > 1 ? (venda ? 'os pastos ' : 'os pastos ') : (venda ? 'o ' : 'o ')) + nomes.join(', ') + ', da ' + nome(dona) +
+        ': ' + (venda ? 'a venda' : 'a compra') + ' é da ' + nome(dona) + ', não da ' + nome(ctxEv.campos.property_id) + '. Escolha a ' + nome(dona) + ' ou deixe a propriedade em branco.');
+      return;
+    }
+    ctxEv.ev.property_id = dona;
   }
   /** Última pesagem individual (não MEDIA_LOTE) do animal até a data: base estimada do rateio sem peso na venda. */
   function ultimaPesagem_(m, animalId, data) {
