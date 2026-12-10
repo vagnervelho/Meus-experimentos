@@ -9607,7 +9607,9 @@ o caso que ele não tinha ("falta o peso") vai como `DADOS_INSUFICIENTES` com a 
   padrão "até hoje" de novo, e a página pedida depois da meia-noite da virada do mês vinha de outro período (outras linhas, ou "a página
   N não existe"). Agora as páginas 2 em diante vão com os filtros **resolvidos na página 1** (`filtrosResolvidos`: os valores que o
   servidor devolveu em `filtros`), e a conferência entre as páginas olha a versão dos dados **e** os filtros resolvidos: se um dos dois
-  mudar, o CSV recomeça uma vez e, mudando de novo, desiste com "Os dados mudaram enquanto o arquivo era montado".
+  mudar, o CSV recomeça uma vez e, mudando de novo, desiste com "Os dados mudaram enquanto o arquivo era montado". `TelaRelatorios`
+  expõe `filtrosResolvidos` (só copia; nenhum valor é calculado no aparelho) para o teste aleatório conferir o pedido das páginas
+  seguintes (83.7).
 - **O motivo da célula de texto (achado 8)**: na prévia, a célula vazia de uma coluna de texto mostrava só o "—"; o motivo ficava no
   CSV. Agora a tela mostra o motivo ao lado, como nas colunas de número (`UI.semValor`).
 - **Testes**: `tests/revisao1.fase5.test.js` (achados 2 e 7: o subtotal vazio e o estimado no CSV, no XLSX e no PDF; achado 3: a
@@ -9675,6 +9677,28 @@ o caso que ele não tinha ("falta o peso") vai como `DADOS_INSUFICIENTES` com a 
   com o gerador novo, nas 12 sementes 19090000 a 19090011 com 60 passos: a semente 19090005 falha no passo 24
   (`PR_NEGOCIO:PROPRIEDADE`: a venda sem propriedade de animais do pasto da segunda propriedade gravada na padrão); o código novo, nas
   mesmas sementes: 0 falhas (538 aceitos, 144 recusados).
+- **Os oráculos de número, de tempo e de exportação dos outros achados**. Os achados 2 e 7 (a coluna Notas) já tinham o oráculo da
+  exportação (`R.oraculoExportacao` e `R.oraculoCsv`, chamados pelo teste aleatório) e os 5 e 6, o modelo da valoração; a retomada da
+  rodada acrescentou os três que faltavam:
+  - `RELATORIO5:PASTOS_EM_D` (achado 9; no modelo do relatório 2 em `FONTE_UNICA_FILTRADA`): depois do marco zero, os pastos em D da
+    propriedade sorteada são, pelas linhas cruas, os que tinham animal em D (o replay) e os cadastrados até D (o dia de `created_at` no
+    fuso da fazenda) que estão ativos (ou todos, com `incluir_inativos`). Conferidos contra as chaves do relatório 2, `pasto.listar` em D
+    e `pasto.listar` em D com `incluir_inativos`.
+  - `ARREDONDAMENTO` (achado 10): as divisões do relatório 15 (o R$/ha e o R$/animal-dia de cada linha e dos totais; a área total = a
+    soma das áreas dos pastos distintos com área) e os preços médios do relatório 6 (por cabeça e por kg) pela conta exata em inteiros
+    (`divMeioExata`: `BigInt`, a metade para longe do zero), sem passar por `Utils.arredondar`. O gerador ganhou a área de **4,4 ha**
+    no pasto novo e no editado (no lugar de 3,5 e 5 ha) e o valor de **1.001 centavos** no lançamento avulso (no lugar de 999): 1 em
+    cada 22 valores divididos por 4,4 cai na metade exata, e quase a metade deles com o ruído binário (33 ÷ 4,4 = 7,4999…).
+  - `RELATORIO5:VIRADA` (achado 3; no oráculo dos relatórios com filtros, nos relatórios datados, 1 em 4): (1) o que o aparelho pediria
+    nas páginas seguintes (`TelaRelatorios.filtrosResolvidos`, a função do CSV) = os `valores` de cada filtro aplicado na página 1,
+    montados à parte; (2) com o relógio às 00:00:02 do dia 1º do mês seguinte (na fazenda), as páginas pedidas com esses filtros
+    devolvem os mesmos filtros, a mesma versão dos dados e as mesmas linhas; o relógio volta no fim.
+- **A prova de que os três pegam** (cada conserto desfeito numa cópia fora do repositório, o resto igual, com o gerador e os oráculos
+  novos): `pastosEm` de antes (o pasto vazio cadastrado depois de D na lista de D), sementes 19130000 a 19130007 com 60 passos:
+  **8 de 8** falham em `PASTOS_EM_D`; o `filtrosResolvidos` que devolve os filtros da tela (o pedido de antes), sementes 19130000 a
+  19130003: **4 de 4** falham em `VIRADA`; @@PROVA5@@ O código novo, com a versão final do gerador e dos oráculos, nas sementes
+  19130100 a 19130102 com 60 passos: 0 falhas, com 318 consultas do relatório 15 (com área) e 3 do relatório 6 conferidas pela conta
+  exata, 152 viradas do mês e 30 listas de pastos em D (12 com pasto cadastrado depois de D); as 300 sementes novas estão em 83.9.
 
 ### 83.8 Expectativas mudadas de propósito
 

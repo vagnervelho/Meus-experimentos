@@ -2464,7 +2464,9 @@ registrarTipo('LANCAMENTO_FINANCEIRO', {
     const ruins = S.t.PLANO_CONTAS.filter((x) => NATUREZAS_AVULSO.indexOf(x.natureza) < 0);
     const conta = rnd() < 0.05 ? sorteio(rnd, ruins) : rnd() < 0.15 ? S.t.PLANO_CONTAS.find((x) => x.codigo === 'ARRENDAMENTO_PASTO') : sorteio(rnd, boas);
     if (!conta) return null;
-    const s = { tipo: 'LANCAMENTO_FINANCEIRO', data, conta: conta.conta_id, valor: sorteio(rnd, [1, 999, 45000, 123457]) };
+    // 1.001 centavos: o valor cujo R$/ha num pasto de 4,4 ha cai na metade exata com ruído binário (227,4999…; revisão da Fase 5,
+    // rodada 1, achado 10).
+    const s = { tipo: 'LANCAMENTO_FINANCEIRO', data, conta: conta.conta_id, valor: sorteio(rnd, [1, 1001, 45000, 123457]) };
     if (rnd() < 0.4) s.parceiro = sorteio(rnd, Object.values(sis.parceiros));
     if (rnd() < 0.3) s.descricao = sorteio(rnd, ['Diesel', 'Salário', 'Conta de luz', 'Aporte do sócio']);
     preencherAvulso(S, rnd, s, P);
@@ -4869,14 +4871,15 @@ function gerarCadastro(sis, S, rnd, k, qual, base) {
   if (qual === 'pastoNovo') {
     const nomes = S.t.PASTOS.map((p) => p.nome);
     const campos = { property_id: rnd() < 0.5 ? sis.prop : sorteio(rnd, S.t.PROPRIEDADES).property_id, nome: rnd() < 0.1 && nomes.length ? sorteio(rnd, nomes) : 'Pasto N' + k, posse: 'PROPRIO' };
-    if (rnd() < 0.6) campos.area_hectares = sorteio(rnd, [1, 3.5, 40]);
+    // 4,4 ha: a área cujo R$/ha cai na metade exata com ruído binário (33 ÷ 4,4 = 7,4999…; revisão da Fase 5, rodada 1, achado 10).
+    if (rnd() < 0.6) campos.area_hectares = sorteio(rnd, [1, 4.4, 40]);
     if (rnd() < 0.4) campos.capacidade_estimada_cabecas = sorteio(rnd, [1, 2, 10]);
     return com('pasto.salvar', { campos }, 'pasto novo');
   }
   if (qual === 'pastoEditar') {
     const p = sorteio(rnd, S.t.PASTOS);
     const campos = {};
-    if (rnd() < 0.6) campos.area_hectares = sorteio(rnd, [0.5, 5, 30]);
+    if (rnd() < 0.6) campos.area_hectares = sorteio(rnd, [0.5, 4.4, 30]);
     if (rnd() < 0.6 || !Object.keys(campos).length) campos.capacidade_estimada_cabecas = sorteio(rnd, [1, 3, 50]);
     return com('pasto.salvar', { pasture_id: p.pasture_id, campos, justificativa: 'Área medida de novo' }, 'pasto editado');
   }
@@ -8081,6 +8084,21 @@ function oraculoRecusaAbertura(sis, cmd, r, A) {
   return out;
 }
 const arredMeio = (n, d) => { const q = Math.floor(n / d); return 2 * (n - q * d) >= d ? q + 1 : q; };
+/**
+ * Revisão da Fase 5, rodada 1 (achado 10; CONTRATOS, seção 83.5): a divisão pela regra única de arredondamento (a metade para longe
+ * do zero), feita à parte em aritmética exata (BigInt), sem o ruído binário do ponto flutuante — 100.001 ÷ 4,4 = 22.727,5 → 22.728,
+ * onde Math.round(100001 / 4.4) dá 22.727. num: inteiro (centavos); den: positivo com até 4 casas (a área em ha, o peso em kg, os
+ * animais-dia). → o inteiro; undefined quando a conta não cabe nessa forma (o oráculo não confere).
+ */
+function divMeioExata(num, den) {
+  if (!Number.isInteger(num) || typeof den !== 'number' || !(den > 0)) return undefined;
+  const d = Math.round(den * 10000);
+  if (Math.abs(den * 10000 - d) > 1e-6) return undefined;
+  const n = BigInt(num) * 10000n;
+  const a = n < 0n ? -n : n;
+  const q = (2n * a + BigInt(d)) / (2n * BigInt(d));
+  return Number(n < 0n ? -q : q);
+}
 /** O modelo do preço do animal em D, das linhas cruas de TABELA_PRECOS (03a, seção 4.14), sem o código do servidor. */
 function modeloPreco(S, animalId, catId, D) {
   const linhas = (S.t.TABELA_PRECOS || []).map((r, i) => ({ r, i }));
@@ -9212,7 +9230,8 @@ function preparoF4(sis, S, r4, qual) {
   const arrendados = pastosAtivos(S).filter((p) => p.posse === 'ARRENDADO');
   if (qual === 'pastoArrendado' || qual === 'arrendamento') {
     if (!arrendadores.length) return { rota: 'parceiro.salvar', dados: { campos: { nome: 'Vizinho do retiro ' + Math.floor(r4() * 90 + 10), tipos: ['ARRENDADOR'] } }, rotulo: 'fase 4: preparo, o arrendador' };
-    if (!arrendados.length || (qual === 'arrendamento' && r4() < 0.15)) return { rota: 'pasto.salvar', dados: { campos: { property_id: sis.prop, nome: 'Pasto arrendado ' + Math.floor(r4() * 900 + 100), area_hectares: sorteio(r4, [12, 40]), posse: 'ARRENDADO', arrendador_id: sorteio(r4, arrendadores).partner_id } }, rotulo: 'fase 4: preparo, o pasto arrendado' };
+    // 4,4 ha: o arrendamento de 1.001 centavos nele dá o R$/ha na metade exata com ruído binário (revisão da Fase 5, rodada 1, achado 10).
+    if (!arrendados.length || (qual === 'arrendamento' && r4() < 0.15)) return { rota: 'pasto.salvar', dados: { campos: { property_id: sis.prop, nome: 'Pasto arrendado ' + Math.floor(r4() * 900 + 100), area_hectares: sorteio(r4, [12, 4.4]), posse: 'ARRENDADO', arrendador_id: sorteio(r4, arrendadores).partner_id } }, rotulo: 'fase 4: preparo, o pasto arrendado' };
     // O gado no pasto arrendado (a base dos dias): uma transferência de quem está no rebanho, numa data do marco zero a hoje.
     const p = sorteio(r4, arrendados);
     const D = entreDatas(r4, marco, HOJE);
@@ -11203,6 +11222,52 @@ function eventosDoPeriodo_(sis, tipo, per) {
   const r = sis.api('evento.listar', { tipo, vigentes: true, de: per.ini, ate: per.fim, por_pagina: 500 });
   return r.ok ? r.data.itens.filter((x) => !x.pre_marco_zero) : null;
 }
+/**
+ * Revisão da Fase 5, rodada 1 (achado 10; CONTRATOS, seção 83.5): as divisões do relatório 15 pela regra única de arredondamento,
+ * refeitas em aritmética exata (divMeioExata) — em cada linha, o R$/ha (o valor ÷ a área do pasto) e o R$ por animal-dia (o valor ÷
+ * os animais-dia); no total, o R$/ha (o valor dos pastos com área ÷ a área somada) e o R$ por animal-dia. A tela do Financeiro faz a
+ * mesma conta (Custos.razao_), por isso a conferência com ela não pegava o 22.727 no lugar de 22.728.
+ */
+function conferirDivisoes15(primeira, linhas, ruim) {
+  const confere = (rot, obtido, esperado) => {
+    if (esperado === undefined || obtido === esperado) return true;
+    ruim('ARREDONDAMENTO', rot + ': ' + obtido + ' × ' + esperado + ' pela conta exata (a metade para longe do zero)');
+    return false;
+  };
+  const areas = new Map();
+  let comArea = 0;
+  for (const l of linhas) {
+    const v = l.valores;
+    if (typeof v.area_ha === 'number' && v.area_ha > 0) {
+      if (!confere('o R$/ha da linha ' + l.chave, v.custo_ha, divMeioExata(v.valor, v.area_ha))) return;
+      areas.set(String(l.chave).split('|')[0], v.area_ha);
+      comArea += v.valor;
+    }
+    if (typeof v.animais_dia === 'number' && v.animais_dia > 0 && !confere('o R$ por animal-dia da linha ' + l.chave, v.custo_animal_dia, divMeioExata(v.valor, v.animais_dia))) return;
+  }
+  const t = totaisDe_(primeira);
+  if (typeof t.area_ha === 'number' && t.area_ha > 0 && areas.size) {
+    const soma = Math.round(Array.from(areas.values()).reduce((a, b) => a + b, 0) * 10000) / 10000;
+    if (soma !== t.area_ha) { ruim('ARREDONDAMENTO', 'a área total ' + t.area_ha + ' × a soma das áreas dos pastos ' + soma); return; }
+    if (!confere('o R$/ha do total', t.custo_ha, divMeioExata(comArea, t.area_ha))) return;
+  }
+  if (typeof t.animais_dia === 'number' && t.animais_dia > 0 && !confere('o R$ por animal-dia do total', t.custo_animal_dia, divMeioExata(t.valor, t.animais_dia))) return;
+  contar('relatórios: divisões do custo por pasto pela conta exata' + (areas.size ? ' (com área)' : ''));
+}
+/**
+ * Revisão da Fase 5, rodada 1 (achado 10, a mesma causa; CONTRATOS, seção 83.5): os preços médios do relatório 6 (Compras) pela regra
+ * única, refeitos em aritmética exata — por cabeça (o valor dos animais ÷ as cabeças) e por kg vivo (÷ o peso do lote).
+ */
+function conferirPrecosMedios6(linhas, ruim) {
+  for (const l of linhas) {
+    const v = l.valores;
+    const pc = v.cabecas > 0 ? divMeioExata(v.valor_animais, v.cabecas) : undefined;
+    if (pc !== undefined && v.preco_cabeca !== pc) { ruim('ARREDONDAMENTO', 'a compra ' + l.chave + ': o preço médio por cabeça ' + v.preco_cabeca + ' × ' + pc + ' pela conta exata'); return; }
+    const pk = typeof v.peso_kg === 'number' ? divMeioExata(v.valor_animais, v.peso_kg) : undefined;
+    if (pk !== undefined && v.preco_kg !== pk) { ruim('ARREDONDAMENTO', 'a compra ' + l.chave + ': o preço médio por kg ' + v.preco_kg + ' × ' + pk + ' pela conta exata (' + v.valor_animais + ' ÷ ' + v.peso_kg + ' kg)'); return; }
+  }
+  if (linhas.length) contar('relatórios: preços médios das compras pela conta exata');
+}
 const ESPECIFICOS_RELATORIO = {
   pastos(sis, S, D, primeira, linhas, ruim) {
     const cartoes = sis.api('pasto.listar', { data: D, incluir_inativos: true });
@@ -11383,6 +11448,7 @@ const ESPECIFICOS_RELATORIO = {
     const per = periodoDe_(S, primeira);
     const t = sis.api('financeiro.custosAnimal', { visao: 'PASTOS', de: per.ini, data: per.fim });
     if (!t.ok) { ruim('RECUSA', 'financeiro.custosAnimal (pastos) recusado: ' + t.error.code); return; }
+    conferirDivisoes15(primeira, linhas, ruim);
     const a = linhas.map((l) => { const v = l.valores; return [l.chave, v.area_ha, v.animais_dia, v.valor, v.alocado, v.nao_alocado, v.custo_ha, v.custo_animal_dia]; }).sort((x, y) => cmp(x[0], y[0]));
     const b = [];
     t.data.pastos.forEach((p) => {
@@ -12253,6 +12319,7 @@ function filtrosDoRelatorioF5(sis, S, def, sorteio, k) {
  * entraram (ou saíram) pelo evento nas linhas cruas.
  */
 function negociacaoModelo_(S, tabela, total, tipo, efeito, f, primeira, linhas, ruim) {
+  if (tabela === 'COMPRAS') conferirPrecosMedios6(linhas, ruim);
   const per = periodoDe_(S, primeira);
   const rows = negociacoesModelo(S, tabela, per, f);
   const t = totaisDe_(primeira);
@@ -12320,6 +12387,7 @@ const FONTE_UNICA_FILTRADA = {
     const per = periodoDe_(S, primeira);
     const t = sis.api('financeiro.custosAnimal', Object.assign({ visao: 'PASTOS', de: per.ini, data: per.fim }, vazioF5(f.property_id) ? {} : { property_id: f.property_id }));
     if (!t.ok) { ruim('RECUSA', 'financeiro.custosAnimal (pastos) recusado: ' + t.error.code); return; }
+    conferirDivisoes15(primeira, linhas, ruim);
     const a = linhas.map((l) => { const v = l.valores; return [l.chave, v.area_ha, v.animais_dia, v.valor, v.alocado, v.nao_alocado, v.custo_ha, v.custo_animal_dia]; }).sort((x, y) => cmp(x[0], y[0]));
     const b = [];
     t.data.pastos.forEach((p) => {
@@ -12384,6 +12452,27 @@ const FONTE_UNICA_FILTRADA = {
     if (JSON.stringify(a) !== JSON.stringify(b)) { const i = a.findIndex((x, j) => JSON.stringify(x) !== JSON.stringify(b[j])); ruim('PASTOS_MODELO', 'com ' + JSON.stringify(filtrosDoRecorte(f)) + ': ' + a.length + ' linha(s) com cabeças × ' + b.length + ' grupo(s) no replay; a primeira diferente ' + JSON.stringify(a[i] || null) + ' × o modelo ' + JSON.stringify(b[i] || null)); return; }
     if (vazios.length) { ruim('PASTOS_MODELO', 'o pasto sem cabeças com número: ' + JSON.stringify(vazios[0].valores)); return; }
     if (totaisDe_(primeira).cabecas !== itens.length) { ruim('PASTOS_MODELO', 'as cabeças do relatório ' + totaisDe_(primeira).cabecas + ' × o replay ' + itens.length); return; }
+    // Revisão da Fase 5, rodada 1 (achado 9; CONTRATOS, seção 83.5): QUAIS pastos aparecem em D, pelo modelo das linhas cruas — o pasto
+    // com animal em D (o replay) e o ativo já cadastrado em D (o dia do cadastro no fuso da fazenda: cadastro novo não muda o passado);
+    // com os inativos, também os desativados cadastrados até D — no relatório 2 e na lista de pastos da tela na mesma data
+    // (pasto.listar, que mostrava o pasto vazio cadastrado depois de D). Antes do marco zero não há número (o R-14 confere).
+    if (D >= S.marco) {
+      const comAnimal = new Set(presentesModelo(S, D).map((x) => x.pasto).filter(Boolean));
+      const cadastradoAte = (p) => vazioF5(p.created_at) || diaNoFuso(p.created_at instanceof Date ? p.created_at.toISOString() : String(p.created_at)) <= D;
+      const modelo = (inativos) => S.t.PASTOS.filter((p) => (pr === null || p.property_id === pr) && (comAnimal.has(p.pasture_id) || (cadastradoAte(p) && (inativos || p.status === 'ATIVO')))).map((p) => p.pasture_id).sort();
+      const so = pr ? { property_id: pr } : {};
+      const tela = sis.api('pasto.listar', Object.assign({ data: D }, so));
+      const telaI = sis.api('pasto.listar', Object.assign({ data: D, incluir_inativos: true }, so));
+      if (!tela.ok || !telaI.ok) { ruim('RECUSA', 'pasto.listar em ' + D + ' recusado: ' + (tela.ok ? telaI : tela).error.code); return; }
+      const doRel = linhas.map((l) => String(l.chave)).filter((c) => c.indexOf('SEM_PASTO:') !== 0).sort();
+      const m0 = modelo(false);
+      const m1 = modelo(true);
+      const ids = (r) => r.data.map((c) => c.pasture_id).sort();
+      if (JSON.stringify(doRel) !== JSON.stringify(m0)) { ruim('PASTOS_EM_D', 'em ' + D + (pr ? ' (propriedade ' + pr + ')' : '') + ', os pastos do relatório 2 ' + JSON.stringify(doRel) + ' × o modelo ' + JSON.stringify(m0)); return; }
+      if (JSON.stringify(ids(tela)) !== JSON.stringify(m0)) { ruim('PASTOS_EM_D', 'em ' + D + (pr ? ' (propriedade ' + pr + ')' : '') + ', a lista de pastos da tela ' + JSON.stringify(ids(tela)) + ' × o modelo ' + JSON.stringify(m0) + ' (o pasto cadastrado depois de D, vazio em D, fica fora)'); return; }
+      if (JSON.stringify(ids(telaI)) !== JSON.stringify(m1)) { ruim('PASTOS_EM_D', 'em ' + D + ', a lista de pastos da tela com os inativos ' + JSON.stringify(ids(telaI)) + ' × o modelo ' + JSON.stringify(m1)); return; }
+      contar('relatórios × modelo: os pastos em D (relatório 2 e pasto.listar)' + (S.t.PASTOS.some((p) => !cadastradoAte(p) && !comAnimal.has(p.pasture_id)) ? ' (com pasto cadastrado depois de D)' : ''));
+    }
     contar('relatórios × modelo: inventário por pasto' + (pr ? ' (propriedade)' : ''));
   },
   movimentacoes(sis, S, f, primeira, linhas, ruim) {
@@ -12601,6 +12690,40 @@ function oraculoRelatoriosFiltrados(sis, S, k) {
     }
     R.oraculoCsv(R.csvDoCliente(sis.clienteF5, primeira, linhas), primeira, linhas).forEach((x) => ruim('CSV', rot + ': ' + x));
     contar('relatórios com filtros: CSV × obter');
+    // Revisão da Fase 5, rodada 1 (achado 3; CONTRATOS, seção 83.3): o CSV do aparelho pede as páginas 2 em diante com os filtros que o
+    // servidor resolveu na página 1 (o período e a data padrão "até hoje", o agrupamento padrão). As duas metades: (1) o aparelho
+    // (Reports.html: TelaRelatorios.filtrosResolvidos, a função que o CSV usa) pede as páginas seguintes com os `valores` de cada
+    // filtro aplicado na página 1, montados aqui à parte como o contrato diz; (2) com a meia-noite da virada do mês entre as páginas,
+    // a consulta com esses filtros devolve os mesmos filtros e as mesmas linhas da página 1: o arquivo não junta dois períodos nem
+    // perde linha. O relógio volta no fim.
+    if (def.datado && (k + iDef) % 4 === 1) {
+      const resolvidos = Object.assign({}, filtros);
+      primeira.filtros.forEach((a) => Object.keys(a.valores || {}).forEach((c) => { if (a.valores[c] !== null && a.valores[c] !== undefined) resolvidos[c] = a.valores[c]; }));
+      const doAparelho = sis.clienteF5.TelaRelatorios.filtrosResolvidos(filtros, primeira);
+      if (JSON.stringify(doAparelho) !== JSON.stringify(resolvidos)) ruim('VIRADA', rot + ': o aparelho pediria as páginas seguintes com ' + JSON.stringify(doAparelho) + ', não com os filtros resolvidos na página 1 ' + JSON.stringify(resolvidos));
+      const agora = sis.gas.clock.now;
+      const hojeF = new Date(agora - 4 * 3600000).toISOString().slice(0, 10);
+      const [ano, mes] = hojeF.split('-').map(Number);
+      // 00:00:02 do dia 1º do mês seguinte, na fazenda (UTC−4).
+      const virada = Date.parse(new Date(Date.UTC(ano, mes, 1)).toISOString().slice(0, 10) + 'T04:00:02Z');
+      try {
+        sis.gas.clock.now = virada;
+        const depois = [];
+        let nP = 1;
+        let ok = true;
+        for (let p = 1; p <= nP; p++) {
+          const r = sis.api('relatorio.obter', { id: def.id, filtros: doAparelho, pagina: p, tamanho: max });
+          if (!r.ok) { ruim('VIRADA', rot + ': com os filtros resolvidos na página 1, pedidos depois da virada do mês, a página ' + p + ' foi recusada: ' + r.error.code + ' ' + r.error.message); ok = false; break; }
+          nP = r.data.n_paginas;
+          if (p === 1 && (JSON.stringify(r.data.filtros) !== JSON.stringify(primeira.filtros) || r.data.dataVersion !== primeira.dataVersion)) { ruim('VIRADA', rot + ': os filtros resolvidos, pedidos depois da virada do mês, voltam outros: ' + JSON.stringify(r.data.filtros).slice(0, 300) + ' × ' + JSON.stringify(primeira.filtros).slice(0, 300)); ok = false; break; }
+          depois.push(...r.data.linhas);
+        }
+        if (ok && JSON.stringify(depois) !== JSON.stringify(linhas)) ruim('VIRADA', rot + ': as linhas pedidas depois da virada do mês com os filtros resolvidos (' + depois.length + ') não são as da página 1 (' + linhas.length + ')');
+        else if (ok) contar('relatórios com filtros: a virada do mês entre as páginas (os filtros resolvidos na página 1)');
+      } finally {
+        sis.gas.clock.now = agora;
+      }
+    }
     // R-14: a data da consulta antes do marco zero não tem número (o motivo, nenhuma linha).
     const dataRef = def.datado === 'D' ? filtros.data : def.datado === 'P' ? filtros.data_fim : null;
     if (dataRef && dataRef < S.marco) {

@@ -4039,7 +4039,12 @@ nova; nenhum número mudou.
 - **Testes**: `tests/revisao1.fase5.test.js` (13 testes, todos escritos antes do conserto e falhando pela causa do achado) e
   `tests/ui/revisao1.fase5.test.js` (novo, 7 testes de navegador); o teste aleatório ganhou os oráculos `PR_NEGOCIO` (a propriedade da
   compra e da venda pelas linhas cruas, o pedido com a propriedade de outro pasto, os itens 5 e 6 do painel = os relatórios 6 e 7 com a
-  propriedade sorteada), que pegam o código de antes (a semente 19090005). Expectativas mudadas de propósito (CONTRATOS, 83.8):
+  propriedade sorteada), que pegam o código de antes (a semente 19090005), e, na retomada, os oráculos que faltavam para os achados de
+  número e de tempo (CONTRATOS, 83.7): `PASTOS_EM_D` (quais pastos aparecem em D, pelas linhas cruas, no relatório 2 e em
+  `pasto.listar`), `ARREDONDAMENTO` (as divisões do relatório 15 e os preços médios do relatório 6 pela conta exata em inteiros; o
+  gerador ganhou a área de 4,4 ha e o lançamento de 1.001 centavos, que caem na metade exata) e `VIRADA` (o pedido das páginas
+  seguintes do CSV com os filtros resolvidos na página 1 e a consulta depois da meia-noite da virada do mês; `TelaRelatorios` expõe
+  `filtrosResolvidos`). Cada um pega o conserto desfeito numa cópia. Expectativas mudadas de propósito (CONTRATOS, 83.8):
   `tests/relatorios.10a17.test.js` (e o cenário INDICADORES de `runAcceptanceTests`), `tests/integrity.fase2.test.js`,
   `tests/tempo.regressoes.test.js` e `tests/telas.pastos-importacao.test.js` (o pasto vazio cadastrado depois da data saiu da lista
   dela), `tests/ui/painel.test.js`, `tests/volumetria.test.js` e a base com duas propriedades de `tests/fase5.fuzz.regressoes.test.js`

@@ -438,6 +438,6 @@ var TelaRelatorios = (function () {
 
   Telas.registrar('relatorios', { titulo: 'Relatórios', modulo: 'RELATORIOS', montar: montarLista });
   Telas.registrar('relatorios/:id', { titulo: 'Relatório', modulo: 'RELATORIOS', montar: montarRelatorio });
-  return { csv: csv, todasAsLinhas: todasAsLinhas, textoTela: textoTela, valorCsv: valorCsv };
+  return { csv: csv, todasAsLinhas: todasAsLinhas, filtrosResolvidos: filtrosResolvidos, textoTela: textoTela, valorCsv: valorCsv };
 })();
 </script>
