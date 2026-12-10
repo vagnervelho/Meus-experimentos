@@ -576,12 +576,14 @@ var FinancialService = (function () {
     var rend = pa.rendimento_padrao_pct;
     if (exatas === null && vivo !== null && typeof rend === 'number' && rend > 0) {
       var eq = vivo * rend / 100 / arroba;
-      equivalente = { rendimento_pct: rend, arrobas: Utils.arredondar(eq, 2), preco_arroba: Math.round(o.valor / eq), base: 'ESTIMADA' };
+      equivalente = { rendimento_pct: rend, arrobas: Utils.arredondar(eq, 2), preco_arroba: Utils.arredondar(o.valor / eq, 0), base: 'ESTIMADA' };
     }
+    // Os preços médios pela regra única de arredondamento (Utils.arredondar: a metade para longe do zero, com a guarda do ruído
+    // binário da divisão por kg e por arroba; revisão da Fase 5, rodada 1, achado 10).
     return {
       arrobas: exatas === null ? null : Utils.arredondar(exatas, 2), arroba_base: base,
-      preco_medio_cabeca: o.cabecas ? Math.round(o.valor / o.cabecas) : null, preco_medio_kg: vivo ? Math.round(o.valor / vivo) : null,
-      preco_medio_arroba: exatas ? Math.round(o.valor / exatas) : null, equivalente_arroba: equivalente,
+      preco_medio_cabeca: o.cabecas ? Utils.arredondar(o.valor / o.cabecas, 0) : null, preco_medio_kg: vivo ? Utils.arredondar(o.valor / vivo, 0) : null,
+      preco_medio_arroba: exatas ? Utils.arredondar(o.valor / exatas, 0) : null, equivalente_arroba: equivalente,
     };
   }
 

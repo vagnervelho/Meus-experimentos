@@ -241,7 +241,8 @@ var EventCatalog = (function () {
     c_('gta_numero', 'Número da GTA', 'texto'),
     c_('nota_fiscal', 'Número da nota fiscal', 'texto'),
     c_('condicoes', 'Condições da negociação', 'texto', { ajuda: 'Texto livre: entrega na fazenda, prazo combinado.' }),
-    c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { default: { de: 'CONFIGURACOES.propriedade_padrao_id' } }),
+    // A propriedade da compra é a do pasto de destino (CONTRATOS, seção 83.1): sem o padrão das configurações, o servidor a tira do pasto.
+    c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { ajuda: 'Vazio = a propriedade do pasto de destino. A compra fica na propriedade dos animais.' }),
     c_('responsible', 'Responsável', 'texto'),
     c_('notes', 'Observações', 'texto'),
   ];
@@ -302,7 +303,8 @@ var EventCatalog = (function () {
     c_('gta_numero', 'Número da GTA', 'texto'),
     c_('nota_fiscal', 'Número da nota fiscal', 'texto'),
     c_('condicoes', 'Condições da negociação', 'texto', { ajuda: 'Texto livre: embarque na fazenda, prazo combinado.' }),
-    c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { default: { de: 'CONFIGURACOES.propriedade_padrao_id' } }),
+    // A propriedade da venda é a do pasto de onde os animais saem (CONTRATOS, seção 83.1).
+    c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { ajuda: 'Vazio = a propriedade do pasto de onde os animais saem. A venda fica na propriedade dos animais.' }),
     c_('responsible', 'Responsável', 'texto'),
     c_('notes', 'Observações', 'texto'),
   ];

@@ -116,22 +116,30 @@ test('grade da volumetria sem leitura a mais: a da estrutura já lida pela porta
   assert.ok(gravou.valor[1] >= gravou.valor[0], 'a grade de depois da gravação');
 });
 
-test('runPerformanceCheck (função pública): abertura, painel de 60 meses, relatório e consulta pesada, 2 vezes, 2 leituras cada; volumetria; sem dado sensível; base intacta', () => {
+test('runPerformanceCheck (função pública): abertura, painel de 60 meses, relatório (a prévia e a página de 1.000 linhas do CSV), exportação XLSX e PDF e consulta pesada, 2 vezes, 2 leituras cada; volumetria; sem dado sensível; base intacta', () => {
   const s = comRebanho();
   const antes = { versao: s.props()['DATA_VERSION:' + s.banco()], ops: s.tabela('OPERACOES').length };
   const t0 = s.gas.run('Date.now()');
   const m = s.gas.requisicoes.medir(() => js(s.gas.exec(() => s.G.runPerformanceCheck())));
   const rel = m.valor;
   assert.equal(rel.completo, true);
-  assert.equal(m.gravacoes, 0, 'nenhuma gravação na Sheets API: só consultas');
-  assert.deepEqual(rel.medidas.map((x) => x.id), ['ABERTURA', 'PAINEL_60_MESES', 'RELATORIO', 'CONSULTA_PESADA']);
+  // Revisão da Fase 5, rodada 1 (CONTRATOS, seção 83, achado 12; expectativa mudada de propósito): a medição passou a cobrir a
+  // página de 1.000 linhas do relatório (a parte do CSV montado no aparelho, a maior resposta) e a exportação em XLSX e em PDF.
+  // A única gravação na Sheets API é a da planilha temporária da conversão do XLSX (uma por vez; a base não muda).
+  assert.equal(m.gravacoes, 2, 'só as gravações da planilha temporária do XLSX (2 vezes)');
+  assert.deepEqual(rel.medidas.map((x) => x.id), ['ABERTURA', 'PAINEL_60_MESES', 'RELATORIO', 'RELATORIO_1000', 'EXPORTACAO', 'CONSULTA_PESADA']);
   // A abertura é o que a tela Início pede: o sistema e o painel com os alertas numa ida (dashboard.obter com com_alertas, E5.4).
-  assert.deepEqual(rel.medidas.map((x) => x.consultas.map((c) => c.rota)), [['sistema.bootstrap', 'dashboard.obter'], ['dashboard.obter'], ['relatorio.obter'], ['financeiro.patrimonio']]);
-  rel.medidas.forEach((x) => x.consultas.forEach((c) => {
+  assert.deepEqual(rel.medidas.map((x) => x.consultas.map((c) => c.rota)), [['sistema.bootstrap', 'dashboard.obter'], ['dashboard.obter'], ['relatorio.obter'], ['relatorio.obter'], ['relatorio.exportar', 'relatorio.exportar'], ['financeiro.patrimonio']]);
+  rel.medidas.forEach((x) => x.consultas.forEach((c, j) => {
     assert.equal(c.vezes.length, 2, c.rota);
-    c.vezes.forEach((v) => assert.deepEqual([v.ok, v.erro, v.leituras, v.gravacoes], [true, null, 2, 0], c.rota + ' ' + JSON.stringify(v)));
+    const grava = x.id === 'EXPORTACAO' && j === 0 ? 1 : 0;
+    c.vezes.forEach((v) => assert.deepEqual([v.ok, v.erro, v.leituras, v.gravacoes], [true, null, 2, grava], x.id + ' ' + c.rota + ' ' + JSON.stringify(v)));
     assert.ok(c.vezes[0].kb > 0 && typeof c.vezes[0].ms === 'number');
   }));
+  // A página de 1.000 linhas: a resposta maior que a da prévia (100 linhas); a exportação: o tamanho do arquivo (XLSX e PDF).
+  assert.ok(rel.medidas[3].consultas[0].vezes[0].kb > rel.medidas[2].consultas[0].vezes[0].kb, 'a página de 1.000 linhas pesa mais que a prévia');
+  assert.deepEqual(rel.medidas[4].consultas.map((c) => c.formato), ['XLSX', 'PDF']);
+  rel.medidas[4].consultas.forEach((c) => c.vezes.forEach((v) => assert.ok(v.arquivo_kb > 0, c.formato + ': o tamanho do arquivo')));
   // Volumetria pela grade: todas as abas do sistema, com a leitura que custou (só a configuração: a grade é a da estrutura que a
   // execução já leu nas consultas, sem gravação depois).
   assert.equal(rel.volumetria.abas.length, s.G.Schema.nomesTabelas().length);
@@ -140,8 +148,8 @@ test('runPerformanceCheck (função pública): abertura, painel de 60 meses, rel
   assert.deepEqual([rel.volumetria.limiar, rel.volumetria.outras_abas, rel.volumetria.celulas.situacao], [60000, 0, 'OK']);
   // Pela função pública, o perfil da execução é o longo (editor e clasp run).
   assert.equal(rel.cota.perfil, 'LONGA');
-  // A pausa entre as medições (5 s entre cada uma das 4): o relógio andou ao menos 15 s.
-  assert.ok(Date.parse(rel.gerado_em) - t0 >= 15000, 'pausa entre medições');
+  // A pausa entre as medições (5 s entre cada uma das 6): o relógio andou ao menos 25 s.
+  assert.ok(Date.parse(rel.gerado_em) - t0 >= 25000, 'pausa entre medições');
   // Sem dado sensível: nenhum e-mail, nenhum ID (de planilha, de arquivo, de animal) e nenhuma data do dono no relatório.
   const texto = JSON.stringify(rel);
   assert.doesNotMatch(texto, /@|[0-9a-f]{8}-[0-9a-f]{4}-|1Plan|1Arq|1Past|2026-01-01|Fazenda|Pasto A/);
@@ -150,6 +158,8 @@ test('runPerformanceCheck (função pública): abertura, painel de 60 meses, rel
   assert.deepEqual({ versao: s.props()['DATA_VERSION:' + s.banco()], ops: s.tabela('OPERACOES').length }, antes);
   const lista = js(s.gas.exec(() => s.G.FileService.porta().listar('testes', {})));
   assert.deepEqual(lista.map((f) => f.appProperties.erp_tipo), ['DESEMPENHO']);
+  // Os arquivos exportados pela medição foram para a lixeira logo depois (nada fica na pasta Exportações do dono).
+  assert.deepEqual(js(s.gas.exec(() => s.G.FileService.porta().listar('exportacoes', {}))), [], 'nenhum arquivo da medição na pasta Exportações');
   assert.match(rel.arquivo, /^ERP Pecuário — desempenho .*\.json$/);
   assert.equal(s.props().DESEMPENHO_CURSOR, undefined);
 });
@@ -164,7 +174,7 @@ test('runPerformanceCheck: sem tempo para a próxima medição, pausa com o curs
   assert.ok(s.props().DESEMPENHO_CURSOR, 'cursor guardado');
   assert.doesNotMatch(s.props().DESEMPENHO_CURSOR, /@/);
   const r2 = rodar();
-  assert.deepEqual([r2.completo, r2.execucoes, r2.medidas.map((x) => x.id)], [true, 2, ['ABERTURA', 'PAINEL_60_MESES', 'RELATORIO', 'CONSULTA_PESADA']]);
+  assert.deepEqual([r2.completo, r2.execucoes, r2.medidas.map((x) => x.id)], [true, 2, ['ABERTURA', 'PAINEL_60_MESES', 'RELATORIO', 'RELATORIO_1000', 'EXPORTACAO', 'CONSULTA_PESADA']]);
   // O painel de 60 meses foi medido com o período que a abertura da primeira execução guardou no cursor.
   assert.deepEqual(r2.medidas[1].consultas[0].vezes.map((v) => v.ok), [true, true]);
   assert.equal(s.props().DESEMPENHO_CURSOR, undefined);
@@ -180,7 +190,7 @@ test('runPerformanceCheck: sem tempo para a próxima medição, pausa com o curs
   const r4 = js(v.gas.exec(() => v.G.TestRunner.runPerformanceCheck({ usuario: USUARIO })));
   assert.equal(r4.completo, true);
   assert.deepEqual(r4.medidas[1].consultas, [{ rota: 'dashboard.obter', motivo: 'DADOS_INSUFICIENTES', mensagem: 'A abertura não trouxe o fim do período do painel: não há como montar os 60 meses para medir.' }]);
-  assert.deepEqual(r4.medidas.slice(2).map((x) => x.consultas[0].vezes.map((t) => t.ok)), [[true, true], [true, true]]);
+  assert.deepEqual(r4.medidas.slice(2).map((x) => x.consultas[0].vezes.map((t) => t.ok)), [[true, true], [true, true], [true, true], [true, true]]);
 });
 
 test('base sintética (tests/apoio-volume.js) determinística e o medidor das telas e dos comandos: 2 leituras por consulta, 3 por comando', () => {

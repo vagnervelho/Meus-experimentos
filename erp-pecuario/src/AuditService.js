@@ -420,6 +420,7 @@ var AuditService = (function () {
     { codigo: 'ALOCACAO_DIRETA', rotulo: 'Animal do lançamento ⇔ uma única alocação direta', severidade: 'ERRO', correcao: 'Reconstruir.', reparo: 'RECONSTRUIR' },
     { codigo: 'CUSTO_AQUISICAO', rotulo: 'Custo de aquisição de cada animal = soma das alocações de aquisição da permanência atual', severidade: 'ERRO', correcao: 'Reconstruir projeções; se a alocação foi mexida, corrigir pelo sistema.', reparo: 'RECONSTRUIR' },
     { codigo: 'BASE_RATEIO', rotulo: 'Rateio com base igual à recalculada hoje', severidade: 'ALERTA', correcao: 'Re-ratear, por decisão do dono.' },
+    { codigo: 'PROPRIEDADE_DO_NEGOCIO', rotulo: 'Compra e venda na propriedade do pasto dos animais', severidade: 'ALERTA', correcao: 'Corrigir o lançamento com a propriedade do pasto (ou em branco).' },
     { codigo: 'COPIAS', rotulo: 'Cópias × fonte (data do detalhe = data do evento; subtipo = tipo do detalhe; o detalhe e as linhas dos animais que o tipo grava existem, com o papel, o efeito e a marca de anterior ao marco zero certos)', severidade: 'ERRO', correcao: 'Investigar edição manual.' },
     { codigo: 'CELULAS', rotulo: 'Células fora do formato do tipo', severidade: 'ERRO', correcao: 'Corrigir a célula; rever a forma de gravação.' },
     { codigo: 'OPERACOES_ORFAS', rotulo: 'Operações interrompidas', severidade: 'ERRO', correcao: 'Recuperação.' },
@@ -668,6 +669,7 @@ var AuditService = (function () {
     if (temMotor) conferirInventario_(tx, col, dom.fonte, params);
     conferirEventos_(tx, col);
     conferirBaseRateio_(tx, col);
+    conferirPropriedadeDoNegocio_(tx, col);
     // Volumetria (06, seção 11): as linhas com dado de cada aba lida × o limiar de arquivamento, e a grade da planilha × células.
     var linhasPorAba = {};
     abas.forEach(function (t) { linhasPorAba[t] = cru.cru(t).length; });
@@ -1433,6 +1435,33 @@ var AuditService = (function () {
    * Base de rateio desatualizada (alerta, não invariante; 03b, seção 12.3): todo critério de escopo EVENTO que a linha do
    * evento permite recalcular (BASE_DA_LINHA) e a base estimada da venda só com o peso do lote. Nunca recalcula em silêncio.
    */
+  /**
+   * A propriedade da compra e da venda × a do pasto dos animais (CONTRATOS, seção 83.1; EventService.propriedadeDoNegocio_):
+   * o registro gravado antes da regra (com a propriedade padrão, ou escolhida à mão) cai numa propriedade nos itens 4 a 7 do
+   * painel (a do pasto) e noutra nos relatórios 6 e 7 e nos itens 12 a 14 (a do evento e do lançamento). Alerta: o dado não
+   * está quebrado, mas os números por propriedade divergem até a correção.
+   */
+  function conferirPropriedadeDoNegocio_(tx, col) {
+    var repo = tx.repo;
+    if (!['EVENTOS', 'EVENTO_ANIMAIS', 'PASTOS', 'PROPRIEDADES'].every(function (t) { return repo.carregada(t); })) return;
+    col.aplicar('PROPRIEDADE_DO_NEGOCIO');
+    repo.vigentes('EVENTOS').forEach(function (ev) {
+      if ((ev.event_type !== 'COMPRA' && ev.event_type !== 'VENDA') || ev.pre_marco_zero === true) return;
+      var venda = ev.event_type === 'VENDA';
+      var fora = [];
+      repo.por('EVENTO_ANIMAIS', 'event_id', ev.event_id).forEach(function (l) {
+        var p = repo.porId('PASTOS', venda ? l.pasto_origem_id : l.pasto_destino_id);
+        if (p && !vazio_(p.property_id) && p.property_id !== ev.property_id && fora.indexOf(p.nome) < 0) fora.push(p.nome);
+      });
+      if (!fora.length) return;
+      var prop = repo.porId('PROPRIEDADES', ev.property_id);
+      col.achado('PROPRIEDADE_DO_NEGOCIO', {
+        tabela: 'EVENTOS', id: ev.event_id, campo: 'property_id',
+        mensagem: (venda ? 'A venda' : 'A compra') + ' de ' + br_(ev.event_date) + ' está na propriedade ' + (prop ? prop.nome : ev.property_id) + ', mas os animais ' +
+          (venda ? 'saíram de ' : 'foram para ') + fora.join(', ') + ', de outra propriedade: o painel e os relatórios por propriedade divergem até a correção do lançamento.',
+      });
+    });
+  }
   function conferirBaseRateio_(tx, col) {
     col.aplicar('BASE_RATEIO');
     basesDesatualizadas(tx).forEach(function (a) { col.achado('BASE_RATEIO', { tabela: a.tabela, id: a.id, mensagem: a.mensagem }); });

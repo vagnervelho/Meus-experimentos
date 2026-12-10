@@ -312,20 +312,34 @@ var PastureService = (function () {
     };
   }
   /**
+   * O pasto já estava no cadastro no fim do dia D: o dia em que foi cadastrado (created_at no fuso da fazenda) é até D; sem o
+   * registro (ou sem o fuso), sim. A regra única do "cadastro novo não muda o passado" para os pastos (a lista de pastos em D, o
+   * relatório 2 e o custo por pasto do período; CONTRATOS, seções 46, 75 e 83).
+   */
+  function cadastradoAte(p, data, fuso) {
+    if (vazio_(p.created_at) || vazio_(fuso)) return true;
+    return Utils.hoje(p.created_at, fuso) <= data;
+  }
+  /**
    * A posição dos pastos ao fim do dia D (a regra única da lista de pastos e do relatório 2, Inventário por pasto; CONTRATOS,
-   * seções 46 e 72): os cartões (o cabeçalho de cada pasto + cabeças, machos, fêmeas, peso vivo, UA, UA/ha e ocupação, pela
+   * seções 46, 72 e 83): os cartões (o cabeçalho de cada pasto + cabeças, machos, fêmeas, peso vivo, UA, UA/ha e ocupação, pela
    * composição de InventoryService.compor e pela `lotacao`), em ordem de nome, dos pastos ativos e dos desativados que tinham
-   * animal em D. o: {property_id?, incluir_inativos?}. → {presentes (InventoryService.presentes em D, para quem conta os sem
-   * pasto pela mesma presença), cartoes}.
+   * animal em D; o pasto vazio em D que só foi cadastrado depois de D fica fora (cadastradoAte; revisão da Fase 5, rodada 1,
+   * achado 9). o: {property_id?, incluir_inativos?}. → {presentes (InventoryService.presentes em D, para quem conta os sem pasto
+   * pela mesma presença), cartoes}.
    */
   function pastosEm(L, data, o) {
     var f = o || {};
     var pr = InventoryService.presentes(L, data);
     var comAnimais = {};
     (pr.itens || []).forEach(function (x) { if (!vazio_(x.pasture_id)) comAnimais[x.pasture_id] = true; });
+    var fuso = L.tx && L.tx.ctx ? L.tx.ctx.fuso : null;
     var pastos = L.repo.vigentes('PASTOS').filter(function (p) {
       if (!vazio_(f.property_id) && p.property_id !== f.property_id) return false;
-      return f.incluir_inativos === true || p.status === 'ATIVO' || comAnimais[p.pasture_id] === true;
+      if (comAnimais[p.pasture_id] === true) return true;
+      // O pasto vazio em D cadastrado depois de D não existia em D (cadastro novo não muda o passado).
+      if (!cadastradoAte(p, data, fuso)) return false;
+      return f.incluir_inativos === true || p.status === 'ATIVO';
     });
     return { presentes: pr, cartoes: Utils.ordenarPor(pastos, ['nome', 'pasture_id']).map(function (p) { return painel_(L, p, data, pr, false); }) };
   }
@@ -340,6 +354,7 @@ var PastureService = (function () {
     comandoSalvarPropriedade: comandoSalvarPropriedade,
     comandoSalvarPasto: comandoSalvarPasto,
     pastosEm: pastosEm,
+    cadastradoAte: cadastradoAte,
     leiturasConsulta: leiturasConsulta_,
     consultaListar: consultaListar,
     consultaPainel: consultaPainel,

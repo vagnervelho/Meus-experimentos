@@ -39,10 +39,13 @@ var Custos = (function () {
   function erro_(mensagem, campo, codigo) {
     return Validation.erro('VALIDATION', mensagem, [{ codigo: codigo || 'FORMATO_INVALIDO', campo: campo, mensagem: mensagem }]);
   }
-  /** Divisão arredondada ao inteiro mais próximo, a metade para longe do zero (o custo diário, a margem, o R$/ha). */
+  /**
+   * Divisão arredondada ao inteiro mais próximo, a metade para longe do zero (o custo diário, a margem, o R$/ha), pela regra única
+   * de Utils.arredondar (a guarda do ruído binário: 100.001 ÷ 4,4 = 22.727,5 → 22.728, não 22.727; revisão da Fase 5, rodada 1,
+   * achado 10).
+   */
   function razao_(num, den) {
-    var q = num / den;
-    return q < 0 ? -Math.round(-q) : Math.round(q);
+    return Utils.arredondar(num / den, 0);
   }
   function br_(d) {
     return Timeline.dataBr(d);
@@ -487,7 +490,7 @@ var Custos = (function () {
     // O pasto cadastrado depois do fim do período (o dia do cadastro no fuso da fazenda), sem custo e sem animal nele, não existia
     // no período: cadastro novo não muda o passado (CONTRATOS, seções 46 e 75; a mesma regra do Inventário por pasto).
     var fuso = tx.ctx ? tx.ctx.fuso : null;
-    var cadastradoDepois = function (p) { return !vazio_(p.created_at) && !vazio_(fuso) && Utils.hoje(p.created_at, fuso) > ate; };
+    var cadastradoDepois = function (p) { return !PastureService.cadastradoAte(p, ate, fuso); };
     tx.repo.vigentes('PASTOS').forEach(function (p) {
       var g = porPasto[p.pasture_id];
       var dias = diasDoPasto[p.pasture_id] || 0;

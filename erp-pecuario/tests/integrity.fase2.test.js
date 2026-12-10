@@ -93,10 +93,11 @@ function celula(s, aba, idReg, coluna) {
 const achadosDe = (r, codigo) => r.achados.filter((a) => a.checagem === codigo);
 const doEvento = (s, aba, eventId) => s.tabela(aba).filter((x) => x.event_id === eventId);
 
-test('banco com todos os tipos da Fase 2: as 27 checagens executadas e OK (com a VOLUMETRIA da Fase 5); as novas estão no contrato, com severidade e reparo', () => {
+test('banco com todos os tipos da Fase 2: as 28 checagens executadas e OK (com a VOLUMETRIA da Fase 5 e a PROPRIEDADE_DO_NEGOCIO da revisão 1 da Fase 5); as novas estão no contrato, com severidade e reparo', () => {
   const { s, G } = base();
   const r = s.integridade();
-  assert.equal(r.checagens.length, 27);
+  assert.equal(r.checagens.length, 28);
+  assert.equal(r.checagens.find((c) => c.codigo === 'PROPRIEDADE_DO_NEGOCIO').situacao, 'OK');
   const def = Object.fromEntries(G.AuditService.CHECAGENS.map((c) => [c.codigo, [c.severidade, c.reparo || null]]));
   assert.deepEqual(['FINANCEIRO', 'CUSTO_AQUISICAO', 'BAIXADO_SEM_POSTERIOR', 'PARTOS', 'IDENTIFICACOES_ATIVAS', 'GENEALOGIA'].map((c) => def[c]),
     [['ERRO', null], ['ERRO', 'RECONSTRUIR'], ['ERRO', null], ['ERRO', null], ['ERRO', null], ['ERRO', null]]);

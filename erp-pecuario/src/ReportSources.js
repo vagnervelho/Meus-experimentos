@@ -95,17 +95,12 @@ var ReportSources = (function () {
     if (ehUa && motivo === 'SEM_VALOR_DE_REFERENCIA') return 'SEM_PESO_DA_UA';
     return motivo;
   }
-  /** O pasto já estava no cadastro no fim do dia D (o dia, no fuso da fazenda, em que foi cadastrado; sem o registro, sim). */
-  function cadastradoAte_(L, p, data) {
-    var fuso = L.tx && L.tx.ctx ? L.tx.ctx.fuso : null;
-    if (vazio_(p.created_at) || vazio_(fuso)) return true;
-    return Utils.hoje(p.created_at, fuso) <= data;
-  }
   /**
    * Relatório 2, Inventário por pasto (D, Pr): os cartões da lista de pastos em D (PastureService.pastosEm, a mesma conta da lista
    * e do painel do pasto) — cabeças, machos, fêmeas, peso vivo, UA, UA/ha e ocupação — e, por propriedade, os animais sem pasto
    * (a mesma presença e a mesma composição). O pasto vazio em D que só foi cadastrado depois de D fica fora (cadastro novo não
-   * muda o passado; CONTRATOS, seções 46 e 72). Os totais e os subtotais por propriedade saem das linhas pela regra do catálogo.
+   * muda o passado: a regra de pastosEm, a mesma da lista de pastos; CONTRATOS, seções 46, 72 e 83). Os totais e os subtotais por
+   * propriedade saem das linhas pela regra do catálogo.
    */
   function pastos(L, v) {
     var D = v.data;
@@ -116,8 +111,6 @@ var ReportSources = (function () {
     var estimadas = 0;
     var semPeso = 0;
     pe.cartoes.forEach(function (c) {
-      var p = L.f.pasto(c.pasture_id);
-      if (!c.cabecas && !cadastradoAte_(L, p, D)) return;
       var semArea = typeof c.area_hectares !== 'number' || !(c.area_hectares > 0);
       var semCapacidade = c.capacidade.ua_ha === null && c.capacidade.cabecas === null;
       var motivoOcup = semCapacidade ? 'SEM_CAPACIDADE' : semArea && c.capacidade.cabecas === null ? 'SEM_AREA' : c.ocupacao_pct.motivo;

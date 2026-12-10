@@ -24,16 +24,22 @@ var TelaInicio = (function () {
   var CAMPOS = ['data_inicio', 'data_fim', 'property_id', 'pasture_id', 'sexo', 'category_id'];
   /** Quantas respostas ficam guardadas por versão dos dados (cada combinação de filtros é uma). */
   var MAX_GUARDADAS = 8;
-  var cache = { versao: null, paineis: {}, alertas: null };
-  /** Os filtros escolhidos na tela (só os preenchidos); vazio = o padrão do servidor (os últimos 12 meses até hoje). */
+  var cache = { versao: null, dia: null, paineis: {}, alertas: null };
+  /**
+   * Os filtros escolhidos na tela (só os que a pessoa preencheu); vazio = o padrão do servidor (os últimos 12 meses até hoje),
+   * resolvido a cada pedido. O período padrão que o servidor devolveu só aparece nos campos (`padrao`), nunca vira filtro: no dia
+   * seguinte o painel mostra o dia novo (CONTRATOS, seção 83, achado 4).
+   */
   var filtros = {};
+  var padrao = {};
   function chave(f) { return CAMPOS.map(function (k) { return f[k] || ''; }).join('|'); }
   /**
    * O painel e os alertas: da memória, quando a versão dos dados e os filtros são os mesmos; senão, do servidor — numa ida só quando
    * faltam os dois (dashboard.obter com `com_alertas`: cada aba lida uma vez). A lista dos alertas vai também para o contador do menu.
    */
   async function carregar(forcar) {
-    if (cache.versao !== Store.versao()) cache = { versao: Store.versao(), paineis: {}, alertas: null };
+    // A memória vale para a versão dos dados e o dia do aparelho (o padrão "até hoje" e os alertas mudam com o dia).
+    if (cache.versao !== Store.versao() || cache.dia !== Fmt.hoje()) cache = { versao: Store.versao(), dia: Fmt.hoje(), paineis: {}, alertas: null };
     var k = chave(filtros);
     var painel = forcar ? null : cache.paineis[k] || null;
     var alertas = forcar ? null : cache.alertas;
@@ -50,7 +56,7 @@ var TelaInicio = (function () {
         alertas || Cliente.consulta('alerta.listar', {}).then(function (x) { return x.data; }),
       ]);
     }
-    if (cache.versao !== Store.versao()) cache = { versao: Store.versao(), paineis: {}, alertas: null };
+    if (cache.versao !== Store.versao() || cache.dia !== Fmt.hoje()) cache = { versao: Store.versao(), dia: Fmt.hoje(), paineis: {}, alertas: null };
     if (Object.keys(cache.paineis).length >= MAX_GUARDADAS) cache.paineis = {};
     cache.paineis[k] = r[0];
     cache.alertas = r[1];
@@ -66,18 +72,26 @@ var TelaInicio = (function () {
   function reais(v) { return Fmt.dinheiro(v).replace(/\u00a0/g, ' '); }
   /** Marcas do eixo dos gráficos em reais (o valor vem em centavos; o rótulo e a tabela usam Fmt.dinheiro). */
   function eixoReais(v) { return Fmt.numero(v / 100, v % 100 ? 2 : 0); }
-  /** O que o "—" quer dizer, na linguagem do pecuarista (08, seção 11: ao toque). `qual`: a chave do item. */
+  /** O que falta, por cartão (a chave `qual` do cartão), quando o servidor diz DADOS_INSUFICIENTES sem explicação própria. */
+  var FALTA = { ua: 'nenhuma cabeça com peso na data', 'peso-medio': 'nenhuma cabeça com peso na data', peso: 'nenhuma cabeça com peso na data' };
+  /**
+   * O que o "—" quer dizer, na linguagem do pecuarista (08, seção 11: ao toque). `qual`: a chave do cartão. A explicação do servidor
+   * (it.explicacao: o valor estimado sem nenhuma cabeça com peso para o preço por kg ou por arroba) vem antes do texto genérico; o
+   * valor estimado sem preço diz quantas cabeças estão sem preço e quantas sem peso (a cobertura do servidor; CONTRATOS, seção 83).
+   */
   function textoMotivo(v, qual, it) {
     var m = it.motivo;
     if (m === 'ANTERIOR_AO_MARCO_ZERO') return 'Data anterior ao marco zero (' + Fmt.data(v.marco_zero) + '): o sistema só conta o rebanho a partir dele.';
     if (m === 'FILTRO_NAO_APLICAVEL') return 'O filtro não se aplica: o caixa (o que foi pago e recebido) não é de um animal, pasto, sexo ou categoria. Tire o filtro de pasto, sexo e categoria para ver o caixa.';
     if (m === 'SEM_VALOR_DE_REFERENCIA') {
       if (qual === 'ua') return 'Sem o peso de uma UA nas configurações (Configurações › Parâmetros).';
+      var c = it.cobertura;
+      if (c && c.sem_peso) return 'Nenhuma cabeça valorada na data: ' + inteiro(c.sem_referencia) + (c.sem_referencia === 1 ? ' cabeça' : ' cabeças') + ' sem preço de referência e ' + inteiro(c.sem_peso) + ' sem peso para o preço por kg ou por arroba. Cadastre o preço em Financeiro › Patrimônio e pese os animais.';
       return 'Sem preço de referência na data para nenhuma cabeça: cadastre o preço em Financeiro › Patrimônio.';
     }
     if (!v.marco_zero) return 'Sem o marco zero, o sistema ainda não tem o rebanho: defina a data do marco zero nas configurações.';
-    var sem = { peso_medio: 'nenhuma cabeça com peso na data', peso_vivo_total: 'nenhuma cabeça com peso na data', ua: 'nenhuma cabeça com peso na data' };
-    return 'Dados insuficientes' + (typeof it.n === 'number' ? ' (n = ' + inteiro(it.n) + ')' : '') + (sem[qual] ? ': ' + sem[qual] : '') + '.';
+    var falta = it.explicacao || FALTA[qual];
+    return 'Dados insuficientes' + (typeof it.n === 'number' ? ' (n = ' + inteiro(it.n) + ')' : '') + (falta ? ': ' + falta : '') + '.';
   }
   /** O "—" que mostra o motivo ao toque: um botão (alvo de 48 px) que abre e fecha a frase. → [botão, frase]. */
   function semValor(rotulo, motivo, id) {
@@ -124,7 +138,8 @@ var TelaInicio = (function () {
     var notasUa = [ua.pct_estimado ? Fmt.numero(ua.pct_estimado, 1) + '% do peso estimado' : null, ua.sem_peso ? inteiro(ua.sem_peso) + (ua.sem_peso === 1 ? ' cabeça sem peso, fora da UA' : ' cabeças sem peso, fora da UA') : null];
     var pm = it.peso_medio;
     var ve = it.valor_estimado;
-    var cob = ve.cobertura && ve.valor !== null ? ve.cobertura.rotulo : null;
+    // A cobertura (quantas cabeças valoradas e por quê) acompanha o cartão também sem valor: é ela que mostra o que falta.
+    var cob = ve.cobertura && ve.cobertura.cabecas ? ve.cobertura.rotulo : null;
     return faixa('Rebanho em ' + Fmt.data(v.periodo.fim), 'rebanho', grade('Rebanho em ' + Fmt.data(v.periodo.fim), [
       cartao(v, 'cabecas', 'Cabeças', it.cabecas, inteiro(it.cabecas.valor)),
       cartao(v, 'machos', 'Machos', it.machos, inteiro(it.machos.valor)),
@@ -235,12 +250,18 @@ var TelaInicio = (function () {
     var sel = h('select', { id: id, dataset: { filtro: id } }, opcoes.map(function (o) { return h('option', { value: o[0], text: o[1], selected: o[0] === (valor || '') }); }));
     return { el: h('div', { class: 'campo' }, h('label', { class: 'campo-rotulo', for: id, text: rotulo }), sel), campo: sel };
   }
-  /** Os 6 campos dos filtros (os ids com o prefixo), preenchidos com `f`. → {el: [nós], ler() → filtros preenchidos}. */
-  function camposFiltros(prefixo, f) {
+  /**
+   * Os 6 campos dos filtros (os ids com o prefixo), preenchidos com `f`; as datas que a pessoa não escolheu mostram o período padrão
+   * do servidor (`pad`). → {el: [nós], ler() → os filtros escolhidos: a data padrão mostrada e não mexida fica de fora}.
+   */
+  function camposFiltros(prefixo, f, pad) {
     var hoje = Fmt.hoje();
-    var data = function (id, rotulo, valor) {
-      var inp = h('input', { type: 'date', id: id, max: hoje, value: valor || '' });
-      return { el: h('div', { class: 'campo' }, h('label', { class: 'campo-rotulo', for: id, text: rotulo }), inp), campo: inp };
+    pad = pad || {};
+    var data = function (id, rotulo, valor, mostrado) {
+      var inp = h('input', { type: 'date', id: id, max: hoje, value: valor || mostrado || '' });
+      var x = { el: h('div', { class: 'campo' }, h('label', { class: 'campo-rotulo', for: id, text: rotulo }), inp), campo: inp, padrao: valor ? null : mostrado || null };
+      inp.addEventListener('input', function () { x.padrao = null; });
+      return x;
     };
     var props = Store.propriedades({ todas: true });
     var nomeProp = function (id) { var p = props.filter(function (x) { return x.property_id === id; })[0]; return p ? p.nome : null; };
@@ -248,8 +269,8 @@ var TelaInicio = (function () {
       return [p.pasture_id, (p.nome || 'Pasto') + (props.length > 1 && nomeProp(p.property_id) ? ' (' + nomeProp(p.property_id) + ')' : '') + (p.status === 'INATIVO' ? ' — inativo' : '')];
     });
     var c = {
-      data_inicio: data(prefixo + 'de', 'De', f.data_inicio),
-      data_fim: data(prefixo + 'ate', 'Até', f.data_fim),
+      data_inicio: data(prefixo + 'de', 'De', f.data_inicio, pad.data_inicio),
+      data_fim: data(prefixo + 'ate', 'Até', f.data_fim, pad.data_fim),
       property_id: selecao(prefixo + 'pr', 'Propriedade', [['', 'Todas']].concat(props.map(function (p) { return [p.property_id, p.nome]; })), f.property_id),
       pasture_id: selecao(prefixo + 'pa', 'Pasto', [['', 'Todos']].concat(pastos), f.pasture_id),
       sexo: selecao(prefixo + 'sx', 'Sexo', [['', 'Todos'], ['M', 'Machos'], ['F', 'Fêmeas']], f.sexo),
@@ -257,7 +278,7 @@ var TelaInicio = (function () {
     };
     return {
       el: CAMPOS.map(function (k) { return c[k].el; }),
-      ler: function () { var o = {}; CAMPOS.forEach(function (k) { if (c[k].campo.value) o[k] = c[k].campo.value; }); return o; },
+      ler: function () { var o = {}; CAMPOS.forEach(function (k) { if (c[k].campo.value && c[k].campo.value !== c[k].padrao) o[k] = c[k].campo.value; }); return o; },
     };
   }
   /** O resumo do que vale no painel (o período e os filtros que o servidor aplicou), com os nomes do cadastro. */
@@ -455,7 +476,7 @@ var TelaInicio = (function () {
     }
     function montarBarra() {
       Util.limpar(barra);
-      var c = camposFiltros('ini-', filtros);
+      var c = camposFiltros('ini-', filtros, padrao);
       var form = h('form', { class: 'filtros filtros-painel so-desktop', role: 'search', 'aria-label': 'Filtros do painel', dataset: { filtrosPainel: 'barra' } }, c.el,
         h('div', { class: 'acoes filtros-painel-acoes' }, UI.botao('Aplicar', { tipo: 'primario', atributos: { type: 'submit' } }), UI.botao('Limpar', { aoClicar: function () { aplicar({}); } })));
       form.addEventListener('submit', function (ev) { ev.preventDefault(); aplicar(c.ler()); });
@@ -464,7 +485,7 @@ var TelaInicio = (function () {
       UI.definirTexto(botaoFolha, n ? 'Filtros (' + n + ')' : 'Filtros');
     }
     function abrirFolha() {
-      var c = camposFiltros('fol-', filtros);
+      var c = camposFiltros('fol-', filtros, padrao);
       var form = h('form', { class: 'formulario', dataset: { filtrosPainel: 'folha' } }, c.el);
       var f = UI.folha({ titulo: 'Filtros do painel', conteudo: form, origem: botaoFolha });
       var ok = function () { var novos = c.ler(); f.fechar(); aplicar(novos); };
@@ -480,10 +501,8 @@ var TelaInicio = (function () {
         if (!vivo) return;
         Util.limpar(corpo);
         marca.textContent = 'Dados de ' + Fmt.instante(c.painel.geradoEm);
-        // Os campos mostram o que vale (o período padrão do servidor, quando nada foi escolhido).
-        filtros.data_inicio = filtros.data_inicio || c.painel.periodo.inicio;
-        filtros.data_fim = filtros.data_fim || c.painel.periodo.fim;
-        cache.paineis[chave(filtros)] = c.painel;
+        // Os campos mostram o que vale (o período padrão do servidor, quando nada foi escolhido), sem mudar os filtros escolhidos.
+        padrao = { data_inicio: c.painel.periodo.inicio, data_fim: c.painel.periodo.fim };
         montarBarra();
         resumo.textContent = resumoFiltros(c.painel);
         desenhar(corpo, c);

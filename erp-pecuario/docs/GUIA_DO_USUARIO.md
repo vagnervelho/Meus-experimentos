@@ -385,8 +385,10 @@ pasto, 11 Histórico sanitário, 12 Reprodução, 13 Mortalidade, 14 Custos por 
 financeiro e 17 Patrimônio pecuário.
 
 1. Abra o relatório. Cada um explica, no topo, o que traz.
-2. Escolha os filtros (por exemplo, **Data de posição**, **Pasto**, **Sexo**) e toque em **Ver relatório**. Aparece
-   *Relatório pronto: N linhas.*, os filtros usados, os **Totais** e a tabela.
+2. Escolha os filtros (por exemplo, **Data de posição**, **Pasto**, **Sexo**) e toque em **Ver relatório**. Aparecem
+   os filtros usados, os **Totais** e a tabela; embaixo dela, a página e o total de linhas (por exemplo,
+   *Página 1 de 3 · 250 linhas*), com **Anterior** e **Próxima** para trocar de página. Se nenhuma linha bater com os
+   filtros, a tela avisa. Quem usa leitor de tela ouve o resumo ("Relatório pronto" e o número de linhas).
 3. Para levar o relatório:
    - **Baixar CSV**: o arquivo é montado no próprio aparelho e baixa na hora. Abre no Excel ou no Google Planilhas;
    - **Gerar planilha (XLSX)** ou **Gerar PDF**: o arquivo é gerado no Google Drive. A tela mostra **Gerando arquivo…**

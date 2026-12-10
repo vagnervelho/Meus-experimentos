@@ -419,6 +419,15 @@ var ReportSources2 = (function () {
    * custo de aquisição pelo rateio que vale em D e o negociado no período até D (o padrão da tela: do 1º dia do mês 11 meses antes,
    * a partir do marco zero); o total com a cobertura (a frase da tela vai no aviso).
    */
+  /**
+   * O motivo do valor estimado vazio no relatório 17: a falta do PREÇO (SEM_VALOR_DE_REFERENCIA da valoração) é "sem preço de
+   * referência na data" — o texto de SEM_VALOR_DE_REFERENCIA no catálogo fala da pesagem; a falta só do PESO (a explicação da
+   * valoração; os grupos já vêm com SEM_PESO) é SEM_PESO (revisão da Fase 5, rodada 1, achado 6; CONTRATOS, seção 83).
+   */
+  function motivoDoEstimado_(motivo, explicacao) {
+    if (explicacao || motivo === 'SEM_PESO') return 'SEM_PESO';
+    return !motivo || motivo === 'SEM_VALOR_DE_REFERENCIA' ? 'SEM_PRECO_DE_REFERENCIA' : motivo;
+  }
   function patrimonio(L, v) {
     var D = v.data;
     var f = basicos_(v);
@@ -430,7 +439,7 @@ var ReportSources2 = (function () {
     if (r.motivo) return A().semDados(r.motivo);
     var linhas = r.grupos.map(function (g) {
       return A().linha(g.chave === null ? 'SEM_' + agrupar : g.chave, {
-        grupo: [g.nome], cabecas: [g.cabecas], peso_kg: [g.peso.kg, 'SEM_VALOR_DE_REFERENCIA'], estimado: [g.valor, g.motivo || 'SEM_VALOR_DE_REFERENCIA'],
+        grupo: [g.nome], cabecas: [g.cabecas], peso_kg: [g.peso.kg, 'SEM_VALOR_DE_REFERENCIA'], estimado: [g.valor, motivoDoEstimado_(g.motivo, null)],
         cobertura_pct: [g.pct, 'SEM_CABECAS'], custo: [g.custo.valor, 'SEM_AQUISICAO'], negociado: [g.negociado.valor, g.negociado.motivo || 'DADOS_INSUFICIENTES'],
       });
     });
@@ -442,7 +451,7 @@ var ReportSources2 = (function () {
       motivo: null, linhas: linhas, avisos: avisos,
       totais: {
         peso_kg: A().indicador(r.peso.kg, 'SEM_VALOR_DE_REFERENCIA', r.peso.com_peso),
-        estimado: A().indicador(r.estimado.valor, r.estimado.motivo, r.estimado.n),
+        estimado: A().indicador(r.estimado.valor, r.estimado.valor === null ? motivoDoEstimado_(r.estimado.motivo, r.estimado.explicacao) : null, r.estimado.n),
         cobertura_pct: A().indicador(r.cobertura.pct, 'SEM_CABECAS', r.cobertura.cabecas),
         custo: A().indicador(r.custo.valor, 'SEM_AQUISICAO', r.custo.com_custo),
         negociado: A().indicador(r.negociado.valor, r.negociado.motivo, r.negociado.cabecas),

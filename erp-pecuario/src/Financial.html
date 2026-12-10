@@ -1139,7 +1139,8 @@ var TelaFinanceiro = (function () {
         Util.limpar(corpo);
         if (r.motivo) corpo.appendChild(UI.nota(r.mensagem, 'info'));
         var ind = h('div', { class: 'indicadores', role: 'list', dataset: { resumoPatrimonio: '1' } });
-        ind.appendChild(UI.indicador('Valor estimado em ' + Fmt.data(r.data), valorOuMotivo(r.estimado.valor, r.estimado.motivo), r.cobertura.rotulo, 'estimado'));
+        // A explicação do servidor (o valor vazio por falta de peso, com o preço cadastrado) vai junto da cobertura (CONTRATOS, seção 83).
+        ind.appendChild(UI.indicador('Valor estimado em ' + Fmt.data(r.data), valorOuMotivo(r.estimado.valor, r.estimado.motivo), r.cobertura.rotulo + (r.estimado.explicacao ? ' · ' + r.estimado.explicacao : ''), 'estimado'));
         ind.appendChild(UI.indicador('Custo do rebanho', valorOuMotivo(r.custo.valor, r.custo.motivo) + (r.custo.parcial ? ' (parcial)' : ''), 'custo de aquisição de quem está no rebanho: ' + r.custo.com_custo + ' com custo' + (r.custo.sem_custo ? ', ' + r.custo.sem_custo + ' sem custo conhecido' : ''), 'custo'));
         ind.appendChild(UI.indicador('Negociado nas vendas', valorOuMotivo(r.negociado.valor, r.negociado.motivo), r.negociado.de === null ? Fmt.rotulo('MOTIVO', r.negociado.motivo || 'DADOS_INSUFICIENTES') : 'de ' + Fmt.data(r.negociado.de) + ' a ' + Fmt.data(r.negociado.ate) + ': ' + r.negociado.cabecas + (r.negociado.cabecas === 1 ? ' cabeça' : ' cabeças') + (r.negociado.preco_medio_cabeca === null ? '' : ', média de ' + Fmt.dinheiro(r.negociado.preco_medio_cabeca) + ' por cabeça'), 'negociado'));
         corpo.appendChild(ind);
@@ -1147,7 +1148,7 @@ var TelaFinanceiro = (function () {
         if (r.serie.length) {
           corpo.appendChild(UI.grafico({
             tipo: 'linha', titulo: 'Valor estimado do rebanho no fim de cada mês', rotuloX: 'Mês', rotuloValor: 'R$', dado: 'patrimonio-serie', formatar: Fmt.dinheiro, rotuloEixo: eixoReais,
-            series: [{ nome: 'Valor estimado', pontos: r.serie.map(function (p) { return { x: Fmt.data(p.data), y: p.valor, nota: p.valor === null ? Fmt.rotulo('MOTIVO', p.motivo) : p.parcial ? 'parcial' : null }; }) }],
+            series: [{ nome: 'Valor estimado', pontos: r.serie.map(function (p) { return { x: Fmt.data(p.data), y: p.valor, nota: p.valor === null ? p.explicacao || Fmt.rotulo('MOTIVO', p.motivo) : p.parcial ? 'parcial' : null }; }) }],
             vazio: 'Sem valor de referência nos meses: grave os preços na tabela abaixo.',
           }));
           corpo.appendChild(UI.tabela({

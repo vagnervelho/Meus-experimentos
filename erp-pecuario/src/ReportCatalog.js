@@ -112,6 +112,8 @@ var ReportCatalog = (function () {
     SEM_LANCAMENTO: 'sem custo lançado no período',
     SEM_ANIMAIS_DIA: 'nenhum animal no pasto no período',
     SEM_PESO: 'sem peso para o preço por kg ou por arroba',
+    // Revisão da Fase 5, rodada 1 (CONTRATOS, seção 83): o valor estimado vazio por falta do PREÇO (o relatório 17).
+    SEM_PRECO_DE_REFERENCIA: 'sem preço de referência na data',
     SEM_ALOCACAO: 'nenhuma alocação de custo na passagem',
     SEM_CONTA: 'lançamento sem conta',
     CRIA_AO_PE: 'cria ao pé, ainda não desmamada',

@@ -146,11 +146,14 @@ npx.cmd @google/clasp@3.4.1 --user erp-run --json run runPerformanceCheck   # re
   no registro como aviso (`console.warn`), não em `ERROS_LOG`.
 - Pausa entre cenários (opcional): a propriedade do script `TEST_PAUSA_MS` (0 a 60000 ms) espera esse tempo antes de cada
   cenário.
-- **Medição de desempenho (`runPerformanceCheck`, Fase 5, E5.5; CONTRATOS, seção 76).** Só consultas, na base de produção
-  (nada é gravado na planilha): a abertura do app (`sistema.bootstrap` e o painel com os alertas numa ida, como a tela Início
-  pede), o painel com 60 meses, o relatório de pesagens e o patrimônio com a série de 36 meses, cada consulta **duas vezes** (a
-  primeira fria), com o tempo em ms, as leituras e gravações da Sheets API e o tamanho da resposta; e a volumetria (linhas de
-  cada aba do sistema × o limiar de arquivamento, células da planilha × 10 milhões). Gasta umas 22 leituras da cota, com pausa
+- **Medição de desempenho (`runPerformanceCheck`, Fase 5, E5.5; CONTRATOS, seções 76 e 83).** Só consultas, na base de produção
+  (nada é gravado na planilha do sistema): a abertura do app (`sistema.bootstrap` e o painel com os alertas numa ida, como a tela
+  Início pede), o painel com 60 meses, o relatório de pesagens na prévia e na página de 1.000 linhas (a parte que o CSV do
+  aparelho pede), a exportação dele em XLSX e em PDF (o arquivo gerado vai para a lixeira do Drive logo depois de medido; a
+  conversão do XLSX grava numa planilha temporária, 1 gravação por vez) e o patrimônio com a série de 36 meses, cada consulta
+  **duas vezes** (a primeira fria), com o tempo em ms, as leituras e gravações da Sheets API, o tamanho da resposta e, na
+  exportação, o do arquivo; e a volumetria (linhas de cada aba do sistema × o limiar de arquivamento, células da planilha × 10
+  milhões). Gasta umas 34 leituras e 2 gravações da cota, com pausa
   de 5 s entre as medições e a espera da janela de 1 minuto antes de cada uma; se o tempo da execução apertar, devolve
   `"completo": false` e guarda o cursor (`DESEMPENHO_CURSOR`): rode de novo até vir `"completo": true`. Para medir a base de teste, passe o
   parâmetro: `npx.cmd @google/clasp@3.4.1 --user erp-run --json run runPerformanceCheck --params '[\"TESTE\"]'`. O relatório

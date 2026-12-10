@@ -51,6 +51,20 @@ var TelaRelatorios = (function () {
   function textoFiltros(r) { return r.filtros.map(function (f) { return f.rotulo + ': ' + f.texto; }).join('; '); }
   /** O nome de um grupo dos subtotais (o valor da coluna do grupo; vazio = "(sem propriedade)"). */
   function nomeGrupo(r, g) { return g.valor === null ? '(sem ' + r.subtotais.rotulo.toLowerCase() + ')' : String(g.valor); }
+  /**
+   * A nota de um grupo dos subtotais no arquivo (o que a tela mostra junto do valor; R-14): "<rótulo>: <motivo>" para cada total
+   * vazio e "<rótulo>: estimado" para cada estimado, separados por "; "; sem nada, null. A mesma regra da planilha e do PDF do
+   * servidor (ReportExport.notaSubtotal; CONTRATOS, seção 83).
+   */
+  function notaSubtotal(r, g) {
+    var partes = [];
+    r.totais.forEach(function (t, j) {
+      var x = g.totais[j];
+      if (x.valor === null || x.valor === undefined) partes.push(t.rotulo + ': ' + motivoTexto(r, x.motivo));
+      else if (x.estimado) partes.push(t.rotulo + ': estimado');
+    });
+    return partes.length ? partes.join('; ') : null;
+  }
   /** As células vazias da consulta (coluna e motivo), uma vez cada, na ordem das colunas: a legenda do arquivo. */
   function vazias(r, linhas) {
     var out = [];
@@ -66,8 +80,8 @@ var TelaRelatorios = (function () {
   /**
    * O CSV do relatório (r: a resposta de relatorio.obter; linhas: TODAS as linhas da consulta, na ordem): o título, os filtros,
    * "Dados de dd/mm/aaaa hh:mm" e os avisos; os rótulos das colunas; uma linha por linha; os totais do servidor (vazio com o
-   * motivo entre parênteses; "estimado" quando é), os subtotais do servidor (um grupo por linha; CONTRATOS, seção 72) e a
-   * legenda das células vazias.
+   * motivo entre parênteses; "estimado" quando é), os subtotais do servidor (um grupo por linha; CONTRATOS, seção 72; com a
+   * coluna "Notas": o motivo de cada subtotal vazio e o "estimado", seção 83) e a legenda das células vazias.
    */
   function csv(r, linhas) {
     var pre = [r.titulo, 'Filtros: ' + textoFiltros(r), 'Dados de ' + r.gerado_em_local].concat(r.avisos.map(function (a) { return 'Aviso: ' + a.mensagem; }));
@@ -76,8 +90,10 @@ var TelaRelatorios = (function () {
       return [t.rotulo, valorCsv(t, t.valor)].concat(nota);
     }));
     if (r.subtotais && r.subtotais.grupos.length) {
-      rod = rod.concat([[''], ['Subtotais por ' + r.subtotais.rotulo.toLowerCase()], [r.subtotais.rotulo].concat(r.totais.map(function (t) { return t.rotulo; }))], r.subtotais.grupos.map(function (g) {
-        return [nomeGrupo(r, g)].concat(r.totais.map(function (t, j) { return valorCsv(t, g.totais[j].valor); }));
+      var notas = r.subtotais.grupos.map(function (g) { return notaSubtotal(r, g); });
+      var comNota = notas.some(function (n) { return n !== null; });
+      rod = rod.concat([[''], ['Subtotais por ' + r.subtotais.rotulo.toLowerCase()], [r.subtotais.rotulo].concat(r.totais.map(function (t) { return t.rotulo; }), comNota ? ['Notas'] : [])], r.subtotais.grupos.map(function (g, i) {
+        return [nomeGrupo(r, g)].concat(r.totais.map(function (t, j) { return valorCsv(t, g.totais[j].valor); }), notas[i] !== null ? [notas[i]] : []);
       }));
     }
     var leg = vazias(r, linhas);
@@ -86,9 +102,23 @@ var TelaRelatorios = (function () {
     return Exportar.csv(cols, linhas, { preambulo: pre, rodape: rod });
   }
   /**
+   * Os filtros do pedido com os valores que o servidor resolveu na página 1 (r.filtros: o período e a data de posição padrão,
+   * que dependem de "hoje", o agrupamento padrão...), para as páginas seguintes saírem da mesma consulta mesmo que a meia-noite
+   * da fazenda (ou a virada do mês) passe entre elas. Só copia: nenhum valor é calculado aqui.
+   */
+  function filtrosResolvidos(filtros, r) {
+    var f = Object.assign({}, filtros);
+    (r.filtros || []).forEach(function (a) {
+      Object.keys(a.valores || {}).forEach(function (campo) { if (a.valores[campo] !== null && a.valores[campo] !== undefined) f[campo] = a.valores[campo]; });
+    });
+    return f;
+  }
+  /**
    * Todas as linhas da consulta para o arquivo: as páginas de `tamanho.maximo` linhas, uma pedida por vez (cada resposta do
-   * google.script.run fica pequena), com a versão dos dados conferida entre elas; se mudou no meio, recomeça uma vez e, mudando
-   * de novo, desiste com "Os dados mudaram". → {relatorio (a primeira página, com a legenda dos motivos de todas), linhas}.
+   * google.script.run fica pequena). A página 1 vai com os filtros da tela; as seguintes, com os filtros que o servidor resolveu
+   * na página 1 (filtrosResolvidos: o período padrão não anda se a meia-noite passar no meio). Entre as páginas são conferidos a
+   * versão dos dados e os filtros aplicados; se mudou no meio, recomeça uma vez e, mudando de novo, desiste com "Os dados
+   * mudaram". → {relatorio (a primeira página, com a legenda dos motivos de todas), linhas}.
    */
   async function todasAsLinhas(id, filtros, aoProgresso) {
     var max = (await carregarCatalogo()).tamanho.maximo;
@@ -98,8 +128,8 @@ var TelaRelatorios = (function () {
       var motivos = {};
       var mudou = false;
       for (var pagina = 1; !primeira || pagina <= primeira.n_paginas; pagina++) {
-        var r = (await Cliente.consulta('relatorio.obter', { id: id, filtros: filtros, pagina: pagina, tamanho: max })).data;
-        if (primeira && r.dataVersion !== primeira.dataVersion) { mudou = true; break; }
+        var r = (await Cliente.consulta('relatorio.obter', { id: id, filtros: primeira ? filtrosResolvidos(filtros, primeira) : filtros, pagina: pagina, tamanho: max })).data;
+        if (primeira && (r.dataVersion !== primeira.dataVersion || JSON.stringify(r.filtros) !== JSON.stringify(primeira.filtros))) { mudou = true; break; }
         if (!primeira) primeira = r;
         linhas = linhas.concat(r.linhas);
         Object.keys(r.motivos).forEach(function (k) { motivos[k] = r.motivos[k]; });
@@ -194,13 +224,13 @@ var TelaRelatorios = (function () {
   }
 
   // ------------------------------------------------------------------ prévia ----
+  /**
+   * A célula da prévia: o valor no formato do tipo; vazia, o "—" com o motivo do servidor à vista (UI.semValor), em toda coluna
+   * (número, texto ou data: CONTRATOS, seção 83, achado 8 — o motivo da coluna de texto ficava só para o leitor de tela).
+   */
   function celulaTela(r, c, l) {
     var v = l.valores[c.id];
-    var num = NUMERICOS.indexOf(c.tipo) >= 0;
-    if (v === null || v === undefined) {
-      var m = l.motivos && l.motivos[c.id] ? motivoTexto(r, l.motivos[c.id]) : null;
-      return num ? UI.semValor(m) : h('span', { class: 'suave', title: m || null }, '—', m ? h('span', { class: 'oculto-visual', text: ' (' + m + ')' }) : null);
-    }
+    if (v === null || v === undefined) return UI.semValor(l.motivos && l.motivos[c.id] ? motivoTexto(r, l.motivos[c.id]) : null);
     return textoTela(c, v);
   }
   /** A tabela da página: rola de lado dentro da caixa dela, com a primeira coluna fixa (08, seção 13: a prévia no celular). */

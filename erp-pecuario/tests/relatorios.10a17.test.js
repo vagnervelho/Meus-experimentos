@@ -622,12 +622,14 @@ test('relatório 17, Patrimônio pecuário: por categoria (ou por pasto) as cabe
   assert.deepEqual(tot(rel(s, 'patrimonio', { property_id: m.sitio })), { cabecas: 2, peso_kg: 615, estimado: 922500, cobertura_pct: 100, custo: 630000, negociado: 0 });
 });
 
-test('relatório 17: sem preço de referência, o valor estimado é vazio (SEM_VALOR_DE_REFERENCIA) e a cobertura, 0% — nunca R$ 0,00', () => {
+// Revisão da Fase 5, rodada 1, achado 6 (CONTRATOS, seção 83): o motivo do vazio é SEM_PRECO_DE_REFERENCIA ("sem preço de
+// referência na data"); era SEM_VALOR_DE_REFERENCIA, cujo texto no catálogo fala da pesagem — expectativa mudada de propósito.
+test('relatório 17: sem preço de referência, o valor estimado é vazio (SEM_PRECO_DE_REFERENCIA) e a cobertura, 0% — nunca R$ 0,00', () => {
   const s = S.sistema();
   R.massaRelatorios(s);
   const r = rel(s, 'patrimonio');
-  assert.ok(r.linhas.every((l) => l.valores.estimado === null && l.motivos.estimado === 'SEM_VALOR_DE_REFERENCIA'));
-  assert.deepEqual([tot(r).estimado, motTot(r).estimado, tot(r).cobertura_pct], [null, 'SEM_VALOR_DE_REFERENCIA', 0]);
+  assert.ok(r.linhas.every((l) => l.valores.estimado === null && l.motivos.estimado === 'SEM_PRECO_DE_REFERENCIA'));
+  assert.deepEqual([tot(r).estimado, motTot(r).estimado, tot(r).cobertura_pct], [null, 'SEM_PRECO_DE_REFERENCIA', 0]);
 });
 
 test('relatório 17 × a tela do patrimônio (financeiro.patrimonio): por categoria e por pasto as cabeças, as valoradas e o valor; o total, a cobertura, o custo e o negociado', () => {

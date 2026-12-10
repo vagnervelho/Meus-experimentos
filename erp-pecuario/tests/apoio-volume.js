@@ -128,6 +128,9 @@ function montarBase(opcoes) {
     ['reserva', prop2, 'Reserva do Retiro', 100, 'PROPRIO'], ['arrendado', prop2, 'Pasto Arrendado', 70, 'ARRENDADO'],
   ];
   novos.forEach(([k, prop, nome, area, posse]) => { P[k] = chamar('pasto.salvar', { campos: { property_id: prop, nome, area_hectares: area, posse, capacidade_estimada_ua_ha: 2.5 } }).pasture_id; });
+  // A propriedade de cada pasto: a venda e a compra ficam na propriedade do pasto dos animais, uma por propriedade (CONTRATOS, seção 83).
+  const PROP_DO_PASTO = { [P.sede]: S.PROP, [P.corrego]: S.PROP };
+  novos.forEach(([k, prop]) => { PROP_DO_PASTO[P[k]] = prop; });
   const PASTOS_CRIA = [P.sede, P.corrego, P.baixada, P.maternidade];
   const PASTOS_RECRIA = [P.recria1, P.recria2, P.novilhas];
   const parceiro = (nome, tipos) => chamar('parceiro.salvar', { campos: { nome, tipos } }).partner_id;
@@ -385,8 +388,14 @@ function montarBase(opcoes) {
     });
 
     // Vendas: bezerros desmamados excedentes (maio, kg vivo), bois (junho e dezembro, arroba de carcaça), vacas de descarte (julho).
+    // Uma venda por propriedade (a venda fica na propriedade do pasto de onde os animais saem; CONTRATOS, seção 83).
     const vender = (data, quem, tipoVenda) => em(data, 2, () => {
-      const lote = quem(data);
+      const todos = quem(data);
+      const props = [];
+      todos.forEach((a) => { if (props.indexOf(PROP_DO_PASTO[a.pasto]) < 0) props.push(PROP_DO_PASTO[a.pasto]); });
+      props.forEach((pr) => venderLote(data, todos.filter((a) => PROP_DO_PASTO[a.pasto] === pr), tipoVenda));
+    });
+    const venderLote = (data, lote, tipoVenda) => {
       if (!lote.length) return;
       const animais = lote.map((a) => ({ animal_id: a.id, peso: pesoEm(a, data) }));
       const campos = { event_date: data };
@@ -407,7 +416,7 @@ function montarBase(opcoes) {
       chamar('evento.registrar', { tipo: 'VENDA', campos, animais, parcelas: [{ data_vencimento: somaDias(data, 30) }], deducoes }, 'evento.registrar VENDA');
       conta1();
       sair(lote.map((a) => a.id));
-    });
+    };
     const excesso = () => Math.max(0, A.size - o.cabecas);
     vender(dia(ano, 5, 25), (d) => presentes().filter((a) => a.sexo === 'M' && a.tipo === 'NASCIDO' && a.desmamado && !a.castrado).slice(0, Math.min(40, excesso() + 10)), 'BEZERROS');
     [6, 12].forEach((mes) => vender(dia(ano, mes, 10), (d) => presentes().filter((a) => a.sexo === 'M' && a.tipo !== 'TOURO' && diffDias(a.nasc, d) >= 700).slice(0, Math.max(30, excesso() + 20)), 'BOIS'));
@@ -439,7 +448,7 @@ function montarBase(opcoes) {
   const garrote = presentes().find((a) => a.tipo === 'COMPRADO');
   return {
     s, stats, anos: resumoAnos, comandos, montagem_ms: Date.now() - t0, d0: D0, hoje: HOJE, chamar,
-    ids: { pastos: P, propriedades: [S.PROP, prop2], parceiros: F, contas: C, vacina, vermifugo, protVacina, protVermifugo, estacoes, vacaVelha, garrote: garrote ? garrote.id : null },
+    ids: { pastos: P, propriedades: [S.PROP, prop2], propDoPasto: PROP_DO_PASTO, parceiros: F, contas: C, vacina, vermifugo, protVacina, protVermifugo, estacoes, vacaVelha, garrote: garrote ? garrote.id : null },
     rebanho: A,
   };
 }
@@ -574,7 +583,9 @@ function medirComandos(base, aoMedir) {
   const pasto = vivos.reduce((m, a) => { m[a.pasto] = (m[a.pasto] || 0) + 1; return m; }, {});
   const maior = Object.keys(pasto).sort((a, b) => pasto[b] - pasto[a])[0];
   const outro = Object.values(ids.pastos).find((p) => p !== maior);
-  const bois = vivos.filter((a) => a.sexo === 'M' && a.tipo !== 'TOURO' && a.tipo !== 'NASCIDO');
+  const machos = vivos.filter((a) => a.sexo === 'M' && a.tipo !== 'TOURO' && a.tipo !== 'NASCIDO');
+  // Os bois da venda, de uma propriedade só (a venda fica na propriedade do pasto dos animais; CONTRATOS, seção 83).
+  const bois = machos.length ? machos.filter((a) => ids.propDoPasto[a.pasto] === ids.propDoPasto[machos[0].pasto]) : machos;
   const vacas = vivos.filter((a) => a.tipo === 'VACA' && !(a.partos || []).some((d) => d > '2026-02-01'));
   // A mãe do nascimento: uma vaca sem parto neste ano (na base de 5 anos); na base pequena de 1 ano toda vaca pariu há pouco, e vai
   // uma fêmea de 2 anos ou mais que ainda não pariu.

@@ -269,11 +269,21 @@ var Patrimonio = (function () {
     });
     return { motivo: null, itens: itens, total: total, cobertura: fecharCobertura_(c) };
   }
-  /** O valor estimado no contrato P9 ({valor, motivo, n}): rebanho vazio vale 0,00; com cabeças e nenhuma valorada, null. */
+  /** O que falta quando a cabeça sem valor só não tem o PESO (o preço existe e pede peso): a explicação do vazio (P9). */
+  var EXPLICACAO_SEM_PESO = 'nenhuma cabeça com peso para o preço por kg ou por arroba: pese os animais ou informe o peso de referência da categoria';
+  /**
+   * O valor estimado no contrato P9 ({valor, motivo, n}): rebanho vazio vale 0,00; com cabeças e nenhuma valorada, null com o
+   * motivo do que falta — a mesma regra dos grupos (agrupar_): todas as sem valor só sem o PESO (o preço existe e pede peso) →
+   * DADOS_INSUFICIENTES com a `explicacao` (o vocabulário P9 não tem "sem peso"; revisão da Fase 5, rodada 1, achado 5); falta o
+   * preço em alguma → SEM_VALOR_DE_REFERENCIA.
+   */
   function estimado_(val) {
     if (val.motivo) return { valor: null, motivo: val.motivo, n: 0, rotulo: 'estimado' };
     var c = val.cobertura;
-    if (c.cabecas > 0 && c.valoradas === 0) return { valor: null, motivo: 'SEM_VALOR_DE_REFERENCIA', n: 0, rotulo: 'estimado' };
+    if (c.cabecas > 0 && c.valoradas === 0) {
+      if (c.sem_peso > 0 && c.sem_referencia === 0) return { valor: null, motivo: 'DADOS_INSUFICIENTES', explicacao: EXPLICACAO_SEM_PESO, n: 0, rotulo: 'estimado' };
+      return { valor: null, motivo: 'SEM_VALOR_DE_REFERENCIA', n: 0, rotulo: 'estimado' };
+    }
     return { valor: val.total, motivo: null, n: c.valoradas, rotulo: 'estimado', parcial: c.valoradas < c.cabecas };
   }
   /** Agrupa a valoração pelo atributo do animal em D (a categoria ou o pasto): [{chave, nome, cabecas, valoradas, valor}]. */
@@ -446,7 +456,8 @@ var Patrimonio = (function () {
   /**
    * A série mensal (07, seção 9, G9; seção 7, "série histórica sem tabela de snapshots"): os `n` meses até o de D, cada ponto no
    * fim do mês (o do mês de D, em D) = o rebanho em D por replay × o preço vigente em D. Mês antes do marco zero →
-   * ANTERIOR_AO_MARCO_ZERO; mês com cabeças e nenhuma valorada → SEM_VALOR_DE_REFERENCIA.
+   * ANTERIOR_AO_MARCO_ZERO; mês com cabeças e nenhuma valorada → o motivo de estimado_ (DADOS_INSUFICIENTES com a explicação
+   * quando só falta o peso; senão SEM_VALOR_DE_REFERENCIA).
    */
   function serie(L, T, D, f, n) {
     var meses = [];
@@ -456,7 +467,7 @@ var Patrimonio = (function () {
       var val = valoracao(L, T, data, f);
       var e = estimado_(val);
       return {
-        mes: mes, data: data, valor: e.valor, motivo: e.motivo, parcial: e.parcial === true, cabecas: val.cobertura.cabecas, valoradas: val.cobertura.valoradas, pct: val.cobertura.pct,
+        mes: mes, data: data, valor: e.valor, motivo: e.motivo, explicacao: e.explicacao || null, parcial: e.parcial === true, cabecas: val.cobertura.cabecas, valoradas: val.cobertura.valoradas, pct: val.cobertura.pct,
         peso_medido: val.cobertura.peso_medido, peso_estimado: val.cobertura.peso_estimado, sem_valor: val.cobertura.cabecas - val.cobertura.valoradas,
       };
     });

@@ -887,6 +887,22 @@ function propor(sis, S, rnd, tipo) {
   const D = dataPara(S, rnd, [], { antiga: !!T.dataAntiga });
   return T.propor({ sis, S, rnd, D, P }) || null;
 }
+/**
+ * Revisão da Fase 5, rodada 1 (CONTRATOS, seção 83.1): a propriedade da compra e da venda é a do pasto dos animais (outra é
+ * recusada, PROPRIEDADE_DO_PASTO). Para elas a propriedade sorteada dá lugar à do pasto: o de destino da compra; na venda, o de
+ * origem escolhido ou o lugar do primeiro animal no dia. Sem pasto com dona (a compra sem pasto), fica a sorteada.
+ */
+function propriedadeDoNegocioSpec(S, spec, sorteada) {
+  const doPasto = (id) => { const p = id ? S.t.PASTOS.find((x) => x.pasture_id === id) : null; return p && !vazioF5(p.property_id) ? p.property_id : null; };
+  if (spec.tipo === 'COMPRA') {
+    // O pasto de cada linha: o do animal novo ou, sem ele, o do cabeçalho (o das voltas). Duas propriedades: a recusa
+    // PROPRIEDADES_DIFERENTES vem de qualquer jeito; fica a sorteada.
+    const donas = Array.from(new Set((spec.novos || []).map((n) => doPasto(n.pasto || spec.pasto)).concat((spec.voltas || []).length ? [doPasto(spec.pasto)] : []).filter(Boolean)));
+    return donas.length === 1 ? donas[0] : sorteada;
+  }
+  if (spec.tipo === 'VENDA') return doPasto(spec.origem) || (spec.ids && spec.ids.length ? lugarNoDiaModelo(S, spec.ids[0], spec.data).prop : null) || sorteada;
+  return sorteada;
+}
 /** Monta os dados de cada tipo a partir de uma especificação (a correção muda a especificação e monta de novo). */
 function montarDados(sis, spec) {
   const d = tipoDoRegistro(spec.tipo).montar(sis, spec);
@@ -1006,8 +1022,11 @@ function entradaDoGravado(c, e) {
 /** Saída de animais no rebanho no fim do dia (venda, morte, descarte, baixa na contagem). */
 function proporSaida(c, tipo) {
   const { S, rnd, D, P } = c;
-  const ids = animaisPara(S, rnd, D, tipo === 'VENDA' ? 3 : 2, (id, p) => p.fim);
+  let ids = animaisPara(S, rnd, D, tipo === 'VENDA' ? 3 : 2, (id, p) => p.fim);
   if (!ids.length) return null;
+  // Revisão da Fase 5, rodada 1 (CONTRATOS, seção 83.1): uma venda é de uma propriedade só (a dos pastos dos animais; os de duas
+  // propriedades num lançamento só são recusados, PROPRIEDADES_DIFERENTES): os animais da propriedade do primeiro.
+  if (tipo === 'VENDA') { const dona = (id) => lugarNoDiaModelo(S, id, D).prop; const p0 = dona(ids[0]); ids = ids.filter((id) => dona(id) === p0); }
   const data = rnd() < 0.4 ? dataPara(S, rnd, ids) : D;
   const spec = { tipo, data, ids };
   if (tipo === 'VENDA') { spec.neg = negocio(rnd, ids.length, true); if (rnd() < 0.2) spec.origem = sorteio(rnd, P); if (rnd() < 0.2 && S.t.PARCEIROS.length) spec.parceiro = sorteio(rnd, S.t.PARCEIROS).partner_id; }
@@ -1089,6 +1108,11 @@ registrarTipo('COMPRA', {
     novos.forEach((n) => { if (rnd() < 0.3) n.brinco_origem = 'V' + Math.floor(rnd() * 20); });
     if (!novos.length && !voltas.length) return null;
     const spec = { tipo: 'COMPRA', data, pasto: sorteio(rnd, P), novos, voltas, neg: negocio(rnd, novos.length + voltas.length, false) };
+    // Revisão da Fase 5, rodada 1 (CONTRATOS, seção 83.1): a compra fica na propriedade do pasto dos animais; com pastos de duas
+    // propriedades ela é recusada (PROPRIEDADES_DIFERENTES). Quase sempre os novos vão para pastos da propriedade do cabeçalho
+    // (para a compra aceita com duas propriedades na fazenda); às vezes ficam misturados (a recusa).
+    const donaDe = (id) => (S.t.PASTOS.find((x) => x.pasture_id === id) || {}).property_id;
+    if (S.t.PROPRIEDADES.length > 1 && rnd() < 0.85) novos.forEach((n) => { if (donaDe(n.pasto) !== donaDe(spec.pasto)) n.pasto = spec.pasto; });
     // Passada 3: o fornecedor cadastrado no meio, desativado ou de outro tipo.
     if (rnd() < 0.2 && S.t.PARCEIROS.length) spec.parceiro = sorteio(rnd, S.t.PARCEIROS).partner_id;
     return spec;
@@ -1539,9 +1563,11 @@ function mutar(sis, S, rnd, spec) {
     // tipo (o subtipo da identificação e da marcação, a origem da venda e da transferência, os outros itens dos ajustes).
     const y = rnd();
     if (s.neg && y < 0.35 && S.t.PARCEIROS.length) s.parceiro = sorteio(rnd, S.t.PARCEIROS).partner_id;
-    else if (y < 0.5 && S.t.PROPRIEDADES.length) s.prop = sorteio(rnd, S.t.PROPRIEDADES).property_id;
+    else if (y < 0.5 && S.t.PROPRIEDADES.length) s.prop = propriedadeDoNegocioSpec(S, s, sorteio(rnd, S.t.PROPRIEDADES).property_id);
     else if (T.mutarOutro) T.mutarOutro(c);
   }
+  // Revisão da Fase 5, rodada 1 (seção 83.1): a propriedade escolhida da compra e da venda acompanha o pasto mudado.
+  if (s.prop) s.prop = propriedadeDoNegocioSpec(S, s, s.prop);
   return s;
 }
 /** Passada 4: a correção composta (data, animais e valores mudados juntos), além da de uma mudança só. */
@@ -4355,8 +4381,16 @@ function gerarAcao(sis, S, rnd, k, acao, base) {
     const tipo = pesado(rnd, Array.from(TIPOS, ([nome, T]) => [nome, T.peso(S)]));
     const spec = propor(sis, S, rnd, tipo);
     if (!spec) return null;
-    if (S.t.PROPRIEDADES.length > 1 && rnd() < 0.2) spec.prop = sorteio(rnd, S.t.PROPRIEDADES).property_id;
-    return Object.assign(base, { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: tipo });
+    if (S.t.PROPRIEDADES.length > 1 && rnd() < 0.2) spec.prop = propriedadeDoNegocioSpec(S, spec, sorteio(rnd, S.t.PROPRIEDADES).property_id);
+    // Revisão da Fase 5, rodada 1 (seção 83.1): a compra ou a venda com a propriedade de outro pasto que não o dos animais —
+    // recusada (PROPRIEDADE_DO_PASTO); o código de antes a aceitava e o painel por propriedade divergia dos relatórios 6 e 7.
+    let trocada = null;
+    if ((tipo === 'COMPRA' || tipo === 'VENDA') && S.t.PROPRIEDADES.length > 1 && rnd() < 0.12) {
+      const dona = propriedadeDoNegocioSpec(S, spec, null);
+      const outras = S.t.PROPRIEDADES.filter((x) => x.property_id !== dona && x.status === 'ATIVO');
+      if (dona && outras.length) { spec.prop = sorteio(rnd, outras).property_id; trocada = dona; }
+    }
+    return Object.assign(base, { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: trocada ? tipo + ' com a propriedade de outro pasto' : tipo }, trocada ? { propriedadeTrocada: trocada } : {});
   }
   if (acao === 'corrigir' || acao === 'estornar') {
     const evs = S.t.EVENTOS.filter((e) => S.op.get(e.op_id) === 'CONFIRMADA');
@@ -6920,6 +6954,8 @@ function executar(sis, k, cmd, antesT, opcoes) {
   // Fuzz das Fases 1 a 4, passada 2 (CONTRATOS, seção 62): a recusa que a interação manda, a correção sem mudança do título
   // dividido, a cadeia do rateio, o custo numa data passada pelo modelo e os números numa data depois do cadastro.
   falhas.push(...oraculoRecusaEsperada(cmd, r, A));
+  // Revisão da Fase 5, rodada 1 (seção 83.1): a compra e a venda na propriedade do pasto dos animais.
+  falhas.push(...oraculoPropriedadeDoNegocio(cmd, r, gravou ? S : null, A));
   if (gravou) falhas.push(...oraculoParametrosArroba(sis, A, S));
   if (gravou && !o.semGlobal) falhas.push(...oraculoArrobaMexida(sis, A, S));
   falhas.push(...oraculoTituloIgual(cmd, r, A, S));
@@ -8916,7 +8952,7 @@ function escolherVoltaPorDias(sis, S, r5, cmd) {
       const spec = { tipo: 'LANCAMENTO_FINANCEIRO', data: ini, conta: conta.conta_id, valor: sorteio(r5, [90000, 123457]), descricao: 'Mão de obra do período', ini, fim, parcelas: [{ venc: fim }] };
       const novoA = { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'revisão 2: custeio do período de quem saiu e voltou' };
       contar(novoA.rotulo);
-      ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada'].forEach((k) => { delete cmd[k]; });
+      ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada'].forEach((k) => { delete cmd[k]; });
       Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novoA);
       return;
     }
@@ -8943,7 +8979,7 @@ function escolherVoltaPorDias(sis, S, r5, cmd) {
         if (rateioModelo(S, f.financial_id, HOJE)) spec.just = 'De novo pelos dias, antes da volta';
         novo = { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'revisão 3: rateio por dias de quem saiu, antes da volta' };
         contar(novo.rotulo);
-        ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada'].forEach((k) => { delete cmd[k]; });
+        ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada'].forEach((k) => { delete cmd[k]; });
         Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novo);
         return;
       }
@@ -8955,7 +8991,7 @@ function escolherVoltaPorDias(sis, S, r5, cmd) {
     novo = { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'revisão 2: compra de volta de quem saiu' };
   }
   contar(novo.rotulo);
-  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada'].forEach((k) => { delete cmd[k]; });
+  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada'].forEach((k) => { delete cmd[k]; });
   Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novo);
 }
 function interacaoF4(sis, S, r4, qual) {
@@ -9501,6 +9537,42 @@ function preparoF4P2(sis, S, r4, qual) {
  * parte do recebimento com retenção que vence nele (BAIXA_PARCIAL_COM_RETENCAO). Com uma importação em curso, o comando de negócio é
  * recusado antes (desenho-base 16.8).
  */
+/**
+ * Revisão da Fase 5, rodada 1 (CONTRATOS, seção 83.1): a compra e a venda ficam na propriedade do pasto dos animais (o de destino
+ * da compra, o de origem da venda), tirada das linhas cruas de EVENTO_ANIMAIS e de PASTOS — em todo lançamento que vale, depois
+ * de todo passo que gravou (o registro, a correção, a importação). A propriedade de outro pasto pedida no registro é recusada
+ * (PROPRIEDADE_DO_PASTO, ou antes por outro motivo), salvo antes do marco zero (o histórico não tem a regra).
+ */
+function oraculoPropriedadeDoNegocio(cmd, r, S, A) {
+  const out = [];
+  if (cmd.propriedadeTrocada && r) {
+    if (r.ok && !(r.meta && r.meta.duplicado) && !(cmd.spec && A.marco && cmd.spec.data < A.marco)) {
+      out.push(falha('PR_NEGOCIO:ACEITO', cmd.rotulo + ' de ' + (cmd.spec && cmd.spec.data) + ' foi aceito; os animais são da propriedade ' + cmd.propriedadeTrocada + ' (o esperado era a recusa PROPRIEDADE_DO_PASTO)'));
+    } else if (!r.ok) contar((r.error.details || []).some((d) => d.codigo === 'PROPRIEDADE_DO_PASTO') ? 'propriedade do negócio: recusa PROPRIEDADE_DO_PASTO' : 'propriedade do negócio: recusada antes por outro motivo');
+  }
+  if (r && !r.ok && (r.error.details || []).some((d) => d.codigo === 'PROPRIEDADES_DIFERENTES')) contar('propriedade do negócio: recusa PROPRIEDADES_DIFERENTES');
+  if (!S) return out;
+  const pastos = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p]));
+  const linhas = new Map();
+  S.t.EVENTO_ANIMAIS.forEach((l) => { if (!linhas.has(l.event_id)) linhas.set(l.event_id, []); linhas.get(l.event_id).push(l); });
+  let n = 0;
+  S.t.EVENTOS.forEach((e) => {
+    if ((e.event_type !== 'COMPRA' && e.event_type !== 'VENDA') || !S.vig.get(e.event_id) || e.pre_marco_zero === true) return;
+    const venda = e.event_type === 'VENDA';
+    const donas = new Set();
+    (linhas.get(e.event_id) || []).forEach((l) => {
+      const p = pastos.get(venda ? l.pasto_origem_id : l.pasto_destino_id);
+      if (p && !vazioF5(p.property_id)) donas.add(p.property_id);
+    });
+    if (!donas.size) return;
+    n++;
+    if (donas.size > 1 || !donas.has(e.property_id)) {
+      if (out.length < 3) out.push(falha('PR_NEGOCIO:PROPRIEDADE', (venda ? 'a venda ' : 'a compra ') + e.event_id + ' de ' + e.event_date + ' está na propriedade ' + e.property_id + '; os animais ' + (venda ? 'saíram de' : 'foram para') + ' pastos de ' + Array.from(donas).join(', ')));
+    }
+  });
+  if (n) contar('propriedade do negócio: lançamentos conferidos', n);
+  return out;
+}
 function oraculoRecusaEsperada(cmd, r, A) {
   if (!cmd.recusaEsperada || !r || cmd.reenvio || cmd.outraChave || cmd.dvVelha || A.emCurso.length) return [];
   if (r.ok) return [falha('RECUSA_ESPERADA:ACEITO', cmd.rotulo + ' foi aceito; o esperado era a recusa ' + cmd.recusaEsperada.join(', '))];
@@ -10271,7 +10343,7 @@ function escolherRodada3(sis, S, r6, cmd) {
     contar('revisão 3: ' + (novo ? 'preparo' : 'sem como montar'));
   }
   if (!novo) return;
-  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada'].forEach((k) => { delete cmd[k]; });
+  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada'].forEach((k) => { delete cmd[k]; });
   Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novo);
 }
 /**
@@ -10297,7 +10369,7 @@ function escolherPassada3F5(sis, S, r8, cmd, k) {
     sis.p3Pendente = novo ? qual : null;
   }
   if (!novo) return;
-  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada'].forEach((x) => { delete cmd[x]; });
+  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada'].forEach((x) => { delete cmd[x]; });
   Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novo);
 }
 function interacaoP3F5(sis, S, r8, qual) {
@@ -12022,7 +12094,10 @@ function oraculoPainelModelo(sis, S, k) {
     // arredondamento — modeloPreco e modeloValor, da Fase 4), com a cobertura; o G9 no fim de cada mês (o último, em Df).
     const ve = it.valor_estimado;
     const cob = ve.cobertura || {};
-    conf('ITEM11_MODELO', 'item 11 (valor estimado e cobertura)', [ve.valor, ve.motivo, ve.n, ve.parcial === true, cob.cabecas, cob.valoradas, cob.sem_referencia, cob.sem_peso], valoracaoModelo(sis, S, Df, f));
+    const vm11 = valoracaoModelo(sis, S, Df, f);
+    conf('ITEM11_MODELO', 'item 11 (valor estimado e cobertura)', [ve.valor, ve.motivo, ve.n, ve.parcial === true, cob.cabecas, cob.valoradas, cob.sem_referencia, cob.sem_peso], vm11);
+    // Revisão da Fase 5, rodada 1 (achado 5): o vazio só por falta de peso traz a explicação do peso; o vazio por falta de preço, não.
+    conf('ITEM11_EXPLICACAO', 'item 11 (a explicação do vazio sem peso)', [!!ve.explicacao, /peso/.test(ve.explicacao || '')], [vm11[1] === 'DADOS_INSUFICIENTES', vm11[1] === 'DADOS_INSUFICIENTES']);
     const g9 = meses.map((mm) => (mm.fim < marco ? [mm.mes, mm.fim, null, 'ANTERIOR_AO_MARCO_ZERO', false, 0, 0] : ((v) => [mm.mes, mm.fim, v[0], v[1], v[3], v[4], v[5]])(valoracaoModelo(sis, S, mm.fim, f))));
     conf('G9_MODELO', 'G9 (valor estimado no fim de cada mês)', d.series.valor_estimado.pontos.map((p) => [p.mes, p.data, p.valor, p.motivo, p.parcial, p.cabecas, p.valoradas]), g9);
     // G2, G3 e G4 = os itens 2 e 3, 16 e 15 (a mesma posição em Df, com as mesmas etiquetas); G5 = a evolução do peso de
@@ -12062,6 +12137,20 @@ function oraculoPainelModelo(sis, S, k) {
       it.vendas.descartes, it.mortes.valor, it.mortes.n, it.mortes.baixas_divergencia, ext(it.nascimentos), ext(it.mortes)], [
       s.nascimentos.cabecas, s.nascimentos.eventos, s.compras.cabecas, s.compras.eventos, s.compras.valor, s.vendas.cabecas, s.vendas.eventos, s.vendas.valor,
       { cabecas: s.descartes.cabecas, eventos: s.descartes.eventos }, s.mortes.cabecas, s.mortes.eventos, s.baixas_contagem.cabecas, [ini, Df, etP], [ini, Df, etP]]);
+    // Revisão da Fase 5, rodada 1 (CONTRATOS, seção 83.1, achado 1): a mesma compra e a mesma venda na mesma propriedade no painel
+    // (itens 5 e 6: a propriedade do pasto dos animais) e nos relatórios 6 e 7 (a propriedade gravada no evento), com e sem o
+    // filtro de propriedade (os relatórios 6 e 7 não aceitam pasto, sexo nem categoria).
+    if (!at) {
+      const pf = Object.assign({ data_inicio: ini, data_fim: Df }, vazioF5(f.property_id) ? {} : { property_id: f.property_id });
+      const r6 = sis.api('relatorio.obter', { id: 'compras', filtros: pf, pagina: 1, tamanho: 1 });
+      const r7 = sis.api('relatorio.obter', { id: 'vendas', filtros: pf, pagina: 1, tamanho: 1 });
+      if (!r6.ok || !r7.ok) ruim('RECUSA', rot + ': os relatórios 6 e 7 recusados: ' + (r6.ok ? r7 : r6).error.code);
+      else {
+        const t6 = totaisDe_(r6.data);
+        const t7 = totaisDe_(r7.data);
+        conf('PR_NEGOCIO', 'itens 5 e 6 = relatórios 6 e 7 na mesma propriedade (cabeças e negociações)', [it.compras.valor, it.compras.n, it.vendas.valor, it.vendas.n], [t6.cabecas, t6.compras, t7.cabecas, t7.vendas]);
+      }
+    }
     // R-14: o valor em reais da compra e da venda sem nenhum valor no modelo (nenhuma alocação do lançamento principal) não é zero.
     [['compras', it.compras], ['vendas', it.vendas]].forEach(([t, item]) => {
       const x = s[t];
@@ -12265,7 +12354,10 @@ const FONTE_UNICA_FILTRADA = {
     const vm = valoracaoModelo(sis, S, f.data, fr);
     const te = primeira.totais.find((x) => x.id === 'estimado');
     const ea = [te.valor, te.valor === null ? te.motivo : null];
-    if (JSON.stringify(ea) !== JSON.stringify([vm[0], vm[1]])) ruim('PATRIMONIO_MODELO', 'com ' + JSON.stringify(f) + ', o total estimado ' + JSON.stringify(ea) + ' × o modelo ' + JSON.stringify([vm[0], vm[1]]));
+    // O código do relatório para o motivo da valoração (revisão da Fase 5, rodada 1, achados 5 e 6): falta o peso → SEM_PESO; falta o
+    // preço → SEM_PRECO_DE_REFERENCIA.
+    const em = [vm[0], { DADOS_INSUFICIENTES: 'SEM_PESO', SEM_VALOR_DE_REFERENCIA: 'SEM_PRECO_DE_REFERENCIA' }[vm[1]] || vm[1]];
+    if (JSON.stringify(ea) !== JSON.stringify(em)) ruim('PATRIMONIO_MODELO', 'com ' + JSON.stringify(f) + ', o total estimado ' + JSON.stringify(ea) + ' × o modelo ' + JSON.stringify(em));
     else contar('relatórios × modelo: patrimônio (grupos e total estimado)' + (porPasto ? ' (por pasto)' : '') + (Object.keys(fr).length ? ' (com filtro)' : '') + (vm[0] ? ' (com valor)' : ''));
   },
   // Fuzz das Fases 1 a 5, passada 2 (CONTRATOS, seção 81): os relatórios 2, 3, 5 a 9 e 11 com os filtros sorteados × o modelo das
@@ -12828,7 +12920,11 @@ function valoracaoItensModelo(sis, S, D, f) {
     return { id: x.id, pasto: x.pasto, cat: cat ? cat.category_id : null, valor: modeloValor(S, m.linha, pv.kg), linha: m.linha };
   });
 }
-/** A valoração do rebanho em D com os filtros pelo modelo (07, seção 7; o item 11): [valor, motivo, n, parcial, cabeças, valoradas, sem referência, sem peso]. */
+/**
+ * A valoração do rebanho em D com os filtros pelo modelo (07, seção 7; o item 11): [valor, motivo, n, parcial, cabeças, valoradas, sem
+ * referência, sem peso]. Com cabeças e nenhuma valorada: só falta o peso (todas têm preço) → DADOS_INSUFICIENTES (a explicação do
+ * peso); falta o preço em alguma → SEM_VALOR_DE_REFERENCIA (revisão da Fase 5, rodada 1, achado 5).
+ */
 function valoracaoModelo(sis, S, D, f) {
   const itens = valoracaoItensModelo(sis, S, D, f);
   let total = 0;
@@ -12837,13 +12933,13 @@ function valoracaoModelo(sis, S, D, f) {
   let semPeso = 0;
   itens.forEach((x) => { if (x.valor !== null) { total += x.valor; valoradas++; } else if (x.linha) semPeso++; else semRef++; });
   const cab = itens.length;
-  return cab > 0 && valoradas === 0 ? [null, 'SEM_VALOR_DE_REFERENCIA', 0, false, cab, 0, semRef, semPeso] : [total, null, valoradas, valoradas < cab, cab, valoradas, semRef, semPeso];
+  return cab > 0 && valoradas === 0 ? [null, semPeso && !semRef ? 'DADOS_INSUFICIENTES' : 'SEM_VALOR_DE_REFERENCIA', 0, false, cab, 0, semRef, semPeso] : [total, null, valoradas, valoradas < cab, cab, valoradas, semRef, semPeso];
 }
 /**
  * O relatório 17 (Patrimônio pecuário) pelo modelo (07, seção 7: "valor por categoria e por pasto = a mesma soma, agrupada pelo
  * atributo do animal em D"): cada grupo (a categoria em D, ou o pasto no fim de D com o agrupamento por pasto) com as cabeças e o valor
- * estimado; o grupo sem nenhuma cabeça valorada sem número (SEM_PESO quando todas têm preço e falta o peso, SEM_VALOR_DE_REFERENCIA
- * senão; RN-085). → [[chave (SEM_CATEGORIA | SEM_PASTO sem ela), cabeças, estimado, motivo]] na ordem das chaves.
+ * estimado; o grupo sem nenhuma cabeça valorada sem número (SEM_PESO quando todas têm preço e falta o peso, SEM_PRECO_DE_REFERENCIA
+ * senão — o código do relatório, revisão da Fase 5, rodada 1, achado 6; RN-085). → [[chave (SEM_CATEGORIA | SEM_PASTO sem ela), cabeças, estimado, motivo]] na ordem das chaves.
  */
 function patrimonioGruposModelo(sis, S, D, f, porPasto) {
   const g = new Map();
@@ -12853,7 +12949,7 @@ function patrimonioGruposModelo(sis, S, D, f, porPasto) {
     v.cab++;
     if (x.valor !== null) { v.n++; v.total += x.valor; } else if (x.linha) v.semPeso++; else v.semRef++;
   });
-  return Array.from(g.entries()).map(([k, v]) => [k, v.cab, v.n ? v.total : null, v.n ? null : v.semPeso && !v.semRef ? 'SEM_PESO' : 'SEM_VALOR_DE_REFERENCIA']).sort((a, b) => cmp(a[0], b[0]));
+  return Array.from(g.entries()).map(([k, v]) => [k, v.cab, v.n ? v.total : null, v.n ? null : v.semPeso && !v.semRef ? 'SEM_PESO' : 'SEM_PRECO_DE_REFERENCIA']).sort((a, b) => cmp(a[0], b[0]));
 }
 const INDICADORES_REPRO_MODELO = ['cobertura_dg', 'prenhez', 'paricao', 'natalidade', 'perda_gestacional', 'desmama', 'mortalidade_ate_desmama', 'iep_dias'];
 /**

@@ -139,7 +139,9 @@ test('painel a 1280 px: as faixas com os números contados à mão, os 9 gráfic
     await page.waitForFunction(() => /Fêmeas/.test((document.querySelector('[data-resumo-filtros]') || {}).textContent || ''));
     await A.esperarServidor(page);
     const pedidos = a.pedidos('dashboard.obter').slice(n0);
-    assert.deepEqual(pedidos.map((p) => p.dados), [{ data_inicio: '2025-12-01', data_fim: '2026-11-13', sexo: 'F' }], 'Aplicar = uma ida, com os filtros');
+    // Revisão da Fase 5, rodada 1 (CONTRATOS, seção 83, achado 4; expectativa mudada de propósito): o período padrão que os campos
+    // mostram não vai no pedido (só o que a pessoa escolheu); antes ia, e o painel ficava preso no dia em que a tela abriu.
+    assert.deepEqual(pedidos.map((p) => p.dados), [{ sexo: 'F' }], 'Aplicar = uma ida, com os filtros escolhidos');
     assert.deepEqual([await valor(page, 'cabecas'), await valor(page, 'machos'), await valor(page, 'femeas')], ['4', '0', '4']);
     assert.match(await textoTela(page, '[data-indicador="machos"]'), /todos os sexos/, 'tratamento E: machos ignora o filtro de sexo e diz');
     assert.match(await textoTela(page, '[data-indicador="femeas"]'), /todos os sexos/);

@@ -298,6 +298,18 @@ function confereCelula(tipo, v, cel) {
   if (tipo === 'centavos') return t === centavosTexto(v);
   return /^-?\d+(,\d+)?$/.test(t) && Number(t.replace(',', '.')) === v;
 }
+/**
+ * A nota de um grupo dos subtotais nos arquivos (CONTRATOS, seção 83; revisão da Fase 5, rodada 1, achados 2 e 7), escrita aqui à
+ * parte: "<rótulo>: <motivo>" para cada total vazio, "<rótulo>: estimado" para cada estimado, separados por "; "; sem nada, null. →
+ * {notas: [nota | null] por grupo, comNota (a coluna "Notas" existe)}.
+ */
+function notasDosSubtotais(primeira) {
+  const notas = primeira.subtotais.grupos.map((g) => {
+    const p = primeira.totais.map((t, j) => { const x = g.totais[j]; return x.valor === null ? t.rotulo + ': ' + (primeira.motivos[x.motivo] || x.motivo) : x.estimado ? t.rotulo + ': estimado' : null; }).filter(Boolean);
+    return p.length ? p.join('; ') : null;
+  });
+  return { notas, comNota: notas.some((n) => n !== null) };
+}
 /** O CSV que o aparelho monta (Reports.html: TelaRelatorios.csv) com a primeira página e todas as linhas. */
 function csvDoCliente(c, primeira, linhas) {
   return c.TelaRelatorios.csv(primeira, linhas);
@@ -344,7 +356,8 @@ function oraculoCsv(texto, primeira, linhas) {
   // Os subtotais (CONTRATOS, seção 72): "Subtotais por <rótulo>", a linha dos rótulos e uma linha por grupo, com os valores do servidor.
   if (primeira.subtotais && primeira.subtotais.grupos.length) {
     const b = primeira.totais.length + 1;
-    const cab2 = [primeira.subtotais.rotulo].concat(primeira.totais.map((t) => t.rotulo));
+    const ns = notasDosSubtotais(primeira);
+    const cab2 = [primeira.subtotais.rotulo].concat(primeira.totais.map((t) => t.rotulo), ns.comNota ? ['Notas'] : []);
     if (!rod[b] || rod[b].join('') !== '' || !rod[b + 1] || rod[b + 1][0] !== 'Subtotais por ' + primeira.subtotais.rotulo.toLowerCase()) out.push('o CSV não traz a seção dos subtotais depois dos totais: ' + JSON.stringify(rod.slice(b, b + 2)));
     else if (JSON.stringify(rod[b + 2]) !== JSON.stringify(cab2)) out.push('rótulos dos subtotais ' + JSON.stringify(rod[b + 2]) + ' × ' + JSON.stringify(cab2));
     primeira.subtotais.grupos.forEach((g, i) => {
@@ -352,6 +365,9 @@ function oraculoCsv(texto, primeira, linhas) {
       const nome = g.valor === null ? '(sem ' + primeira.subtotais.rotulo.toLowerCase() + ')' : String(g.valor);
       const ok = desneutralizar(r[0] || '') === nome && primeira.totais.every((t, j) => confereCelula(t.tipo, g.totais[j].valor, r[j + 1] === undefined ? '' : r[j + 1]));
       if (!ok) out.push('subtotal ' + nome + ': no CSV ' + JSON.stringify(r) + ', na consulta ' + JSON.stringify(g.totais.map((t) => t.valor)));
+      // A nota (o motivo do subtotal vazio e o "estimado"), na coluna "Notas"; sem nota, nada depois dos valores.
+      const nota = r.length > primeira.totais.length + 1 ? desneutralizar(r[primeira.totais.length + 1]) : null;
+      if ((nota || null) !== ns.notas[i] || r.length > primeira.totais.length + 2) out.push('subtotal ' + nome + ': a nota no CSV ' + JSON.stringify(r.slice(primeira.totais.length + 1)) + ' × ' + JSON.stringify(ns.notas[i]));
     });
   }
   ls.forEach((l, k) => l.forEach((cel) => { if (PERIGO.test(cel) && !NUMERO_BR.test(cel)) out.push('linha ' + (k + 1) + ' do CSV: célula que o Excel leria como fórmula: ' + JSON.stringify(cel)); }));
@@ -442,14 +458,20 @@ function oraculoXlsx(planilha, primeira, linhas, exp) {
   });
   if (primeira.subtotais && primeira.subtotais.grupos.length) {
     if (!vaziaX(ls[i]) || linhaDeTextos(ls[i + 1], ['Subtotais por ' + primeira.subtotais.rotulo.toLowerCase()])) out.push('o XLSX não traz a seção dos subtotais depois dos totais');
-    const p = linhaDeTextos(ls[i + 2], [primeira.subtotais.rotulo].concat(primeira.totais.map((t) => t.rotulo)));
+    const ns = notasDosSubtotais(primeira);
+    const p = linhaDeTextos(ls[i + 2], [primeira.subtotais.rotulo].concat(primeira.totais.map((t) => t.rotulo), ns.comNota ? ['Notas'] : []));
     if (p) out.push('rótulos dos subtotais: ' + p);
     i += 3;
-    primeira.subtotais.grupos.forEach((g) => {
+    primeira.subtotais.grupos.forEach((g, k) => {
       const r = ls[i] || [];
       const nome = g.valor === null ? '(sem ' + primeira.subtotais.rotulo.toLowerCase() + ')' : String(g.valor);
       const ps = primeira.totais.map((t, j) => confereXlsx(t, g.totais[j].valor, r[j + 1])).filter(Boolean);
       if (textoCel(r[0]) !== neutralizado(nome) || ps.length) out.push('subtotal ' + nome + ': ' + JSON.stringify(ps.length ? ps : r.map(textoCel)));
+      // A nota do grupo (o motivo do subtotal vazio e o "estimado"), texto na coluna "Notas"; sem nota, nada depois dos valores.
+      const resto = r.slice(primeira.totais.length + 1);
+      const nota = resto.length && resto[0] && resto[0].tipo === 'texto' && resto[0].formato === '@' ? resto[0].valor : null;
+      const esperado = ns.notas[k] === null ? null : neutralizado(ns.notas[k]);
+      if (nota !== esperado || resto.slice(esperado === null ? 0 : 1).some((x) => x && x.tipo !== 'vazio')) out.push('subtotal ' + nome + ': a nota no XLSX ' + JSON.stringify(resto.map(textoCel)) + ' × ' + JSON.stringify(ns.notas[k]));
       i++;
     });
   }
@@ -510,7 +532,8 @@ function oraculoPdf(bytes, primeira, linhas, exp) {
   });
   if (primeira.subtotais && primeira.subtotais.grupos.length) {
     const sub = tabelaHtml(html, 'subtotais') || [];
-    const e = [[primeira.subtotais.rotulo].concat(primeira.totais.map((t) => t.rotulo))].concat(primeira.subtotais.grupos.map((g) => [g.valor === null ? '(sem ' + primeira.subtotais.rotulo.toLowerCase() + ')' : String(g.valor)].concat(primeira.totais.map((t, j) => textoDaTela(t, g.totais[j].valor)))));
+    const ns = notasDosSubtotais(primeira);
+    const e = [[primeira.subtotais.rotulo].concat(primeira.totais.map((t) => t.rotulo), ns.comNota ? ['Notas'] : [])].concat(primeira.subtotais.grupos.map((g, k) => [g.valor === null ? '(sem ' + primeira.subtotais.rotulo.toLowerCase() + ')' : String(g.valor)].concat(primeira.totais.map((t, j) => textoDaTela(t, g.totais[j].valor)), ns.comNota ? [ns.notas[k] || ''] : [])));
     if (JSON.stringify(sub) !== JSON.stringify(e)) out.push('subtotais do PDF ' + JSON.stringify(sub).slice(0, 300) + ' × ' + JSON.stringify(e).slice(0, 300));
   } else if (tabelaHtml(html, 'subtotais')) out.push('o PDF traz subtotais que a consulta não tem');
   const leg = legendaEsperada(primeira, linhas);
@@ -727,6 +750,6 @@ function massaRelatorios(s) {
 module.exports = {
   chamar, obter, catalogo, todasAsPaginas, semHora, arred, lerCsv, csvDoCliente,
   oraculoTotais, esperadoDoTotal, oraculoPaginacao, oraculoTempo, oraculoTempoDepois, inteira, oraculoPurezaEOrcamento, oraculoCsv, todosOsOraculos, semProblemas,
-  oraculoExportacao, oraculoXlsx, oraculoPdf, neutralizado, textoDaTela, tabelaHtml,
+  oraculoExportacao, oraculoXlsx, oraculoPdf, neutralizado, textoDaTela, tabelaHtml, notasDosSubtotais,
   massaCt08, massaVariada, massaRelatorios, categoria, cmd, ok,
 };

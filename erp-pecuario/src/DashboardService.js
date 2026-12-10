@@ -283,7 +283,7 @@ var DashboardService = (function () {
     });
     // G9: o item 11 no fim de cada mês, pelo replay × o preço vigente na data (Patrimonio.serie, a série do Financeiro).
     var valor = vazio_(L.marcoZero) ? meses.map(function (m) { return { mes: m.mes, data: m.fim, valor: null, motivo: 'DADOS_INSUFICIENTES', parcial: false, cabecas: 0, valoradas: 0, pct: null }; })
-      : Patrimonio.serie(L, T, p.fim, f, meses.length).map(function (x) { return { mes: x.mes, data: x.data, valor: x.valor, motivo: x.motivo, parcial: x.parcial, cabecas: x.cabecas, valoradas: x.valoradas, pct: x.pct }; });
+      : Patrimonio.serie(L, T, p.fim, f, meses.length).map(function (x) { return { mes: x.mes, data: x.data, valor: x.valor, motivo: x.motivo, explicacao: x.explicacao, parcial: x.parcial, cabecas: x.cabecas, valoradas: x.valoradas, pct: x.pct }; });
     var pos = ctx.itens;
     return {
       rebanho: { numero: 'G1', tipo: 'Pm', pontos: rebanho, etiquetas: [], insuficiente: insuficiente_(rebanho, 'valor', p) },

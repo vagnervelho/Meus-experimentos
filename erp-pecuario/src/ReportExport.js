@@ -5,7 +5,8 @@
  * o catálogo diz de cada coluna e de cada total (o tipo e as casas). O arquivo tem o mesmo desenho do CSV montado no aparelho
  * (Reports.html): o título, "Filtros: ...", "Dados de dd/mm/aaaa hh:mm" (no fuso da fazenda) e os avisos; os rótulos das
  * colunas; uma linha por linha da consulta; os totais do servidor (vazio com o motivo entre parênteses; "estimado" quando é);
- * os subtotais do servidor; e a legenda das células vazias (R-14: vazio com o motivo, nunca zero inventado).
+ * os subtotais do servidor (com a coluna "Notas": o motivo de cada subtotal vazio e o "estimado"; CONTRATOS, seção 83); e a
+ * legenda das células vazias (R-14: vazio com o motivo, nunca zero inventado).
  *
  * XLSX: as células TIPADAS numa planilha temporária (a data como data, o dinheiro como número com formato de moeda, kg e
  * percentual como número com as casas da coluna, o texto como texto — "0012" segue texto), que o Drive converte em XLSX
@@ -72,22 +73,41 @@ var ReportExport = (function () {
     return out;
   }
   /**
+   * A nota de um grupo dos subtotais (o que a tela mostra junto do valor: o motivo do vazio e o "(estimado)"; R-14): para cada
+   * total vazio, "<rótulo>: <motivo>"; para cada estimado, "<rótulo>: estimado"; separados por "; ". Sem nada a notar, null. A
+   * mesma regra do CSV do aparelho (Reports.html, notaSubtotal; revisão da Fase 5, rodada 1, achados 2 e 7; CONTRATOS, seção 83).
+   */
+  function notaSubtotal(r, g) {
+    var partes = [];
+    r.totais.forEach(function (t, j) {
+      var x = g.totais[j];
+      if (x.valor === null || x.valor === undefined) partes.push(t.rotulo + ': ' + motivoTexto_(r, x.motivo));
+      else if (x.estimado) partes.push(t.rotulo + ': estimado');
+    });
+    return partes.length ? partes.join('; ') : null;
+  }
+  /**
    * O documento do relatório, o mesmo para os dois formatos (r: a resposta de ReportService.consultaInteira, com todas as
    * linhas). → {titulo, cabecalho: [texto], colunas, linhas, totais: [{rotulo, tipo, casas, valor, nota}], subtotais: null |
-   * {titulo, cabecalho: [texto], grupos: [{nome, celulas: [{tipo, casas, valor}]}]}, legenda: [[coluna, por quê]]}.
+   * {titulo, cabecalho: [texto], notas (a coluna "Notas" no fim, quando algum grupo tem nota), grupos: [{nome, celulas: [{tipo,
+   * casas, valor}], nota}]}, legenda: [[coluna, por quê]]}.
    */
   function documento(r) {
     var subtotais = null;
     if (r.subtotais && r.subtotais.grupos.length) {
+      var grupos = r.subtotais.grupos.map(function (g) {
+        return {
+          nome: g.valor === null || g.valor === undefined ? '(sem ' + r.subtotais.rotulo.toLowerCase() + ')' : String(g.valor),
+          celulas: r.totais.map(function (t, j) { return { tipo: t.tipo, casas: t.casas, valor: g.totais[j].valor }; }),
+          nota: notaSubtotal(r, g),
+        };
+      });
+      var comNota = grupos.some(function (g) { return g.nota !== null; });
       subtotais = {
         titulo: 'Subtotais por ' + r.subtotais.rotulo.toLowerCase(),
-        cabecalho: [r.subtotais.rotulo].concat(r.totais.map(function (t) { return t.rotulo; })),
-        grupos: r.subtotais.grupos.map(function (g) {
-          return {
-            nome: g.valor === null || g.valor === undefined ? '(sem ' + r.subtotais.rotulo.toLowerCase() + ')' : String(g.valor),
-            celulas: r.totais.map(function (t, j) { return { tipo: t.tipo, casas: t.casas, valor: g.totais[j].valor }; }),
-          };
-        }),
+        cabecalho: [r.subtotais.rotulo].concat(r.totais.map(function (t) { return t.rotulo; }), comNota ? ['Notas'] : []),
+        notas: comNota,
+        grupos: grupos,
       };
     }
     return {
@@ -151,7 +171,7 @@ var ReportExport = (function () {
       rows.push([]);
       rows.push([textoXlsx_(doc.subtotais.titulo, true)]);
       rows.push(doc.subtotais.cabecalho.map(function (t) { return textoXlsx_(t, true); }));
-      doc.subtotais.grupos.forEach(function (g) { rows.push([textoXlsx_(g.nome, false)].concat(g.celulas.map(function (x) { return celulaXlsx(x, x.valor); }))); });
+      doc.subtotais.grupos.forEach(function (g) { rows.push([textoXlsx_(g.nome, false)].concat(g.celulas.map(function (x) { return celulaXlsx(x, x.valor); }), g.nota !== null ? [textoXlsx_(g.nota, false)] : [])); });
     }
     if (doc.legenda.length) {
       rows.push([]);
@@ -227,7 +247,7 @@ var ReportExport = (function () {
     p.push('</tbody></table>');
     if (doc.subtotais) {
       p.push('<h2>' + escapar_(doc.subtotais.titulo) + '</h2><table class="subtotais"><thead><tr>' + doc.subtotais.cabecalho.map(th_).join('') + '</tr></thead><tbody>');
-      doc.subtotais.grupos.forEach(function (g) { p.push('<tr><td>' + escapar_(g.nome) + '</td>' + g.celulas.map(function (x) { return td_(x, x.valor); }).join('') + '</tr>'); });
+      doc.subtotais.grupos.forEach(function (g) { p.push('<tr><td>' + escapar_(g.nome) + '</td>' + g.celulas.map(function (x) { return td_(x, x.valor); }).join('') + (doc.subtotais.notas ? '<td>' + escapar_(g.nota || '') + '</td>' : '') + '</tr>'); });
       p.push('</tbody></table>');
     }
     if (doc.legenda.length) {
@@ -290,6 +310,7 @@ var ReportExport = (function () {
     CELULAS_POR_LOTE: CELULAS_POR_LOTE,
     neutralizar: neutralizar,
     documento: documento,
+    notaSubtotal: notaSubtotal,
     celulaXlsx: celulaXlsx,
     linhasXlsx: linhasXlsx,
     lotesXlsx: lotesXlsx,

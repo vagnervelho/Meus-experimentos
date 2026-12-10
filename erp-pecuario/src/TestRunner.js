@@ -495,7 +495,8 @@ var TestRunner = (function () {
   /**
    * O texto que o PDF exportado deve ter, na ordem em que o documento o desenha (ReportExport.html; CONTRATOS, seção 74): o título,
    * o cabeçalho ("Filtros: ...", "Dados de ..." e os avisos), os rótulos das colunas, cada célula de cada linha como a tela a mostra
-   * (vazio = "—"), "Totais" com o rótulo, o valor e a nota de cada total (o motivo do vazio, "estimado"), os subtotais e a legenda
+   * (vazio = "—"), "Totais" com o rótulo, o valor e a nota de cada total (o motivo do vazio, "estimado"), os subtotais (com a
+   * nota de cada grupo) e a legenda
    * das células vazias. obtido: relatorio.obter com todas as linhas numa página; exportado: o relatório que a exportação devolveu.
    */
   function sequenciaPdf(obtido, exportado) {
@@ -511,11 +512,16 @@ var TestRunner = (function () {
     });
     var sub = obtido.subtotais;
     if (sub && sub.grupos.length) {
+      // A coluna "Notas" (o motivo de cada subtotal vazio e o "estimado"; CONTRATOS, seção 83), quando algum grupo tem nota.
+      var notas = sub.grupos.map(function (g) { return ReportExport.notaSubtotal(obtido, g); });
+      var comNota = notas.some(function (n) { return n !== null; });
       seq.push('Subtotais por ' + sub.rotulo.toLowerCase(), sub.rotulo);
       obtido.totais.forEach(function (t) { seq.push(t.rotulo); });
-      sub.grupos.forEach(function (g) {
+      if (comNota) seq.push('Notas');
+      sub.grupos.forEach(function (g, i) {
         seq.push(g.valor === null || g.valor === undefined ? '(sem ' + sub.rotulo.toLowerCase() + ')' : String(g.valor));
         obtido.totais.forEach(function (t, j) { seq.push(tx(t, g.totais[j].valor)); });
+        if (notas[i] !== null) seq.push(notas[i]);
       });
     }
     var legenda = [];
@@ -3727,17 +3733,22 @@ var TestRunner = (function () {
 
   // ------------------------------------------------------------------ medição de desempenho na conta real (E5.5) ----
   var PROP_DESEMPENHO = 'DESEMPENHO_CURSOR';
-  var VERSAO_DESEMPENHO = 1;
+  var VERSAO_DESEMPENHO = 2;
   /** Pausa entre medições (a cota é por minuto, 12-fatos F-14: uma medição não pega carona no fôlego da anterior). */
   var DESEMPENHO_PAUSA_MS = 5000;
   /** Cada consulta é medida duas vezes seguidas: a primeira com a execução fria, a segunda para ver a variação. */
   var DESEMPENHO_VEZES = 2;
   /** O que cada consulta gasta da cota (o orçamento de tests/cota.orcamento.test.js: 2 leituras, nenhuma gravação). */
   var DESEMPENHO_LEITURAS_POR_CONSULTA = 2;
+  /** O relatório que a medição usa: o de pesagens, o mais pesado do catálogo na base de 5 anos (o que mais linhas tem). */
+  var DESEMPENHO_RELATORIO = 'pesagens';
   /**
    * As medições, em ordem: a abertura do app (o que a tela Início pede: `sistema.bootstrap` e o painel com os alertas numa ida,
-   * `dashboard.obter` com `com_alertas`), o painel com 60 meses, um relatório (o de pesagens, o mais pesado do catálogo na base
-   * de 5 anos) e uma consulta pesada (o patrimônio com a série de 36 meses). Só consultas: nada é gravado na planilha.
+   * `dashboard.obter` com `com_alertas`), o painel com 60 meses, o relatório de pesagens na prévia (a página padrão) e na página de
+   * 1.000 linhas (a parte que o CSV montado no aparelho pede: a maior resposta do app), a exportação dele em XLSX e em PDF (o
+   * tempo da conversão e o tamanho do arquivo; o arquivo vai para a lixeira logo depois — revisão da Fase 5, rodada 1, achado 12)
+   * e uma consulta pesada (o patrimônio com a série de 36 meses). Nada é gravado na planilha do sistema: a única gravação na
+   * Sheets API é a da planilha temporária da conversão do XLSX (`gravacoes` do pedido, para a espera pela cota).
    * `dados(estado)` monta o pedido com o que a abertura devolveu (o fim do período e o marco zero), que fica só no cursor, nunca no
    * relatório.
    */
@@ -3750,7 +3761,14 @@ var TestRunner = (function () {
       { rota: 'dashboard.obter', dados: function (e) { return e.inicio60 ? { data_inicio: e.inicio60 } : null; } },
     ] },
     { id: 'RELATORIO', titulo: 'Relatório de pesagens (a prévia da tela Relatórios)', pedidos: [
-      { rota: 'relatorio.obter', dados: function () { return { id: 'pesagens', filtros: {} }; } },
+      { rota: 'relatorio.obter', dados: function () { return { id: DESEMPENHO_RELATORIO, filtros: {} }; } },
+    ] },
+    { id: 'RELATORIO_1000', titulo: 'Relatório de pesagens numa página de 1.000 linhas (a parte do CSV montado no aparelho)', pedidos: [
+      { rota: 'relatorio.obter', dados: function () { return { id: DESEMPENHO_RELATORIO, filtros: {}, pagina: 1, tamanho: ReportCatalog.TAMANHO_MAXIMO }; } },
+    ] },
+    { id: 'EXPORTACAO', titulo: 'Relatório de pesagens exportado em planilha (XLSX) e em PDF (o arquivo vai para a lixeira logo depois)', pedidos: [
+      { rota: 'relatorio.exportar', formato: 'XLSX', gravacoes: 1, dados: function () { return { id: DESEMPENHO_RELATORIO, filtros: {}, formato: 'XLSX' }; } },
+      { rota: 'relatorio.exportar', formato: 'PDF', gravacoes: 0, dados: function () { return { id: DESEMPENHO_RELATORIO, filtros: {}, formato: 'PDF' }; } },
     ] },
     { id: 'CONSULTA_PESADA', titulo: 'Patrimônio com a série de 36 meses (Financeiro)', pedidos: [
       { rota: 'financeiro.patrimonio', dados: function () { return { serie_meses: 36 }; } },
@@ -3809,8 +3827,8 @@ var TestRunner = (function () {
     }
     while (cursor.proximo < MEDIDAS_DESEMPENHO.length) {
       var def = MEDIDAS_DESEMPENHO[cursor.proximo];
-      var pedidos = def.pedidos.map(function (p) { return { rota: p.rota, dados: p.dados(cursor.estado) }; });
-      var custo = { leituras: DESEMPENHO_LEITURAS_POR_CONSULTA * DESEMPENHO_VEZES * pedidos.length, gravacoes: 0 };
+      var pedidos = def.pedidos.map(function (p) { return { rota: p.rota, formato: p.formato || null, gravacoes: p.gravacoes || 0, dados: p.dados(cursor.estado) }; });
+      var custo = { leituras: DESEMPENHO_LEITURAS_POR_CONSULTA * DESEMPENHO_VEZES * pedidos.length, gravacoes: DESEMPENHO_VEZES * pedidos.reduce(function (t, p) { return t + p.gravacoes; }, 0) };
       var espera = (cursor.proximo > 0 ? pausa : 0) + cota.esperaPara(custo);
       // Sem tempo para esperar e medir antes do limite: pausa com o cursor (a medição seguinte vem na próxima execução).
       if (clock.agoraMs() - inicio + espera > limite) {
@@ -3827,8 +3845,13 @@ var TestRunner = (function () {
           vezes.push(r.medida);
           // A abertura diz o fim do período e o marco zero (para o painel de 60 meses): ficam no cursor, não no relatório.
           if (p.rota === 'dashboard.obter' && def.id === 'ABERTURA' && r.env.ok) cursor.estado.inicio60 = inicio60_(r.env.data.periodo && r.env.data.periodo.fim, r.env.data.marco_zero);
+          // A exportação: o tamanho do arquivo entra na medida e o arquivo vai para a lixeira (fora do tempo medido).
+          if (p.rota === 'relatorio.exportar' && r.env.ok) {
+            r.medida.arquivo_kb = Utils.arredondar(r.env.data.arquivo.tamanho_bytes / 1024, 1);
+            FileService.porta().lixeira(r.env.data.arquivo.id);
+          }
         }
-        item.consultas.push({ rota: p.rota, vezes: vezes });
+        item.consultas.push(p.formato ? { rota: p.rota, formato: p.formato, vezes: vezes } : { rota: p.rota, vezes: vezes });
       });
       item.total_ms = item.consultas.reduce(function (t, c) { return t + (c.vezes ? c.vezes[0].ms : 0); }, 0);
       cursor.medidas.push(item);
