@@ -184,6 +184,9 @@ Exemplo: dois garrotes comprados da Fazenda Boa Vista a R$ 2.400,00 a cabeça.
 
 Se as parcelas não somam o valor da compra, o app recusa e mostra as duas contas (por exemplo, *As parcelas somam R$ 4.700,00 e a compra vale R$ 4.800,00*).
 
+Com mais de uma propriedade, a compra fica na propriedade do pasto de destino: deixe **Propriedade** em branco. Outra
+propriedade é recusada, e animais para pastos de duas propriedades pedem uma compra para cada uma.
+
 ### 3.5 Venda
 
 Exemplo: a vaca 0391 vendida para o frigorífico a R$ 11,00 o kg vivo, com comissão.
@@ -196,6 +199,9 @@ Exemplo: a vaca 0391 vendida para o frigorífico a R$ 11,00 o kg vivo, com comis
 5. **Revisar**. Confira **Receita da venda**, as deduções, **Resultado da negociação** e **Depósito esperado do
    comprador**. O **Equivalente em arrobas** é só referência. Grave. Resultado: *Venda gravada: 1 animal saiu do
    rebanho, valor bruto de R$ 5.280,00.*
+
+Com mais de uma propriedade, a venda fica na propriedade do pasto de onde os animais saem (deixe **Propriedade** em
+branco); animais de pastos de duas propriedades pedem uma venda para cada uma.
 
 Atenção: *Abate: animal em carência sanitária não pode ser vendido.* Em **Configurações → Parâmetros → Avisos**,
 escolha se o app **Bloqueia** ou **Avisa e pede confirmação**.

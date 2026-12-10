@@ -64,7 +64,7 @@ var Correcao = (function () {
   var CONGELADOS = {
     // Todo tipo: a propriedade que o lançamento recebeu da configuração quando veio vazia.
     'EVENTO.propriedade': {
-      tipo: 'todos', natureza: 'COPIA', de: 'CONFIGURACOES.propriedade_padrao_id (a propriedade vazia na entrada)', depende: 'a propriedade informada', grava: 'EVENTOS.property_id',
+      tipo: 'todos', natureza: 'COPIA', de: 'CONFIGURACOES.propriedade_padrao_id (a propriedade vazia na entrada); na compra e na venda, a do pasto dos animais (CONTRATOS, 83.1)', depende: 'a propriedade informada', grava: 'EVENTOS.property_id',
       // A propriedade não tem marca do digitado: a entrada a leva sempre como gravada (o formulário a preenche e o dono a vê), e
       // a cópia só vale para o pedido que a omite (o reenvio de um cliente da API) — CONTRATOS, seção 54.
       valor: function (c) { return vazio_(c.original.property_id) ? null : { v: c.original.property_id }; },

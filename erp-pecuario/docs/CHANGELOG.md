@@ -4011,3 +4011,35 @@ nova; nenhum número mudou.
   depois de um reinício do contêiner: **0 falhas**) e a leva 2, a nova, com o código final (120 sementes 14910000 a 14910119: **0
   falhas**). `npm test`: **1.319 testes, 1.319 aprovados, 0 falhas** (1.946 s). `npm run ui:check`: estática verde (página inicial
   montada com 394 KB de 450 KB) e **310 testes de navegador, 310 aprovados, 0 falhas** (743 s).
+
+## 10/12/2026 — Revisão da Fase 5, rodada 1: o conserto dos 14 achados
+
+- **A compra e a venda na propriedade do pasto dos animais** (achado 1, ALTA; CONTRATOS, 83.1): sem a propriedade escolhida, iam para a
+  propriedade padrão das configurações, e o filtro "Propriedade" dava uma resposta no painel (pela propriedade do pasto) e outra nos
+  relatórios 6 e 7 e no caixa (pela do lançamento). Agora a propriedade da compra é a do pasto de destino e a da venda, a do pasto de
+  onde os animais saem; outra é recusada (`PROPRIEDADE_DO_PASTO`), e pastos de duas propriedades num lançamento só também
+  (`PROPRIEDADES_DIFERENTES`: uma venda por propriedade). O que já estava gravado aparece na verificação de integridade (a checagem
+  `PROPRIEDADE_DO_NEGOCIO`, alerta) e a correção sem a propriedade o acerta.
+- **O valor estimado vazio diz o que falta** (achados 5, 6, 11 e 14; CONTRATOS, 83.2): com o preço por kg ou por arroba e nenhuma cabeça
+  pesada, o painel e o Financeiro pediam para cadastrar o preço — faltava o peso. Agora dizem que falta o peso (com a cobertura), contam
+  as cabeças sem preço e as sem peso no caso misto, e os cartões de peso vazios dizem "nenhuma cabeça com peso na data". O relatório 17
+  diz "sem preço de referência na data" quando falta o preço (antes saía o texto da pesagem). O vocabulário do motivo do docs/fase-0 não
+  mudou: a falta do peso vai como "dados insuficientes" com a explicação.
+- **O arquivo é o da tela** (achados 2, 3, 7 e 8; CONTRATOS, 83.3): os subtotais do CSV, da planilha e do PDF levam a coluna "Notas" (o
+  motivo do subtotal vazio e o "estimado"); o CSV montado no aparelho não mistura dois períodos quando a meia-noite passa entre as
+  páginas; e a prévia mostra o motivo da célula de texto vazia.
+- **O painel do dia** (achado 4; CONTRATOS, 83.4): o período padrão não fica preso no dia em que a tela abriu ("Atualizar" e a volta ao
+  Início no dia seguinte mostram o dia novo).
+- **Os pastos numa data e o arredondamento** (achados 9 e 10; CONTRATOS, 83.5): a lista de pastos numa data passada não mostra o pasto
+  cadastrado depois dela (a mesma regra do relatório 2 e do custo por pasto); o R$/ha, o custo diário, a margem e os preços médios da
+  negociação arredondam pela regra única (100.001 ÷ 4,4 = 22.728, não 22.727).
+- **A medição e o guia** (achados 12 e 13; CONTRATOS, 83.6): `runPerformanceCheck` mede também a página de 1.000 linhas do relatório e a
+  exportação em XLSX e PDF (os arquivos vão para a lixeira logo depois); o guia (seção 7, passo 2) descreve o que se vê ao tocar em "Ver
+  relatório", não o texto que só o leitor de tela lê.
+- **Testes**: `tests/revisao1.fase5.test.js` (13 testes, todos escritos antes do conserto e falhando pela causa do achado) e
+  `tests/ui/revisao1.fase5.test.js` (novo, 7 testes de navegador); o teste aleatório ganhou os oráculos `PR_NEGOCIO` (a propriedade da
+  compra e da venda pelas linhas cruas, o pedido com a propriedade de outro pasto, os itens 5 e 6 do painel = os relatórios 6 e 7 com a
+  propriedade sorteada), que pegam o código de antes (a semente 19090005). Expectativas mudadas de propósito (CONTRATOS, 83.8):
+  `tests/relatorios.10a17.test.js` (e o cenário INDICADORES de `runAcceptanceTests`), `tests/integrity.fase2.test.js`,
+  `tests/ui/painel.test.js` e `tests/volumetria.test.js`.
+- **Números** (CONTRATOS, 83.9): @@NUMEROSCL@@

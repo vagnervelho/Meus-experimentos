@@ -3730,7 +3730,7 @@ tabela são as do código (`Correcao.tabela()`), e `tests/correcao.contrato.test
 
 | Chave | Natureza | De onde vem | Depende de | Onde fica |
 |---|---|---|---|---|
-| `EVENTO.propriedade` | COPIA | CONFIGURACOES.propriedade_padrao_id (a propriedade vazia na entrada) | a propriedade informada | EVENTOS.property_id |
+| `EVENTO.propriedade` | COPIA | CONFIGURACOES.propriedade_padrao_id (a propriedade vazia na entrada); na compra e na venda, a do pasto dos animais (83.1) | a propriedade informada | EVENTOS.property_id |
 | `SANIDADE.nome_produto` | COPIA | PRODUTOS.nome | o produto | SANIDADE.nome_produto |
 | `SANIDADE.fabricante` | COPIA | PRODUTOS.fabricante (vazio na entrada) | o produto | SANIDADE.fabricante |
 | `SANIDADE.periodo_carencia_dias` | COPIA | PRODUTOS.carencia_padrao_dias (com o campo vazio) | o produto | SANIDADE.periodo_carencia_dias |
@@ -8340,6 +8340,8 @@ planejamento, com cerca de 0,8 ano.
 
 ### 76.7 A medição na conta real: `runPerformanceCheck`
 
+(Revista na seção 83.6: a medição passou a cobrir também a página de 1.000 linhas do relatório e a exportação em XLSX e PDF.)
+
 - **A nona função pública** (`Code.js`; a guarda do dono, o perfil de cota LONGA, `Api.executarNoEditor`), para o dono rodar pelo
   `clasp run` (RUNBOOK, 5.4) ou no editor: `runPerformanceCheck()` mede a base de produção; `runPerformanceCheck('TESTE')`, a de
   teste.
@@ -9538,3 +9540,144 @@ Cada semente com 100 passos e os oráculos a cada 5 passos e no fim (seção 80.
   `PAINEL5:R14_REAIS` é a guarda) e o 07, 3.3, sem a regra da parte de cada passagem. As pendências da seção 81.6 do sanitário pela
   categoria de hoje (82.4) e dos relatórios 10 e 12 com filtros (82.3) e a da seção 80.8 do item 11 e do G9 sem modelo independente
   (82.3) foram resolvidas nesta passada.
+
+## 83. Revisão da Fase 5, rodada 1 (conserto) — `EventService` (`propriedadeDoNegocio_`), `EventCatalog` (a propriedade da compra e da venda sem o padrão das configurações), `Correcao` (o texto de `EVENTO.propriedade`), `AuditService` (a checagem `PROPRIEDADE_DO_NEGOCIO`), `Patrimonio` (o valor estimado vazio só por falta do peso), `DashboardService` (a explicação no G9), `ReportCatalog` (o motivo `SEM_PRECO_DE_REFERENCIA`), `ReportSources`/`ReportSources2` (`motivoDoEstimado_`; o relatório 2 pela regra de `pastosEm`), `PastureService` (`cadastradoAte`; `pastosEm` sem o pasto cadastrado depois de D), `Custos` e `FinancialService` (a divisão pela regra única de arredondamento), `ReportExport` (a coluna "Notas" dos subtotais), `TestRunner` (a medição da página de 1.000 linhas e da exportação), `Reports`, `Dashboard`, `Financial`, `JavaScript` (telas); `docs/GUIA_DO_USUARIO.md` (seção 7, passo 2), `docs/implantacao/RUNBOOK_SESSAO_LOCAL.md`; `tests/revisao1.fase5.test.js`, `tests/ui/revisao1.fase5.test.js` (novo), `tests/apoio-fuzz.js`, `tests/apoio-relatorios.js`, `tests/apoio-volume.js` e os testes com a expectativa mudada de propósito (83.8)
+
+A primeira rodada da revisão da Fase 5 trouxe 14 achados (1 ALTA, 8 MÉDIA, 5 BAIXA; o 7 repete o 2 e o 14 repete o 11). Cada um foi
+reproduzido por um teste escrito antes do conserto (que falhava pela causa do achado) e consertado na causa, em todos os caminhos que a
+mesma causa alcançava. Nenhum foi refutado nem adiado. O vocabulário do motivo do indicador vazio (docs/fase-0, contrato P9) não mudou:
+o caso que ele não tinha ("falta o peso") vai como `DADOS_INSUFICIENTES` com a `explicacao` (83.2).
+
+### 83.1 A propriedade da compra e da venda é a do pasto dos animais (achado 1, ALTA)
+
+- **O defeito**: a compra e a venda sem a propriedade escolhida iam para a propriedade padrão das configurações
+  (`EventCatalog`: `default: CONFIGURACOES.propriedade_padrao_id`), e a escolhida à mão podia ser qualquer uma. Os itens 4 a 7 do painel
+  filtram pela propriedade do **pasto** dos animais (a regra do lugar); os relatórios 6 e 7 e os itens 12 a 14, pela do **evento** e do
+  lançamento (`FinancialService` copia `ev.property_id`). Com duas propriedades, a mesma venda caía numa no painel e noutra nos
+  relatórios e no caixa: o filtro "Propriedade" dava números diferentes para a mesma pergunta.
+- **A regra** (`EventService.propriedadeDoNegocio_`, chamada no registro e na correção da compra e da venda, depois das linhas dos
+  animais e antes da gravação): a propriedade do negócio é a dos pastos das linhas — o de **destino** na compra, o de **origem** na
+  venda (o do cabeçalho ou, sem ele, o da linha do tempo no dia). Pastos de duas propriedades no mesmo lançamento →
+  `VALIDATION PROPRIEDADES_DIFERENTES` ("registre uma venda para cada propriedade", com os pastos de cada uma); a propriedade escolhida
+  diferente da dos pastos → `VALIDATION PROPRIEDADE_DO_PASTO` (com o pasto e a propriedade dele: "Escolha X ou deixe a propriedade em
+  branco"); vazia → a dos pastos. Sem pasto com dona nas linhas (a compra sem pasto) e antes do marco zero (o histórico), vale a regra
+  de antes (a escolhida, ou a padrão). O catálogo perdeu o padrão das configurações nos dois tipos e ganhou a ajuda do campo ("Vazio = a
+  propriedade do pasto ..."); a tabela da correção (`Correcao.tabela()`, `EVENTO.propriedade`, seção 54) diz a origem nova.
+- **O que já estava gravado**: a checagem `PROPRIEDADE_DO_NEGOCIO` da verificação de integridade (ALERTA, a 28ª; o dado não está
+  quebrado, mas os números por propriedade divergem) lista a compra e a venda que valem, depois do marco zero, com a propriedade diferente
+  da dos pastos dos animais; a correção sem a propriedade a acerta (a cópia congelada da propriedade dá lugar à dos pastos).
+- **Testes**: `tests/revisao1.fase5.test.js` (5 testes do achado 1: a venda e a compra sem propriedade no Sítio Novo do Pasto C, com o
+  painel, os relatórios 6 e 7 e o caixa na mesma propriedade; a recusa `PROPRIEDADE_DO_PASTO` com o pasto na mensagem; a recusa
+  `PROPRIEDADES_DIFERENTES`; o registro de antes na integridade e a correção que o acerta). O teste aleatório ganhou o oráculo
+  `PR_NEGOCIO` (83.7).
+
+### 83.2 O valor estimado vazio diz o que falta (achados 5, 6, 11 e 14)
+
+- **O defeito**: com o preço por kg ou por arroba cadastrado e nenhuma cabeça pesada, o valor estimado (item 11, G9, Financeiro ›
+  Patrimônio, relatório 17) vinha `SEM_VALOR_DE_REFERENCIA`, e as telas diziam "cadastre o preço" — o preço estava lá; faltava o peso. A
+  cobertura (quantas cabeças valoradas e por quê) só aparecia com valor. No relatório 17, o vazio por falta do **preço** saía com o texto
+  de `SEM_VALOR_DE_REFERENCIA` do catálogo, que fala de pesagem (achado 6). No painel, as chaves do texto do que falta não batiam com os
+  cartões (`peso_medio`, `peso_vivo_total` × `peso-medio`, `peso`): o cartão de peso vazio caía no "Dados insuficientes" sem dizer o quê
+  (achados 11 e 14).
+- **A regra** (`Patrimonio.estimado_`, a mesma dos grupos em `agrupar_`): com cabeças e nenhuma valorada, se todas as sem valor só não
+  têm o **peso** (o preço existe e pede peso: `sem_peso > 0`, `sem_referencia = 0`) → `DADOS_INSUFICIENTES` com
+  `explicacao: "nenhuma cabeça com peso para o preço por kg ou por arroba: pese os animais ou informe o peso de referência da
+  categoria"`; falta o preço em alguma → `SEM_VALOR_DE_REFERENCIA`, como antes. A série mensal (`Patrimonio.serie`) e o G9
+  (`DashboardService`) levam a `explicacao`. No relatório 17 (`ReportSources2.motivoDoEstimado_`), o vazio por falta do preço é
+  `SEM_PRECO_DE_REFERENCIA` (motivo novo do catálogo de relatórios: "sem preço de referência na data") e o por falta só do peso,
+  `SEM_PESO` (o motivo dos grupos que já existia).
+- **As telas**: o cartão do valor estimado mostra a cobertura também sem valor; sem preço numa parte e sem peso noutra, o texto conta as
+  duas ("Nenhuma cabeça valorada na data: 3 cabeças sem preço de referência e 1 sem peso para o preço por kg ou por arroba. Cadastre o
+  preço em Financeiro › Patrimônio e pese os animais."); com a `explicacao`, ela vem antes do texto genérico; os cartões de peso dizem
+  "nenhuma cabeça com peso na data" (as chaves `ua`, `peso-medio` e `peso`). Financeiro › Patrimônio mostra a explicação ao lado da
+  cobertura e no gráfico da série. `Fmt` ganhou o rótulo de `SEM_PESO`.
+- **Testes**: `tests/revisao1.fase5.test.js` (achados 5 e 6: o item 11, o G9, o Financeiro e o relatório 17 com o peso faltando; sem
+  preço nenhum segue `SEM_VALOR_DE_REFERENCIA`; o relatório 17 com animais pesados e sem preço); `tests/ui/revisao1.fase5.test.js` (o
+  painel e o Financeiro em 1280 e 360 px; o caso misto). O modelo independente do teste aleatório (`valoracaoModelo`) segue a regra
+  nova.
+
+### 83.3 O relatório levado para fora é o da tela (achados 2, 7, 3 e 8)
+
+- **Os subtotais na exportação (achados 2 e 7)**: o CSV, a planilha e o PDF levavam o número do subtotal sem o que a tela mostra junto
+  dele — o motivo do subtotal vazio e o "(estimado)". Agora levam a coluna **Notas** no fim da tabela dos subtotais (só quando algum
+  grupo tem nota): "<total>: <motivo>" para cada total vazio e "<total>: estimado" para cada estimado, separados por "; "
+  (`ReportExport.notaSubtotal` no servidor; a mesma regra em `Reports.html` para o CSV do aparelho). `TestRunner.sequenciaPdf` e os
+  oráculos da exportação (`tests/apoio-relatorios.js`) conferem a coluna.
+- **O CSV na virada do dia (achado 3)**: o CSV do aparelho pede as páginas uma a uma; sem período escolhido, cada página resolvia o
+  padrão "até hoje" de novo, e a página pedida depois da meia-noite da virada do mês vinha de outro período (outras linhas, ou "a página
+  N não existe"). Agora as páginas 2 em diante vão com os filtros **resolvidos na página 1** (`filtrosResolvidos`: os valores que o
+  servidor devolveu em `filtros`), e a conferência entre as páginas olha a versão dos dados **e** os filtros resolvidos: se um dos dois
+  mudar, o CSV recomeça uma vez e, mudando de novo, desiste com "Os dados mudaram enquanto o arquivo era montado".
+- **O motivo da célula de texto (achado 8)**: na prévia, a célula vazia de uma coluna de texto mostrava só o "—"; o motivo ficava no
+  CSV. Agora a tela mostra o motivo ao lado, como nas colunas de número (`UI.semValor`).
+- **Testes**: `tests/revisao1.fase5.test.js` (achados 2 e 7: o subtotal vazio e o estimado no CSV, no XLSX e no PDF; achado 3: a
+  virada do mês de 31/12 para 01/01 entre as páginas, com as páginas forçadas a 4 linhas); `tests/ui/revisao1.fase5.test.js` (achado 8,
+  em 1280 e 360 px).
+
+### 83.4 O período do painel não fica preso no dia em que a tela abriu (achado 4)
+
+- **O defeito**: a tela Início gravava o período padrão que o servidor devolveu ("os últimos 12 meses até hoje") nos filtros escolhidos;
+  no dia seguinte, "Atualizar" e a volta ao Início pediam o período de ontem, e a memória das respostas (por versão dos dados) devolvia o
+  painel de ontem.
+- **A regra** (`Dashboard.html`): os filtros guardam só o que a pessoa escolheu; o período padrão só aparece nos campos De e Até
+  (`padrao`), e o campo não mexido não vira filtro (`ler`). A memória vale para a versão dos dados **e o dia do aparelho**.
+- **Testes**: `tests/ui/revisao1.fase5.test.js` (o relógio do navegador avançado um dia: "Atualizar" e a volta ao Início pedem o painel
+  sem o período, e mostram o dia novo). Expectativa mudada de propósito: `tests/ui/painel.test.js` (83.8).
+
+### 83.5 Os pastos numa data e o arredondamento (achados 9 e 10)
+
+- **A lista de pastos numa data passada (achado 9)**: `pasto.listar` em D (`PastureService.pastosEm`) mostrava o pasto vazio cadastrado
+  depois de D; o relatório 2 e o custo por pasto já o tiravam (por uma cópia local da regra). A regra agora é uma só,
+  `PastureService.cadastradoAte` (o dia do cadastro no fuso da fazenda até D; sem o registro, sim), usada pelos três.
+- **A divisão arredondada (achado 10)**: `Custos.razao_` (o custo diário, a margem, o R$/ha) e os preços médios da negociação
+  (`FinancialService`: por cabeça, por kg, por arroba e o equivalente) arredondavam com `Math.round` sobre o quociente em ponto flutuante:
+  100.001 ÷ 4,4 = 22.727,4999… → 22.727 em vez de 22.728. Agora pela regra única, `Utils.arredondar` (a metade para longe do zero, com a
+  guarda do ruído binário).
+- **Testes**: `tests/revisao1.fase5.test.js` (achado 9; achado 10 no relatório 15 e no custo por pasto, e o preço médio por kg de
+  117.039 centavos em 1.200,4 kg = 97,5 → 98).
+
+### 83.6 A medição na conta real e o guia (achados 12 e 13)
+
+- **`runPerformanceCheck` (achado 12)**: a medição (seção 76.7) cobria a prévia do relatório (100 linhas), não a maior resposta (a
+  página de 1.000 linhas do CSV do aparelho) nem a exportação. `VERSAO_DESEMPENHO = 2`; as medidas são agora `ABERTURA`,
+  `PAINEL_60_MESES`, `RELATORIO` (a prévia), `RELATORIO_1000` (a página de `ReportCatalog.TAMANHO_MAXIMO` linhas), `EXPORTACAO`
+  (`relatorio.exportar` em XLSX e em PDF, com o tamanho do arquivo, `arquivo_kb`; cada arquivo vai para a lixeira logo depois) e
+  `CONSULTA_PESADA`. A conta da cota: 2 leituras por consulta e 1 gravação por XLSX (a planilha temporária da conversão; a base não
+  muda) — 34 leituras e 2 gravações no total. O RUNBOOK (5.4) diz o que a função faz.
+- **O guia (achado 13)**: a seção 7, passo 2, dizia que aparece "*Relatório pronto: N linhas.*" — texto só para o leitor de tela. Agora
+  diz o que se vê (os filtros usados, os Totais, a tabela e, embaixo dela, "*Página 1 de 3 · 250 linhas*", com Anterior e Próxima) e
+  que o leitor de tela ouve o resumo.
+- **Testes**: `tests/volumetria.test.js` (expectativa mudada de propósito, 83.8); `tests/ui/revisao1.fase5.test.js` (o texto em
+  itálico do passo 2 do guia está **visível** na prévia: só os nós de texto fora de `.oculto-visual` contam).
+
+### 83.7 O teste aleatório
+
+- **O gerador** (`tests/apoio-fuzz.js`): a propriedade sorteada da compra e da venda dá lugar à dos pastos dos animais
+  (`propriedadeDoNegocioSpec`: na compra, a dos pastos das linhas; na venda, a do pasto de origem ou do lugar do primeiro animal no dia),
+  também na correção; a venda sorteia animais de uma propriedade só; com duas propriedades, os animais novos da compra vão quase sempre
+  (85%) para pastos da propriedade do cabeçalho (às vezes ficam misturados: a recusa `PROPRIEDADES_DIFERENTES`); e, em 1 de 4 compras e
+  vendas com duas propriedades, a propriedade pedida é a de **outro** pasto (a recusa `PROPRIEDADE_DO_PASTO`). A base sintética de
+  volume (`tests/apoio-volume.js`) vende por propriedade.
+- **Os oráculos**: `PR_NEGOCIO:PROPRIEDADE` — depois de todo passo que gravou, toda compra e venda que vale (depois do marco zero) está na
+  propriedade dos pastos das suas linhas, tirada das linhas cruas de `EVENTO_ANIMAIS` e `PASTOS`; `PR_NEGOCIO:ACEITO` — o pedido com a
+  propriedade de outro pasto aceito; e, no oráculo do painel, os itens 5 e 6 com a propriedade sorteada = os relatórios 6 e 7 com a mesma
+  propriedade (cabeças e negociações). O modelo da valoração segue 83.2.
+- **A prova de que pegam**: o código de antes do conserto (a chamada de `propriedadeDoNegocio_` tirada, numa cópia fora do repositório)
+  com o gerador novo, nas 12 sementes 19090000 a 19090011 com 60 passos: a semente 19090005 falha no passo 24
+  (`PR_NEGOCIO:PROPRIEDADE`: a venda sem propriedade de animais do pasto da segunda propriedade gravada na padrão); o código novo, nas
+  mesmas sementes: 0 falhas (538 aceitos, 144 recusados).
+
+### 83.8 Expectativas mudadas de propósito
+
+- `tests/relatorios.10a17.test.js` e o cenário INDICADORES de `runAcceptanceTests` (`TestRunner`, passo "preco"; seção 78): o valor
+  estimado vazio do relatório 17 sem preço é `SEM_PRECO_DE_REFERENCIA` (era `SEM_VALOR_DE_REFERENCIA`, cujo texto fala de pesagem;
+  83.2). O painel e `financeiro.patrimonio` seguem com `SEM_VALOR_DE_REFERENCIA` (o vocabulário P9).
+- `tests/integrity.fase2.test.js`: 28 checagens (a nova, `PROPRIEDADE_DO_NEGOCIO`; 83.1).
+- `tests/ui/painel.test.js`: "Aplicar" pede só os filtros escolhidos (`{sexo: 'F'}`), sem o período padrão que o servidor tinha
+  devolvido (83.4).
+- `tests/volumetria.test.js`: as 6 medidas, as 2 gravações da planilha temporária do XLSX, a pausa de 25 s entre as medições e a pasta
+  Exportações vazia no fim (83.6).
+
+### 83.9 Os números
+
+@@NUMEROS83@@

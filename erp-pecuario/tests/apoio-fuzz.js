@@ -4385,7 +4385,7 @@ function gerarAcao(sis, S, rnd, k, acao, base) {
     // Revisão da Fase 5, rodada 1 (seção 83.1): a compra ou a venda com a propriedade de outro pasto que não o dos animais —
     // recusada (PROPRIEDADE_DO_PASTO); o código de antes a aceitava e o painel por propriedade divergia dos relatórios 6 e 7.
     let trocada = null;
-    if ((tipo === 'COMPRA' || tipo === 'VENDA') && S.t.PROPRIEDADES.length > 1 && rnd() < 0.12) {
+    if ((tipo === 'COMPRA' || tipo === 'VENDA') && S.t.PROPRIEDADES.length > 1 && rnd() < 0.25) {
       const dona = propriedadeDoNegocioSpec(S, spec, null);
       const outras = S.t.PROPRIEDADES.filter((x) => x.property_id !== dona && x.status === 'ATIVO');
       if (dona && outras.length) { spec.prop = sorteio(rnd, outras).property_id; trocada = dona; }
@@ -9546,6 +9546,7 @@ function preparoF4P2(sis, S, r4, qual) {
 function oraculoPropriedadeDoNegocio(cmd, r, S, A) {
   const out = [];
   if (cmd.propriedadeTrocada && r) {
+    contar('propriedade do negócio: pedida a de outro pasto');
     if (r.ok && !(r.meta && r.meta.duplicado) && !(cmd.spec && A.marco && cmd.spec.data < A.marco)) {
       out.push(falha('PR_NEGOCIO:ACEITO', cmd.rotulo + ' de ' + (cmd.spec && cmd.spec.data) + ' foi aceito; os animais são da propriedade ' + cmd.propriedadeTrocada + ' (o esperado era a recusa PROPRIEDADE_DO_PASTO)'));
     } else if (!r.ok) contar((r.error.details || []).some((d) => d.codigo === 'PROPRIEDADE_DO_PASTO') ? 'propriedade do negócio: recusa PROPRIEDADE_DO_PASTO' : 'propriedade do negócio: recusada antes por outro motivo');

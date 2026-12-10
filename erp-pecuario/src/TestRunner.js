@@ -2052,13 +2052,15 @@ var TestRunner = (function () {
           igual_([mov.motivo, mov.n_linhas, totais(mov)], ['ANTERIOR_AO_MARCO_ZERO', 0, { entradas: 'ANTERIOR_AO_MARCO_ZERO', saidas: 'ANTERIOR_AO_MARCO_ZERO', saldo: 'ANTERIOR_AO_MARCO_ZERO' }], 'as Movimentações antes do marco zero');
           return Object.keys(d.itens).length + ' itens e ' + d.series.rebanho.pontos.length + ' meses null com o motivo; inventário e movimentações sem linhas';
         });
-        t.passo('preco', 'Sem preço de referência em D0+10 (nenhum preço vale antes de D0+20): no painel com o pasto do cenário, as cabeças contadas (6) e o valor estimado null com SEM_VALOR_DE_REFERENCIA (nunca R$ 0,00); o peso vivo, o peso médio e a UA null (sem pesagem), não zero; o Patrimônio pecuário e financeiro.patrimonio com o mesmo vazio e a cobertura de 0 de 6', function () {
+        t.passo('preco', 'Sem preço de referência em D0+10 (nenhum preço vale antes de D0+20): no painel com o pasto do cenário, as cabeças contadas (6) e o valor estimado null com SEM_VALOR_DE_REFERENCIA (nunca R$ 0,00); o peso vivo, o peso médio e a UA null (sem pesagem), não zero; o Patrimônio pecuário com o vazio por falta do preço (SEM_PRECO_DE_REFERENCIA, "sem preço de referência na data"), financeiro.patrimonio com o mesmo vazio do painel e a cobertura de 0 de 6', function () {
           var D = t.dia(10);
           var d = painel({ data_inicio: d0, data_fim: D, pasture_id: P }, 'sem preço');
           igual_(itens(d, ['cabecas', 'machos', 'femeas', 'valor_estimado', 'peso_vivo_total', 'peso_medio', 'ua']), { cabecas: 6, machos: 2, femeas: 4, valor_estimado: 'SEM_VALOR_DE_REFERENCIA', peso_vivo_total: 'DADOS_INSUFICIENTES', peso_medio: 'DADOS_INSUFICIENTES', ua: 'DADOS_INSUFICIENTES' }, 'os itens do painel em D0+10');
           var pat = rel('patrimonio', { data: D, pasture_id: P }, 'patrimônio sem preço');
           var tp = totais(pat);
-          igual_([tp.cabecas, tp.estimado, tp.cobertura_pct], [6, 'SEM_VALOR_DE_REFERENCIA', 0], 'os totais do Patrimônio pecuário');
+          // Revisão da Fase 5, rodada 1 (CONTRATOS, 83.2 e 83.8; expectativa mudada de propósito): no relatório, o vazio por falta do
+          // preço é SEM_PRECO_DE_REFERENCIA (o texto de SEM_VALOR_DE_REFERENCIA no catálogo dos relatórios fala de pesagem).
+          igual_([tp.cabecas, tp.estimado, tp.cobertura_pct], [6, 'SEM_PRECO_DE_REFERENCIA', 0], 'os totais do Patrimônio pecuário');
           var fp = t.ok(t.api('financeiro.patrimonio', { data: D, pasture_id: P, serie_meses: 0 }), 'financeiro.patrimonio sem preço');
           igual_([fp.estimado.valor, fp.estimado.motivo, fp.cobertura.cabecas, fp.cobertura.valoradas, fp.cobertura.sem_referencia], [null, 'SEM_VALOR_DE_REFERENCIA', 6, 0, 6], 'a valoração da tela do financeiro (a mesma fonte)');
           return 'valor estimado vazio (SEM_VALOR_DE_REFERENCIA); ' + fp.cobertura.rotulo;
