@@ -4007,4 +4007,7 @@ nova; nenhum número mudou.
   de hoje na conta comum, o relatório 10 sem o sexo e sem a categoria, o 12 com os registros depois de D e sem a estação, o sanitário e
   a mortalidade pela categoria de hoje, o sanitário pelo pasto de hoje), todas pegas e fixadas em `tests/fase5.fuzz.regressoes.test.js`
   (7 testes novos, 22 ao todo). Nenhuma expectativa existente mudou.
-- **Números** (CONTRATOS, 82.6): {{CHANGELOG_NUMEROS}}
+- **Números** (CONTRATOS, 82.6): 620 sementes × 100 passos — a leva 1 (as 500 sementes 14900000 a 14900499, retomada
+  depois de um reinício do contêiner: **0 falhas**) e a leva 2, a nova, com o código final (120 sementes 14910000 a 14910119: **0
+  falhas**). `npm test`: **1.319 testes, 1.319 aprovados, 0 falhas** (1.946 s). `npm run ui:check`: estática verde (página inicial
+  montada com 394 KB de 450 KB) e **310 testes de navegador, 310 aprovados, 0 falhas** (743 s).

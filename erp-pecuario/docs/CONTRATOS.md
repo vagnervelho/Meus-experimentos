@@ -9454,17 +9454,17 @@ final de uma semente com 70 passos, 48 sorteios de cada oráculo (os relatórios
   estação (`REPRODUCAO_MODELO`), a valoração pela categoria de hoje na conta comum (`Patrimonio.valoracao`: o item 11, o G9, o relatório
   17 e a tela erram juntos; `PAINEL5:G9_MODELO` e `PATRIMONIO_MODELO`), o relatório 17 pela categoria de hoje (`UMA_FONTE_PATRIMONIO`),
   e o sanitário pela categoria de hoje e pelo pasto de hoje (`DIRIGIDO5:DIA_DO_FATO`; a pendência da seção 81.6). Não pega: a
-  mortalidade pela categoria de hoje (a base não tem a morte de um animal que mudou de categoria antes dela).
+  mortalidade pela categoria de hoje (a base não tem a morte de um animal que hoje estaria noutra categoria).
 - **Na base da semente 14890004**: as mesmas, menos o relatório 12 (a base não tem estação com exposta), o sanitário pelo pasto de
   hoje (os registros dos animais que mudaram de pasto são de animais que já saíram do rebanho: o pasto de hoje não existe e a fonte
   cai no de antes da saída, o certo) e a mortalidade.
 - **A mortalidade pela categoria de hoje** (a única não pega nas duas bases): a categoria de quem morreu só muda depois da morte pela
   idade (nenhum fato do animal vem depois dela), e as duas bases não têm a morte de um animal novo que hoje teria passado de um corte
-  de idade. A leva 1 teve o caso em 8 sementes (o contador `dirigido: mortalidade: a categoria de hoje`); na base da semente 14900275
-  com 100 passos (um bezerro morto em 01/09, que hoje seria garrote), a mutação foi pega pelo oráculo dirigido em 20 de 48 sorteios
-  (`DIRIGIDO5:DIA_DO_FATO` e `MORTALIDADE_MODELO`), e a base limpa sem ela. As sementes fora das levas sondadas para a base fixa não
-  têm o caso (14830003, 14869000 e 14890001 com 70 passos; `casosDirigidosF5` sem nenhum da mortalidade pela categoria); os 70
-  primeiros passos da 14900275 têm.
+  de idade. Na leva 1, o oráculo dirigido consultou esse caso em 26 das 500 sementes (os contadores `dirigido: mortalidade: a
+  categoria`; 11 das 120 na leva 2); na base da semente 14900275 com 100 passos (um bezerro morto em 01/09, que hoje seria garrote), a
+  mutação foi pega pelo oráculo dirigido em 20 de 48 sorteios (`DIRIGIDO5:DIA_DO_FATO` e `MORTALIDADE_MODELO`), e a base limpa sem
+  ela. As sementes fora das levas sondadas para a base fixa não têm o caso (14830003, 14869000 e 14890001 com 70 passos;
+  `casosDirigidosF5` sem nenhum da mortalidade pela categoria); os 70 primeiros passos da 14900275 têm.
 
 As pegas da primeira base e a da mortalidade (na base da semente 14900275 com 70 passos) ficaram como teste fixo em
 `tests/fase5.fuzz.regressoes.test.js` (82.7).
@@ -9498,17 +9498,21 @@ Cada semente com 100 passos e os oráculos a cada 5 passos e no fim (seção 80.
 - **Leva 1**, as 500 sementes 14900000 a 14900499 (295 com o GMD medido, 233 com a segunda propriedade): **0 falhas**; 34.873
   comandos aceitos e 12.217 recusados; 63 s por semente (mediana 65 s, máximo 124 s); retomada depois do reinício do contêiner (82.5).
 - **Leva 2, a nova** (com `src/*.js` e `tests/apoio-fuzz.js` iguais aos da leva 1 e aos do `npm test` final — a mesma impressão md5):
-  {{LEVA2}}
-- Ao todo, {{TOTAL}} sementes × 100 passos. As falhas desta passada: nenhuma.
+  120 sementes novas, 14910000 a 14910119 (72 com o GMD medido, 55 com a segunda propriedade): **0 falhas**; 8.206 aceitos e
+  3.074 recusados; 92 s por semente (mediana 88 s, máximo 205 s; junto com o `npm test` e o `npm run ui:check` finais); das 02:54
+  às 03:42.
+- Ao todo, 620 (500 + 120) sementes × 100 passos. As falhas desta passada: nenhuma.
 - **Cobertura** (a conta de cada conferência na leva 1; na leva 2, entre parênteses): o painel × o modelo em 9.760 sorteios
-  ({{C_PAINEL}}), 8.039 depois do marco zero com o item 11 e o G9 × o modelo da valoração ({{C_ITEM11}}); os relatórios × o modelo,
-  sem e com filtro — o GMD por categoria 2.337 e 6.072 (470 e 253 com o GMD com número), o desempenho por pasto 2.672 e 6.027 (512 e
-  301 com número), a reprodução 3.973 com estação (1.991 com a estação escolhida, 111 com várias, 140 com a prenhez com número) e
-  4.717 sem estação, o patrimônio 14.213 (3.045 com valor; 4.080 agrupado por pasto) —; o oráculo dirigido em 17.588 consultas ({{C_DIRIGIDO}}): o sanitário 2.935
-  (a categoria 1.673, o pasto 1.262), as pesagens 5.210, a mortalidade 644 (148 pela categoria), o intervalo do GMD 1.536, o
-  patrimônio em D 6.415 e a reprodução na véspera de um registro 848; os alertas × o modelo em 9.760 (carência 1.058, rateio
+  (2.340), 8.039 depois do marco zero com o item 11 e o G9 × o modelo da valoração (1.935); os relatórios × o modelo, sem e com
+  filtro — o GMD por categoria 2.337 e 6.072 (470 e 253 com o GMD com número), o desempenho por pasto 2.672 e 6.027 (512 e 301 com
+  número), a reprodução 3.973 com estação (1.991 com a estação escolhida, 111 com várias, 140 com a prenhez com número) e 4.717 sem
+  estação, o patrimônio 14.213 (3.045 com valor; 4.080 agrupado por pasto) —; o oráculo dirigido em 17.588 consultas (4.173): o
+  sanitário 2.935 (a categoria 1.673, o pasto 1.262), as pesagens 5.210, a mortalidade 644 (148 pela categoria), o intervalo do GMD
+  1.536, o patrimônio em D 6.415 e a reprodução na véspera de um registro 848; os alertas × o modelo em 9.760 (carência 1.058, rateio
   desatualizado 2.004, sanitário vencido 9.043).
-- **Suítes finais**: {{SUITES}}
+- **Suítes finais**: `npm test` com 1.319 testes, 1.319 aprovados, 0 falhas (1.946 s, junto com a leva 2; eram 1.312 na base: os
+  7 das regressões novos); `npm run ui:check` com a estática verde (página inicial montada com 394 KB de 450 KB; Financeiro,
+  o maior sob demanda, 89 KB de 150 KB) e 310 testes de navegador, 310 aprovados, 0 falhas (743 s, junto com o fim da leva 2).
 
 ### 82.7 Achados e os testes fixos
 
