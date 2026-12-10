@@ -9628,7 +9628,9 @@ o caso que ele não tinha ("falta o peso") vai como `DADOS_INSUFICIENTES` com a 
 
 - **A lista de pastos numa data passada (achado 9)**: `pasto.listar` em D (`PastureService.pastosEm`) mostrava o pasto vazio cadastrado
   depois de D; o relatório 2 e o custo por pasto já o tiravam (por uma cópia local da regra). A regra agora é uma só,
-  `PastureService.cadastradoAte` (o dia do cadastro no fuso da fazenda até D; sem o registro, sim), usada pelos três.
+  `PastureService.cadastradoAte` (o dia do cadastro no fuso da fazenda até D; sem o registro, sim), usada pelos três. O pasto com
+  animal em D sempre entra; antes do marco zero a lista segue com todos os pastos, cada um só com o motivo
+  (`ANTERIOR_AO_MARCO_ZERO`: nada é contado, nenhum número muda; o relatório 2 nessa data não tem linhas).
 - **A divisão arredondada (achado 10)**: `Custos.razao_` (o custo diário, a margem, o R$/ha) e os preços médios da negociação
   (`FinancialService`: por cabeça, por kg, por arroba e o equivalente) arredondavam com `Math.round` sobre o quociente em ponto flutuante:
   100.001 ÷ 4,4 = 22.727,4999… → 22.727 em vez de 22.728. Agora pela regra única, `Utils.arredondar` (a metade para longe do zero, com a
@@ -9656,8 +9658,15 @@ o caso que ele não tinha ("falta o peso") vai como `DADOS_INSUFICIENTES` com a 
   (`propriedadeDoNegocioSpec`: na compra, a dos pastos das linhas; na venda, a do pasto de origem ou do lugar do primeiro animal no dia),
   também na correção; a venda sorteia animais de uma propriedade só; com duas propriedades, os animais novos da compra vão quase sempre
   (85%) para pastos da propriedade do cabeçalho (às vezes ficam misturados: a recusa `PROPRIEDADES_DIFERENTES`); e, em 1 de 4 compras e
-  vendas com duas propriedades, a propriedade pedida é a de **outro** pasto (a recusa `PROPRIEDADE_DO_PASTO`). A base sintética de
-  volume (`tests/apoio-volume.js`) vende por propriedade.
+  vendas com duas propriedades, a propriedade pedida é a de **outro** pasto (a recusa `PROPRIEDADE_DO_PASTO`). A interação da Fase 4
+  "compra lançada depois dentro da base do rateio" põe os novos sorteados num pasto de outra propriedade no pasto do cabeçalho (sem
+  isso, com duas propriedades ela era recusada e não entrava na base do rateio). A base sintética de volume (`tests/apoio-volume.js`)
+  vende por propriedade.
+- **A base fixa com duas propriedades** (`tests/fase5.fuzz.regressoes.test.js`, seção 81.4): o gerador novo muda a sequência da
+  semente 14869000, que ficou sem venda nenhuma — o remendo "vendas sem o filtro de propriedade" não tinha o que mostrar e o teste
+  falhou. A base passou a ser a semente 14869033 com 70 passos (fora das levas; escolhida entre 14869000 e 14869034 por ter venda e
+  compra aceitas, compras nas duas propriedades, os oráculos limpos nos 48 sorteios e os três remendos pegos), e o teste agora confere
+  essa premissa antes dos remendos.
 - **Os oráculos**: `PR_NEGOCIO:PROPRIEDADE` — depois de todo passo que gravou, toda compra e venda que vale (depois do marco zero) está na
   propriedade dos pastos das suas linhas, tirada das linhas cruas de `EVENTO_ANIMAIS` e `PASTOS`; `PR_NEGOCIO:ACEITO` — o pedido com a
   propriedade de outro pasto aceito; e, no oráculo do painel, os itens 5 e 6 com a propriedade sorteada = os relatórios 6 e 7 com a mesma
@@ -9675,8 +9684,14 @@ o caso que ele não tinha ("falta o peso") vai como `DADOS_INSUFICIENTES` com a 
 - `tests/integrity.fase2.test.js`: 28 checagens (a nova, `PROPRIEDADE_DO_NEGOCIO`; 83.1).
 - `tests/ui/painel.test.js`: "Aplicar" pede só os filtros escolhidos (`{sexo: 'F'}`), sem o período padrão que o servidor tinha
   devolvido (83.4).
+- `tests/tempo.regressoes.test.js` (a lista de pastos numa data passada) e `tests/telas.pastos-importacao.test.js` ("Sem dado" na
+  linguagem do pecuarista): os pastos do teste foram cadastrados no relógio padrão (13/11/2026), depois da data consultada; o pasto
+  **vazio** nessa data saiu da lista dela (83.5). O cartão do pasto vazio passou a ser conferido na lista de hoje, quando ele já existe,
+  e o teste confere que ele não está na data de antes do cadastro.
 - `tests/volumetria.test.js`: as 6 medidas, as 2 gravações da planilha temporária do XLSX, a pausa de 25 s entre as medições e a pasta
   Exportações vazia no fim (83.6).
+- `tests/fase5.fuzz.regressoes.test.js`: a semente da base com duas propriedades (14869000 → 14869033), pelo gerador novo, com a premissa
+  conferida (83.7); os remendos e as assinaturas esperadas não mudaram.
 
 ### 83.9 Os números
 

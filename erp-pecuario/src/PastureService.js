@@ -325,7 +325,7 @@ var PastureService = (function () {
    * seções 46, 72 e 83): os cartões (o cabeçalho de cada pasto + cabeças, machos, fêmeas, peso vivo, UA, UA/ha e ocupação, pela
    * composição de InventoryService.compor e pela `lotacao`), em ordem de nome, dos pastos ativos e dos desativados que tinham
    * animal em D; o pasto vazio em D que só foi cadastrado depois de D fica fora (cadastradoAte; revisão da Fase 5, rodada 1,
-   * achado 9). o: {property_id?, incluir_inativos?}. → {presentes (InventoryService.presentes em D, para quem conta os sem pasto
+   * achado 9), salvo antes do marco zero (os cartões só com o motivo, nada contado). o: {property_id?, incluir_inativos?}. → {presentes (InventoryService.presentes em D, para quem conta os sem pasto
    * pela mesma presença), cartoes}.
    */
   function pastosEm(L, data, o) {
@@ -337,8 +337,9 @@ var PastureService = (function () {
     var pastos = L.repo.vigentes('PASTOS').filter(function (p) {
       if (!vazio_(f.property_id) && p.property_id !== f.property_id) return false;
       if (comAnimais[p.pasture_id] === true) return true;
-      // O pasto vazio em D cadastrado depois de D não existia em D (cadastro novo não muda o passado).
-      if (!cadastradoAte(p, data, fuso)) return false;
+      // O pasto vazio em D cadastrado depois de D não existia em D (cadastro novo não muda o passado). Antes do marco zero nada é
+      // contado: cada pasto vem com o motivo (ANTERIOR_AO_MARCO_ZERO), sem número a mudar.
+      if (!pr.motivo && !cadastradoAte(p, data, fuso)) return false;
       return f.incluir_inativos === true || p.status === 'ATIVO';
     });
     return { presentes: pr, cartoes: Utils.ordenarPor(pastos, ['nome', 'pasture_id']).map(function (p) { return painel_(L, p, data, pr, false); }) };

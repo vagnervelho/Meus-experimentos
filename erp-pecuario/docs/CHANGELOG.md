@@ -4041,5 +4041,7 @@ nova; nenhum número mudou.
   compra e da venda pelas linhas cruas, o pedido com a propriedade de outro pasto, os itens 5 e 6 do painel = os relatórios 6 e 7 com a
   propriedade sorteada), que pegam o código de antes (a semente 19090005). Expectativas mudadas de propósito (CONTRATOS, 83.8):
   `tests/relatorios.10a17.test.js` (e o cenário INDICADORES de `runAcceptanceTests`), `tests/integrity.fase2.test.js`,
-  `tests/ui/painel.test.js` e `tests/volumetria.test.js`.
+  `tests/tempo.regressoes.test.js` e `tests/telas.pastos-importacao.test.js` (o pasto vazio cadastrado depois da data saiu da lista
+  dela), `tests/ui/painel.test.js`, `tests/volumetria.test.js` e a base com duas propriedades de `tests/fase5.fuzz.regressoes.test.js`
+  (a semente 14869000, que pelo gerador novo ficou sem venda, deu lugar à 14869033; a premissa agora é conferida).
 - **Números** (CONTRATOS, 83.9): @@NUMEROSCL@@

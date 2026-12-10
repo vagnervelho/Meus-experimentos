@@ -98,8 +98,11 @@ test('"Sem dado" e o motivo na linguagem do pecuarista, sobre as respostas reais
   // B: área e capacidade, mas o animal dele não tem peso: UA, UA/ha e ocupação sem dado, pelo peso.
   const b = fev[PASTOS.B];
   ['ua', 'ua_ha', 'ocupacao'].forEach((k) => assert.equal(P.valor(k, k === 'ocupacao' ? b.ocupacao_pct : b[k], b, String), 'Sem dado (nenhum animal do pasto tem peso conhecido)', k));
-  // C: área e capacidade, mas vazio: UA zero é informação; peso médio sem dado porque não há animal.
-  const vazio = fev[novo.pasture_id];
+  // C: área e capacidade, mas vazio: UA zero é informação; peso médio sem dado porque não há animal. Revisão da Fase 5, rodada 1
+  // (CONTRATOS, 83.5, achado 9; expectativa mudada de propósito): o Pasto C foi cadastrado hoje (13/11), depois de 15/02 — fora da
+  // lista de 15/02 (cadastro novo não muda o passado); o cartão vazio é conferido na lista de hoje, quando ele já existe.
+  assert.equal(fev[novo.pasture_id], undefined, 'o Pasto C, cadastrado depois de 15/02, não está na lista dessa data');
+  const vazio = cartoes('2026-11-13')[novo.pasture_id];
   assert.deepEqual([vazio.cabecas, vazio.ua.valor, vazio.ua_ha.valor], [0, 0, 0]);
   assert.equal(P.valor('peso', vazio.peso_medio, vazio, String), 'Sem dado (nenhum animal no pasto)');
   // Sem capacidade nenhuma: a ocupação nunca é deduzida da área; a UA/ha não depende da capacidade.

@@ -4390,7 +4390,10 @@ function gerarAcao(sis, S, rnd, k, acao, base) {
       const outras = S.t.PROPRIEDADES.filter((x) => x.property_id !== dona && x.status === 'ATIVO');
       if (dona && outras.length) { spec.prop = sorteio(rnd, outras).property_id; trocada = dona; }
     }
-    return Object.assign(base, { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: trocada ? tipo + ' com a propriedade de outro pasto' : tipo }, trocada ? { propriedadeTrocada: trocada } : {});
+    const dados = montarDados(sis, spec);
+    // A marca leva o pedido (o JSON dos dados): o comando trocado depois por outro (a interação da Fase 4 sobre o mesmo objeto) não
+    // herda a expectativa.
+    return Object.assign(base, { rota: 'evento.registrar', dados, spec, rotulo: trocada ? tipo + ' com a propriedade de outro pasto' : tipo }, trocada ? { propriedadeTrocada: { dona: trocada, dados: JSON.stringify(dados) } } : {});
   }
   if (acao === 'corrigir' || acao === 'estornar') {
     const evs = S.t.EVENTOS.filter((e) => S.op.get(e.op_id) === 'CONFIRMADA');
@@ -9545,10 +9548,11 @@ function preparoF4P2(sis, S, r4, qual) {
  */
 function oraculoPropriedadeDoNegocio(cmd, r, S, A) {
   const out = [];
-  if (cmd.propriedadeTrocada && r) {
+  const pt = cmd.propriedadeTrocada;
+  if (pt && r && cmd.rota === 'evento.registrar' && pt.dados === JSON.stringify(cmd.dados)) {
     contar('propriedade do negócio: pedida a de outro pasto');
     if (r.ok && !(r.meta && r.meta.duplicado) && !(cmd.spec && A.marco && cmd.spec.data < A.marco)) {
-      out.push(falha('PR_NEGOCIO:ACEITO', cmd.rotulo + ' de ' + (cmd.spec && cmd.spec.data) + ' foi aceito; os animais são da propriedade ' + cmd.propriedadeTrocada + ' (o esperado era a recusa PROPRIEDADE_DO_PASTO)'));
+      out.push(falha('PR_NEGOCIO:ACEITO', cmd.rotulo + ' de ' + (cmd.spec && cmd.spec.data) + ' foi aceito; os animais são da propriedade ' + pt.dona + ' (o esperado era a recusa PROPRIEDADE_DO_PASTO)'));
     } else if (!r.ok) contar((r.error.details || []).some((d) => d.codigo === 'PROPRIEDADE_DO_PASTO') ? 'propriedade do negócio: recusa PROPRIEDADE_DO_PASTO' : 'propriedade do negócio: recusada antes por outro motivo');
   }
   if (r && !r.ok && (r.error.details || []).some((d) => d.codigo === 'PROPRIEDADES_DIFERENTES')) contar('propriedade do negócio: recusa PROPRIEDADES_DIFERENTES');
@@ -10630,6 +10634,11 @@ function interacaoF4P3(sis, S, r4, qual) {
     }
     const n = 1 + Math.floor(r4() * 2);
     const novos = Array.from({ length: n }, () => Object.assign(novoSpecAnimal(sis, S, r4, t, false), { brinco: novoBrinco() }));
+    // Revisão da Fase 5, rodada 1 (CONTRATOS, seção 83.1): uma compra é de uma propriedade só (a dos pastos de destino; pastos de duas
+    // propriedades são recusados, PROPRIEDADES_DIFERENTES) — o novo sorteado num pasto de outra propriedade vai para o do cabeçalho,
+    // para a compra entrar na base do rateio também com duas propriedades na fazenda.
+    const donaDe = (id) => (S.t.PASTOS.find((p) => p.pasture_id === id) || {}).property_id;
+    novos.forEach((nv) => { if (donaDe(nv.pasto) !== donaDe(pasto)) nv.pasto = pasto; });
     return registrar({ tipo: 'COMPRA', data: t, pasto, novos, voltas: [], neg: negocioLimpo(r4, n) }, 'compra lançada depois dentro da base do rateio');
   }
   if (qual === 'aberturaComSaida') {

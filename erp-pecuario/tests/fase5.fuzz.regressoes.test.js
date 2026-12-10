@@ -20,7 +20,7 @@
  * - os nascimentos (relatório 5) sem o filtro de sexo;
  * - as movimentações (relatório 3) sem o filtro de pasto;
  * - as compras (relatório 6) sem o filtro de parceiro.
- * E, numa segunda base com a segunda propriedade da montagem (a semente 14869000; seção 81.4), as vendas (7) e os pastos (2) sem o
+ * E, numa segunda base com a segunda propriedade da montagem (a semente 14869033; seções 81.4 e 83.7), as vendas (7) e os pastos (2) sem o
  * filtro de propriedade e o caixa do painel sem ela (a fonte única do caixa do item 14) — na base de uma propriedade só, o filtro de
  * propriedade dá a fazenda inteira e nada disso aparece.
  * E a sequência mínima da semente 14860151 (achado 2 da seção 81.5: o pagamento de netas da parcela dividida no caixa de uma data
@@ -229,9 +229,12 @@ test('fuzz F5, passada 2: o G5 com o pasto põe a pesagem do dia da venda no pas
 });
 
 // A segunda propriedade na montagem (passada 2, CONTRATOS, seção 81.4): numa semente a partir de 14850000 com a opção sorteada, a base
-// final tem animais, vendas e lançamentos nas duas propriedades. A semente 14869000 com 70 passos (fora das levas da seção 81.7) é a
-// base: nela, cada fonte com o filtro de propriedade esquecido é pega — o que nenhuma base de uma propriedade só pegava (81.1).
-const SEMENTE2 = 14869000;
+// final tem animais, vendas e lançamentos nas duas propriedades. Nela, cada fonte com o filtro de propriedade esquecido é pega — o
+// que nenhuma base de uma propriedade só pegava (81.1). A base era a semente 14869000; na revisão da Fase 5, rodada 1 (seção 83.7),
+// o gerador passou a sortear a compra e a venda na propriedade do pasto dos animais (e às vezes a de outro, para a recusa), a
+// sequência de 14869000 mudou e ela ficou sem venda nenhuma (a venda sem a propriedade não tinha o que mostrar). A base passou a
+// ser a semente 14869033 com 70 passos (fora das levas): vendas e compras aceitas, compras nas duas propriedades.
+const SEMENTE2 = 14869033;
 let base2 = null;
 function sistemaDuas() {
   if (base2) return base2;
@@ -268,6 +271,14 @@ test('fuzz F5, passada 2: com a segunda propriedade na montagem, a base final te
 });
 
 test('fuzz F5, passada 2: com duas propriedades, as vendas e os pastos sem o filtro de propriedade e o caixa do painel sem ela são pegos', () => {
+  // A premissa (seção 83.7): a base tem venda e compra aceitas, e compras nas duas propriedades — cada uma na do pasto dos animais
+  // (seção 83.1) — e lançamentos do caixa; sem isso, o remendo das vendas não teria o que mostrar.
+  const sis = sistemaDuas();
+  const S = F.estado(F.tabelas(sis));
+  const vale = S.t.EVENTOS.filter((e) => e.status === 'CONFIRMADO');
+  const props = (tipo) => Array.from(new Set(vale.filter((e) => e.event_type === tipo).map((e) => e.property_id))).sort();
+  assert.ok(props('VENDA').length >= 1, 'a base tem venda aceita');
+  assert.deepEqual(props('COMPRA'), [sis.prop, sis.prop2].sort(), 'a base tem compra nas duas propriedades');
   const casos = [
     ['vendas', (G) => semFiltro(G, 'ReportSources', 'vendas', (v) => Object.assign({}, v, { filtros: Object.assign({}, v.filtros, { property_id: null }) })), F.oraculoRelatoriosFiltrados, 'RELATORIO5:VENDAS_MODELO'],
     ['pastos', (G) => semFiltro(G, 'ReportSources', 'pastos', (v) => Object.assign({}, v, { filtros: Object.assign({}, v.filtros, { property_id: null }) })), F.oraculoRelatoriosFiltrados, 'RELATORIO5:PASTOS_MODELO'],

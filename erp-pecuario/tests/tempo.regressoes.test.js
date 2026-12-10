@@ -143,10 +143,13 @@ test('lista de pastos numa data passada: o pasto desativado depois continua na l
   const D = '2026-02-01';
   const cartoes = () => ok(api(s, 'pasto.listar', { data: D }), 'pastos').map((c) => [c.nome, c.status, c.cabecas]);
   const antes = cartoes();
-  assert.deepEqual(antes, [['Pasto A', 'ATIVO', 0], ['Pasto B', 'ATIVO', 1]]);
+  // Revisão da Fase 5, rodada 1 (CONTRATOS, 83.5, achado 9; expectativa mudada de propósito): os dois pastos foram cadastrados no
+  // relógio padrão do teste (13/11/2026), depois de 01/02. O Pasto A, vazio em 01/02, fica fora da lista dessa data (cadastro novo
+  // não muda o passado: a regra do relatório 2 e do custo por pasto); o Pasto B entra porque tinha animal.
+  assert.deepEqual(antes, [['Pasto B', 'ATIVO', 1]]);
   ok(api(s, 'pasto.salvar', { pasture_id: PASTOS.B, campos: { status: 'INATIVO' }, justificativa: 'Pasto em reforma' }), 'desativar o Pasto B');
   semErro(s, 'desativado');
-  assert.deepEqual(cartoes(), [['Pasto A', 'ATIVO', 0], ['Pasto B', 'INATIVO', 1]], 'o Pasto B, com o animal em 01/02, continua na lista dessa data, marcado inativo');
+  assert.deepEqual(cartoes(), [['Pasto B', 'INATIVO', 1]], 'o Pasto B, com o animal em 01/02, continua na lista dessa data, marcado inativo');
   assert.deepEqual(ok(api(s, 'pasto.listar', {}), 'pastos hoje').map((c) => c.nome), ['Pasto A'], 'hoje, sem animal, o pasto inativo sai da lista padrão');
 });
 
