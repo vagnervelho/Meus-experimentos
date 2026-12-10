@@ -9687,8 +9687,9 @@ o caso que ele não tinha ("falta o peso") vai como `DADOS_INSUFICIENTES` com a 
   - `ARREDONDAMENTO` (achado 10): as divisões do relatório 15 (o R$/ha e o R$/animal-dia de cada linha e dos totais; a área total = a
     soma das áreas dos pastos distintos com área) e os preços médios do relatório 6 (por cabeça e por kg) pela conta exata em inteiros
     (`divMeioExata`: `BigInt`, a metade para longe do zero), sem passar por `Utils.arredondar`. O gerador ganhou a área de **4,4 ha**
-    no pasto novo e no editado (no lugar de 3,5 e 5 ha) e o valor de **1.001 centavos** no lançamento avulso (no lugar de 999): 1 em
-    cada 22 valores divididos por 4,4 cai na metade exata, e quase a metade deles com o ruído binário (33 ÷ 4,4 = 7,4999…).
+    no pasto novo, no editado e no pasto arrendado da Fase 4 (no lugar de 3,5, 5 e 40 ha) e o valor de **1.001 centavos** no
+    lançamento avulso (no lugar de 999; o arrendamento sai dele): 1 em cada 22 valores divididos por 4,4 cai na metade exata, e quase
+    a metade deles com o ruído binário (33 ÷ 4,4 = 7,4999…; 1.001 ÷ 4,4 = 227,4999…).
   - `RELATORIO5:VIRADA` (achado 3; no oráculo dos relatórios com filtros, nos relatórios datados, 1 em 4): (1) o que o aparelho pediria
     nas páginas seguintes (`TelaRelatorios.filtrosResolvidos`, a função do CSV) = os `valores` de cada filtro aplicado na página 1,
     montados à parte; (2) com o relógio às 00:00:02 do dia 1º do mês seguinte (na fazenda), as páginas pedidas com esses filtros
@@ -9697,8 +9698,9 @@ o caso que ele não tinha ("falta o peso") vai como `DADOS_INSUFICIENTES` com a 
   novos): `pastosEm` de antes (o pasto vazio cadastrado depois de D na lista de D), sementes 19130000 a 19130007 com 60 passos:
   **8 de 8** falham em `PASTOS_EM_D`; o `filtrosResolvidos` que devolve os filtros da tela (o pedido de antes), sementes 19130000 a
   19130003: **4 de 4** falham em `VIRADA`; @@PROVA5@@ O código novo, com a versão final do gerador e dos oráculos, nas sementes
-  19130100 a 19130102 com 60 passos: 0 falhas, com 318 consultas do relatório 15 (com área) e 3 do relatório 6 conferidas pela conta
-  exata, 152 viradas do mês e 30 listas de pastos em D (12 com pasto cadastrado depois de D); as 300 sementes novas estão em 83.9.
+  19132000 a 19132005 com 80 passos: 0 falhas (333 aceitos, 126 recusados), com 713 consultas do relatório 15 (691 com área) e 6 do
+  relatório 6 conferidas pela conta exata, 387 viradas do mês e 78 listas de pastos em D (46 com pasto cadastrado depois de D); as 300
+  sementes novas estão em 83.9.
 
 ### 83.8 Expectativas mudadas de propósito
 
