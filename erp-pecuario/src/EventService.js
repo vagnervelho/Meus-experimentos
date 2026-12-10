@@ -4228,17 +4228,16 @@ var EventService = (function () {
     });
     if (!ordem.length) return;
     var nome = function (id) { var x = m.repo.porId('PROPRIEDADES', id); return x ? x.nome : 'a propriedade ' + id; };
-    var onde = function (id) { return (pastos[id].length > 1 ? 'os pastos ' : 'o ') + pastos[id].join(', ') + (pastos[id].length > 1 ? ' ficam' : ' fica') + ' na ' + nome(id); };
+    var rumo = venda ? 'saem de' : 'vão para';
     if (ordem.length > 1) {
-      erroGeral_(m, 'property_id', 'PROPRIEDADES_DIFERENTES', 'Os animais ' + (venda ? 'saem' : 'vão para') + ' pastos de propriedades diferentes (' + ordem.map(onde).join('; ') +
-        '): ' + (venda ? 'registre uma venda' : 'registre uma compra') + ' para cada propriedade, para a receita e o custo ficarem na propriedade dos animais.');
+      erroGeral_(m, 'property_id', 'PROPRIEDADES_DIFERENTES', 'Os animais ' + rumo + ' pastos de propriedades diferentes (' + ordem.map(function (id) { return nome(id) + ': ' + pastos[id].join(', '); }).join('; ') +
+        '): registre ' + (venda ? 'uma venda' : 'uma compra') + ' para cada propriedade, para a receita e o custo ficarem na propriedade dos animais.');
       return;
     }
     var dona = ordem[0];
     if (!vazio_(ctxEv.campos.property_id) && ctxEv.campos.property_id !== dona) {
-      var nomes = pastos[dona];
-      erroGeral_(m, 'property_id', 'PROPRIEDADE_DO_PASTO', 'Os animais ' + (venda ? 'saem d' : 'vão para ') + (nomes.length > 1 ? (venda ? 'os pastos ' : 'os pastos ') : (venda ? 'o ' : 'o ')) + nomes.join(', ') + ', da ' + nome(dona) +
-        ': ' + (venda ? 'a venda' : 'a compra') + ' é da ' + nome(dona) + ', não da ' + nome(ctxEv.campos.property_id) + '. Escolha a ' + nome(dona) + ' ou deixe a propriedade em branco.');
+      erroGeral_(m, 'property_id', 'PROPRIEDADE_DO_PASTO', 'Os animais ' + rumo + ' ' + pastos[dona].join(', ') + ', na propriedade ' + nome(dona) + ': ' + (venda ? 'a venda' : 'a compra') +
+        ' fica nessa propriedade, não em ' + nome(ctxEv.campos.property_id) + '. Escolha ' + nome(dona) + ' ou deixe a propriedade em branco.');
       return;
     }
     ctxEv.ev.property_id = dona;
