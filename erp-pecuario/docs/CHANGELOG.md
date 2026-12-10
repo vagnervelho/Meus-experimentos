@@ -3987,3 +3987,24 @@ nova; nenhum número mudou.
   (as 500 sementes 14860000 a 14860499: 1 falha nas 135 primeiras, o achado 2; 0 nas 365 depois do conserto) e a leva 3, a nova, com
   o código final (120 sementes 14870000 a 14870119: **0 falhas**). `npm test`: **1.312 testes, 1.312 aprovados, 0 falhas**
   (1.708 s). `npm run ui:check`: **310 testes de navegador, 310 aprovados, 0 falhas** (753 s).
+
+## 10/12/2026 — Fuzz das Fases 1 a 5, passada 3: o GMD, a reprodução e o patrimônio × o modelo, e o oráculo dirigido do dia do fato
+
+- **O que mudou nos testes**: o teste aleatório (`tests/apoio-fuzz.js`) ganhou o modelo das linhas cruas do GMD (o n, os dias, o ganho
+  e o GMD de cada categoria no relatório 9 e de cada pasto no relatório 10, com os filtros sorteados), da reprodução (as fêmeas da
+  estação, os oito indicadores e os subtotais do relatório 12, só com os registros até D) e da valoração (o item 11 e o G9 do painel e
+  os grupos do relatório 17, pelo preço das linhas cruas da tabela de preços) — antes, esses números eram conferidos só contra outra
+  tela que faz a mesma conta —, e um oráculo dirigido que consulta os relatórios 8 a 13 e 17 com a categoria e o pasto **do dia do
+  fato** e com os **de hoje**, nos registros de animais que mudaram depois do fato. Em 60% das sementes novas (a partir de 14890000),
+  um gerador à parte faz o dado desses modelos crescer: a segunda pesagem de balança de um lote (o GMD medido), a estação de monta com
+  5 a 8 fêmeas expostas e diagnosticadas, e a vacinação seguida da transferência ou da reclassificação. As sementes fixas do
+  `npm test` e as bases das regressões não mudam (CONTRATOS, 82).
+- **O que mudou no sistema**: nada. As levas não acharam falha.
+- **Por quê**: o erro comum ao relatório e à tela que mostra o mesmo número (a mesma função de domínio dos dois lados) passava na fonte
+  única; e a regra "a categoria e o lugar do dia do fato" quase nunca era posta à prova pelos filtros sorteados (o sanitário pela
+  categoria de hoje não tinha sido pego por mutação em nenhuma base da passada 2).
+- **Prova de que os modelos pegam** (CONTRATOS, 82.4): mutações temporárias das fontes do servidor (o GMD e a valoração pela categoria
+  de hoje na conta comum, o relatório 10 sem o sexo e sem a categoria, o 12 com os registros depois de D e sem a estação, o sanitário e
+  a mortalidade pela categoria de hoje, o sanitário pelo pasto de hoje), todas pegas e fixadas em `tests/fase5.fuzz.regressoes.test.js`
+  (7 testes novos, 22 ao todo). Nenhuma expectativa existente mudou.
+- **Números** (CONTRATOS, 82.6): {{CHANGELOG_NUMEROS}}

@@ -9364,3 +9364,173 @@ Cada semente com 100 passos e os oráculos a cada 5 passos e no fim (seção 80.
   os alertas × o modelo em 7.130 (2.337).
 - **Suítes finais**: `npm test` com 1.312 testes, 1.312 aprovados, 0 falhas (1.708 s, junto com a leva 2; eram 1.300 na base: 2 do
   G5, 9 das regressões e 1 do caixa novos); `npm run ui:check` com 310 testes de navegador, 310 aprovados, 0 falhas (753 s).
+
+## 82. Fuzz das Fases 1 a 5, passada 3 — `tests/apoio-fuzz.js` (os modelos do GMD por categoria e por pasto, `ganhosModelo`, `diasPorPastoModelo`, `permanenciasModelo`; da reprodução, `reproducaoModelo`, `expostasModelo`, `indicadoresReproModelo`, `iepModelo`; da valoração e do patrimônio, `valoracaoItensModelo`, `valoracaoModelo`, `patrimonioGruposModelo`; o oráculo dirigido do dia do fato, `casosDirigidosF5` e `oraculoDirigidoF5`; o gerador da passada 3, `escolherPassada3F5`, `interacaoP3F5`, `preparoP3F5`, com a opção `ganhoMedido` em `opcoesDaSemente`), `tests/fase5.fuzz.regressoes.test.js` (7 testes novos)
+
+A terceira passada do teste aleatório sobre as consultas da Fase 5 fecha as pendências da seção 81.6: os relatórios 10 (Desempenho
+por pasto) e 12 (Reprodução) com filtros, o GMD do relatório 9, o item 11 e o G9 do painel e o relatório 17 (Patrimônio) ganham um
+modelo das linhas cruas, e a regra "a categoria e o lugar do dia do fato" ganha um oráculo dirigido que a põe à prova nos registros
+de animais que mudaram depois do fato — o que os filtros sorteados quase nunca acertavam (o sanitário com a categoria de hoje não
+tinha sido provado por mutação em nenhuma das bases da passada 2). Para os modelos conferirem números e não só a célula vazia, o
+gerador ganhou três interações novas, num gerador à parte, só nas sementes novas. As levas (620 sementes × 100 passos) não acharam
+falha do sistema.
+
+### 82.1 O que a passada 2 deixou de fora (lido em `tests/apoio-fuzz.js` e na seção 81.6 antes de mexer)
+
+- **Os relatórios 10 e 12 com filtros** eram conferidos só na forma e, sem filtro, pela fonte única (`ESPECIFICOS_RELATORIO`): o
+  relatório 10 contra os pastos de `peso.desempenho` e o 12 contra a tela Reprodução — a mesma conta dos dois lados
+  (`WeightService.ganhosDoPeriodo`, `ReproductionService.indicadoresDasEstacoes`). O erro dessa conta passava.
+- **O GMD do relatório 9**: o modelo da passada 2 conferia as cabeças e o peso médio no início e no fim, não o n e o GMD de cada
+  categoria (a mesma conta do relatório 10 e dos grupos da tela de pesagens).
+- **O item 11 e o G9** (o valor estimado do rebanho) e **o relatório 17** (Patrimônio) eram conferidos contra a tela do Financeiro
+  (`financeiro.patrimonio`), que faz a mesma conta (`Patrimonio.valoracao`, `Patrimonio.grupos`).
+- **A categoria e o lugar do dia do fato**: os oráculos sorteiam o filtro entre as categorias e os pastos da base, e o período entre
+  datas quaisquer; o caso que distingue a regra certa da errada (um registro de um animal que hoje está noutra categoria ou noutro
+  pasto, consultado com o filtro do dia do fato e com o de hoje) quase nunca saía. A mutação do sanitário com a categoria de hoje não
+  foi pega em nenhuma das nove bases da seção 81.3.
+- **Os dados para os modelos novos quase não apareciam**: nas sondagens (as sementes 14890001, 14890003, 14890004 e 14890006 com 100
+  passos, antes do gerador novo), o GMD geral tinha n de 0 a 2 (o n mínimo é 5: nenhum número), as estações de monta tinham de 0 a 3
+  fêmeas expostas e nenhuma diagnosticada, e havia de 1 a 3 registros sanitários — os modelos confeririam só a célula vazia.
+
+### 82.2 O gerador da passada 3 (só nas sementes novas)
+
+Com a opção `ganhoMedido` (sorteada num gerador à parte para 60% das sementes a partir de 14890000, `SEMENTE_GANHO_MEDIDO`; as
+sementes anteriores, as fixas do `npm test` e as bases das regressões não mudam), `escolherPassada3F5` troca perto de 1 em 6 passos
+(num gerador à parte, `r8`; os comandos dirigidos da Fase 4 e das revisões só metade das vezes; na leva 1, 4.960 comandos nas 295
+sementes com a opção) por um destes, com o preparo quando falta o que ele pede:
+
+- **o GMD medido** (peso 3): a primeira pesagem de balança de 5 a 12 animais (do mesmo pasto quando ele tem 5) numa data passada e,
+  depois, a segunda pesagem dos animais de uma das pesagens de balança com mais animais, 30 a 120 dias adiante, na mesma permanência,
+  com um ganho plausível (0,25 a 1,1 kg/dia); uma vez em quatro, outra primeira pesagem, para o GMD de mais animais e mais pastos;
+- **a estação cheia** (peso 2): a estação de monta numa data passada, a exposição de 5 a 8 fêmeas em idade reprodutiva nela (de
+  preferência na estação com mais expostas; sem touro nem fim próprio) e o diagnóstico de todas as expostas ainda sem ele, positivo ou
+  negativo, depois do fim da estação;
+- **a aplicação que mudou** (peso 2): a vacinação de até 6 animais de um pasto numa data passada e, depois dela, a transferência deles
+  para outro pasto ou a reclassificação de um deles para outra categoria do mesmo sexo.
+
+Cada uma é um comando comum, conferido por todos os oráculos das Fases 1 a 5 (a integridade, a projeção, o replay, o efeito, a
+viagem no tempo); as recusas do peso, do touro, da data e da idade já têm os geradores delas, e as interações novas não as provocam.
+
+### 82.3 Os modelos novos (escritos sobre as linhas cruas, sem o código do servidor)
+
+- **O GMD** (`ganhosModelo`; 07, seção 8.1): de cada animal que vale, as pesagens individuais que valem (a última de cada dia), os
+  intervalos entre duas seguidas na mesma permanência (`permanenciasModelo`: da entrada à saída do rebanho), com o mínimo de dias do
+  parâmetro `gmd_intervalo_min_dias` somado por animal; o ganho de cada intervalo na categoria do animal no início dele e repartido
+  pelos dias em cada pasto (`diasPorPastoModelo`, pelo replay), com o pasto e a propriedade do filtro; o GMD do grupo = Σ ganho ÷ Σ dias
+  com o n mínimo (`indicador_n_minimo`), e o motivo do vazio (SEM_GANHO_MEDIDO, N_MINIMO).
+  - **Relatório 9** (`DESEMPENHO_GMD_MODELO`): o n, o GMD e o motivo de cada categoria e o geral.
+  - **Relatório 10** (`DESEMPENHO_PASTO_MODELO`): de cada pasto, o n, os dias, o ganho e o GMD, e o geral, com o sexo, a propriedade e a
+    categoria do filtro.
+- **A reprodução** (`reproducaoModelo`, `REPRODUCAO_MODELO`; 07, seção 8.3): as estações (a do filtro, ou as que começaram no período;
+  nenhuma depois de D; com a propriedade, só as dela) com fêmea exposta até D; de cada fêmea, a exposição, o diagnóstico, o parto, as
+  crias nascidas vivas e o IEP (`expostasModelo`, `iepModelo`); os oito indicadores (a cobertura do diagnóstico, a prenhez, a parição, a
+  natalidade, a perda gestacional, a desmama, a mortalidade até a desmama e o IEP) das estações juntas e de cada estação
+  (`indicadoresReproModelo`); sem estação, os indicadores vazios com SEM_ESTACAO. Só os registros até D.
+- **A valoração** (`valoracaoItensModelo`, `valoracaoModelo`; 07, seção 7): cada animal no rebanho em D com os filtros, a categoria e o
+  peso vigente em D e o preço das linhas cruas de TABELA_PRECOS (a ordem de busca, a validade do valor manual, a vigência e as três
+  bases: `modeloPreco` e `modeloValor`, da Fase 4).
+  - **Item 11** (`PAINEL5:ITEM11_MODELO`): o valor, o motivo, o n, o parcial e a cobertura (cabeças, valoradas, sem referência, sem peso).
+  - **G9** (`PAINEL5:G9_MODELO`): o mesmo no fim de cada mês (o último em Df).
+  - **Relatório 17** (`PATRIMONIO_MODELO`, `patrimonioGruposModelo`): cada grupo (a categoria em D, ou o pasto no fim de D com o
+    agrupamento por pasto) com as cabeças e o estimado; o grupo sem cabeça valorada sem número, com SEM_PESO (todas têm preço e falta o
+    peso) ou SEM_VALOR_DE_REFERENCIA; e o total estimado.
+- **O oráculo dirigido** (`oraculoDirigidoF5`, `DIRIGIDO5:*`, a cada 5 passos e no fim de cada semente, com os demais): os casos
+  (`casosDirigidosF5`) são os registros cujo animal mudou de categoria ou de pasto depois do fato — a aplicação sanitária (11), a
+  pesagem (8), a morte (13: a categoria do dia e o pasto de origem), o intervalo entre pesagens (10: a categoria no início dele; 9: o
+  pasto em que ele começou) —, o animal num fim de mês passado com outra categoria ou outro pasto que hoje (17, na data D) e a estação
+  de monta na véspera de cada registro reprodutivo de uma exposta (12, só os registros até D). Sorteia o tipo e depois o caso (os
+  tipos raros não perdem a vez para os comuns), consulta o relatório num período curto em volta do fato com o filtro do dia (o
+  registro tem de vir) ou com o de hoje (não pode vir), todas as páginas, e confere o relatório inteiro pelo modelo e a pureza.
+
+### 82.4 Prova de que os modelos pegam
+
+Mutação temporária de uma função do servidor no sistema do teste (desfeita depois de cada uma; nenhuma ficou no código), sobre a base
+final de uma semente com 70 passos, 48 sorteios de cada oráculo (os relatórios a cada 2):
+
+- **Na base da semente 14890001** (a de `tests/fase5.fuzz.regressoes.test.js`): limpa sem mutação; pegas — o GMD pela categoria de
+  hoje na conta comum (`WeightService.somarGanhos_`: os relatórios 9 e 10 e a tela de pesagens erram juntos; `DESEMPENHO_GMD_MODELO`
+  e, no dirigido, `DESEMPENHO_PASTO_MODELO`), o mesmo só no relatório 9 ou só no 10, o relatório 10 sem o sexo e sem a categoria
+  (`DESEMPENHO_PASTO_MODELO`), o relatório 12 com os registros depois de D (`REPRODUCAO_MODELO`, no dirigido e nos sorteios) e sem a
+  estação (`REPRODUCAO_MODELO`), a valoração pela categoria de hoje na conta comum (`Patrimonio.valoracao`: o item 11, o G9, o relatório
+  17 e a tela erram juntos; `PAINEL5:G9_MODELO` e `PATRIMONIO_MODELO`), o relatório 17 pela categoria de hoje (`UMA_FONTE_PATRIMONIO`),
+  e o sanitário pela categoria de hoje e pelo pasto de hoje (`DIRIGIDO5:DIA_DO_FATO`; a pendência da seção 81.6). Não pega: a
+  mortalidade pela categoria de hoje (a base não tem a morte de um animal que mudou de categoria antes dela).
+- **Na base da semente 14890004**: as mesmas, menos o relatório 12 (a base não tem estação com exposta), o sanitário pelo pasto de
+  hoje (os registros dos animais que mudaram de pasto são de animais que já saíram do rebanho: o pasto de hoje não existe e a fonte
+  cai no de antes da saída, o certo) e a mortalidade.
+- **A mortalidade pela categoria de hoje** (a única não pega nas duas bases): a categoria de quem morreu só muda depois da morte pela
+  idade (nenhum fato do animal vem depois dela), e as duas bases não têm a morte de um animal novo que hoje teria passado de um corte
+  de idade. A leva 1 teve o caso em 8 sementes (o contador `dirigido: mortalidade: a categoria de hoje`); na base da semente 14900275
+  com 100 passos (um bezerro morto em 01/09, que hoje seria garrote), a mutação foi pega pelo oráculo dirigido em 20 de 48 sorteios
+  (`DIRIGIDO5:DIA_DO_FATO` e `MORTALIDADE_MODELO`), e a base limpa sem ela. As sementes fora das levas sondadas para a base fixa não
+  têm o caso (14830003, 14869000 e 14890001 com 70 passos; `casosDirigidosF5` sem nenhum da mortalidade pela categoria); os 70
+  primeiros passos da 14900275 têm.
+
+As pegas da primeira base e a da mortalidade (na base da semente 14900275 com 70 passos) ficaram como teste fixo em
+`tests/fase5.fuzz.regressoes.test.js` (82.7).
+
+### 82.5 Decisões
+
+- **O gerador da passada 3 só nas sementes novas** (a opção `ganhoMedido`, como a segunda propriedade da seção 81.4): as sementes fixas
+  do `npm test` (`tests/fase2.fuzz.test.js`), as bases das regressões das seções 80 e 81 e as sequências gravadas repetem como antes.
+  No `npm test`, os modelos novos conferem números nas bases fixas das sementes 14890001 e 14900275 (82.7).
+- **As interações novas não provocam recusa**: o peso plausível, a exposição sem touro e sem fim próprio, as fêmeas em idade
+  reprodutiva, o diagnóstico positivo ou negativo e a vacinação simples. As recusas do peso, do touro, da data, da idade e do produto
+  já têm os geradores delas; aqui o que importa é o dado crescer até os índices terem o n mínimo.
+- **O oráculo dirigido sorteia o tipo e depois o caso**: os casos do patrimônio (cada animal em cada fim de mês) e das pesagens são
+  dezenas de vezes mais que os da mortalidade e da reprodução; sorteando direto entre os casos, os raros quase nunca saíam.
+- **O período do dirigido**: em volta do fato, com até 20 dias de folga de cada lado (o registro tem de vir ou não vir também com
+  outros fatos no período), e o relatório inteiro conferido pelo modelo; na reprodução, o período exato (do início da estação à
+  véspera do registro), que é o que a regra de tempo põe à prova; no patrimônio, a data D do fim de mês.
+- **O modelo confere a forma de cada indicador** (valor, motivo, n, numerador e denominador quando há) e não só o valor: o "parcial" e
+  o motivo do vazio (SEM_ESTACAO, N_MINIMO, SEM_GANHO_MEDIDO, SEM_PESO, SEM_VALOR_DE_REFERENCIA) são a regra R-14 e entram na conta.
+- **A leva 1 retomada depois do reinício do contêiner**: as 31 primeiras sementes (14900000 a 14900006, 14900125 a 14900132,
+  14900250 a 14900258 e 14900375 a 14900381) rodaram das 00:36 às 00:46; o contêiner reiniciou e as 469 restantes rodaram da semente
+  seguinte de cada faixa, das 00:48 às 02:54, com o mesmo código (a impressão md5 de `src/*.js` e `tests/apoio-fuzz.js` igual à do
+  início da leva). Nenhuma semente ficou de fora nem foi repetida.
+- **A base fixa da mortalidade é uma semente da leva 1** (a 14900275, com 70 passos em vez dos 100 da leva): a primeira em que o caso
+  apareceu; as sementes fora das levas sondadas não o têm (82.4).
+
+### 82.6 Números
+
+Cada semente com 100 passos e os oráculos a cada 5 passos e no fim (seção 80.5), em 4 processos.
+
+- **Leva 1**, as 500 sementes 14900000 a 14900499 (295 com o GMD medido, 233 com a segunda propriedade): **0 falhas**; 34.873
+  comandos aceitos e 12.217 recusados; 63 s por semente (mediana 65 s, máximo 124 s); retomada depois do reinício do contêiner (82.5).
+- **Leva 2, a nova** (com `src/*.js` e `tests/apoio-fuzz.js` iguais aos da leva 1 e aos do `npm test` final — a mesma impressão md5):
+  {{LEVA2}}
+- Ao todo, {{TOTAL}} sementes × 100 passos. As falhas desta passada: nenhuma.
+- **Cobertura** (a conta de cada conferência na leva 1; na leva 2, entre parênteses): o painel × o modelo em 9.760 sorteios
+  ({{C_PAINEL}}), 8.039 depois do marco zero com o item 11 e o G9 × o modelo da valoração ({{C_ITEM11}}); os relatórios × o modelo,
+  sem e com filtro — o GMD por categoria 2.337 e 6.072 (470 e 253 com o GMD com número), o desempenho por pasto 2.672 e 6.027 (512 e
+  301 com número), a reprodução 3.973 com estação (1.991 com a estação escolhida, 111 com várias, 140 com a prenhez com número) e
+  4.717 sem estação, o patrimônio 14.213 (3.045 com valor; 4.080 agrupado por pasto) —; o oráculo dirigido em 17.588 consultas ({{C_DIRIGIDO}}): o sanitário 2.935
+  (a categoria 1.673, o pasto 1.262), as pesagens 5.210, a mortalidade 644 (148 pela categoria), o intervalo do GMD 1.536, o
+  patrimônio em D 6.415 e a reprodução na véspera de um registro 848; os alertas × o modelo em 9.760 (carência 1.058, rateio
+  desatualizado 2.004, sanitário vencido 9.043).
+- **Suítes finais**: {{SUITES}}
+
+### 82.7 Achados e os testes fixos
+
+- **Nenhuma falha do sistema nem do modelo nas levas** (82.6): nem nos modelos novos, nem no dirigido, nem nos oráculos das passadas 1
+  e 2 e das Fases 1 a 4, que rodam junto em cada passo.
+- `tests/fase5.fuzz.regressoes.test.js` ganhou 7 testes (22 ao todo), todos de prova dos oráculos (82.4), não de conserto: na base da
+  semente 14890001 com 70 passos, os oráculos da Fase 5 e o dirigido limpos em todos os sorteios e cada modelo novo conferindo números
+  (a cobertura de cada um cresce na base), o GMD pela categoria de hoje na conta comum, o relatório 10 sem o sexo e sem a categoria, o
+  relatório 12 com os registros depois de D e sem a estação, a valoração pela categoria de hoje na conta comum e o sanitário pela
+  categoria e pelo pasto de hoje; e, na base da semente 14900275 com 70 passos, a mortalidade pela categoria de hoje (o caso dirigido
+  existe na base, o oráculo limpo sem a mutação e pegando com ela). Nenhuma expectativa existente mudou.
+
+### 82.8 Pendências
+
+- **Os índices da reprodução além da prenhez**: a cobertura conta, dos oito indicadores, só a prenhez com número (140 conferências na
+  leva 1); a parição, a natalidade, a desmama e o IEP pedem partos e desmamas de ao menos o n mínimo de expostas dentro do horizonte
+  da semente, e não há contador de quantas vezes saíram com número (o modelo os confere com o vazio e o motivo em todos os sorteios).
+  Um contador por indicador e, se faltar dado, uma interação que leve as prenhes ao parto ficam para a próxima passada.
+- **O GMD medido só nas sementes novas** (82.5): as sementes fixas do `npm test` não o sorteiam; no `npm test`, ele é coberto pelas
+  bases fixas das sementes 14890001 e 14900275.
+- Seguem da seção 81.6: o lugar da aplicação sanitária e o da pesagem no 07, seção 9 (só diferem quando o animal sai e volta no mesmo
+  dia); a segunda propriedade só nas sementes novas; e, da seção 80.8, `somarFluxos_` com `valor || 0` (sem caminho hoje; o oráculo
+  `PAINEL5:R14_REAIS` é a guarda) e o 07, 3.3, sem a regra da parte de cada passagem. As pendências da seção 81.6 do sanitário pela
+  categoria de hoje (82.4) e dos relatórios 10 e 12 com filtros (82.3) e a da seção 80.8 do item 11 e do G9 sem modelo independente
+  (82.3) foram resolvidas nesta passada.
