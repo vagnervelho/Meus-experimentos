@@ -44,6 +44,9 @@ for (const largura of [1280, 360]) {
     await page.click('button:has-text("Validar o arquivo")');
     await page.waitForSelector('[data-secao="resultado"]');
     assert.match(await textoTela(page, '[data-secao="resultado"]'), /Linhas no arquivo\s*3\s*Válidas\s*2\s*Com erro\s*1/);
+    // As linhas chegam numa consulta própria (importacao.linhas): espera o servidor responder antes de ler (sob carga, a seção ainda
+    // dizia "Buscando as linhas…"; a mesma espera de tests/ui/pastos-importacao.test.js e tests/ui/importacao-manejo.test.js).
+    await A.esperarServidor(page);
     assert.match(await textoTela(page, '[data-secao="linhas"]'), /brinco 9999 não está no rebanho nem no histórico/);
     await page.click('a:has-text("Continuar para a confirmação")');
     await page.waitForSelector('[data-secao="confirmacao"]');
