@@ -34,6 +34,8 @@
  * - a reprodução (relatório 12) com os registros depois de D e sem o filtro de estação;
  * - a valoração pela categoria de hoje na conta comum (`Patrimonio.valoracao`: o item 11, o G9, o relatório 17 e a tela erram juntos);
  * - o sanitário (relatório 11) pela categoria de hoje e pelo pasto de hoje (a pendência da seção 81.6), pelo oráculo dirigido.
+ * E, numa base com a morte de um bezerro que hoje teria passado a garrote (a semente 14900275 com 70 passos; seção 82.4), a
+ * mortalidade (relatório 13) pela categoria de hoje, pelo oráculo dirigido — a base da semente 14890001 não tem esse caso.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -428,4 +430,33 @@ test('fuzz F5, passada 3: o sanitário (relatório 11) pela categoria de hoje e 
     assert.ok(f, nome + ' de hoje: nenhum caso dirigido pegou');
     assert.match(f.assinatura, /^DIRIGIDO5:(DIA_DO_FATO|SANITARIO_MODELO)$/, nome);
   });
+});
+
+// A mortalidade (relatório 13) pela categoria de hoje: a categoria de quem morreu muda com a idade depois da morte (o bezerro morto
+// em 01/09 seria garrote hoje), e só o oráculo dirigido consulta a data da morte com a categoria do dia e com a de hoje. A base: os
+// 70 primeiros passos da semente 14900275 (a da leva 1 da seção 82.6 passou limpa com 100), a primeira em que o caso apareceu.
+const SEMENTE_MORTE = 14900275;
+let baseMorte = null;
+test('fuzz F5, passada 3: a mortalidade (relatório 13) pela categoria de hoje é pega pelo oráculo dirigido', () => {
+  if (!baseMorte) {
+    const fora = {};
+    const r = F.rodar(SEMENTE_MORTE, PASSOS, fora);
+    assert.equal(r.falha, null, 'a semente ' + SEMENTE_MORTE + ' passa limpa: ' + (r.falha ? r.falha.assinatura + ' ' + r.falha.mensagem : ''));
+    baseMorte = fora.sis;
+  }
+  const sis = baseMorte;
+  const S0 = F.estado(F.tabelas(sis));
+  const tipos = F.casosDirigidosF5(S0).filter((c) => c.rel === 'mortalidade' && c.filtros.category_id).map((c) => c.tipo).sort();
+  assert.deepEqual(tipos, ['mortalidade: a categoria de hoje', 'mortalidade: a categoria do dia do fato'], 'a base tem a morte de um animal que hoje estaria noutra categoria');
+  const limpas = [];
+  SORTEIOS.forEach((k) => F.oraculoDirigidoF5(sis, S0, k).forEach((x) => limpas.push(k + ': ' + x.assinatura + ' ' + x.mensagem.slice(0, 300))));
+  assert.deepEqual(limpas, []);
+  const desfazer = duranteFonte(sis.G, 'ReportSources2', 'mortalidade', () => [sis.G.AnimalService, 'categoriaEm'], (o, L) => function (L2, a) { return o(L2, a, L.hoje); });
+  let f = null;
+  try {
+    const S = F.estado(F.tabelas(sis));
+    for (const k of SORTEIOS) { const x = F.oraculoDirigidoF5(sis, S, k); if (x.length) { f = x[0]; break; } }
+  } finally { desfazer(); }
+  assert.ok(f, 'nenhum caso dirigido pegou a mortalidade pela categoria de hoje');
+  assert.match(f.assinatura, /^DIRIGIDO5:(DIA_DO_FATO|MORTALIDADE_MODELO)$/);
 });
