@@ -9697,10 +9697,29 @@ o caso que ele não tinha ("falta o peso") vai como `DADOS_INSUFICIENTES` com a 
 - **A prova de que os três pegam** (cada conserto desfeito numa cópia fora do repositório, o resto igual, com o gerador e os oráculos
   novos): `pastosEm` de antes (o pasto vazio cadastrado depois de D na lista de D), sementes 19130000 a 19130007 com 60 passos:
   **8 de 8** falham em `PASTOS_EM_D`; o `filtrosResolvidos` que devolve os filtros da tela (o pedido de antes), sementes 19130000 a
-  19130003: **4 de 4** falham em `VIRADA`; @@PROVA5@@ O código novo, com a versão final do gerador e dos oráculos, nas sementes
-  19132000 a 19132005 com 80 passos: 0 falhas (333 aceitos, 126 recusados), com 713 consultas do relatório 15 (691 com área) e 6 do
-  relatório 6 conferidas pela conta exata, 387 viradas do mês e 78 listas de pastos em D (46 com pasto cadastrado depois de D); as 300
-  sementes novas estão em 83.9.
+  19130003: **4 de 4** falham em `VIRADA`; a divisão de antes (`Math.round` sobre o quociente) **não** apareceu nas sementes aleatórias (20
+  sementes de 100 passos com o gerador do meio da retomada e 12 de 80 com o final, 0 falhas: a metade exata com ruído pede o pasto de
+  4,4 ha, um valor da classe certa e o período só com ele) — a prova dela é dirigida: o pasto D com 4,4 ha e um custo de 1.001 centavos
+  nele, conferidos pelo mesmo oráculo do teste aleatório (`FONTE_UNICA_FILTRADA.custos_pasto`, com `F.montar` e `F.estado`), acusa
+  `ARREDONDAMENTO` (R$/ha 227 × 228) no código de antes e nada no novo (o teste `achado 10` do `tests/revisao1.fase5.test.js` é a
+  regressão fixa). O código novo, com o gerador final e os três oráculos, nas sementes 19132000 a
+  19132005 com 80 passos: 0 falhas (333 aceitos, 126 recusados), com 713 consultas do relatório 15 (691 com área) e 6 do relatório 6
+  conferidas pela conta exata, 387 viradas do mês e 78 listas de pastos em D (46 com pasto cadastrado depois de D); as 300 sementes
+  novas estão em 83.9.
+- **A falha da primeira leva das 300 (a semente 19140149) era do oráculo**: `ALERTAS_MODELO:RATEIO_DESATUALIZADO` no passo 34,
+  encolhida a 5 comandos — a venda com o peso de cada animal; a pesagem de 30/08; a venda corrigida para só o peso do lote (571,9 kg:
+  a base do rateio passa a ser a **estimada**, a última pesagem de cada animal até a data da venda escalada ao peso do lote; 03b, seção
+  4.3); a pesagem de 14/10, antes da venda; um parâmetro qualquer (o passo em que o oráculo do alerta roda). A pesagem lançada depois
+  muda a base estimada, e o sistema acusa os 3 lançamentos da venda (a receita e as duas deduções) no alerta "rateio desatualizado" e
+  na verificação (`BASE_RATEIO`) — certo, pela regra (03b, seção 12.3: alerta, nunca recálculo em silêncio). O modelo do alerta só
+  refazia a base dos eventos RATEIO e acusava o alerta de trazer o que ele não sabia refazer; o código de antes da rodada (9c08c14)
+  dá a mesma falha. Agora `baseEstimadaDesatualizadaModelo` refaz a base estimada pelas linhas cruas (a última pesagem individual
+  vigente, não `MEDIA_LOTE`, até a data da venda, na ordem data, raiz da cadeia, `event_seq`; o peso do lote em décimos de kg ÷ a soma,
+  4 casas; um animal sem pesagem até a data também desatualiza) e entra nos **dois** oráculos do rateio desatualizado: o da
+  verificação do passo (`RATEIO:DESATUALIZADO`, nos dois sentidos — o oráculo ficou mais forte, não mais frouxo) e o do alerta
+  (`ALERTAS_MODELO`). A sequência é o teste `revisão F5 r1: semente 19140149 ...` de `tests/fase5.fuzz.regressoes.test.js`: falha
+  com o oráculo de antes, passa com o novo e confere que o modelo conferiu a base estimada ainda válida e a acusou depois da pesagem.
+  As 300 sementes rodaram de novo com o oráculo final (83.9).
 
 ### 83.8 Expectativas mudadas de propósito
 

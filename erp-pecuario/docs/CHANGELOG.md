@@ -4044,7 +4044,11 @@ nova; nenhum número mudou.
   `pasto.listar`), `ARREDONDAMENTO` (as divisões do relatório 15 e os preços médios do relatório 6 pela conta exata em inteiros; o
   gerador ganhou a área de 4,4 ha e o lançamento de 1.001 centavos, que caem na metade exata) e `VIRADA` (o pedido das páginas
   seguintes do CSV com os filtros resolvidos na página 1 e a consulta depois da meia-noite da virada do mês; `TelaRelatorios` expõe
-  `filtrosResolvidos`). Cada um pega o conserto desfeito numa cópia. Expectativas mudadas de propósito (CONTRATOS, 83.8):
+  `filtrosResolvidos`). Cada um pega o conserto desfeito numa cópia (`PASTOS_EM_D` em 8 de 8 sementes, `VIRADA` em 4 de 4;
+  o do arredondamento, numa prova dirigida com o mesmo oráculo, porque a metade exata com ruído não saiu nas sementes aleatórias). A
+  única falha das 300 sementes novas (a 19140149) era do oráculo: o modelo do "rateio desatualizado" não refazia a base estimada da
+  venda só com o peso do lote, que uma pesagem lançada depois muda (o sistema estava certo). O modelo agora a refaz, nos dois oráculos do
+  rateio desatualizado, e a sequência virou regressão em `tests/fase5.fuzz.regressoes.test.js`. Expectativas mudadas de propósito (CONTRATOS, 83.8):
   `tests/relatorios.10a17.test.js` (e o cenário INDICADORES de `runAcceptanceTests`), `tests/integrity.fase2.test.js`,
   `tests/tempo.regressoes.test.js` e `tests/telas.pastos-importacao.test.js` (o pasto vazio cadastrado depois da data saiu da lista
   dela), `tests/ui/painel.test.js`, `tests/volumetria.test.js` e a base com duas propriedades de `tests/fase5.fuzz.regressoes.test.js`

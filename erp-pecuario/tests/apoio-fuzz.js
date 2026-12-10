@@ -8579,8 +8579,39 @@ function rateioDesatualizadoModelo(S, r) {
   return false;
 }
 /**
+ * Revisão da Fase 5, rodada 1 (a semente 19140149 das 300 novas): a base ESTIMADA do rateio da venda só com o peso do lote (03b,
+ * seção 4.3; a justificativa "Base estimada", critério PESO_VIVO, escopo do próprio evento), refeita hoje das linhas cruas — a última
+ * pesagem individual vigente (não MEDIA_LOTE) de cada animal até a data da venda, na ordem (data, raiz da cadeia, event_seq), escalada
+ * ao peso vivo do lote (o total em décimos de kg ÷ a soma das pesagens, 4 casas; sem o peso do lote, a própria pesagem) — comparada
+ * com a gravada. true: desatualizada (a pesagem lançada depois, com data até a venda, muda a base; ou um animal ficou sem pesagem até
+ * a data, e a base não pode mais ser refeita); false: igual. null: não é esse rateio.
+ */
+function baseEstimadaDesatualizadaModelo(S, r) {
+  if (r.criterio !== 'PESO_VIVO' || r.escopo_tipo !== 'EVENTO' || vazioF5(r.escopo_ref) || !/^Base estimada/.test(r.justificativa || '')) return null;
+  const ev = S.ev.get(r.escopo_ref);
+  const al = S.t.ALOCACOES_FINANCEIRAS.filter((a) => a.rateio_id === r.rateio_id);
+  if (!ev || !al.length) return false;
+  const ultima = (id) => {
+    let u = null;
+    (S.t.PESAGENS || []).forEach((p) => {
+      if (p.animal_id !== id || !S.vig.get(p.event_id) || p.metodo === 'MEDIA_LOTE' || typeof p.peso_kg !== 'number' || p.data_pesagem > ev.event_date) return;
+      const e = S.ev.get(p.event_id);
+      const o = [p.data_pesagem, S.raiz(e), e.event_seq];
+      if (!u || cmp(o[0], u.o[0]) > 0 || (o[0] === u.o[0] && (o[1] > u.o[1] || (o[1] === u.o[1] && o[2] > u.o[2])))) u = { o, kg: p.peso_kg };
+    });
+    return u ? u.kg : null;
+  };
+  const ults = al.map((a) => ultima(a.animal_id));
+  if (ults.some((x) => x === null)) return true;
+  const venda = (S.t.VENDAS || []).find((v) => v.event_id === r.escopo_ref);
+  const lote = venda && typeof venda.peso_vivo_total_kg === 'number' ? Math.round(venda.peso_vivo_total_kg * 10) : null;
+  const soma = ults.reduce((t, x) => t + x, 0);
+  return al.some((a, i) => Math.abs((lote === null ? ults[i] : R.arred(ults[i] * lote / 10 / soma, 4)) - (a.base_valor || 0)) > 1e-9);
+}
+/**
  * O alerta BASE_RATEIO da verificação deste passo (o rateio que vale hoje, de um evento RATEIO) = o modelo, nos dois sentidos: a
- * pesagem, a transferência, a venda ou a morte lançadas depois que mudam a base acusam o rateio; a que não muda não acusa.
+ * pesagem, a transferência, a venda ou a morte lançadas depois que mudam a base acusam o rateio; a que não muda não acusa. Revisão
+ * da Fase 5, rodada 1: também a base estimada da venda só com o peso do lote (baseEstimadaDesatualizadaModelo).
  */
 function oraculoRateioDesatualizado(sis, S) {
   const integ = sis.ultimaIntegridade;
@@ -8594,7 +8625,14 @@ function oraculoRateioDesatualizado(sis, S) {
   const out = [];
   F.L.forEach((l) => {
     const r = rateioDoLancamentoEm(F, l.fid, '9999-12-31');
-    if (!r || (S.ev.get(r.event_id) || {}).event_type !== 'RATEIO') return;
+    if (!r) return;
+    const est = (S.ev.get(r.event_id) || {}).event_type !== 'RATEIO' ? baseEstimadaDesatualizadaModelo(S, r) : null;
+    if (est !== null) {
+      contar('rateio desatualizado: base estimada da venda conferida pelo modelo' + (est ? ' (acusada)' : ''));
+      if (est !== acusados.has(r.rateio_id) && out.length < 2) out.push(falha('RATEIO:DESATUALIZADO', 'a base estimada da venda de ' + (S.ev.get(r.escopo_ref) || {}).event_date + ' (lançamento ' + l.fid + ') ' + (est ? 'refeita hoje difere da gravada e a verificação não acusa' : 'refeita hoje é a gravada e a verificação acusa BASE_RATEIO')));
+      return;
+    }
+    if ((S.ev.get(r.event_id) || {}).event_type !== 'RATEIO') return;
     const m = rateioDesatualizadoModelo(S, r);
     if (m === null) { contar('rateio desatualizado: base que o modelo não refaz'); return; }
     contar('rateio desatualizado: conferido pelo modelo');
@@ -12777,7 +12815,11 @@ function oraculoAlertasModelo(sis, S) {
   const naoSabe = new Set();
   F.L.forEach((l) => {
     const r = rateioDoLancamentoEm(F, l.fid, '9999-12-31');
-    if (!r || (S.ev.get(r.event_id) || {}).event_type !== 'RATEIO') return;
+    if (!r) return;
+    // Revisão da Fase 5, rodada 1 (a semente 19140149): a base estimada da venda só com o peso do lote também entra no alerta.
+    const est = (S.ev.get(r.event_id) || {}).event_type !== 'RATEIO' ? baseEstimadaDesatualizadaModelo(S, r) : null;
+    if (est !== null) { if (est) acusa.add(l.fid); return; }
+    if ((S.ev.get(r.event_id) || {}).event_type !== 'RATEIO') return;
     const x = rateioDesatualizadoModelo(S, r);
     if (x === null) naoSabe.add(l.fid); else if (x) acusa.add(l.fid);
   });

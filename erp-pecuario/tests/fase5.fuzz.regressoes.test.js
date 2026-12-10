@@ -471,3 +471,39 @@ test('fuzz F5, passada 3: a mortalidade (relatório 13) pela categoria de hoje �
   assert.ok(f, 'nenhum caso dirigido pegou a mortalidade pela categoria de hoje');
   assert.match(f.assinatura, /^DIRIGIDO5:(DIA_DO_FATO|MORTALIDADE_MODELO)$/);
 });
+
+// ------------------------------------------------------------------ revisão da Fase 5, rodada 1 (CONTRATOS, seção 83.7) ----
+// A semente 19140149 das 300 novas: a venda corrigida para só o peso do lote (sem o peso de cada animal) grava a base ESTIMADA do
+// rateio (a última pesagem de cada animal até a data da venda, escalada ao peso do lote; 03b, seção 4.3); a pesagem lançada depois,
+// com data antes da venda, muda essa base, e o sistema acusa os 3 lançamentos da venda no alerta "rateio desatualizado" e na
+// verificação (BASE_RATEIO) — certo, pela regra. O modelo do teste aleatório só refazia a base dos eventos RATEIO e acusava o alerta
+// de trazer o que ele não sabia: o defeito era do oráculo (o código de antes da rodada dá a mesma falha). Agora o modelo refaz também a
+// base estimada da venda (baseEstimadaDesatualizadaModelo), nos dois oráculos do rateio desatualizado.
+const OPCOES_19140149 = {"ordem":"alpha","reuso":true,"vazio":false,"ganhoMedido":true,"semente":19140149};
+const COMANDOS_19140149 = [
+  {"k":3,"rota":"evento.registrar","dados":{"tipo":"VENDA","campos":{"event_date":"2026-11-13","partner_id":"@f:fornecedor","finalidade":"ABATE","valor_bruto":1239984,"modalidade":"KG_VIVO","preco_unitario":1435},"animais":[{"animal_id":"@b:4","peso":281.9},{"animal_id":"@b:1","peso":339.9},{"animal_id":"@b:3","peso":242.3}],"parcelas":[{"data_vencimento":"2026-12-13","valor":619992},{"data_vencimento":"2027-01-12","valor":619992}],"deducoes":[]},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"simular":true,"spec":{"tipo":"VENDA","data":"2026-11-13","ids":["@b:4","@b:1","@b:3"],"neg":{"parcelas":{"n":2,"modo":"explicitas"},"pesos":[281.9,339.9,242.3,414.7,444.7,482.4],"carcacas":[141.3,132.5,259.9,135.4,291.6,281.2],"valores":[276000,2,99999,99999,99999,2],"manual":[1,33.3333,2.5,2.5,2.5,1],"mod":"KG_VIVO","preco":1435,"finalidade":"ABATE"},"parceiro":"@f:fornecedor","valor":2},"rotulo":"VENDA"},
+  {"k":14,"rota":"evento.registrar","dados":{"tipo":"PESAGEM","campos":{"event_date":"2026-08-30","tipo_pesagem":"ROTINA","metodo_pesagem":"BALANCA"},"animais":[{"animal_id":"@b:5","peso":361.2},{"animal_id":"@b:8","peso":402.2},{"animal_id":"@b:7","peso":292.6},{"animal_id":"@b:3","peso":409.8},{"animal_id":"@b:1","peso":304.2},{"animal_id":"@b:6","peso":280.8},{"animal_id":"@b:2","peso":414.4},{"animal_id":"@b:4","peso":288.6}]},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"spec":{"tipo":"PESAGEM","data":"2026-08-30","momento":"ROTINA","metodo":"BALANCA","jejum":false,"itens":[{"id":"@b:5","peso":361.2},{"id":"@b:8","peso":402.2},{"id":"@b:7","peso":292.6},{"id":"@b:3","peso":409.8},{"id":"@b:1","peso":304.2},{"id":"@b:6","peso":280.8},{"id":"@b:2","peso":414.4},{"id":"@b:4","peso":288.6}],"lote":null},"rotulo":"passada 3 (fase 5): preparo, a primeira pesagem de balança"},
+  {"k":29,"rota":"evento.corrigir","dados":{"tipo":"VENDA","campos":{"event_date":"2026-11-13","partner_id":"@f:fornecedor","finalidade":"RECRIA_ENGORDA","valor_bruto":733176,"modalidade":"KG_VIVO","preco_unitario":1282,"peso_vivo_total_kg":571.9},"animais":[{"animal_id":"@b:4"},{"animal_id":"@b:1"},{"animal_id":"@b:3"}],"parcelas":[{"data_vencimento":"2026-12-13","valor":244392},{"data_vencimento":"2027-01-12","valor":244392},{"data_vencimento":"2027-02-11","valor":244392}],"deducoes":[{"tipo":"TAXA_FRIGORIFICO","valor":2,"partner_id":"@f:corretor"},{"tipo":"FUNRURAL","valor":1,"retida_pelo_comprador":true}],"event_id":"@3.e0","justificativa":"Corrigindo o lançamento"},"avisos":[],"aceitar":true,"spec":{"tipo":"VENDA","data":"2026-11-13","ids":["@b:4","@b:1","@b:3"],"neg":{"parcelas":{"n":3,"modo":"explicitas"},"pesos":[232.2,179.7,160,509.9,252.2,173],"carcacas":[176.2,146.3,145.3,239.3,180.1,290.7],"valores":[99999,2,2,278000,291000,99999],"manual":[1,2.5,0.0001,33.3333,1,1],"mod":"KG_VIVO","preco":1282,"deducoes":[{"tipo":"TAXA_FRIGORIFICO","valor":2},{"tipo":"FUNRURAL","valor":1,"retida":true}],"loteKg":571.9},"parceiro":"@f:fornecedor","valor":2},"rotulo":"corrigir VENDA"},
+  {"k":32,"rota":"evento.registrar","dados":{"tipo":"PESAGEM","campos":{"event_date":"2026-10-14","tipo_pesagem":"ROTINA","metodo_pesagem":"BALANCA"},"animais":[{"animal_id":"@b:1","peso":352.7},{"animal_id":"@b:2","peso":463.8},{"animal_id":"@b:3","peso":458.1},{"animal_id":"@b:4","peso":338.4},{"animal_id":"@b:5","peso":410.7},{"animal_id":"@b:6","peso":332.2},{"animal_id":"@b:7","peso":342.9},{"animal_id":"@b:8","peso":453}]},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"spec":{"tipo":"PESAGEM","data":"2026-10-14","momento":"ROTINA","metodo":"BALANCA","jejum":false,"itens":[{"id":"@b:1","peso":352.7},{"id":"@b:2","peso":463.8},{"id":"@b:3","peso":458.1},{"id":"@b:4","peso":338.4},{"id":"@b:5","peso":410.7},{"id":"@b:6","peso":332.2},{"id":"@b:7","peso":342.9},{"id":"@b:8","peso":453}],"lote":null},"rotulo":"passada 3 (fase 5): a segunda pesagem de balança (o GMD medido)"},
+  {"k":34,"rota":"config.salvar","dados":{"valores":{"gmd_aceita_fita":"S"}},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"rotulo":"parâmetro gmd_aceita_fita"},
+];
+
+test('revisão F5 r1: semente 19140149 — a base estimada da venda só com o peso do lote, mudada por uma pesagem lançada depois, é refeita pelo modelo e está no alerta "rateio desatualizado"', () => {
+  const antes = (k) => F.COBERTURA[k] || 0;
+  const k1 = 'rateio desatualizado: base estimada da venda conferida pelo modelo (acusada)';
+  const k0 = 'rateio desatualizado: base estimada da venda conferida pelo modelo';
+  const [a1, a0] = [antes(k1), antes(k0)];
+  const fora = {};
+  const falha = F.reproduzir(OPCOES_19140149, JSON.parse(JSON.stringify(COMANDOS_19140149)), fora);
+  assert.equal(falha, null, falha ? 'passo ' + falha.k + ' [' + falha.assinatura + ']: ' + falha.mensagem : '');
+  assert.deepEqual(fora.resultados, { 3: 'OK', 14: 'OK', 29: 'OK', 32: 'OK', 34: 'OK' });
+  assert.ok(antes(k0) > a0, 'o modelo conferiu a base estimada quando ela ainda valia (depois da correção da venda)');
+  assert.ok(antes(k1) > a1, 'o modelo acusou a base estimada depois da pesagem de 14/10');
+  const sis = fora.sis;
+  const S = F.estado(F.tabelas(sis));
+  const venda = S.t.VENDAS.find((v) => S.vig.get(v.event_id));
+  const rats = S.t.RATEIOS.filter((r) => r.escopo_ref === venda.event_id && /^Base estimada/.test(r.justificativa || ''));
+  assert.equal(rats.length, 3, 'a receita e as duas deduções com a base estimada');
+  const al = sis.api('alerta.listar', {}).data.alertas.find((a) => a.codigo === 'RATEIO_DESATUALIZADO');
+  assert.deepEqual(al.ids.slice().sort(), rats.map((r) => r.financial_id).sort(), 'os 3 lançamentos da venda no alerta');
+});
