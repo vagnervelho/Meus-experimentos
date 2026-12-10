@@ -9541,7 +9541,7 @@ Cada semente com 100 passos e os oráculos a cada 5 passos e no fim (seção 80.
   categoria de hoje (82.4) e dos relatórios 10 e 12 com filtros (82.3) e a da seção 80.8 do item 11 e do G9 sem modelo independente
   (82.3) foram resolvidas nesta passada.
 
-## 83. Revisão da Fase 5, rodada 1 (conserto) — `EventService` (`propriedadeDoNegocio_`), `EventCatalog` (a propriedade da compra e da venda sem o padrão das configurações), `Correcao` (o texto de `EVENTO.propriedade`), `AuditService` (a checagem `PROPRIEDADE_DO_NEGOCIO`), `Patrimonio` (o valor estimado vazio só por falta do peso), `DashboardService` (a explicação no G9), `ReportCatalog` (o motivo `SEM_PRECO_DE_REFERENCIA`), `ReportSources`/`ReportSources2` (`motivoDoEstimado_`; o relatório 2 pela regra de `pastosEm`), `PastureService` (`cadastradoAte`; `pastosEm` sem o pasto cadastrado depois de D), `Custos` e `FinancialService` (a divisão pela regra única de arredondamento), `ReportExport` (a coluna "Notas" dos subtotais), `TestRunner` (a medição da página de 1.000 linhas e da exportação), `Reports`, `Dashboard`, `Financial`, `JavaScript` (telas); `docs/GUIA_DO_USUARIO.md` (seção 7, passo 2), `docs/implantacao/RUNBOOK_SESSAO_LOCAL.md`; `tests/revisao1.fase5.test.js`, `tests/ui/revisao1.fase5.test.js` (novo), `tests/apoio-fuzz.js`, `tests/apoio-relatorios.js`, `tests/apoio-volume.js` e os testes com a expectativa mudada de propósito (83.8)
+## 83. Revisão da Fase 5, rodada 1 (conserto) — `EventService` (`propriedadeDoNegocio_`), `EventCatalog` (a propriedade da compra e da venda sem o padrão das configurações), `Correcao` (o texto de `EVENTO.propriedade`), `AuditService` (a checagem `PROPRIEDADE_DO_NEGOCIO`), `Patrimonio` (o valor estimado vazio só por falta do peso), `DashboardService` (a explicação no G9), `ReportCatalog` (o motivo `SEM_PRECO_DE_REFERENCIA`), `ReportSources`/`ReportSources2` (`motivoDoEstimado_`; o relatório 2 pela regra de `pastosEm`), `PastureService` (`cadastradoAte`; `pastosEm` sem o pasto cadastrado depois de D), `Custos` e `FinancialService` (a divisão pela regra única de arredondamento), `ReportExport` (a coluna "Notas" dos subtotais), `TestRunner` (a medição da página de 1.000 linhas e da exportação), `Reports`, `Dashboard`, `Financial`, `JavaScript` (telas); `docs/GUIA_DO_USUARIO.md` (seção 7, passo 2), `docs/implantacao/RUNBOOK_SESSAO_LOCAL.md`; `tests/revisao1.fase5.test.js`, `tests/ui/revisao1.fase5.test.js` (novo), `tests/apoio-fuzz.js`, `tests/apoio-relatorios.js`, `tests/apoio-volume.js`, os testes com a expectativa mudada de propósito (83.8) e `tests/ui/importacao.test.js` (a espera das linhas; 83.9)
 
 A primeira rodada da revisão da Fase 5 trouxe 14 achados (1 ALTA, 8 MÉDIA, 5 BAIXA; o 7 repete o 2 e o 14 repete o 11). Cada um foi
 reproduzido por um teste escrito antes do conserto (que falhava pela causa do achado) e consertado na causa, em todos os caminhos que a
@@ -9740,4 +9740,37 @@ o caso que ele não tinha ("falta o peso") vai como `DADOS_INSUFICIENTES` com a 
 
 ### 83.9 Os números
 
-@@NUMEROS83@@
+Cada semente com 100 passos e os oráculos a cada 5 passos e no fim (seção 80.5), em 4 processos de 75 sementes.
+
+- **Leva 1**, as 300 sementes novas 19140000 a 19140299, com o gerador final e os oráculos de 83.7 menos o modelo da base estimada:
+  **1 falha** (a semente 19140149, `ALERTAS_MODELO:RATEIO_DESATUALIZADO` no passo 34 — do oráculo, não do sistema; 83.7); 20.959
+  comandos aceitos e 7.274 recusados (a semente que falhou para no passo da falha); das 07:41 às 09:18.
+- **Leva 2**, as mesmas 300 sementes com o oráculo final (`src/*.js` e `tests/apoio-fuzz.js` iguais aos do `npm test` final: nenhum
+  dos dois mudou depois das 09:20, e as duas rodadas começaram às 09:21 e às 09:22): **0 falhas**; 21.005 aceitos e 7.292 recusados;
+  de 94 a 99 minutos por processo (cerca de 78 s por semente, junto com o `npm test` e o primeiro `npm run ui:check`). As mesmas
+  sementes nas duas levas: os três processos sem a 19140149 dão os mesmos aceitos e recusados nas duas (o oráculo novo só olha).
+- **Cobertura da leva 2** (a conta de cada conferência): a propriedade do negócio em 16.313 lançamentos (84 pedidos com a propriedade
+  de outro pasto, 77 recusas `PROPRIEDADE_DO_PASTO` e 6 `PROPRIEDADES_DIFERENTES`); os itens 5 e 6 do painel = os relatórios 6 e 7 na
+  mesma propriedade em 1.604 sorteios; o item 11 com a explicação do vazio sem peso em 4.865; as divisões do relatório 15 pela conta
+  exata em 44.820 consultas (43.594 com área) e os preços médios do relatório 6 em 682; a virada do mês entre as páginas do CSV em
+  23.562; os pastos em D (relatório 2 e `pasto.listar`) em 4.688 (2.145 com pasto cadastrado depois de D); o CSV × `obter` em
+  100.232 consultas com filtro, o XLSX × `obter` em 14.924 e o PDF × `obter` em 11.039 (com e sem filtro); o rateio desatualizado
+  conferido pelo modelo em 17.386 (141 bases estimadas de venda refeitas pelo modelo, 132 delas acusadas) e o alerta × o modelo em
+  1.083.
+- **A falha que sobra**: nenhuma do sistema nas 300 sementes; a única da leva 1 era do modelo e virou regressão
+  (`tests/fase5.fuzz.regressoes.test.js`, 83.7).
+- **Suítes finais**: `npm test` com 1.333 testes, 1.333 aprovados, 0 falhas (2.113 s, junto com a leva 2; eram 1.319 na base: os
+  13 de `tests/revisao1.fase5.test.js` e a regressão da semente 19140149); `npm run ui:check` com a estática verde (página inicial
+  montada com 395 KB de 450 KB; Financeiro, o maior sob demanda, 89 KB de 150 KB; Relatórios, 20 KB) e 317 testes de navegador, 317
+  aprovados, 0 falhas (668 s, sozinho; eram 310: os 7 de `tests/ui/revisao1.fase5.test.js`). A primeira rodada do `ui:check`, junto
+  com a leva 2, deu 316 de 317: "importar transferências ... (1280 px)" leu a seção das linhas enquanto ela ainda dizia "Buscando as
+  linhas…" (a consulta própria `importacao.linhas` não tinha voltado). A causa era do teste: `tests/ui/importacao.test.js` ganhou a
+  mesma espera do servidor (`A.esperarServidor`) que `tests/ui/pastos-importacao.test.js` e `tests/ui/importacao-manejo.test.js` já
+  tinham antes de ler as linhas; nenhuma expectativa mudou.
+
+### 83.10 Pendências
+
+- **O arredondamento na metade exata só com a prova dirigida**: o oráculo `ARREDONDAMENTO` conferiu 44.820 consultas do relatório 15
+  e 682 do relatório 6 nas 300 sementes, mas a metade exata com o ruído binário (o pasto de 4,4 ha, um valor da classe certa e o
+  período só com ele) não saiu nas sementes aleatórias com o código de antes (83.7); a guarda dela é a prova dirigida e o teste
+  `achado 10` de `tests/revisao1.fase5.test.js`.

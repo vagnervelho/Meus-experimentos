@@ -4053,4 +4053,15 @@ nova; nenhum número mudou.
   `tests/tempo.regressoes.test.js` e `tests/telas.pastos-importacao.test.js` (o pasto vazio cadastrado depois da data saiu da lista
   dela), `tests/ui/painel.test.js`, `tests/volumetria.test.js` e a base com duas propriedades de `tests/fase5.fuzz.regressoes.test.js`
   (a semente 14869000, que pelo gerador novo ficou sem venda, deu lugar à 14869033; a premissa agora é conferida).
-- **Números** (CONTRATOS, 83.9): @@NUMEROSCL@@
+- **Números** (CONTRATOS, 83.9): 300 sementes novas × 100 passos (19140000 a 19140299), em duas levas — a leva 1, com o gerador
+  final e os oráculos novos menos o modelo da base estimada: 1 falha, do oráculo (a semente 19140149), 20.959 aceitos e 7.274
+  recusados; a leva 2, as mesmas 300 com o oráculo final e o código do `npm test` final: **0 falhas**, 21.005 aceitos e 7.292
+  recusados. Cobertura da leva 2: a propriedade do negócio em 16.313 lançamentos (77 recusas `PROPRIEDADE_DO_PASTO`, 6
+  `PROPRIEDADES_DIFERENTES`), os itens 5 e 6 do painel = os relatórios 6 e 7 em 1.604 sorteios, as divisões do relatório 15 pela
+  conta exata em 44.820 consultas e os preços médios do relatório 6 em 682, a virada do mês entre as páginas do CSV em 23.562, os
+  pastos em D em 4.688 (2.145 com pasto cadastrado depois de D) e 141 bases estimadas de venda refeitas pelo modelo do rateio
+  desatualizado. `npm test`: 1.333 testes, 1.333 aprovados, 0 falhas (eram 1.319). `npm run ui:check`: a estática verde (página
+  inicial montada com 395 KB de 450 KB) e 317 testes de navegador, 317 aprovados, 0 falhas (eram 310). A primeira rodada do
+  `ui:check`, junto com o fuzz, pegou uma espera que faltava em `tests/ui/importacao.test.js` (a seção das linhas lida antes de a
+  consulta `importacao.linhas` voltar): o teste ganhou a mesma espera do servidor dos testes irmãos da importação; nenhuma
+  expectativa mudou.
