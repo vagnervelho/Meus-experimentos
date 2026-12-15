@@ -901,7 +901,31 @@ function propriedadeDoNegocioSpec(S, spec, sorteada) {
     return donas.length === 1 ? donas[0] : sorteada;
   }
   if (spec.tipo === 'VENDA') return doPasto(spec.origem) || (spec.ids && spec.ids.length ? lugarNoDiaModelo(S, spec.ids[0], spec.data).prop : null) || sorteada;
+  // Revisão da Fase 5, rodada 2 (seção 84.1): o evento com lançamento ligado aos animais ou a um pasto também fica na propriedade dos
+  // pastos (outra é recusada): a sorteada dá lugar à deles quando o lançamento é provável.
+  if (TIPOS_DO_FATO_F5[spec.tipo]) return donaDoFatoSpec(S, spec) || sorteada;
   return sorteada;
+}
+/**
+ * Revisão da Fase 5, rodada 2 (CONTRATOS, seção 84.1): os tipos que geram lançamento ligado aos animais ou a um pasto, além da
+ * compra e da venda (EventService.propriedadeDoFato_). `saida`: o lugar é o de antes da saída (o pasto de origem gravado na linha).
+ */
+const TIPOS_DO_FATO_F5 = { SANIDADE: {}, MORTE: { saida: true }, DESCARTE: { saida: true }, REPRODUCAO: {}, CASTRACAO: {}, OCORRENCIA: {}, LANCAMENTO_FINANCEIRO: {} };
+/**
+ * A propriedade dos pastos de uma especificação dos tipos do fato, quando ela traz lançamento provável (o avulso com pasto; a morte e o
+ * descarte com valor; a sanidade com produto do cadastro ou com o serviço pago; o manejo com despesa): a do lugar de cada animal no
+ * dia (o de antes da saída na morte e no descarte; as fêmeas na reprodução). Uma só → ela; nenhuma ou duas → null.
+ */
+function donaDoFatoSpec(S, spec) {
+  const doPasto = (id) => { const p = id ? S.t.PASTOS.find((x) => x.pasture_id === id) : null; return p && !vazioF5(p.property_id) ? p.property_id : null; };
+  if (spec.tipo === 'LANCAMENTO_FINANCEIRO') return doPasto(spec.pasto);
+  const T5 = TIPOS_DO_FATO_F5[spec.tipo];
+  const comLancamento = T5.saida ? !!spec.valor : spec.tipo === 'SANIDADE' ? !!(spec.prod || spec.custo) : !!spec.custo;
+  if (!comLancamento) return null;
+  let ids = tipoDoRegistro(spec.tipo).animais(spec) || [];
+  if (spec.tipo === 'REPRODUCAO') ids = ids.filter((id) => (S.animais.get(id) || {}).sexo === 'F');
+  const donas = new Set(ids.map((id) => doPasto(lugarNoDiaModelo(S, id, spec.data, !T5.saida).pasto)).filter(Boolean));
+  return donas.size === 1 ? Array.from(donas)[0] : null;
 }
 /** Monta os dados de cada tipo a partir de uma especificação (a correção muda a especificação e monta de novo). */
 function montarDados(sis, spec) {
@@ -2466,7 +2490,8 @@ registrarTipo('LANCAMENTO_FINANCEIRO', {
     if (!conta) return null;
     // 1.001 centavos: o valor cujo R$/ha num pasto de 4,4 ha cai na metade exata com ruído binário (227,4999…; revisão da Fase 5,
     // rodada 1, achado 10).
-    const s = { tipo: 'LANCAMENTO_FINANCEIRO', data, conta: conta.conta_id, valor: sorteio(rnd, [1, 1001, 45000, 123457]) };
+    // 12.006.010 centavos: o valor cujo R$/ha num pasto de 12.000,01 ha fica a menos de 5e-7 da metade sem ser ela (rodada 2, achado 4).
+    const s = { tipo: 'LANCAMENTO_FINANCEIRO', data, conta: conta.conta_id, valor: sorteio(rnd, [1, 1001, 45000, 123457, 12006010]) };
     if (rnd() < 0.4) s.parceiro = sorteio(rnd, Object.values(sis.parceiros));
     if (rnd() < 0.3) s.descricao = sorteio(rnd, ['Diesel', 'Salário', 'Conta de luz', 'Aporte do sócio']);
     preencherAvulso(S, rnd, s, P);
@@ -4387,7 +4412,9 @@ function gerarAcao(sis, S, rnd, k, acao, base) {
     // Revisão da Fase 5, rodada 1 (seção 83.1): a compra ou a venda com a propriedade de outro pasto que não o dos animais —
     // recusada (PROPRIEDADE_DO_PASTO); o código de antes a aceitava e o painel por propriedade divergia dos relatórios 6 e 7.
     let trocada = null;
-    if ((tipo === 'COMPRA' || tipo === 'VENDA') && S.t.PROPRIEDADES.length > 1 && rnd() < 0.25) {
+    // Revisão da Fase 5, rodada 2 (seção 84.1): também o avulso com pasto e a morte e o descarte com valor (o lançamento é certo).
+    const doFatoCerto = (tipo === 'LANCAMENTO_FINANCEIRO' && spec.pasto) || ((tipo === 'MORTE' || tipo === 'DESCARTE') && spec.valor);
+    if ((tipo === 'COMPRA' || tipo === 'VENDA' || doFatoCerto) && S.t.PROPRIEDADES.length > 1 && rnd() < 0.25) {
       const dona = propriedadeDoNegocioSpec(S, spec, null);
       const outras = S.t.PROPRIEDADES.filter((x) => x.property_id !== dona && x.status === 'ATIVO');
       if (dona && outras.length) { spec.prop = sorteio(rnd, outras).property_id; trocada = dona; }
@@ -4872,7 +4899,9 @@ function gerarCadastro(sis, S, rnd, k, qual, base) {
     const nomes = S.t.PASTOS.map((p) => p.nome);
     const campos = { property_id: rnd() < 0.5 ? sis.prop : sorteio(rnd, S.t.PROPRIEDADES).property_id, nome: rnd() < 0.1 && nomes.length ? sorteio(rnd, nomes) : 'Pasto N' + k, posse: 'PROPRIO' };
     // 4,4 ha: a área cujo R$/ha cai na metade exata com ruído binário (33 ÷ 4,4 = 7,4999…; revisão da Fase 5, rodada 1, achado 10).
-    if (rnd() < 0.6) campos.area_hectares = sorteio(rnd, [1, 4.4, 40]);
+    // 12.000,01 ha: o divisor de mais de 10^6 partes, em que o quociente a menos de 5e-7 da metade sem ser ela (12.006.010 ÷
+    // 12.000,01 = 1.000,4999995…) não pode subir (rodada 2, achado 4).
+    if (rnd() < 0.6) campos.area_hectares = sorteio(rnd, [1, 4.4, 40, 12000.01]);
     if (rnd() < 0.4) campos.capacidade_estimada_cabecas = sorteio(rnd, [1, 2, 10]);
     return com('pasto.salvar', { campos }, 'pasto novo');
   }
@@ -6961,7 +6990,7 @@ function executar(sis, k, cmd, antesT, opcoes) {
   // dividido, a cadeia do rateio, o custo numa data passada pelo modelo e os números numa data depois do cadastro.
   falhas.push(...oraculoRecusaEsperada(cmd, r, A));
   // Revisão da Fase 5, rodada 1 (seção 83.1): a compra e a venda na propriedade do pasto dos animais.
-  falhas.push(...oraculoPropriedadeDoNegocio(cmd, r, gravou ? S : null, A));
+  falhas.push(...oraculoPropriedadeDoNegocio(cmd, r, gravou ? S : null, A, o.semGlobal ? null : sis.ultimaIntegridade));
   if (gravou) falhas.push(...oraculoParametrosArroba(sis, A, S));
   if (gravou && !o.semGlobal) falhas.push(...oraculoArrobaMexida(sis, A, S));
   falhas.push(...oraculoTituloIgual(cmd, r, A, S));
@@ -9600,10 +9629,11 @@ function preparoF4P2(sis, S, r4, qual) {
 /**
  * Revisão da Fase 5, rodada 1 (CONTRATOS, seção 83.1): a compra e a venda ficam na propriedade do pasto dos animais (o de destino
  * da compra, o de origem da venda), tirada das linhas cruas de EVENTO_ANIMAIS e de PASTOS — em todo lançamento que vale, depois
- * de todo passo que gravou (o registro, a correção, a importação). A propriedade de outro pasto pedida no registro é recusada
+ * de todo passo que gravou (o registro, a correção, a importação). Rodada 2 (84.1): os demais eventos com lançamento
+ * (oraculoPropriedadeDoFato), com a verificação deste passo (`integ`; null com o oráculo global desligado). A propriedade de outro pasto pedida no registro é recusada
  * (PROPRIEDADE_DO_PASTO, ou antes por outro motivo), salvo antes do marco zero (o histórico não tem a regra).
  */
-function oraculoPropriedadeDoNegocio(cmd, r, S, A) {
+function oraculoPropriedadeDoNegocio(cmd, r, S, A, integ) {
   const out = [];
   const pt = cmd.propriedadeTrocada;
   if (pt && r && cmd.rota === 'evento.registrar' && pt.dados === JSON.stringify(cmd.dados)) {
@@ -9633,6 +9663,66 @@ function oraculoPropriedadeDoNegocio(cmd, r, S, A) {
     }
   });
   if (n) contar('propriedade do negócio: lançamentos conferidos', n);
+  out.push(...oraculoPropriedadeDoFato(cmd, r, S, integ));
+  return out;
+}
+/**
+ * Revisão da Fase 5, rodada 2 (CONTRATOS, seção 84.1): o evento com lançamento ligado aos animais ou a um pasto. O modelo tira das
+ * linhas cruas as propriedades dos pastos do fato (o pasto do avulso; o pasto de origem gravado na morte e no descarte; o lugar do dia
+ * de cada animal SUJEITO nos demais, pelo replay: lugarNoDiaModelo do fim do dia, a regra do relatório 11) e:
+ *  - PR_NEGOCIO:REGISTRO — o evento que este passo gravou (o registro ou a correção) não fica numa propriedade diferente da dos
+ *    pastos, nem com animais de duas propriedades, e o lançamento dele fica na propriedade do evento;
+ *  - PR_NEGOCIO:VERIFICACAO — a checagem PROPRIEDADE_DO_NEGOCIO da verificação deste passo acusa exatamente os eventos que o modelo
+ *    acha divergentes (também a compra e a venda): o gravado antes da regra não existe no teste aleatório, mas a transferência lançada
+ *    depois que muda o animal de propriedade no dia de uma aplicação sim (a aplicação não guarda o pasto).
+ */
+function divergentesDoFatoModelo(S) {
+  const pastos = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p]));
+  const dona = (id) => { const p = id ? pastos.get(id) : null; return p && !vazioF5(p.property_id) ? p.property_id : null; };
+  const linhas = new Map();
+  S.t.EVENTO_ANIMAIS.forEach((l) => { if (!linhas.has(l.event_id)) linhas.set(l.event_id, []); linhas.get(l.event_id).push(l); });
+  const fins = new Map();
+  S.t.FINANCEIRO.forEach((f) => { if (!fins.has(f.event_id)) fins.set(f.event_id, []); fins.get(f.event_id).push(f); });
+  const div = new Map();
+  let n = 0;
+  S.t.EVENTOS.forEach((e) => {
+    if (!S.vig.get(e.event_id) || e.pre_marco_zero === true) return;
+    const donas = new Set();
+    if (e.event_type === 'COMPRA' || e.event_type === 'VENDA') {
+      (linhas.get(e.event_id) || []).forEach((l) => { const d = dona(e.event_type === 'VENDA' ? l.pasto_origem_id : l.pasto_destino_id); if (d) donas.add(d); });
+      if (donas.size && (donas.size > 1 || !donas.has(e.property_id))) div.set(e.event_id, Array.from(donas));
+      return;
+    }
+    const T5 = TIPOS_DO_FATO_F5[e.event_type];
+    const fs = fins.get(e.event_id) || [];
+    if (!T5 || !fs.length) return;
+    n++;
+    if (e.event_type === 'LANCAMENTO_FINANCEIRO') fs.forEach((f) => { const d = dona(f.pasture_id); if (d) donas.add(d); });
+    else (linhas.get(e.event_id) || []).forEach((l) => {
+      if ((l.papel || 'SUJEITO') !== 'SUJEITO') return;
+      const d = dona(T5.saida ? l.pasto_origem_id : lugarNoDiaModelo(S, l.animal_id, e.event_date, true).pasto);
+      if (d) donas.add(d);
+    });
+    if ((donas.size && (donas.size > 1 || !donas.has(e.property_id))) || fs.some((f) => f.property_id !== e.property_id)) div.set(e.event_id, Array.from(donas));
+  });
+  return { div, n };
+}
+function oraculoPropriedadeDoFato(cmd, r, S, integ) {
+  if (!S) return [];
+  const out = [];
+  const { div, n } = divergentesDoFatoModelo(S);
+  if (n) contar('propriedade do fato: eventos com lançamento conferidos', n);
+  const eid = r && r.ok && r.data && !(r.meta && r.meta.duplicado) && (cmd.rota === 'evento.registrar' || cmd.rota === 'evento.corrigir') ? r.data.event_id : null;
+  const e = eid ? S.ev.get(eid) : null;
+  if (e && TIPOS_DO_FATO_F5[e.event_type] && div.has(eid)) {
+    out.push(falha('PR_NEGOCIO:REGISTRO', cmd.rotulo + ' de ' + e.event_date + ' gravou o evento ' + eid + ' (' + e.event_type + ') na propriedade ' + e.property_id + '; os pastos do fato são de ' + div.get(eid).join(', ') + ' (ou o lançamento ficou noutra propriedade)'));
+  } else if (e && TIPOS_DO_FATO_F5[e.event_type] && (S.t.FINANCEIRO || []).some((f) => f.event_id === eid)) contar('propriedade do fato: registro com lançamento na propriedade dos pastos');
+  if (integ && !integ.truncado && integ.checagens.some((c) => c.codigo === 'PROPRIEDADE_DO_NEGOCIO')) {
+    const acusados = new Set(integ.achados.filter((a) => a.checagem === 'PROPRIEDADE_DO_NEGOCIO').map((a) => a.id));
+    div.forEach((d, id) => { if (!acusados.has(id) && out.length < 3) out.push(falha('PR_NEGOCIO:VERIFICACAO', 'o evento ' + id + ' (' + (S.ev.get(id) || {}).event_type + ' de ' + (S.ev.get(id) || {}).event_date + ') está fora da propriedade dos pastos (' + d.join(', ') + ') e a verificação não acusa')); });
+    acusados.forEach((id) => { if (!div.has(id) && out.length < 3) out.push(falha('PR_NEGOCIO:VERIFICACAO', 'a verificação acusa o evento ' + id + ' (' + (S.ev.get(id) || {}).event_type + ') em PROPRIEDADE_DO_NEGOCIO e o modelo não acha divergência')); });
+    if (div.size) contar('propriedade do fato: divergências acusadas pela verificação', div.size);
+  }
   return out;
 }
 function oraculoRecusaEsperada(cmd, r, A) {

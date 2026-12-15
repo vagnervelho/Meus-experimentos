@@ -425,7 +425,7 @@ var EventService = (function () {
       m.f.linhasDoEvento(original.event_id).forEach(function (l) { if (l.atributos_iniciais_json) { ctxEv.criadosOriginal[l.animal_id] = true; ctxEv.racaOriginal[l.animal_id] = nulo_(l.atributos_iniciais_json.raca); } });
     }
     if (semAnimais) {
-      if (tipo === 'LANCAMENTO_FINANCEIRO') lancamentoAvulso_(m, ctxEv, d);
+      if (tipo === 'LANCAMENTO_FINANCEIRO') { lancamentoAvulso_(m, ctxEv, d); propriedadeDoFato_(m, ctxEv); }
       else if (tipo === 'RATEIO') rateio_(m, ctxEv, d);
       else estoque_(m, ctxEv);
       if (original) {
@@ -494,6 +494,7 @@ var EventService = (function () {
     if (tipo === 'SANIDADE') consumoSanidade_(m, ctxEv);
     if (tipo === 'REPRODUCAO') despesaDoManejo_(m, ctxEv, ctxEv.itens.filter(function (it) { return it.femea && it.linhaEA; }));
     if (tipo === 'CASTRACAO' || tipo === 'OCORRENCIA') despesaDoManejo_(m, ctxEv, ctxEv.itens.filter(function (it) { return it.linhaEA; }));
+    if (DO_FATO[tipo]) propriedadeDoFato_(m, ctxEv);
     if (original) {
       produtosQueSaem_(m, ctxEv, original);
       conferirRateiosDependentes_(m, original, 'corrigir');
@@ -4241,6 +4242,69 @@ var EventService = (function () {
       return;
     }
     ctxEv.ev.property_id = dona;
+  }
+  /**
+   * Os tipos que geram lançamento ligado aos animais ou a um pasto, além da compra e da venda (CONTRATOS, seção 84.1): o que o
+   * lançamento é, nas frases da recusa.
+   */
+  var DO_FATO = {
+    SANIDADE: 'o custo da aplicação', MORTE: 'o custo da morte', DESCARTE: 'a receita do descarte', REPRODUCAO: 'a despesa do manejo',
+    CASTRACAO: 'a despesa da castração', OCORRENCIA: 'a despesa da ocorrência', LANCAMENTO_FINANCEIRO: 'o lançamento',
+  };
+  /**
+   * As propriedades dos pastos de um fato (CONTRATOS, seção 84.1): no avulso, a do pasto escolhido; na morte e no descarte, a do pasto
+   * de onde cada animal saiu (a origem gravada na linha); nos demais, a do lugar de cada animal (papel SUJEITO: na reprodução, as
+   * fêmeas, que recebem a despesa) no dia do fato (Timeline.lugarDoFato, a regra do relatório 11). Animal sem pasto não decide.
+   * → {ordem: [property_id], pastos: {property_id: [nomes]}}.
+   */
+  function donasDoFato_(m, ctxEv) {
+    var pastos = {};
+    var ordem = [];
+    var anotar = function (pid) {
+      var p = vazio_(pid) ? null : m.f.pasto(pid);
+      if (!p || vazio_(p.property_id)) return;
+      if (!pastos[p.property_id]) { pastos[p.property_id] = []; ordem.push(p.property_id); }
+      if (pastos[p.property_id].indexOf(p.nome) < 0) pastos[p.property_id].push(p.nome);
+    };
+    if (ctxEv.tipo === 'LANCAMENTO_FINANCEIRO') anotar(ctxEv.campos.pasture_id);
+    else {
+      var saida = ctxEv.tipo === 'MORTE' || ctxEv.tipo === 'DESCARTE';
+      ctxEv.itens.forEach(function (it) {
+        var l = it.linhaEA;
+        if (!l || (l.papel || 'SUJEITO') !== 'SUJEITO' || vazio_(it.animal_id)) return;
+        anotar(saida ? l.pasto_origem_id : Timeline.lugarDoFato(m.f.linhas(it.animal_id), ctxEv.ev.event_date, m.D0).pasture_id);
+      });
+    }
+    return { ordem: ordem, pastos: pastos };
+  }
+  /**
+   * A propriedade do evento que gera lançamento (CONTRATOS, seção 84.1; a mesma regra da compra e da venda, 83.1): o custo e a
+   * receita ficam na propriedade do pasto dos animais no dia do fato (ou na do pasto do avulso), a mesma que os relatórios 11, 14 e
+   * 15 usam, e não na padrão das configurações. Só com lançamento (o fato sem custo não entra em nenhum número por propriedade do
+   * lançamento, e segue com a escolhida ou a padrão): vazia no pedido, é a dos pastos; outra, PROPRIEDADE_DO_PASTO; animais de duas
+   * propriedades, PROPRIEDADES_DIFERENTES (um lançamento por propriedade). O lançamento planejado vai junto (FINANCEIRO.property_id).
+   * O registro histórico (antes do marco zero) fica com a pedida.
+   */
+  function propriedadeDoFato_(m, ctxEv) {
+    if (ctxEv.ev.pre_marco_zero === true || !ctxEv.plano.FINANCEIRO.length) return;
+    var x = donasDoFato_(m, ctxEv);
+    if (!x.ordem.length) return;
+    var nome = function (id) { var p = m.repo.porId('PROPRIEDADES', id); return p ? p.nome : 'a propriedade ' + id; };
+    var oque = DO_FATO[ctxEv.tipo];
+    var avulso = ctxEv.tipo === 'LANCAMENTO_FINANCEIRO';
+    if (x.ordem.length > 1) {
+      erroGeral_(m, 'property_id', 'PROPRIEDADES_DIFERENTES', 'Os animais estão em pastos de propriedades diferentes (' + x.ordem.map(function (id) { return nome(id) + ': ' + x.pastos[id].join(', '); }).join('; ') +
+        '): registre um lançamento para cada propriedade, para ' + oque + ' ficar na propriedade dos animais.');
+      return;
+    }
+    var dona = x.ordem[0];
+    if (!vazio_(ctxEv.campos.property_id) && ctxEv.campos.property_id !== dona) {
+      erroGeral_(m, 'property_id', 'PROPRIEDADE_DO_PASTO', (avulso ? 'O ' + x.pastos[dona].join(', ') + ' é' : 'Os animais estão em ' + x.pastos[dona].join(', ') + ',') + ' da propriedade ' + nome(dona) + ': ' + oque +
+        ' fica nessa propriedade, não em ' + nome(ctxEv.campos.property_id) + '. Escolha ' + nome(dona) + ' ou deixe a propriedade em branco.');
+      return;
+    }
+    ctxEv.ev.property_id = dona;
+    ctxEv.plano.FINANCEIRO.forEach(function (f) { f.property_id = dona; });
   }
   /** Última pesagem individual (não MEDIA_LOTE) do animal até a data: base estimada do rateio sem peso na venda. */
   function ultimaPesagem_(m, animalId, data) {

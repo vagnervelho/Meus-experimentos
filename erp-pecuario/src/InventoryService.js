@@ -245,7 +245,7 @@ var InventoryService = (function () {
     var estimadas = partes.estimativa_visual.cabecas + partes.pesagem_vencida.cabecas + partes.sem_pesagem.cabecas;
     var uaKg = L.params.ua_peso_kg;
     var valorPeso = r.cabecas === 0 ? 0 : comPeso === 0 ? null : arred_(total, 1);
-    r.peso_vivo_total = indicador_(valorPeso, 'DADOS_INSUFICIENTES', comPeso, { estimado: estimadas > 0, unidade: 'kg' });
+    r.peso_vivo_total = indicador_(valorPeso, 'DADOS_INSUFICIENTES', comPeso, { estimado: estimadas > 0, unidade: 'kg', sem_peso: semPeso });
     r.peso_medio = indicador_(comPeso === 0 ? null : arred_(total / comPeso, 1), 'DADOS_INSUFICIENTES', comPeso, {
       estimado: estimadas > 0, pct_estimado: comPeso === 0 ? null : arred_(estimadas / comPeso * 100, 1), unidade: 'kg',
     });

@@ -210,7 +210,7 @@ var EventCatalog = (function () {
       l.push(c_('motivo', 'Por que foi descartado', 'lista', { obrigatorio: true, lista: 'MOTIVO_DESCARTE' }));
     }
     l = l.concat(camposLancamentoSaida_(tipo));
-    l.push(c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { default: { de: 'CONFIGURACOES.propriedade_padrao_id' } }));
+    l.push(c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { ajuda: 'Vazio = a propriedade do pasto dos animais quando há custo ou receita (sem lançamento, a padrão das configurações). O lançamento fica na propriedade dos animais.' }));
     l.push(c_('responsible', tipo === 'MORTE' ? 'Quem constatou' : 'Responsável', 'texto'));
     l.push(c_('notes', 'Observações', 'texto'));
     return l;
@@ -449,7 +449,7 @@ var EventCatalog = (function () {
     }
     l.push(c_('veterinario', 'Veterinário', 'texto'));
     l = l.concat(camposCustoPago_());
-    l.push(c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { default: { de: 'CONFIGURACOES.propriedade_padrao_id' } }));
+    l.push(c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { ajuda: 'Vazio = a propriedade do pasto dos animais quando há custo ou receita (sem lançamento, a padrão das configurações). O lançamento fica na propriedade dos animais.' }));
     l.push(c_('responsible', sub === 'DOENCA' || sub === 'EXAME' ? 'Responsável' : 'Quem aplicou', 'texto'));
     l.push(c_('notes', 'Observações', 'texto'));
     return l;
@@ -521,7 +521,7 @@ var EventCatalog = (function () {
     if (METODOS_REPRODUCAO[sub]) l.push(c_('metodo', sub === 'DIAGNOSTICO_GESTACAO' ? 'Como foi o diagnóstico' : sub === 'INSEMINACAO' ? 'Tipo de inseminação' : 'Como foi a cobertura', 'lista', { opcoes: METODOS_REPRODUCAO[sub] }));
     if (sub !== 'ABORTO') l.push(c_('estacao_id', 'Estação de monta', 'ref:ESTACOES_MONTA', { ajuda: 'A estação a que o registro pertence: é ela que define as fêmeas expostas dos indicadores. Vazio = sem estação (touro o ano todo).' }));
     l = l.concat(camposCustoPago_('Despesa (opcional)', 'Sêmen, veterinário, hormônios: vira custo dos animais deste lançamento, com o pagamento a seguir.'));
-    l.push(c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { default: { de: 'CONFIGURACOES.propriedade_padrao_id' } }));
+    l.push(c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { ajuda: 'Vazio = a propriedade do pasto dos animais quando há custo ou receita (sem lançamento, a padrão das configurações). O lançamento fica na propriedade dos animais.' }));
     l.push(c_('responsible', sub === 'INSEMINACAO' ? 'Inseminador' : sub === 'DIAGNOSTICO_GESTACAO' ? 'Quem diagnosticou (veterinário)' : 'Responsável', 'texto'));
     l.push(c_('notes', 'Observações', 'texto'));
     return l;
@@ -562,7 +562,7 @@ var EventCatalog = (function () {
     c_('event_date', 'Data da castração', 'data', { obrigatorio: true, default: 'HOJE' }),
     c_('metodo', 'Método', 'texto', { ajuda: 'Ex.: cirúrgica, burdizzo, elástico.' }),
   ].concat(camposCustoPago_('Despesa (opcional)', 'Veterinário, material: vira custo dos animais castrados, com o pagamento a seguir.'), [
-    c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { default: { de: 'CONFIGURACOES.propriedade_padrao_id' } }),
+    c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { ajuda: 'Vazio = a propriedade do pasto dos animais quando há custo ou receita (sem lançamento, a padrão das configurações). O lançamento fica na propriedade dos animais.' }),
     c_('responsible', 'Responsável', 'texto'),
     c_('notes', 'Observações', 'texto'),
   ]);
@@ -572,7 +572,7 @@ var EventCatalog = (function () {
     c_('tipo_ocorrencia', 'Tipo de ocorrência', 'lista', { obrigatorio: true, lista: 'TIPO_OCORRENCIA' }),
     c_('description', 'O que aconteceu', 'texto', { obrigatorio: true }),
   ].concat(camposCustoPago_('Despesa (opcional)', 'O que foi pago por este manejo: vira custo dos animais do lançamento, com o pagamento a seguir.'), [
-    c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { default: { de: 'CONFIGURACOES.propriedade_padrao_id' } }),
+    c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { ajuda: 'Vazio = a propriedade do pasto dos animais quando há custo ou receita (sem lançamento, a padrão das configurações). O lançamento fica na propriedade dos animais.' }),
     c_('responsible', 'Responsável', 'texto'),
     c_('notes', 'Observações', 'texto'),
   ]);
@@ -608,7 +608,7 @@ var EventCatalog = (function () {
     c_('categoria_animal_id', 'Categoria de animais', 'ref:CATEGORIAS', { ajuda: 'Opcional: o gasto é de uma categoria (sal para os bezerros).' }),
     c_('ref_event_id', 'Refere-se ao registro', 'ref:EVENTOS', { ajuda: 'Opcional: o registro de negócio a que este lançamento se refere (só informa; não muda o registro).' }),
     c_('documento', 'Nota, recibo ou contrato', 'texto'),
-    c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { default: { de: 'CONFIGURACOES.propriedade_padrao_id' } }),
+    c_('property_id', 'Propriedade', 'ref:PROPRIEDADES', { ajuda: 'Vazio = a propriedade do pasto escolhido (sem pasto, a padrão das configurações). O lançamento de um pasto fica na propriedade dele.' }),
     c_('responsible', 'Responsável', 'texto'),
     c_('notes', 'Observações', 'texto'),
   ];

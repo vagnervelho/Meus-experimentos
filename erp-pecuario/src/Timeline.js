@@ -1182,6 +1182,19 @@ var Timeline = (function () {
     var e = estadoEm_(antes, data);
     return { presente: e.presente, pasture_id: e.pasture_id, motivo: null };
   }
+  /**
+   * O lugar do animal num fato sem saída (a aplicação sanitária, o manejo com despesa): o pasto do fim do dia D, se ele está no
+   * rebanho nele; se saiu no próprio dia (a aplicação antes da venda ou da morte), o pasto em que estava antes da saída. A regra
+   * única do relatório 11 (HealthService.aplicacoesNoPeriodo) e da propriedade do evento que gera lançamento
+   * (EventService.propriedadeDoFato_, AuditService PROPRIEDADE_DO_NEGOCIO; CONTRATOS, seção 84.1). → {presente, pasture_id,
+   * entrada (a da situação em D: a propriedade do animal sem pasto), motivo}.
+   */
+  function lugarDoFato(linhasDoAnimal, data, marcoZero) {
+    var s = situacaoEm(linhasDoAnimal, data, marcoZero);
+    if (s.motivo || s.presente) return { presente: s.presente, pasture_id: s.presente ? s.pasture_id : null, entrada: s.entrada, motivo: s.motivo };
+    var a = pastoAntesDaSaida(linhasDoAnimal, data, marcoZero);
+    return { presente: a.presente, pasture_id: a.presente ? a.pasture_id : null, entrada: s.entrada, motivo: a.motivo };
+  }
   /** Pasto do animal ao fim do dia D: {presente, pasture_id, motivo}. */
   function pastoEm(linhasDoAnimal, data, marcoZero) {
     if (vazio_(marcoZero)) return { presente: null, pasture_id: null, motivo: 'DADOS_INSUFICIENTES' };
@@ -1248,6 +1261,7 @@ var Timeline = (function () {
     diasPermanencia: diasPermanencia,
     pastoEm: pastoEm,
     pastoAntesDaSaida: pastoAntesDaSaida,
+    lugarDoFato: lugarDoFato,
     consultaInventario: consultaInventario,
   };
 })();

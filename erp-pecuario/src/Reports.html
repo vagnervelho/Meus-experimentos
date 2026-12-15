@@ -291,11 +291,19 @@ var TelaRelatorios = (function () {
     el.appendChild(status);
     el.appendChild(corpo);
 
-    async function pedir(pagina) {
-      pedido = { id: def.id, filtros: form.ler(), pagina: pagina, tamanho: catalogo.tamanho.padrao };
-      escolhidos[def.id] = pedido.filtros;
+    /**
+     * A prévia. "Ver relatório" é uma consulta nova, com os filtros da tela; Anterior e Próxima (`mesma`: a resposta mostrada) pedem
+     * outra página da MESMA consulta, com os filtros que o servidor resolveu nela (filtrosResolvidos: a data de posição e o período
+     * padrão não andam se a meia-noite passar entre as páginas; revisão da Fase 5, rodada 2, achado 7). Os filtros escolhidos que a
+     * tela guarda são sempre os da pessoa, nunca os resolvidos (83.4). Com um arquivo sendo gerado, o aviso dele fica à vista.
+     */
+    async function pedir(pagina, mesma) {
+      var daTela = mesma ? pedido.daTela : form.ler();
+      pedido = { id: def.id, filtros: mesma ? filtrosResolvidos(daTela, mesma) : daTela, pagina: pagina, tamanho: catalogo.tamanho.padrao, daTela: daTela };
+      escolhidos[def.id] = daTela;
       Util.limpar(corpo);
-      Util.limpar(status);
+      if (!gerando) Util.limpar(status);
+      else status.querySelectorAll('[data-anuncio-relatorio]').forEach(function (x) { x.remove(); });
       form.limparErros();
       corpo.appendChild(UI.carregando('Montando o relatório…'));
       baixar.disabled = true;
@@ -303,7 +311,7 @@ var TelaRelatorios = (function () {
       gerarPdf.disabled = true;
       var destravar = UI.travar(ver, 'Montando…');
       try {
-        var r = (await Cliente.consulta('relatorio.obter', pedido)).data;
+        var r = (await Cliente.consulta('relatorio.obter', { id: pedido.id, filtros: pedido.filtros, pagina: pedido.pagina, tamanho: pedido.tamanho })).data;
         if (!vivo) return;
         atual = r;
         desenhar(r);
@@ -343,8 +351,8 @@ var TelaRelatorios = (function () {
       corpo.appendChild(h('div', { class: 'paginacao', dataset: { paginacaoRelatorio: '1' } },
         h('span', { class: 'suave', text: 'Página ' + r.pagina + ' de ' + r.n_paginas + ' · ' + r.n_linhas + (r.n_linhas === 1 ? ' linha' : ' linhas') }),
         h('div', { class: 'acoes', style: 'margin-top:0' },
-          UI.botao('Anterior', { desabilitado: r.pagina <= 1, aoClicar: function () { pedir(r.pagina - 1); } }),
-          UI.botao('Próxima', { desabilitado: r.pagina >= r.n_paginas, aoClicar: function () { pedir(r.pagina + 1); } }))));
+          UI.botao('Anterior', { desabilitado: r.pagina <= 1, aoClicar: function () { pedir(r.pagina - 1, r); } }),
+          UI.botao('Próxima', { desabilitado: r.pagina >= r.n_paginas, aoClicar: function () { pedir(r.pagina + 1, r); } }))));
     }
     async function exportar() {
       if (!atual) return;
@@ -381,14 +389,20 @@ var TelaRelatorios = (function () {
       gerarXlsx.disabled = gerarPdf.disabled = true;
       Util.limpar(status);
       status.appendChild(estadoArquivo('GERANDO', UI.nota('Gerando ' + (formato === 'XLSX' ? 'a planilha (XLSX)' : 'o PDF') + ' no Google Drive com todas as linhas do relatório. Pode levar até um minuto.', 'info')));
+      // A prévia pode mudar enquanto o arquivo é gerado ("Ver relatório" segue ativo): o arquivo é o da consulta do toque.
+      var doPedido = pedido;
       try {
         var d = (await Cliente.consulta('relatorio.exportar', { id: def.id, filtros: pedido.filtros, formato: formato }, { semPrazo: true })).data;
         if (!vivo) return;
         var a = d.arquivo;
         var n = d.relatorio.n_linhas;
         var abrirArquivo = h('a', { class: 'botao botao-primario', href: a.link, target: '_blank', rel: 'noopener', dataset: { arquivoExportado: a.id } }, 'Abrir o arquivo');
+        // A prévia mudou de consulta (outros filtros, não só outra página): a mensagem diz que o arquivo é do pedido anterior e com
+        // que filtros, para "pronto: N linhas" não passar pelo da tela (revisão da Fase 5, rodada 2, achado 6).
+        var outra = pedido !== doPedido && JSON.stringify(pedido.daTela) !== JSON.stringify(doPedido.daTela);
+        var deOutra = outra ? ' Este arquivo foi pedido antes da prévia de agora. Filtros do arquivo: ' + textoFiltros(d.relatorio) + '.' : '';
         Util.limpar(status);
-        status.appendChild(estadoArquivo('PRONTO', UI.nota('Arquivo ' + a.formato + ' pronto: ' + n + (n === 1 ? ' linha' : ' linhas') + ', dados de ' + d.relatorio.gerado_em_local + '. Fica na pasta ' + a.pasta + ' do seu Google Drive por ' + a.validade_dias + ' dias.', 'ok',
+        status.appendChild(estadoArquivo('PRONTO', UI.nota('Arquivo ' + a.formato + ' pronto: ' + n + (n === 1 ? ' linha' : ' linhas') + ', dados de ' + d.relatorio.gerado_em_local + '. Fica na pasta ' + a.pasta + ' do seu Google Drive por ' + a.validade_dias + ' dias.' + deOutra, outra ? 'aviso' : 'ok',
           h('div', null, h('span', { class: 'suave', style: 'display:block;overflow-wrap:anywhere', dataset: { nomeArquivo: '1' }, text: a.nome }), h('div', { class: 'acoes', style: 'margin-top:8px' }, abrirArquivo)))));
         d.avisos.filter(function (x) { return !atual || !atual.avisos.some(function (y) { return y.codigo === x.codigo; }); }).forEach(function (x) {
           var nota = UI.nota(x.mensagem, 'aviso');

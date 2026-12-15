@@ -358,7 +358,7 @@ var FileService = (function () {
      * EXPORTACAO_TEMPORARIA), recebe as células tipadas (Sheets API, batchUpdate), vira XLSX pela rota REST de exportação e o
      * XLSX é gravado na mesma pasta. A temporária vai para a lixeira no fim, TAMBÉM quando algo falha no meio: a falha original
      * sobe e a da lixeira, se houver, vai para o log. Lixeira que falha depois do sucesso: o arquivo é entregue com o aviso
-     * TEMPORARIA_NAO_REMOVIDA, e a limpeza diária leva a temporária (Maintenance.limparExportacoes). Nada vai para a
+     * TEMPORARIA_NAO_REMOVIDA, e a limpeza diária leva a temporária em até 7 dias, com o arquivo (Maintenance.limparExportacoes). Nada vai para a
      * planilha-banco. a: {nome, lotes(sheetId) → [[Request]], appProperties} → {id, nome, mimeType, tamanho, link, temporaria:
      * {id, na_lixeira}, avisos}. Erros: VALIDATION ARQUIVO_GRANDE_DEMAIS (acima de 10 MB), QUOTA, INTERNAL.
      */
@@ -387,11 +387,13 @@ var FileService = (function () {
         naLixeira = lixeira(temp);
       } catch (e3) {
         falhaLixeira = e3;
-        console.error('FileService.exportarXlsx: a planilha temporária ' + temp + ' não foi para a lixeira (a limpeza diária das exportações a leva): ' + texto_(e3));
+        console.error('FileService.exportarXlsx: a planilha temporária ' + temp + ' não foi para a lixeira (a limpeza diária das exportações a leva em até ' + Maintenance.EXPORTACAO_VALIDADE_DIAS + ' dias): ' + texto_(e3));
       }
       if (erro) throw erro;
       feito.temporaria = { id: temp, na_lixeira: naLixeira };
-      feito.avisos = falhaLixeira ? [{ codigo: 'TEMPORARIA_NAO_REMOVIDA', mensagem: 'O arquivo está pronto, mas a planilha temporária da exportação ficou na pasta Exportações; a limpeza diária a leva para a lixeira.' }] : [];
+      // O prazo é o da limpeza diária (Maintenance.limparExportacoes: o que tem mais de EXPORTACAO_VALIDADE_DIAS dias na pasta), o mesmo
+      // do arquivo entregue (revisão da Fase 5, rodada 2, achado 2; CONTRATOS, seção 84.2).
+      feito.avisos = falhaLixeira ? [{ codigo: 'TEMPORARIA_NAO_REMOVIDA', mensagem: 'O arquivo está pronto, mas a planilha temporária da exportação ficou na pasta Exportações; a limpeza diária a leva para a lixeira em até ' + Maintenance.EXPORTACAO_VALIDADE_DIAS + ' dias, junto com o arquivo.' }] : [];
       return feito;
     }
     /**

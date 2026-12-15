@@ -201,6 +201,33 @@ var Utils = (function () {
     return valor < 0 && r !== 0 ? -r : r;
   }
   /**
+   * A divisão arredondada a `casas` casas pela regra única (a metade para longe do zero), feita em inteiros (CONTRATOS, seção 84.4):
+   * o dividendo e o divisor viram inteiros pelas casas que realmente usam (casasDecimais, que lê com 15 algarismos significativos) e
+   * o resto da divisão inteira decide a metade. `arredondar(num / den)` não serve para o quociente: com o divisor de mais de 10^6
+   * partes (o peso vivo acima de 100 t em décimos de kg, a área acima de 10.000 ha em centésimos), o quociente que fica a menos de
+   * 5e-7 da metade sem ser ela (1.003,4999995…) é tomado por ela pela guarda do ruído binário; e sem a guarda a metade exata com o
+   * ruído (100.001 ÷ 4,4 = 22.727,4999… no ponto flutuante) não sobe. Os dois casos saem certos aqui. Quando um dos dois não é um
+   * decimal curto (mais de 8 casas: uma dízima) ou a conta passa do inteiro seguro, vale `arredondar(num / den, casas)`.
+   */
+  function dividir(num, den, casas) {
+    if (typeof num !== 'number' || !isFinite(num) || typeof den !== 'number' || !isFinite(den) || den === 0) throw falha_('INTERNAL', 'dividir espera dois números e o divisor diferente de zero.');
+    var c = casas || 0;
+    var cn = casasDecimais(num);
+    var cd = casasDecimais(den);
+    if (cn > 8 || cd > 8) return arredondar(num / den, c);
+    // num ÷ den × 10^c = (N × 10^(cd + c)) ÷ (D × 10^cn), com N e D os inteiros do dividendo e do divisor.
+    var a = Math.round(Math.abs(num) * Math.pow(10, cn)) * Math.pow(10, cd + c);
+    var b = Math.round(Math.abs(den) * Math.pow(10, cd)) * Math.pow(10, cn);
+    if (!(a <= 9007199254740991) || !(b <= 9007199254740991) || !(a + b <= 9007199254740991)) return arredondar(num / den, c);
+    var q = Math.floor(a / b);
+    var r = a - q * b;
+    while (r < 0) { q--; r += b; }
+    while (r >= b) { q++; r -= b; }
+    if (2 * r >= b) q++;
+    var v = q / Math.pow(10, c);
+    return (num < 0) !== (den < 0) && v !== 0 ? -v : v;
+  }
+  /**
    * Quantas casas decimais o número realmente usa (387.5 → 1; 0.02 → 2), lido com 15 algarismos significativos
    * para o ruído binário não contar (0.1 + 0.2 → 1).
    */
@@ -502,6 +529,7 @@ var Utils = (function () {
     diasNoIntervalo: diasNoIntervalo,
     intersecaoIntervalos: intersecaoIntervalos,
     arredondar: arredondar,
+    dividir: dividir,
     casasDecimais: casasDecimais,
     reaisParaCentavos: reaisParaCentavos,
     centavosParaReais: centavosParaReais,

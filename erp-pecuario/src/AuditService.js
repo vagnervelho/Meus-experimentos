@@ -1461,6 +1461,59 @@ var AuditService = (function () {
           (venda ? 'saíram de ' : 'foram para ') + fora.join(', ') + ', de outra propriedade: o painel e os relatórios por propriedade divergem até a correção do lançamento.',
       });
     });
+    conferirPropriedadeDoFato_(tx, col);
+  }
+  /** Os tipos que geram lançamento ligado aos animais ou a um pasto (EventService.propriedadeDoFato_) e o nome deles nas frases. */
+  var FATOS_COM_LANCAMENTO = {
+    SANIDADE: 'A aplicação sanitária', MORTE: 'A morte', DESCARTE: 'O descarte', REPRODUCAO: 'O manejo reprodutivo', CASTRACAO: 'A castração',
+    OCORRENCIA: 'A ocorrência', LANCAMENTO_FINANCEIRO: 'O lançamento avulso',
+  };
+  /**
+   * O evento com lançamento (a sanidade com custo, a morte, o descarte, a despesa do manejo, o avulso com pasto) × a propriedade do
+   * pasto dos animais no dia do fato (CONTRATOS, seção 84.1; a mesma conta do registro: o pasto de origem gravado na saída, o lugar do
+   * fato pela linha do tempo de hoje nos demais, o pasto do avulso). Acusa o gravado antes da regra e o que uma transferência lançada
+   * depois mudou de propriedade (a aplicação não guarda o pasto: o relatório 11 segue o lugar do dia, o lançamento fica onde foi
+   * gravado), e o lançamento numa propriedade diferente da do evento. A correção sem a propriedade acerta.
+   */
+  function conferirPropriedadeDoFato_(tx, col) {
+    var repo = tx.repo;
+    if (!repo.carregada('FINANCEIRO') || !Timeline.LEITURAS.every(function (t) { return repo.carregada(t); })) return;
+    var f = null;
+    var D0 = null;
+    repo.vigentes('EVENTOS').forEach(function (ev) {
+      var rotulo = FATOS_COM_LANCAMENTO[ev.event_type];
+      if (!rotulo || ev.pre_marco_zero === true) return;
+      var fins = repo.por('FINANCEIRO', 'event_id', ev.event_id);
+      if (!fins.length) return;
+      var donas = {};
+      var ordem = [];
+      var anotar = function (pid) {
+        var p = vazio_(pid) ? null : repo.porId('PASTOS', pid);
+        if (!p || vazio_(p.property_id)) return;
+        if (!donas[p.property_id]) { donas[p.property_id] = []; ordem.push(p.property_id); }
+        if (donas[p.property_id].indexOf(p.nome) < 0) donas[p.property_id].push(p.nome);
+      };
+      if (ev.event_type === 'LANCAMENTO_FINANCEIRO') fins.forEach(function (x) { anotar(x.pasture_id); });
+      else {
+        var saida = ev.event_type === 'MORTE' || ev.event_type === 'DESCARTE';
+        if (!saida && !f) { f = Timeline.fonte(tx, {}); D0 = f.marcoZero; }
+        repo.por('EVENTO_ANIMAIS', 'event_id', ev.event_id).forEach(function (l) {
+          if ((l.papel || 'SUJEITO') !== 'SUJEITO') return;
+          anotar(saida ? l.pasto_origem_id : Timeline.lugarDoFato(f.linhas(l.animal_id), ev.event_date, D0).pasture_id);
+        });
+      }
+      var nomeProp = function (id) { var x = repo.porId('PROPRIEDADES', id); return x ? x.nome : id; };
+      var fora = ordem.length > 1 || (ordem.length === 1 && ordem[0] !== ev.property_id);
+      var lancFora = fins.some(function (x) { return x.property_id !== ev.property_id; });
+      if (!fora && !lancFora) return;
+      var onde = ordem.map(function (id) { return donas[id].join(', ') + ' (' + nomeProp(id) + ')'; }).join('; ');
+      col.achado('PROPRIEDADE_DO_NEGOCIO', {
+        tabela: 'EVENTOS', id: ev.event_id, campo: 'property_id',
+        mensagem: rotulo + ' de ' + br_(ev.event_date) + ' está na propriedade ' + nomeProp(ev.property_id) + (fora
+          ? ', mas ' + (ev.event_type === 'LANCAMENTO_FINANCEIRO' ? 'o pasto dele é ' : 'os animais estavam em ') + onde + ' no dia'
+          : ', mas o lançamento dele está noutra propriedade') + ': o painel e os relatórios por propriedade divergem até a correção do lançamento (sem a propriedade escolhida).',
+      });
+    });
   }
   function conferirBaseRateio_(tx, col) {
     col.aplicar('BASE_RATEIO');

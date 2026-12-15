@@ -69,7 +69,10 @@ var DashboardService = (function () {
   }
 
   // ------------------------------------------------------------------ posição em Df (itens 1 a 3, 8 a 11, 15 e 16) ----
-  /** O percentual da UA que é estimado, pelo peso (a parte estimada do peso vivo total; 07, seção 8.2). */
+  /**
+   * O percentual do peso vivo total que é estimado (07, seção 8.2): o mesmo para a UA (item 8) e para o peso vivo total (item 10),
+   * que saem do mesmo peso (revisão da Fase 5, rodada 2, achado 5).
+   */
   function pctEstimadoUa_(ua) {
     if (ua.valor === null || !ua.partes) return null;
     var p = ua.partes;
@@ -114,7 +117,7 @@ var DashboardService = (function () {
     out.femeas = item_(3, 'P', sx.filter(function (x) { return x.registro.sexo === 'F'; }).length, null, sx.length, { data: Df, etiquetas: etS.slice() });
     out.ua = comoItem_(8, 'P', comp.ua, { data: Df, pct_estimado: pctEstimadoUa_(comp.ua) });
     out.peso_medio = comoItem_(9, 'P', comp.peso_medio, { data: Df });
-    out.peso_vivo_total = comoItem_(10, 'P', comp.peso_vivo_total, { data: Df });
+    out.peso_vivo_total = comoItem_(10, 'P', comp.peso_vivo_total, { data: Df, pct_estimado: pctEstimadoUa_(comp.ua) });
     var val = Patrimonio.valoracao(L, T, Df, f);
     out.valor_estimado = comoItem_(11, 'P', Patrimonio.estimado(val), { data: Df, cobertura: val.cobertura, unidade: 'centavos' });
     var pp = porPasto_(L, itens.filter(casa(['pasture_id'])), Df);

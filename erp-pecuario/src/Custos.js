@@ -41,11 +41,11 @@ var Custos = (function () {
   }
   /**
    * Divisão arredondada ao inteiro mais próximo, a metade para longe do zero (o custo diário, a margem, o R$/ha), pela regra única
-   * de Utils.arredondar (a guarda do ruído binário: 100.001 ÷ 4,4 = 22.727,5 → 22.728, não 22.727; revisão da Fase 5, rodada 1,
-   * achado 10).
+   * da divisão, feita em inteiros (Utils.dividir): 100.001 ÷ 4,4 = 22.727,5 → 22.728 (revisão da Fase 5, rodada 1, achado 10) e
+   * 12.006.010 ÷ 12.000,01 ha = 1.000,4999995… → 1.000, não 1.001 (rodada 2, achado 4).
    */
   function razao_(num, den) {
-    return Utils.arredondar(num / den, 0);
+    return Utils.dividir(num, den, 0);
   }
   function br_(d) {
     return Timeline.dataBr(d);

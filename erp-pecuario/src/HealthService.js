@@ -91,10 +91,14 @@ var HealthService = (function () {
     if (!num_(quantidade) || !num_(custoUnitario) || quantidade <= 0 || custoUnitario <= 0) return 0;
     return Utils.arredondar(quantidade * custoUnitario * 100, 0);
   }
-  /** Custo unitário (R$ por unidade de dose, 4 casas) de uma entrada de estoque: valor da compra ÷ quantidade. */
+  /**
+   * Custo unitário (R$ por unidade de dose, 4 casas) de uma entrada de estoque: valor da compra ÷ quantidade, pela regra única da
+   * divisão em inteiros (Utils.dividir; revisão da Fase 5, rodada 2, achado 4: com mais de 100 unidades de 4 casas o divisor passa
+   * de 10^6 partes).
+   */
   function custoUnitarioEntrada(valorCentavos, quantidade) {
     if (!num_(valorCentavos) || !num_(quantidade) || quantidade <= 0) return null;
-    return Utils.arredondar(valorCentavos / 100 / quantidade, 4);
+    return Utils.dividir(valorCentavos, quantidade * 100, 4);
   }
   /** Variação do saldo de um movimento (03a, seção 4.7; DL-15): ENTRADA +, SAIDA −, AJUSTE com o próprio sinal. */
   function variacao(mov) {
@@ -596,10 +600,9 @@ var HealthService = (function () {
       var linhas = L.f.linhas(id);
       c.aplicacoes(id).forEach(function (r) {
         if (vazio_(r.data_aplicacao) || r.data_aplicacao < de || r.data_aplicacao > ate) return;
-        var s = Timeline.situacaoEm(linhas, r.data_aplicacao, L.marcoZero);
-        // Saiu no mesmo dia (a aplicação antes da venda ou da morte): o pasto em que estava antes da saída.
-        var antes = s.presente ? s : Timeline.pastoAntesDaSaida(linhas, r.data_aplicacao, L.marcoZero);
-        var pasto = antes && antes.presente ? nulo_(antes.pasture_id) : null;
+        // O lugar do dia da aplicação (saiu no mesmo dia: o pasto em que estava antes da saída), a regra única do fato sem saída.
+        var s = Timeline.lugarDoFato(linhas, r.data_aplicacao, L.marcoZero);
+        var pasto = s.presente ? nulo_(s.pasture_id) : null;
         if (!vazio_(o.pasture_id) && pasto !== o.pasture_id) return;
         if (!vazio_(o.property_id) && InventoryService.propriedadeDe(L, pasto, s.entrada ? s.entrada.event_id : null) !== o.property_id) return;
         var cat = AnimalService.categoriaEm(L, a, r.data_aplicacao);

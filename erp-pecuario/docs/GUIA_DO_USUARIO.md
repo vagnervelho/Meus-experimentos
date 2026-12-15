@@ -153,6 +153,9 @@ Exemplo: a vaca 0457 pariu uma bezerra no dia 10.
 
 O animal morto não some: a ficha e o histórico continuam. Ele só deixa de contar no rebanho.
 
+Com mais de uma propriedade, os **Custos associados** ficam na propriedade do pasto de onde o animal saiu: deixe
+**Propriedade** em branco. O mesmo vale para a receita do descarte.
+
 ### 3.3 Transferência de pasto
 
 Exemplo: passar todo o gado do Pasto do Açude para o Pasto da Sede.
@@ -261,6 +264,10 @@ No formulário **Sanidade (vacina, vermífugo, tratamento)**:
 Os produtos e o estoque ficam em **Sanidade → Produtos e estoque** (**Novo produto**, **Entrada**, **Acertar**). Os
 protocolos (por exemplo, aftosa em maio e novembro) ficam em **Protocolos**.
 
+Com mais de uma propriedade, o custo da aplicação fica na propriedade do pasto em que os animais estavam no dia: deixe
+**Propriedade** em branco. Outra propriedade é recusada, e animais de duas propriedades com custo pedem uma aplicação
+para cada uma. O mesmo vale para a despesa da reprodução, da castração e da ocorrência.
+
 ### 4.3 Reprodução
 
 - **Reprodução → Fêmeas**: a situação de cada fêmea e a **Previsão (estimativa)** de parto. Escolha as fêmeas e use
@@ -293,6 +300,9 @@ arrendamento.
    mês), **Pasto** (custo de um pasto: obrigatório no arrendamento de pasto) e **Categoria de animais**.
 5. **Parcelas do pagamento ou do recebimento**: o vencimento. **Já pago em** só se já foi pago.
 6. **Revisar** → **Gravar lançamento financeiro**.
+
+Com **Pasto** escolhido e mais de uma propriedade, o lançamento fica na propriedade do pasto: deixe **Propriedade** em
+branco.
 
 O campo **Refere-se ao registro** não se escolhe por aqui. O gasto que faz parte de um registro (o frete da compra, o
 veterinário da vacinação) vai no próprio registro.
@@ -353,12 +363,14 @@ Precisa mexer num mês fechado? Veja a [seção 9.3](#93-o-mês-fechado).
 **De**, **Até**, **Propriedade**, **Pasto**, **Sexo** e **Categoria**. Escolha e toque em **Aplicar**; **Limpar** volta
 ao padrão (os últimos 12 meses até hoje). No celular, toque em **Filtros**: abre a folha **Filtros do painel**. O botão
 mostra quantos filtros estão ligados, por exemplo **Filtros (1)**. Abaixo dos filtros, uma linha resume o que está
-valendo, por exemplo *De 01/12/2025 a 13/11/2026 · Machos*.
+valendo, por exemplo *De 01/12/2025 a 13/11/2026 · Machos*. Os campos **De** e **Até** mostram o período que vale; se
+você mudar só um deles, o painel usa o outro como estava no campo.
 
 ### 6.2 O que cada faixa mostra
 
 - **Rebanho em dd/mm/aaaa**: a posição no último dia do período. **Cabeças**, **Machos**, **Fêmeas**, **Unidades
-  animais**, **Peso médio**, **Peso vivo total** e **Valor estimado do rebanho**.
+  animais**, **Peso médio**, **Peso vivo total** e **Valor estimado do rebanho**. Embaixo da UA e do peso vivo total, o
+  app diz quanto do peso é estimado e quantas cabeças sem peso ficaram de fora.
 - **Movimento de … a …**: o que aconteceu no período. **Nascimentos** (nascidos vivos), **Compras** e **Vendas**
   (cabeças e valor dos animais; os descartes aparecem à parte) e **Mortes**. Aqui, zero é zero mesmo: não houve.
 - **Financeiro de … a … (por competência)**: **Receita de vendas**, **Custos operacionais** (com a divisão) e
@@ -401,7 +413,9 @@ financeiro e 17 Patrimônio pecuário.
      (pode levar até um minuto). Depois, o nome do arquivo e o botão **Abrir o arquivo**. O arquivo fica na pasta
      **ERP Pecuário/Exportações** do seu Google Drive por 7 dias; depois vai para a lixeira do Drive.
 
-O arquivo traz exatamente o que a tela mostrou, com a hora dos dados. Se a planilha ou o PDF passar de 10 MB, o app
+O arquivo traz exatamente o que a tela mostrou, com a hora dos dados. Se você trocar os filtros e tocar **Ver
+relatório** enquanto o arquivo é gerado, a mensagem do arquivo pronto avisa que ele foi pedido antes da prévia de agora
+e mostra os filtros dele. Se a planilha ou o PDF passar de 10 MB, o app
 avisa e oferece **Baixar CSV**, que não tem esse limite. Também dá para estreitar os filtros.
 
 A lista do **Rebanho** também tem **Exportar CSV**, com os animais do filtro.

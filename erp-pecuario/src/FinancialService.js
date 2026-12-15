@@ -576,14 +576,17 @@ var FinancialService = (function () {
     var rend = pa.rendimento_padrao_pct;
     if (exatas === null && vivo !== null && typeof rend === 'number' && rend > 0) {
       var eq = vivo * rend / 100 / arroba;
-      equivalente = { rendimento_pct: rend, arrobas: Utils.arredondar(eq, 2), preco_arroba: Utils.arredondar(o.valor / eq, 0), base: 'ESTIMADA' };
+      equivalente = { rendimento_pct: rend, arrobas: Utils.arredondar(eq, 2), preco_arroba: Utils.dividir(o.valor * arroba * 100, vivo * rend, 0), base: 'ESTIMADA' };
     }
-    // Os preços médios pela regra única de arredondamento (Utils.arredondar: a metade para longe do zero, com a guarda do ruído
-    // binário da divisão por kg e por arroba; revisão da Fase 5, rodada 1, achado 10).
+    // Os preços médios pela regra única da divisão, em inteiros (Utils.dividir: a metade para longe do zero; revisão da Fase 5,
+    // rodada 1, achado 10, e rodada 2, achado 4). O preço por arroba divide pelo peso de que as arrobas saem (a carcaça, ou o vivo ×
+    // o rendimento), não pelo quociente das arrobas em ponto flutuante: valor × arroba_kg ÷ carcaça; valor × arroba_kg × 100 ÷
+    // (vivo × rendimento).
+    var porArroba = exatas === null ? null : o.peso_carcaca_total !== null ? Utils.dividir(o.valor * arroba, o.peso_carcaca_total, 0) : Utils.dividir(o.valor * arroba * 100, vivo * o.rendimento_pct, 0);
     return {
       arrobas: exatas === null ? null : Utils.arredondar(exatas, 2), arroba_base: base,
-      preco_medio_cabeca: o.cabecas ? Utils.arredondar(o.valor / o.cabecas, 0) : null, preco_medio_kg: vivo ? Utils.arredondar(o.valor / vivo, 0) : null,
-      preco_medio_arroba: exatas ? Utils.arredondar(o.valor / exatas, 0) : null, equivalente_arroba: equivalente,
+      preco_medio_cabeca: o.cabecas ? Utils.dividir(o.valor, o.cabecas, 0) : null, preco_medio_kg: vivo ? Utils.dividir(o.valor, vivo, 0) : null,
+      preco_medio_arroba: exatas ? porArroba : null, equivalente_arroba: equivalente,
     };
   }
 

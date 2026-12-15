@@ -137,6 +137,10 @@ var TelaInicio = (function () {
     var ua = it.ua;
     var notasUa = [ua.pct_estimado ? Fmt.numero(ua.pct_estimado, 1) + '% do peso estimado' : null, ua.sem_peso ? inteiro(ua.sem_peso) + (ua.sem_peso === 1 ? ' cabeça sem peso, fora da UA' : ' cabeças sem peso, fora da UA') : null];
     var pm = it.peso_medio;
+    var pv = it.peso_vivo_total;
+    // O peso vivo total diz, como a UA (o mesmo peso), a parte estimada e as cabeças sem peso que ficaram fora (R-14: estimativa
+    // rotulada e cobertura à vista; revisão da Fase 5, rodada 2, achado 5). Os números vêm do servidor.
+    var notasPeso = [pv.valor !== null && pv.pct_estimado ? Fmt.numero(pv.pct_estimado, 1) + '% do peso estimado' : null, pv.sem_peso ? inteiro(pv.sem_peso) + (pv.sem_peso === 1 ? ' cabeça sem peso, fora do total' : ' cabeças sem peso, fora do total') : null];
     var ve = it.valor_estimado;
     // A cobertura (quantas cabeças valoradas e por quê) acompanha o cartão também sem valor: é ela que mostra o que falta.
     var cob = ve.cobertura && ve.cobertura.cabecas ? ve.cobertura.rotulo : null;
@@ -146,7 +150,7 @@ var TelaInicio = (function () {
       cartao(v, 'femeas', 'Fêmeas', it.femeas, inteiro(it.femeas.valor)),
       cartao(v, 'ua', 'Unidades animais', ua, Fmt.numero(ua.valor, 2) + ' UA', notasUa),
       cartao(v, 'peso-medio', 'Peso médio', pm, Fmt.peso(pm.valor), [pm.valor !== null && pm.pct_estimado ? Fmt.numero(pm.pct_estimado, 1) + '% das cabeças com peso estimado' : null]),
-      cartao(v, 'peso', 'Peso vivo total', it.peso_vivo_total, Fmt.peso(it.peso_vivo_total.valor)),
+      cartao(v, 'peso', 'Peso vivo total', pv, Fmt.peso(pv.valor), notasPeso),
       cartao(v, 'valor-estimado', 'Valor estimado do rebanho', ve, reais(ve.valor) + (ve.parcial ? ' (parcial)' : ''), [cob]),
     ]));
   }
@@ -196,7 +200,8 @@ var TelaInicio = (function () {
     var dia = Fmt.data(v.periodo.fim);
     var semDado = v.motivo ? 'Sem dados: ' + Fmt.rotulo('MOTIVO', v.motivo) + '.' : 'Nenhum animal no rebanho em ' + dia + '.';
     var pastos = (sr.pasto.valor || []).map(function (p) {
-      return { x: p.nome || 'Pasto', y: p.cabecas, nota: p.ua.valor === null ? 'UA: —' : Fmt.numero(p.ua.valor, 2) + ' UA' };
+      // A UA vazia com o motivo (R-14; 08, seção 11: o "—" e o porquê; revisão da Fase 5, rodada 2, achado 9).
+      return { x: p.nome || 'Pasto', y: p.cabecas, nota: p.ua.valor === null ? 'UA: — (' + notaMotivo(p.ua) + ')' : Fmt.numero(p.ua.valor, 2) + ' UA' };
     });
     var estimadas = (sr.pasto.valor || []).filter(function (p) { return p.ua.estimado; }).map(function (p) { return p.nome || 'Pasto'; });
     var etPasto = (sr.pasto.etiquetas || []).concat(estimadas.length ? ['UA estimada em parte (pesagem vencida ou sem pesagem): ' + estimadas.join(', ')] : []);
@@ -278,7 +283,17 @@ var TelaInicio = (function () {
     };
     return {
       el: CAMPOS.map(function (k) { return c[k].el; }),
-      ler: function () { var o = {}; CAMPOS.forEach(function (k) { if (c[k].campo.value && c[k].campo.value !== c[k].padrao) o[k] = c[k].campo.value; }); return o; },
+      // A data mostrada e não mexida fica de fora (o período padrão não fica preso no dia em que a tela abriu; 83.4), salvo quando a
+      // pessoa mexe na outra: o período que vale é o dos dois campos como estavam no toque (revisão da Fase 5, rodada 2, achado 8).
+      ler: function () {
+        var o = {};
+        var periodoMexido = ['data_inicio', 'data_fim'].some(function (k) { return c[k].campo.value && c[k].padrao === null; });
+        CAMPOS.forEach(function (k) {
+          var data = k === 'data_inicio' || k === 'data_fim';
+          if (c[k].campo.value && (c[k].campo.value !== c[k].padrao || (data && periodoMexido))) o[k] = c[k].campo.value;
+        });
+        return o;
+      },
     };
   }
   /** O resumo do que vale no painel (o período e os filtros que o servidor aplicou), com os nomes do cadastro. */
