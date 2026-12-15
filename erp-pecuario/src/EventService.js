@@ -4292,12 +4292,17 @@ var EventService = (function () {
     var nome = function (id) { var p = m.repo.porId('PROPRIEDADES', id); return p ? p.nome : 'a propriedade ' + id; };
     var oque = DO_FATO[ctxEv.tipo];
     var avulso = ctxEv.tipo === 'LANCAMENTO_FINANCEIRO';
-    if (x.ordem.length > 1) {
+    if (x.ordem.length > 1 && !mantemAPropriedade_(m, ctxEv)) {
       erroGeral_(m, 'property_id', 'PROPRIEDADES_DIFERENTES', 'Os animais estão em pastos de propriedades diferentes (' + x.ordem.map(function (id) { return nome(id) + ': ' + x.pastos[id].join(', '); }).join('; ') +
         '): registre um lançamento para cada propriedade, para ' + oque + ' ficar na propriedade dos animais.');
       return;
     }
     var dona = x.ordem[0];
+    if ((x.ordem.length > 1 || (!vazio_(ctxEv.campos.property_id) && ctxEv.campos.property_id !== dona)) && mantemAPropriedade_(m, ctxEv)) {
+      ctxEv.ev.property_id = ctxEv.original.property_id;
+      ctxEv.plano.FINANCEIRO.forEach(function (f) { f.property_id = ctxEv.original.property_id; });
+      return;
+    }
     if (!vazio_(ctxEv.campos.property_id) && ctxEv.campos.property_id !== dona) {
       erroGeral_(m, 'property_id', 'PROPRIEDADE_DO_PASTO', (avulso ? 'O ' + x.pastos[dona].join(', ') + ' é' : 'Os animais estão em ' + x.pastos[dona].join(', ') + ',') + ' da propriedade ' + nome(dona) + ': ' + oque +
         ' fica nessa propriedade, não em ' + nome(ctxEv.campos.property_id) + '. Escolha ' + nome(dona) + ' ou deixe a propriedade em branco.');
@@ -4305,6 +4310,25 @@ var EventService = (function () {
     }
     ctxEv.ev.property_id = dona;
     ctxEv.plano.FINANCEIRO.forEach(function (f) { f.property_id = dona; });
+  }
+  /**
+   * A correção que mantém a propriedade gravada no original sobre os mesmos fatos (CONTRATOS, seção 84.1): a mesma data, os mesmos
+   * animais sujeitos (no avulso, o mesmo pasto) e a propriedade do pedido igual à do original. O lugar do dia pode ter mudado depois do
+   * registro (uma transferência lançada com data de antes: a aplicação não guarda o pasto) ou o original ser de antes da regra; a
+   * correção sem mudança (a entrada do servidor, que leva a propriedade gravada) é aceita sem mudar o fato (seção 50), e a checagem
+   * PROPRIEDADE_DO_NEGOCIO segue acusando-o até a correção com a propriedade em branco. Mudados a data ou os animais, vale a regra.
+   */
+  function mantemAPropriedade_(m, ctxEv) {
+    var o = ctxEv.original;
+    if (!o || vazio_(o.property_id) || ctxEv.campos.property_id !== o.property_id || ctxEv.ev.event_date !== o.event_date) return false;
+    if (ctxEv.tipo === 'LANCAMENTO_FINANCEIRO') {
+      var antes = m.repo.por('FINANCEIRO', 'event_id', o.event_id).map(function (f) { return nulo_(f.pasture_id); });
+      return antes.length > 0 && antes.every(function (p) { return p === nulo_(ctxEv.campos.pasture_id); });
+    }
+    var chave = function (ids) { var u = {}; ids.forEach(function (id) { u[id] = true; }); return Object.keys(u).sort().join('|'); };
+    var antesIds = m.f.linhasDoEvento(o.event_id).filter(function (l) { return (l.papel || 'SUJEITO') === 'SUJEITO'; }).map(function (l) { return l.animal_id; });
+    var agoraIds = ctxEv.itens.filter(function (it) { return it.linhaEA && (it.linhaEA.papel || 'SUJEITO') === 'SUJEITO' && !vazio_(it.animal_id); }).map(function (it) { return it.animal_id; });
+    return antesIds.length > 0 && chave(antesIds) === chave(agoraIds);
   }
   /** Última pesagem individual (não MEDIA_LOTE) do animal até a data: base estimada do rateio sem peso na venda. */
   function ultimaPesagem_(m, animalId, data) {

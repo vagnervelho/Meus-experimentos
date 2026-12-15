@@ -9707,6 +9707,23 @@ function divergentesDoFatoModelo(S) {
   });
   return { div, n };
 }
+/**
+ * A correção que mantém a propriedade gravada no original sobre os mesmos fatos (EventService.mantemAPropriedade_; seção 84.1): a
+ * propriedade do pedido e a gravada iguais à do original, a mesma data e os mesmos animais sujeitos (no avulso, o mesmo pasto). O
+ * lugar do dia mudou depois do registro; a correção sem mudança não muda o fato (seção 50) e a verificação segue acusando-o.
+ */
+function correcaoQueMantem(cmd, e, S) {
+  if (cmd.rota !== 'evento.corrigir' || !cmd.dados) return false;
+  const o = S.ev.get(cmd.dados.event_id);
+  if (!o || vazioF5(o.property_id) || e.property_id !== o.property_id || e.event_date !== o.event_date) return false;
+  if (((cmd.dados.campos || {}).property_id || null) !== o.property_id) return false;
+  if (e.event_type === 'LANCAMENTO_FINANCEIRO') {
+    const pasto = (eid) => Array.from(new Set(S.t.FINANCEIRO.filter((f) => f.event_id === eid).map((f) => f.pasture_id || null))).sort().join('|');
+    return pasto(o.event_id) === pasto(e.event_id);
+  }
+  const sujeitos = (eid) => Array.from(new Set(S.t.EVENTO_ANIMAIS.filter((l) => l.event_id === eid && (l.papel || 'SUJEITO') === 'SUJEITO').map((l) => l.animal_id))).sort().join('|');
+  return sujeitos(o.event_id) === sujeitos(e.event_id);
+}
 function oraculoPropriedadeDoFato(cmd, r, S, integ) {
   if (!S) return [];
   const out = [];
@@ -9714,7 +9731,9 @@ function oraculoPropriedadeDoFato(cmd, r, S, integ) {
   if (n) contar('propriedade do fato: eventos com lançamento conferidos', n);
   const eid = r && r.ok && r.data && !(r.meta && r.meta.duplicado) && (cmd.rota === 'evento.registrar' || cmd.rota === 'evento.corrigir') ? r.data.event_id : null;
   const e = eid ? S.ev.get(eid) : null;
-  if (e && TIPOS_DO_FATO_F5[e.event_type] && div.has(eid)) {
+  if (e && TIPOS_DO_FATO_F5[e.event_type] && div.has(eid) && correcaoQueMantem(cmd, e, S)) {
+    contar('propriedade do fato: correção que mantém a propriedade gravada sobre os mesmos fatos');
+  } else if (e && TIPOS_DO_FATO_F5[e.event_type] && div.has(eid)) {
     out.push(falha('PR_NEGOCIO:REGISTRO', cmd.rotulo + ' de ' + e.event_date + ' gravou o evento ' + eid + ' (' + e.event_type + ') na propriedade ' + e.property_id + '; os pastos do fato são de ' + div.get(eid).join(', ') + ' (ou o lançamento ficou noutra propriedade)'));
   } else if (e && TIPOS_DO_FATO_F5[e.event_type] && (S.t.FINANCEIRO || []).some((f) => f.event_id === eid)) contar('propriedade do fato: registro com lançamento na propriedade dos pastos');
   if (integ && !integ.truncado && integ.checagens.some((c) => c.codigo === 'PROPRIEDADE_DO_NEGOCIO')) {

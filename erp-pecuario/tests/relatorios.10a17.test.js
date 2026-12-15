@@ -534,10 +534,10 @@ test('relatório 16, Fluxo financeiro: mês a mês o recebido, o pago, o a receb
   const jun = rel(s, 'fluxo_financeiro', { data_inicio: '2026-06-01', data_fim: '2026-07-31' });
   assert.deepEqual([col(jun, 'mes'), tot(jun).vencido_pagar], [['jun/2026', 'jul/2026'], 0]);
   assert.equal(jun.avisos.find((a) => a.codigo === 'VENCIDOS_ANTES').mensagem, 'Em aberto em 31/07/2026 e vencido antes do período: R$ 0,00 a receber e R$ 8.900,00 a pagar.');
-  // A propriedade no filtro: o movimento dela pela propriedade do lançamento (o Sítio Novo: a compra 1; a cerca do Pasto C foi
-  // lançada na propriedade principal), o saldo da fazenda inteira fica vazio.
+  // A propriedade no filtro: o movimento dela pela propriedade do lançamento (o Sítio Novo: a compra 1 e a cerca do Pasto C, paga em
+  // 30/06, que fica na propriedade do pasto — CONTRATOS, 84.1; antes ia para a principal), o saldo da fazenda inteira fica vazio.
   const sitio = rel(s, 'fluxo_financeiro', { property_id: m.sitio });
-  assert.deepEqual([tot(sitio).pago, tot(sitio).vencido_pagar, tot(sitio).recebido, tot(sitio).saldo, motTot(sitio).saldo], [0, 630000, 0, null, 'FILTRO_NAO_APLICAVEL']);
+  assert.deepEqual([tot(sitio).pago, tot(sitio).vencido_pagar, tot(sitio).recebido, tot(sitio).saldo, motTot(sitio).saldo], [10000, 630000, 0, null, 'FILTRO_NAO_APLICAVEL']);
   assert.ok(sitio.linhas.every((l) => l.valores.saldo === null && l.motivos.saldo === 'FILTRO_NAO_APLICAVEL'));
 });
 

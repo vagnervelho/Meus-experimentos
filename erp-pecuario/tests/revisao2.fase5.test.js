@@ -172,6 +172,28 @@ test('achados 1 e 3: a transferência lançada depois que muda o animal de propr
   assert.equal(item13(s, Object.assign({ property_id: S.PROP }, OUT)), total(rel(s, 'sanitario', Object.assign({ property_id: S.PROP }, OUT)), 'custo'));
 });
 
+test('achados 1 e 3: depois da transferência lançada com data de antes, a correção sem mudança (a entrada do servidor, com a propriedade gravada) é aceita sem mudar o fato; a verificação segue acusando; mudar os animais pede a regra', () => {
+  const { s, m } = nova();
+  const v = cmd(s, 'evento.registrar', vacinar(m, ['501', '502']));
+  assert.equal(propriedades(s, v.event_id).evento, m.sitio);
+  cmd(s, 'evento.registrar', { tipo: 'TRANSFERENCIA', campos: { event_date: '2026-10-01', pasto_origem_id: m.pc, pasto_destino_id: S.PASTOS.A }, animais: [{ animal_id: m.id['501'] }] });
+  // A entrada sem mudança que o formulário da correção recebe (evento.obter): a propriedade gravada vai nela.
+  const o = R.chamar(s, 'evento.obter', { event_id: v.event_id });
+  assert.equal(o.ok, true, JSON.stringify(o.error));
+  const d = JSON.parse(JSON.stringify(o.data.correcao));
+  delete d.criados;
+  assert.equal(d.campos.property_id, m.sitio);
+  const c = cmd(s, 'evento.corrigir', Object.assign({}, d, { event_id: v.event_id, justificativa: 'Conferido de novo' }));
+  assert.deepEqual(propriedades(s, c.event_id), { evento: m.sitio, lancamentos: propriedades(s, v.event_id).lancamentos });
+  assert.deepEqual(s.integridade().achados.filter((a) => a.checagem === 'PROPRIEDADE_DO_NEGOCIO').map((a) => a.id), [c.event_id], 'a divergência segue à vista');
+  // Tirado o 502 (os animais mudaram), vale a regra: a 501 é da Boa Vista no dia, e o Sítio do pedido é recusado.
+  const d2 = Object.assign({}, d, { event_id: c.event_id, justificativa: 'Só a 501', animais: d.animais.filter((a) => a.animal_id === m.id['501']) });
+  recusa(tentar(s, 'evento.corrigir', d2), 'PROPRIEDADE_DO_PASTO');
+  // Com a propriedade em branco vale a regra: os dois, agora em propriedades diferentes no dia, pedem uma aplicação para cada.
+  const d3 = Object.assign({}, d, { event_id: c.event_id, justificativa: 'Propriedade do dia', campos: Object.assign({}, d.campos, { property_id: '' }) });
+  recusa(tentar(s, 'evento.corrigir', d3), 'PROPRIEDADES_DIFERENTES');
+});
+
 // ------------------------------------------------------------------ achado 2: o prazo da temporária ----
 test('achado 2: o aviso TEMPORARIA_NAO_REMOVIDA diz o prazo da limpeza (7 dias) e a limpeza o cumpre: depois de 1 dia a temporária segue, depois de 7 vai para a lixeira', () => {
   const s = S.sistema();
