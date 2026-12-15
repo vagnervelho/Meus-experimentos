@@ -92,7 +92,7 @@ var ReportExport = (function () {
    * {titulo, cabecalho: [texto], notas (a coluna "Notas" no fim, quando algum grupo tem nota), grupos: [{nome, celulas: [{tipo,
    * casas, valor}], nota}]}, legenda: [[coluna, por quê]]}.
    */
-  function documento(r) {
+  function documento(r, marca) {
     var subtotais = null;
     if (r.subtotais && r.subtotais.grupos.length) {
       var grupos = r.subtotais.grupos.map(function (g) {
@@ -112,7 +112,8 @@ var ReportExport = (function () {
     }
     return {
       titulo: r.titulo,
-      cabecalho: ['Filtros: ' + textoFiltros_(r), 'Dados de ' + r.gerado_em_local].concat(r.avisos.map(function (a) { return 'Aviso: ' + a.mensagem; })),
+      // A base de teste: a marca vem antes de tudo (Api.ambienteInfo; revisão da Fase 5, rodada 3, achado 5).
+      cabecalho: (marca ? [marca] : []).concat(['Filtros: ' + textoFiltros_(r), 'Dados de ' + r.gerado_em_local], r.avisos.map(function (a) { return 'Aviso: ' + a.mensagem; })),
       colunas: r.colunas,
       linhas: r.linhas,
       totais: r.totais.map(function (t) {
@@ -260,11 +261,14 @@ var ReportExport = (function () {
   }
 
   // ------------------------------------------------------------------ a rota ----
-  /** "relatorio-01-inventario-2026-11-13-1400.xlsx": o número, o id e a hora dos dados no fuso da fazenda. */
-  function nomeArquivo(r, formato) {
+  /**
+   * "relatorio-01-inventario-2026-11-13-1400.xlsx": o número, o id e a hora dos dados no fuso da fazenda; na base de teste, com o
+   * prefixo "base-de-teste-" (Api.ambienteInfo).
+   */
+  function nomeArquivo(r, formato, prefixo) {
     var m = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/.exec(String(r.gerado_em_local));
     if (!m) throw Validation.erro('INTERNAL', 'Hora dos dados ilegível na exportação: "' + r.gerado_em_local + '".');
-    return 'relatorio-' + (r.numero < 10 ? '0' : '') + r.numero + '-' + r.id + '-' + m[3] + '-' + m[2] + '-' + m[1] + '-' + m[4] + m[5] + '.' + EXTENSAO[formato];
+    return (prefixo || '') + 'relatorio-' + (r.numero < 10 ? '0' : '') + r.numero + '-' + r.id + '-' + m[3] + '-' + m[2] + '-' + m[1] + '-' + m[4] + m[5] + '.' + EXTENSAO[formato];
   }
   function propriedades_(o) {
     var out = {};
@@ -284,8 +288,9 @@ var ReportExport = (function () {
     if (!ctx || !ctx.files) throw Validation.erro('INTERNAL', 'Contexto de execução sem a porta de arquivos (files).');
     var lido = UnitOfWork.read(ctx, ReportService.consultaInteira({ id: d.id, filtros: d.filtros }));
     var r = lido.dados;
-    var doc = documento(r);
-    var nome = nomeArquivo(r, formato);
+    var amb = Api.ambienteInfo(ctx.session ? ctx.session.ambiente : null);
+    var doc = documento(r, amb.marca_arquivo);
+    var nome = nomeArquivo(r, formato, amb.prefixo_arquivo);
     var props = propriedades_({ erp_tipo: 'EXPORTACAO', erp_banco: ctx.banco, erp_relatorio: r.id, erp_formato: formato });
     var feito;
     if (formato === 'XLSX') {

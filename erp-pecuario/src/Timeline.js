@@ -1183,17 +1183,37 @@ var Timeline = (function () {
     return { presente: e.presente, pasture_id: e.pasture_id, motivo: null };
   }
   /**
-   * O lugar do animal num fato sem saída (a aplicação sanitária, o manejo com despesa): o pasto do fim do dia D, se ele está no
-   * rebanho nele; se saiu no próprio dia (a aplicação antes da venda ou da morte), o pasto em que estava antes da saída. A regra
-   * única do relatório 11 (HealthService.aplicacoesNoPeriodo) e da propriedade do evento que gera lançamento
-   * (EventService.propriedadeDoFato_, AuditService PROPRIEDADE_DO_NEGOCIO; CONTRATOS, seção 84.1). → {presente, pasture_id,
-   * entrada (a da situação em D: a propriedade do animal sem pasto), motivo}.
+   * O lugar do animal num fato sem saída (a aplicação sanitária, o manejo com despesa) na posição dele na ordem canônica do dia D
+   * (`ordenar`: as entradas, depois os movimentos e os fatos pela posição na cadeia e pelo event_seq — a ordem de registro, RN-023 —,
+   * as saídas por último): o estado depois das linhas que vêm antes dele. Assim, o movimento do mesmo dia registrado DEPOIS do fato
+   * não o leva junto, o registrado antes leva, e a saída do dia nunca o tira do pasto (o de antes da saída). `ordem`: {ordem_seq,
+   * event_seq} do fato (a correção ocupa a posição do original, `ordem_seq`); sem ela, o fato vai depois de todos os movimentos do dia
+   * (o registro novo). A regra única do relatório 11 (HealthService.aplicacoesNoPeriodo) e da propriedade do evento que gera
+   * lançamento (EventService.propriedadeDoFato_, AuditService PROPRIEDADE_DO_NEGOCIO; CONTRATOS, seções 84.1 e 85.7). → {presente,
+   * pasture_id, entrada (a última entrada até ali: a propriedade do animal sem pasto), motivo}.
    */
-  function lugarDoFato(linhasDoAnimal, data, marcoZero) {
-    var s = situacaoEm(linhasDoAnimal, data, marcoZero);
-    if (s.motivo || s.presente) return { presente: s.presente, pasture_id: s.presente ? s.pasture_id : null, entrada: s.entrada, motivo: s.motivo };
-    var a = pastoAntesDaSaida(linhasDoAnimal, data, marcoZero);
-    return { presente: a.presente, pasture_id: a.presente ? a.pasture_id : null, entrada: s.entrada, motivo: a.motivo };
+  function lugarDoFato(linhasDoAnimal, data, marcoZero, ordem) {
+    if (vazio_(marcoZero)) return { presente: null, pasture_id: null, entrada: null, motivo: 'DADOS_INSUFICIENTES' };
+    if (data < marcoZero) return { presente: null, pasture_id: null, entrada: null, motivo: 'ANTERIOR_AO_MARCO_ZERO' };
+    var os = ordem && typeof ordem.ordem_seq === 'number' ? ordem.ordem_seq : Infinity;
+    var es = ordem && typeof ordem.event_seq === 'number' ? ordem.event_seq : Infinity;
+    var antes = (linhasDoAnimal || []).filter(function (l) {
+      if (l.pre_marco_zero || l.event_date > data) return false;
+      if (l.event_date < data) return true;
+      var c = classe(l);
+      if (c !== 1) return c === 0;
+      var o = l.ordem_seq || 0;
+      return o < os || (o === os && (l.event_seq || 0) < es);
+    });
+    var e = estadoEm_(antes, data);
+    var entrada = null;
+    ordenar(antes).forEach(function (l) { if (l.efeito === 1) entrada = l; });
+    return { presente: e.presente, pasture_id: e.presente ? e.pasture_id : null, entrada: refLinha_(entrada), motivo: null };
+  }
+  /** A posição de um evento gravado na ordem canônica, para lugarDoFato: {ordem_seq, event_seq} (null se ele não está na fonte). */
+  function ordemDoEvento(f, eventId) {
+    var ev = vazio_(eventId) ? null : f.evento(eventId);
+    return ev ? { ordem_seq: f.ordemSeq(eventId), event_seq: ev.event_seq } : null;
   }
   /** Pasto do animal ao fim do dia D: {presente, pasture_id, motivo}. */
   function pastoEm(linhasDoAnimal, data, marcoZero) {
@@ -1262,6 +1282,7 @@ var Timeline = (function () {
     pastoEm: pastoEm,
     pastoAntesDaSaida: pastoAntesDaSaida,
     lugarDoFato: lugarDoFato,
+    ordemDoEvento: ordemDoEvento,
     consultaInventario: consultaInventario,
   };
 })();

@@ -495,6 +495,9 @@ var EventService = (function () {
     if (tipo === 'REPRODUCAO') despesaDoManejo_(m, ctxEv, ctxEv.itens.filter(function (it) { return it.femea && it.linhaEA; }));
     if (tipo === 'CASTRACAO' || tipo === 'OCORRENCIA') despesaDoManejo_(m, ctxEv, ctxEv.itens.filter(function (it) { return it.linhaEA; }));
     if (DO_FATO[tipo]) propriedadeDoFato_(m, ctxEv);
+    var novasLinhas = {};
+    Object.keys(itensPorAnimal_(ctxEv)).forEach(function (id) { itensPorAnimal_(ctxEv)[id].forEach(function (x) { novasLinhas[id] = (novasLinhas[id] || []).concat(x.linhas || []); }); });
+    avisoLugarDoFato_(m, ctxEv, Utils.unicos(Object.keys(novasLinhas).concat(Object.keys(m.afetados))), novasLinhas);
     if (original) {
       produtosQueSaem_(m, ctxEv, original);
       conferirRateiosDependentes_(m, original, 'corrigir');
@@ -4272,7 +4275,8 @@ var EventService = (function () {
       ctxEv.itens.forEach(function (it) {
         var l = it.linhaEA;
         if (!l || (l.papel || 'SUJEITO') !== 'SUJEITO' || vazio_(it.animal_id)) return;
-        anotar(saida ? l.pasto_origem_id : Timeline.lugarDoFato(m.f.linhas(it.animal_id), ctxEv.ev.event_date, m.D0).pasture_id);
+        // A posição do fato na ordem do dia: a do próprio evento (a correção ocupa a do original).
+        anotar(saida ? l.pasto_origem_id : Timeline.lugarDoFato(m.f.linhas(it.animal_id), ctxEv.ev.event_date, m.D0, { ordem_seq: ctxEv.ev.ordem_seq, event_seq: ctxEv.ev.event_seq }).pasture_id);
       });
     }
     return { ordem: ordem, pastos: pastos };
@@ -4317,18 +4321,72 @@ var EventService = (function () {
    * registro (uma transferência lançada com data de antes: a aplicação não guarda o pasto) ou o original ser de antes da regra; a
    * correção sem mudança (a entrada do servidor, que leva a propriedade gravada) é aceita sem mudar o fato (seção 50), e a checagem
    * PROPRIEDADE_DO_NEGOCIO segue acusando-o até a correção com a propriedade em branco. Mudados a data ou os animais, vale a regra.
+   * Só o original COM lançamento: a propriedade do fato sem custo é a escolhida ou a padrão, que a regra nunca conferiu, e a correção
+   * que acrescenta o custo (ou a receita) cria o lançamento — vale a regra, como no registro direto (revisão da Fase 5, rodada 3,
+   * achado 7; CONTRATOS, seção 85.6).
    */
   function mantemAPropriedade_(m, ctxEv) {
     var o = ctxEv.original;
     if (!o || vazio_(o.property_id) || ctxEv.campos.property_id !== o.property_id || ctxEv.ev.event_date !== o.event_date) return false;
+    var antes = m.repo.por('FINANCEIRO', 'event_id', o.event_id);
+    if (!antes.length) return false;
     if (ctxEv.tipo === 'LANCAMENTO_FINANCEIRO') {
-      var antes = m.repo.por('FINANCEIRO', 'event_id', o.event_id).map(function (f) { return nulo_(f.pasture_id); });
-      return antes.length > 0 && antes.every(function (p) { return p === nulo_(ctxEv.campos.pasture_id); });
+      return antes.every(function (f) { return nulo_(f.pasture_id) === nulo_(ctxEv.campos.pasture_id); });
     }
     var chave = function (ids) { var u = {}; ids.forEach(function (id) { u[id] = true; }); return Object.keys(u).sort().join('|'); };
     var antesIds = m.f.linhasDoEvento(o.event_id).filter(function (l) { return (l.papel || 'SUJEITO') === 'SUJEITO'; }).map(function (l) { return l.animal_id; });
     var agoraIds = ctxEv.itens.filter(function (it) { return it.linhaEA && (it.linhaEA.papel || 'SUJEITO') === 'SUJEITO' && !vazio_(it.animal_id); }).map(function (it) { return it.animal_id; });
     return antesIds.length > 0 && chave(antesIds) === chave(agoraIds);
+  }
+  /** Os fatos sem saída com lançamento ligado aos animais (o lugar do dia decide a propriedade; morte e descarte usam a origem gravada). */
+  var FATOS_DE_LUGAR = { SANIDADE: true, REPRODUCAO: true, CASTRACAO: true, OCORRENCIA: true };
+  /**
+   * O comando que muda o lugar de um animal num dia em que ele tem um fato com lançamento já gravado (o estorno ou a correção de uma
+   * transferência, a transferência lançada com data de antes, a correção da localização, a entrada ou a saída mudadas): o
+   * lançamento do fato fica onde foi gravado (a aplicação não guarda o pasto), e o relatório 11 passa a pô-lo no lugar novo. O
+   * comando avisa antes de gravar (LUGAR_DO_FATO_MUDOU, com o fato, a propriedade do lançamento e a do lugar novo), e a verificação
+   * segue acusando até a correção do fato sem a propriedade (revisão da Fase 5, rodada 3, achado 8; CONTRATOS, seção 85.7). Só o
+   * fato que estava de acordo antes do comando e deixa de estar. `novas`: {animal_id: [linhas que o comando grava]}; `animais`: os
+   * que o comando toca (os das linhas novas e os dos eventos que ele tira, `m.afetados`).
+   */
+  function avisoLugarDoFato_(m, ctxEv, animais, novas) {
+    if (!m.repo.carregada('FINANCEIRO') || vazio_(m.D0)) return;
+    var mexe = function (l) { return (l.efeito_inventario !== undefined ? Number(l.efeito_inventario) : l.efeito) !== 0 || !vazio_(l.pasto_destino_id); };
+    var mudam = animais.filter(function (id) {
+      if ((novas[id] || []).some(mexe)) return true;
+      return Object.keys(m.f.excluidos || {}).some(function (eid) { return m.real.linhasDoEvento(eid).some(function (l) { return l.animal_id === id && mexe(l); }); });
+    });
+    if (!mudam.length) return;
+    var vistos = {};
+    var proprio = ctxEv ? ctxEv.ev.event_id : null;
+    var donaDe = function (pid) { var p = vazio_(pid) ? null : m.f.pasto(pid); return p && !vazio_(p.property_id) ? p.property_id : null; };
+    var nomeProp = function (id) { var p = m.repo.porId('PROPRIEDADES', id); return p ? p.nome : id; };
+    mudam.forEach(function (id) {
+      m.real.linhas(id).forEach(function (l) {
+        var eid = l.event_id;
+        if (vistos[eid] || eid === proprio || (m.f.excluidos && m.f.excluidos[eid]) || !FATOS_DE_LUGAR[l.event_type]) return;
+        vistos[eid] = true;
+        var ev = m.real.evento(eid);
+        if (!ev || ev.pre_marco_zero === true || vazio_(ev.property_id) || !m.repo.por('FINANCEIRO', 'event_id', eid).length) return;
+        var ordem = Timeline.ordemDoEvento(m.real, eid);
+        var sujeitos = Utils.unicos(m.real.linhasDoEvento(eid).filter(function (x) { return (x.papel || 'SUJEITO') === 'SUJEITO'; }).map(function (x) { return x.animal_id; }));
+        var antes = {};
+        var depois = {};
+        var pastosDepois = [];
+        sujeitos.forEach(function (a) {
+          var da = donaDe(Timeline.lugarDoFato(m.real.linhas(a), ev.event_date, m.D0, ordem).pasture_id);
+          if (da) antes[da] = true;
+          var pd = Timeline.lugarDoFato(m.f.linhas(a).concat(novas[a] || []), ev.event_date, m.D0, ordem).pasture_id;
+          var dd = donaDe(pd);
+          if (dd) { depois[dd] = true; var p = m.f.pasto(pd); if (p && pastosDepois.indexOf(p.nome) < 0) pastosDepois.push(p.nome); }
+        });
+        var ka = Object.keys(antes);
+        var kd = Object.keys(depois);
+        if (ka.length !== 1 || ka[0] !== ev.property_id || !kd.length || (kd.length === 1 && kd[0] === ev.property_id)) return;
+        avisoItem_(m, null, 'LUGAR_DO_FATO_MUDOU', 'Com esta mudança, ' + EventCatalog.nomeEvento(ev.event_type, nulo_(ev.event_subtype)) + ' de ' + br_(ev.event_date) + ' passa a ter os animais em ' + pastosDepois.join(', ') + ' (' + kd.map(nomeProp).join(', ') +
+          ') naquele dia, e o lançamento segue na propriedade ' + nomeProp(ev.property_id) + ': os relatórios por pasto e o painel divergem até a correção desse registro com a propriedade em branco. Confirme para gravar assim.', conflitoCom_(eid, ev.event_type, ev.event_subtype, ev.event_date));
+      });
+    });
   }
   /** Última pesagem individual (não MEDIA_LOTE) do animal até a data: base estimada do rateio sem peso na venda. */
   function ultimaPesagem_(m, animalId, data) {
@@ -5103,6 +5161,7 @@ var EventService = (function () {
     conferirPeriodosDeBrinco_(m, null, ficam, 'o estorno');
     conferirParcelasLiquidadas_(m, alvo, 'estornar');
     conferirRateiosDependentes_(m, alvo, 'estornar');
+    avisoLugarDoFato_(m, null, ficam, {});
     // O estorno de um rateio (Fase 4, E4.3): volta a valer o rateio anterior do lançamento (o do próprio registro ou o de um
     // rateio mais antigo), e os animais dos dois e o lançamento são reprojetados (o custo de aquisição, o animal da alocação
     // direta). O que ele desfaz vai na revisão.

@@ -1134,11 +1134,15 @@ var Exportar = (function () {
   /**
    * CSV para o Excel em pt-BR: BOM, ponto e vírgula, CRLF. colunas: [{rotulo, valor(l)}]; o.preambulo: linhas de texto antes do
    * cabeçalho; o.rodape: linhas (listas de células) depois das linhas, separadas delas por uma linha em branco (os totais do
-   * relatório, que vêm prontos do servidor).
+   * relatório, que vêm prontos do servidor). Na base de teste, o arquivo com preâmbulo (o relatório, o rebanho, os erros da
+   * importação) começa pela marca que o servidor manda no bootstrap (`ambiente.marca_arquivo`), a mesma do XLSX e do PDF; o modelo
+   * da importação, sem preâmbulo, fica como é (revisão da Fase 5, rodada 3, achado 5).
    */
   function csv(colunas, linhas, o) {
-    var out = [];
-    ((o && o.preambulo) || []).forEach(function (p) { out.push(celula(p)); });
+    var pre = (o && o.preambulo) || [];
+    var mk = pre.length && Store.ambiente().marca_arquivo;
+    var out = mk ? [mk] : [];
+    pre.forEach(function (p) { out.push(celula(p)); });
     if (out.length) out.push('');
     out.push(colunas.map(function (c) { return celula(c.rotulo); }).join(';'));
     linhas.forEach(function (l) { out.push(colunas.map(function (c) { return celula(c.valor(l)); }).join(';')); });
@@ -1156,7 +1160,8 @@ var Exportar = (function () {
     setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 2000);
     return nome;
   }
-  function nome(base) { return base + '-' + Fmt.hoje() + '.csv'; }
+  /** "base-AAAA-MM-DD.csv"; na base de teste, com o prefixo do servidor ("base-de-teste-"), como o XLSX e o PDF. */
+  function nome(base) { return (Store.ambiente().prefixo_arquivo || '') + base + '-' + Fmt.hoje() + '.csv'; }
   return { celula: celula, csv: csv, baixar: baixar, nome: nome };
 })();
 

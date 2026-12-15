@@ -499,11 +499,15 @@ var ReportSources = (function () {
   }
 
   // ------------------------------------------------------------------ 9. Desempenho por categoria ----
-  /** Os presentes em D no recorte (sexo pelo cadastro, pasto e propriedade em D), por categoria em D: {geral, porCat}. */
-  function composicoes_(L, data, f) {
+  /**
+   * Os presentes em D no recorte (sexo pelo cadastro, pasto e propriedade em D), por categoria em D: {geral, porCat}. `soInicial`:
+   * só o rebanho inicial (os que entraram pela ENTRADA_INICIAL no marco zero), o início do período que começa no marco zero.
+   */
+  function composicoes_(L, data, f, soInicial) {
     var pr = InventoryService.presentes(L, data);
     if (pr.motivo) return null;
     var itens = pr.itens.filter(function (x) {
+      if (soInicial && !L.f.linhas(x.registro.animal_id).some(function (l) { return !l.pre_marco_zero && l.efeito === 1 && l.event_type === 'ENTRADA_INICIAL' && l.event_date === L.marcoZero; })) return false;
       if (!vazio_(f.sexo) && x.registro.sexo !== f.sexo) return false;
       if (!vazio_(f.pasture_id) && x.pasture_id !== f.pasture_id) return false;
       if (!vazio_(f.property_id) && x.property_id !== f.property_id) return false;
@@ -515,6 +519,15 @@ var ReportSources = (function () {
     Object.keys(grupos).forEach(function (k) { porCat[k] = InventoryService.compor(L, grupos[k], data); });
     return { geral: InventoryService.compor(L, itens, data), porCat: porCat };
   }
+  /**
+   * A composição no início do período (relatório 9): a posição ao fim da véspera do início efetivo; se a véspera fica antes do
+   * marco zero (o período começa nele, ou antes), o rebanho inicial — a regra de InventoryService.mortalidade, em que a entrada
+   * inicial do marco zero é o início e as outras entradas do dia são entradas.
+   */
+  function inicioDoPeriodo_(L, per, f) {
+    var vespera = Utils.somaDias(per.inicio_efetivo, -1);
+    return vespera >= L.marcoZero ? composicoes_(L, vespera, f) : composicoes_(L, L.marcoZero, f, true);
+  }
   function motivoGmd_(ind, L) {
     var nMin = typeof L.params.indicador_n_minimo === 'number' ? L.params.indicador_n_minimo : 5;
     if (!ind || !ind.n) return 'SEM_GANHO_MEDIDO';
@@ -525,15 +538,17 @@ var ReportSources = (function () {
    * Relatório 9, Desempenho por categoria (P, Pr, Pa, S): por categoria, os animais com ganho medido e o GMD do período pela conta
    * dos grupos da tela de pesagens (WeightService.ganhosDoPeriodo: Σ ganho ÷ Σ dias, o ganho de cada intervalo na categoria do
    * animal no início dele, o n mínimo `indicador_n_minimo`), e as cabeças e o peso médio (o peso vigente, com a validade e a
-   * referência: InventoryService.compor) no fim do primeiro dia do período e no fim do último. O geral (n, pesos médios e GMD)
-   * vem da fonte: um animal que mudou de categoria conta uma vez.
+   * referência: InventoryService.compor) no início do período e no fim do último dia. O geral (n, pesos médios e GMD) vem da
+   * fonte: um animal que mudou de categoria conta uma vez. "No início" é a posição na véspera do período (inicioDoPeriodo_), a
+   * mesma da mortalidade (relatório 13) e do saldo do relatório 3: quem entra no 1º dia é entrada do período, e quem sai nele
+   * estava no início (revisão da Fase 5, rodada 3, achado 1; CONTRATOS, seção 85.1).
    */
   function desempenho(L, v) {
     var per = v.periodo;
     if (per.motivo) return semDados_(per.motivo);
     var f = { sexo: nulo_(v.filtros.sexo), pasture_id: nulo_(v.filtros.pasture_id), property_id: nulo_(v.filtros.property_id) };
     var g = WeightService.ganhosDoPeriodo(L, per.inicio_efetivo, per.fim, f);
-    var ini = composicoes_(L, per.inicio_efetivo, f);
+    var ini = inicioDoPeriodo_(L, per, f);
     var fim = composicoes_(L, per.fim, f);
     var ids = Utils.unicos(Object.keys(g.por_categoria).concat(Object.keys(ini.porCat), Object.keys(fim.porCat)));
     var prioridade = function (k) { var c = k === 'SEM_CATEGORIA' ? null : L.categoriaPorId[k]; return c && typeof c.prioridade === 'number' ? c.prioridade : 9999; };

@@ -1499,7 +1499,7 @@ var AuditService = (function () {
         if (!saida && !f) { f = Timeline.fonte(tx, {}); D0 = f.marcoZero; }
         repo.por('EVENTO_ANIMAIS', 'event_id', ev.event_id).forEach(function (l) {
           if ((l.papel || 'SUJEITO') !== 'SUJEITO') return;
-          anotar(saida ? l.pasto_origem_id : Timeline.lugarDoFato(f.linhas(l.animal_id), ev.event_date, D0).pasture_id);
+          anotar(saida ? l.pasto_origem_id : Timeline.lugarDoFato(f.linhas(l.animal_id), ev.event_date, D0, Timeline.ordemDoEvento(f, ev.event_id)).pasture_id);
         });
       }
       var nomeProp = function (id) { var x = repo.porId('PROPRIEDADES', id); return x ? x.nome : id; };
@@ -2007,7 +2007,7 @@ var AuditService = (function () {
           if (pj.com_movimento === true && !movs.length) achado('EVENTOS', ev.event_id, 'MOVIMENTOS_ESTOQUE', nome + ': a compra de ' + Utils.formatarNumero(fe.quantidade) + ' do produto foi gravada com o movimento de entrada no estoque, que não está mais na planilha.', 'ENTRADA_SEM_MOVIMENTO');
           if (pj.com_movimento === false && movs.length) achado('MOVIMENTOS_ESTOQUE', movs[0].mov_id, 'event_id', nome + ': a compra foi gravada sem movimento de entrada (o produto não controlava estoque), mas há um na planilha.', 'ENTRADA_ALHEIA');
           movs.forEach(function (x) {
-            if (x.product_id !== fe.product_id || x.quantidade !== fe.quantidade || x.custo_unitario !== HealthService.custoUnitarioEntrada(fe.valor, fe.quantidade)) achado('MOVIMENTOS_ESTOQUE', x.mov_id, 'quantidade', nome + ': o movimento de entrada não confere com a compra (produto, quantidade e custo unitário = valor ÷ quantidade).', 'ENTRADA');
+            if (x.product_id !== fe.product_id || x.quantidade !== fe.quantidade || !HealthService.custoUnitarioConfere(x.custo_unitario, fe.valor, fe.quantidade)) achado('MOVIMENTOS_ESTOQUE', x.mov_id, 'quantidade', nome + ': o movimento de entrada não confere com a compra (produto, quantidade e custo unitário = valor ÷ quantidade).', 'ENTRADA');
           });
         } else {
           // A perda do insumo (revisão da Fase 4, rodada 2, achado 7): o acerto que tira do estoque com o custo no movimento grava

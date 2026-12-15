@@ -9774,3 +9774,198 @@ Cada semente com 100 passos e os oráculos a cada 5 passos e no fim (seção 80.
   e 682 do relatório 6 nas 300 sementes, mas a metade exata com o ruído binário (o pasto de 4,4 ha, um valor da classe certa e o
   período só com ele) não saiu nas sementes aleatórias com o código de antes (83.7); a guarda dela é a prova dirigida e o teste
   `achado 10` de `tests/revisao1.fase5.test.js`.
+
+## 84. Revisão da Fase 5, rodada 2 (conserto) — `EventService` (`propriedadeDoFato_`, `donasDoFato_`), `Timeline` (`lugarDoFato`), `HealthService` (o lugar da aplicação pela mesma regra; o custo unitário da entrada pela divisão em inteiros), `AuditService` (a checagem `PROPRIEDADE_DO_NEGOCIO` nos fatos com lançamento), `EventCatalog` (a propriedade sem o padrão das configurações nos tipos com lançamento), `Correcao` (o texto de `EVENTO.propriedade`), `FileService` (o prazo da temporária), `Utils` (`dividir`), `Custos` e `FinancialService` (a divisão em inteiros), `InventoryService` e `DashboardService` (as notas do peso vivo total), `Dashboard` e `Reports` (telas); `docs/GUIA_DO_USUARIO.md` (seções 3.2, 4.2, 5.1, 6.1, 6.2 e 7); `tests/revisao2.fase5.test.js` e `tests/ui/revisao2.fase5.test.js` (novos), `tests/apoio-fuzz.js`, `tests/fase5.fuzz.regressoes.test.js` (a regressão da semente 19250080) e os testes com a expectativa mudada de propósito (84.6)
+
+A segunda rodada da revisão da Fase 5 trouxe 9 achados (1 ALTA, 3 MÉDIA, 5 BAIXA; o 3 é a mesma causa do 1, vista pela verificação
+de integridade). Cada um foi reproduzido por um teste escrito antes do conserto, que falhava pela causa do achado (10 dos 11 de
+`tests/revisao2.fase5.test.js` e os 8 de `tests/ui/revisao2.fase5.test.js`, todos vermelhos no código de antes; o 11º, da correção
+sem mudança achada pelo teste aleatório, vermelho sem `mantemAPropriedade_`), e consertado na causa, em todos os caminhos que a
+mesma causa alcançava. Nenhum foi refutado nem adiado.
+
+### 84.1 O custo e a receita dos fatos ficam na propriedade do pasto dos animais (achados 1, ALTA, e 3)
+
+- **O defeito**: o 83.1 levou a compra e a venda para a propriedade do pasto dos animais, mas os outros eventos que geram lançamento
+  seguiam com a propriedade padrão das configurações (`EventCatalog`: `default: CONFIGURACOES.propriedade_padrao_id`), ou com
+  qualquer uma escolhida à mão: a sanidade com custo (o consumo do estoque), a morte e o descarte com custos associados ou receita, a
+  despesa da reprodução, da castração e da ocorrência, e o lançamento avulso com pasto. O relatório 11 (sanidade) põe a aplicação no
+  pasto do animal no dia; o 15 (custo por hectare), o avulso no pasto dele; o 14 e o caixa por propriedade, o lançamento na
+  propriedade gravada nele (`FinancialService` copia `ev.property_id`). Com duas propriedades, o mesmo custo caía numa no relatório 11
+  ou 15 e noutra no painel (itens 12 a 14) e no relatório 14 com o filtro "Propriedade". A checagem `PROPRIEDADE_DO_NEGOCIO` (83.1)
+  só olhava a compra e a venda: o gravado antes da regra passava calado (achado 3).
+- **A regra** (`EventService.propriedadeDoFato_`, chamada no registro e na correção dos tipos `DO_FATO`, depois de o plano do
+  lançamento estar montado e antes da gravação; a mesma da compra e da venda): o lançamento fica na propriedade dos pastos do fato —
+  no avulso, a do pasto escolhido; na morte e no descarte, a do pasto de onde cada animal saiu (`pasto_origem_id` gravado na linha);
+  nos demais, a do lugar de cada animal sujeito no dia do fato (`Timeline.lugarDoFato`: o pasto do fim do dia se ele segue no
+  rebanho, o de antes da saída se saiu no mesmo dia — a regra que o relatório 11 já usava, agora numa função só, chamada pelos dois).
+  Vazia no pedido → a dos pastos; outra → `VALIDATION PROPRIEDADE_DO_PASTO` (com o pasto e a dona: "Escolha X ou deixe a propriedade
+  em branco"); animais de duas propriedades → `VALIDATION PROPRIEDADES_DIFERENTES` ("registre um lançamento para cada
+  propriedade"). O evento e todos os lançamentos do plano levam a mesma propriedade.
+- **Onde a regra não age, de propósito**: sem lançamento (a vermifugação sem custo, a ocorrência sem despesa), o fato não entra em
+  nenhum número por propriedade do lançamento e segue com a escolhida ou a padrão (o teste confere a vermifugação sem custo com animais
+  de duas propriedades, aceita); o animal sem pasto no dia não decide (sem pasto com dona, vale a regra de antes); o registro histórico
+  (antes do marco zero) fica com a pedida, como na compra e na venda.
+- **O catálogo e a correção**: o padrão das configurações saiu do campo Propriedade da saída (morte e descarte), da sanidade, da
+  reprodução, da castração e da ocorrência, com a ajuda "Vazio = a propriedade do pasto dos animais quando há custo ou receita (sem
+  lançamento, a padrão das configurações). O lançamento fica na propriedade dos animais."; o avulso ganhou a ajuda "Vazio = a
+  propriedade do pasto escolhido (sem pasto, a padrão das configurações)". O formulário pré-preenchia o padrão
+  (`Components.padrao`), e o pré-preenchido viraria escolha. A tabela da correção (`EVENTO.propriedade`, seção 54) diz a origem nova.
+- **O que já estava gravado** (achado 3): a checagem `PROPRIEDADE_DO_NEGOCIO` (a mesma, ALERTA) ganhou `conferirPropriedadeDoFato_`,
+  pela mesma conta do registro (os mesmos tipos, o mesmo pasto de origem, o mesmo `Timeline.lugarDoFato`): acusa o fato com lançamento,
+  depois do marco zero, com os animais (ou o pasto do avulso) noutra propriedade ou em duas, e o lançamento numa propriedade diferente
+  da do evento. Ela também acusa o que uma transferência lançada depois, com data de antes do fato, mudou: a aplicação não guarda o
+  pasto, então o relatório 11 segue o lugar novo e o lançamento fica onde foi gravado — a correção sem a propriedade o acerta (o teste
+  confere a transferência retroativa do 501 para o Pasto A: o relatório 11 da Boa Vista passa a 300, a integridade acusa, a correção
+  sem a propriedade acerta).
+- **A correção que mantém a propriedade gravada** (`EventService.mantemAPropriedade_`): o formulário da correção (e a entrada sem
+  mudança do servidor, `evento.obter`) leva a propriedade gravada. Depois de uma transferência lançada com data de antes, essa
+  propriedade já não é a do lugar do dia, e a correção sem mudança era recusada (`PROPRIEDADE_DO_PASTO`) — o teste aleatório pegou
+  (a semente 19250080, `CORRECAO:B1:RECUSA`, na leva 1; 84.5): a correção sem mudança tem de ser aceita sem mudar o fato (seção 50).
+  Agora a correção com a mesma data, os mesmos animais sujeitos (no avulso, o mesmo pasto) e a propriedade do pedido igual à do
+  original mantém a gravada (no evento e no lançamento); a checagem `PROPRIEDADE_DO_NEGOCIO` segue acusando-a, e a correção com a
+  propriedade em branco a acerta. Mudados a data ou os animais, vale a regra (a recusa).
+- **Testes**: `tests/revisao2.fase5.test.js` (8 testes dos achados 1 e 3): a vacinação no Pasto C (Sítio Novo) com o painel e os
+  relatórios 11 e 14 iguais com o filtro de propriedade e com propriedade e pasto; o avulso do Pasto C com o painel igual ao relatório
+  15 e o G8, e o rateio na propriedade de antes; a morte com custo e o descarte com receita; a ocorrência com despesa; as duas recusas
+  e a vermifugação sem custo aceita; o gravado antes na integridade e a correção que o acerta; a transferência retroativa; a correção
+  sem mudança depois dela (aceita, a verificação segue acusando, a mudança dos animais recusada; vermelho sem `mantemAPropriedade_`,
+  conferido numa cópia fora do repositório). O teste
+  aleatório ganhou o oráculo `PR_NEGOCIO:REGISTRO`/`PR_NEGOCIO:VERIFICACAO` nos fatos (84.5).
+
+### 84.2 A planilha temporária diz o prazo (achado 2, BAIXA)
+
+- **O defeito**: o aviso `TEMPORARIA_NAO_REMOVIDA` da exportação XLSX dizia só "a limpeza diária a leva para a lixeira", sem o prazo:
+  a pessoa não sabia quando a planilha de trabalho some da pasta Exportações.
+- **O conserto** (`FileService.exportarXlsx`): "… a limpeza diária a leva para a lixeira em até 7 dias, junto com o arquivo." O
+  número vem de `Maintenance.EXPORTACAO_VALIDADE_DIAS` (o mesmo da limpeza; não é repetido no texto), e o registro do erro diz o mesmo.
+- **Teste**: o texto com "em até 7 dias", e a temporária na pasta depois de 1 dia e na lixeira depois de 7 pela limpeza de verdade.
+
+### 84.3 As telas (achados 5 a 9)
+
+- **Achado 5 (MÉDIA) — o peso vivo total sem as notas**: o cartão "UA total" dizia a parte estimada e as cabeças sem peso; o "Peso
+  vivo total", do mesmo peso, não. O indicador do servidor ganhou `sem_peso` (`InventoryService`) e o item do painel
+  `pct_estimado` (`DashboardService`, pela mesma `pctEstimadoUa_` da UA); o cartão mostra "X% do peso estimado" e "N cabeças sem
+  peso, fora do total". O cliente não calcula: os dois números vêm do servidor.
+- **Achado 6 (MÉDIA) — o arquivo pronto debaixo de outra prévia**: com o XLSX sendo gerado, um "Ver relatório" com outros filtros
+  trocava a prévia, e "Arquivo XLSX pronto" aparecia debaixo dela sem dizer que o arquivo era dos filtros de antes. Agora o pedido
+  guarda os filtros da tela (`daTela`), o arquivo guarda os do pedido dele, a prévia nova não apaga o "Gerando…" e, se a prévia mudou,
+  a mensagem pronta diz "Este arquivo foi pedido antes da prévia de agora. Filtros do arquivo: …" (pelos filtros que o servidor
+  devolveu com o arquivo), como aviso.
+- **Achado 7 (BAIXA) — Anterior e Próxima resolviam "hoje" de novo**: a página seguinte da prévia mandava os filtros da tela, sem a
+  data resolvida na página 1; passada a meia-noite (no fuso da conta), a página 2 era de outro dia. A paginação manda os filtros
+  resolvidos na página 1 (`filtrosResolvidos`, o mesmo do CSV no 83.3); só "Ver relatório" resolve de novo.
+- **Achado 8 (MÉDIA) — o "De" mostrado era descartado**: no Início, com só o "Até" mudado, o pedido levava só o "Até", e o servidor
+  usava o início padrão dele, diferente do que o campo "De" mostrava. Mexida uma das datas, as duas vão no pedido, como estavam nos
+  campos (a data não mexida continua fora quando nenhuma das duas foi tocada, a regra do 83.4).
+- **Achado 9 (BAIXA) — "UA: —" sem o motivo**: no G4, o pasto sem UA mostrava só o traço; agora "UA: — (dados insuficientes…)", pelo
+  motivo do servidor (`notaMotivo`, R-14).
+- **Testes**: `tests/ui/revisao2.fase5.test.js` (8 testes, em 1280 e 360 px onde a tela muda com a largura): as notas do peso; o
+  arquivo pronto com a frase e os filtros dele (e sem a frase quando a prévia não mudou); a página 2 depois da meia-noite com a data da
+  página 1 e o pedido com `filtros.data`; o "De" mostrado no pedido; "UA: — (dados insuficientes".
+
+### 84.4 A divisão em inteiros (achado 4, BAIXA)
+
+- **O defeito**: `Utils.arredondar` (o `toFixed(6)` contra o ruído binário, 83.5) tomava pela metade o quociente a menos de 5e-7
+  dela sem ser ela: com o divisor de mais de 10^6 partes (o peso vivo acima de 100 t em décimos de kg, a área acima de 10.000 ha em
+  centésimos), 112.894.051 ÷ 112.500,3 kg = 1.003,4999995… virava 1.004, e 12.006.010 ÷ 12.000,01 ha = 1.000,4999995… virava 1.001.
+- **O conserto**: `Utils.dividir(num, den, casas)` faz a divisão em inteiros pelas casas que os dois usam (`casasDecimais`), e o resto
+  decide a metade (para longe do zero); com uma dízima (mais de 8 casas) ou fora do inteiro seguro, volta para
+  `arredondar(num / den)`. Usam `dividir`: `Custos.razao_` (as divisões dos relatórios 15 e afins), `FinancialService.precosMedios`
+  (por cabeça, por kg e por arroba; a arroba divide pelo peso de que as arrobas saem — a carcaça, ou o vivo × o rendimento —, não
+  pelo quociente das arrobas em ponto flutuante) e o irmão `HealthService.custoUnitarioEntrada` (o valor da compra ÷ a quantidade,
+  a 4 casas: 666.668 ÷ 200,0003 doses dava 33,3334 em vez de 33,3333). A metade exata com o ruído do 83.5 (100.001 ÷ 4,4 =
+  22.727,5 → 22.728) segue certa.
+- **Não mexida, de propósito**: `basesEstimadas` (a base do rateio da venda) segue com `arredondar`. A base fica gravada no evento, e
+  a conta nova faria as bases gravadas parecerem desatualizadas ao alerta do rateio (o oráculo do teste aleatório e a verificação as
+  comparam com a conta de hoje); a troca pede a migração delas (84.8).
+- **Testes**: `tests/revisao2.fase5.test.js` (2 testes): os preços médios, o controle, a arroba pela carcaça, `Utils.dividir` nas
+  duas pontas e no sinal, o custo unitário; e o relatório 15 com o Pasto C de 12.000,01 ha e o avulso de 12.006.010 centavos (custo
+  por hectare 1.000). O teste aleatório ganhou a área de 12.000,01 ha e o valor de 12.006.010 centavos no gerador (o oráculo
+  `ARREDONDAMENTO`, 83.7, já confere as divisões pela conta exata em `BigInt`).
+
+### 84.5 O teste aleatório
+
+- **O gerador** (`tests/apoio-fuzz.js`): a propriedade sorteada da sanidade, da morte, do descarte, do manejo e do avulso dá lugar à do
+  pasto dos animais quando o lançamento é provável (`TIPOS_DO_FATO_F5`, `donaDoFatoSpec`: o avulso com pasto; a morte e o descarte
+  com valor; a sanidade com produto ou serviço pago; o manejo com despesa), como a compra e a venda no 83.7; o avulso com pasto e a
+  morte e o descarte com valor entram no sorteio da propriedade de outro pasto (25%, para a recusa `PROPRIEDADE_DO_PASTO`). O pasto
+  novo ganhou a área de 12.000,01 ha e o avulso o valor de 12.006.010 centavos (o quociente a menos de 5e-7 da metade, 84.4).
+- **O oráculo** (`oraculoPropriedadeDoFato`, no mesmo passo do `PR_NEGOCIO` do 83.7): o modelo tira das linhas cruas as
+  propriedades dos pastos de cada fato com lançamento (o pasto do avulso; o de origem gravado na morte e no descarte; o lugar do fim
+  do dia de cada animal sujeito pelo replay, `lugarNoDiaModelo`, nos demais) e confere:
+  - `PR_NEGOCIO:REGISTRO` — o evento que o passo gravou (registro ou correção) não fica fora da propriedade dos pastos, nem com
+    animais de duas, e o lançamento dele fica na propriedade do evento; a correção que mantém a propriedade gravada sobre os mesmos
+    fatos (84.1, `correcaoQueMantem`) é contada à parte;
+  - `PR_NEGOCIO:VERIFICACAO` — a checagem `PROPRIEDADE_DO_NEGOCIO` da verificação do passo acusa exatamente os eventos que o modelo
+    acha divergentes (a compra e a venda também): nenhum a menos, nenhum a mais.
+- **O oráculo pega o código de antes**: numa cópia fora do repositório com `propriedadeDoFato_` desligada, 8 sementes da faixa nova
+  com 40 passos deram 2 falhas `PR_NEGOCIO:REGISTRO` (a 19250000 no passo 37, a sanidade gravada na propriedade escolhida com os
+  animais noutra; a 19250007 no passo 11, a aplicação de insumo no período fechado).
+- **A falha da leva 1** (a semente 19250080, `CORRECAO:B1:RECUSA:SANIDADE/VERMIFUGACAO` no passo 49): a correção sem mudança de uma
+  vermifugação com custo, pela entrada do servidor, era recusada com `PROPRIEDADE_DO_PASTO` — o lugar do dia da aplicação tinha
+  mudado depois do registro. Era do sistema (a correção sem mudança é aceita, seção 50): o conserto é `mantemAPropriedade_` (84.1),
+  com o teste dirigido em `tests/revisao2.fase5.test.js`, e a semente passa limpa com ele.
+
+### 84.6 Expectativas mudadas de propósito
+
+- `tests/relatorios.10a17.test.js` (relatório 16 com a propriedade no filtro): o Sítio Novo pagou R$ 100,00 (a cerca do Pasto C, paga
+  em 30/06), não zero. O avulso "Cerca do Pasto C" da massa vai sem a propriedade escolhida e agora fica na propriedade do pasto dele
+  (84.1); antes ia para a principal. O comentário do teste diz o porquê.
+- `tests/ui/relatorios.10a17.test.js` (a mesma tela, em 1280 e 360 px): o "Pago" do Sítio Novo é "R$ 100,00", pela mesma
+  causa. A primeira rodada do `ui:check` final pegou a expectativa velha (323 de 325); o teste ganhou o comentário.
+- `tests/pastures.test.js` (painel do pasto): o indicador `peso_vivo_total` traz `sem_peso` (84.3, achado 5): o `deepEqual` do pasto
+  com peso ganhou `sem_peso: 0`, e o caso sem peso confere também `sem_peso: 1` no peso vivo total.
+- `tests/fase5.fuzz.regressoes.test.js`:
+  - a base com duas propriedades: o gerador mudou o consumo do sorteio (84.5) e a semente 14869033 ficou sem rebanho ativo nas duas
+    propriedades (a premissa do teste, conferida por ele, falhou). A base passou a uma semente que cumpre a premissa (rebanho nas duas,
+    venda aceita, compra nas duas), achada numa busca a partir de 14869000: a 14869059 com 70 passos; os remendos e as assinaturas esperadas não
+    mudaram, e os dois testes passam com ela;
+  - o remendo "pasto de hoje" do relatório 11: o lugar do dia da aplicação passou a sair de `Timeline.lugarDoFato` (84.1), que chama
+    `situacaoEm` por dentro; o remendo em `Timeline.situacaoEm` não chegava mais à conta, e o teste dizia "nenhum caso dirigido
+    pegou". O remendo vai agora em `lugarDoFato` (a mesma troca da data pelo hoje), e o oráculo dirigido o pega com as mesmas
+    assinaturas de antes.
+- Nenhuma outra expectativa mudou. A página inicial ficou dentro da meta de 395 KB (`tests/telas.sobdemanda.test.js`) sem mexer
+  nela: as notas da UA e do peso vivo total saem de uma função só no `Dashboard` (404.347 bytes de 404.480; a primeira versão do
+  conserto passava 44 bytes).
+
+### 84.7 Os números
+
+Cada semente com 100 passos e os oráculos a cada 5 passos e no fim (seção 80.5), em 4 processos.
+
+- **Leva 1**, as sementes novas 19250000 a 19250299 com o conserto de 84.1 a 84.4 (sem `mantemAPropriedade_`), interrompida depois
+  de 59 sementes: **1 falha**, a 19250080 (`CORRECAO:B1:RECUSA:SANIDADE/VERMIFUGACAO` no passo 49; do sistema, 84.5), encolhida de 47
+  comandos para 7 na cópia sem o conserto (82 tentativas) e posta em `tests/fase5.fuzz.regressoes.test.js` (vermelha nessa cópia,
+  verde no código final). A leva foi parada para o conserto.
+- **Leva 2**, as mesmas 300 sementes (19250000 a 19250299) com o código final (`src/*.js`, `src/*.html` e `tests/apoio-fuzz.js` com o
+  mesmo resumo do começo ao fim da leva), em duas fases de 4 processos (as 38 primeiras de cada quarto das 14:41 às 16:03, junto com o
+  `npm test` 4 até as 15:27; as 37 restantes das 16:03 às 17:09, junto com o `npm test` final até as 16:46): **0 falhas**; 20.808
+  comandos aceitos e 7.441 recusados.
+- **Cobertura da leva 2**: a propriedade do fato em 45.657 conferências de eventos com lançamento (1.803 registros e correções com
+  lançamento na propriedade dos pastos; 2 correções que mantêm a propriedade gravada sobre os mesmos fatos; 158 divergências, criadas
+  por transferências e correções de localização lançadas depois, todas acusadas pela verificação e nenhuma a mais); a propriedade do
+  negócio em 17.276 lançamentos (107 pedidos com a propriedade de outro pasto, 97 recusas `PROPRIEDADE_DO_PASTO` e 65
+  `PROPRIEDADES_DIFERENTES`); a correção sem mudança aceita 12.267 vezes (7.278 pela entrada do servidor); as divisões do relatório
+  15 pela conta exata em 44.152 consultas (42.488 com área) e os preços médios das compras em 640; os itens 5 e 6 do painel = os
+  relatórios 6 e 7 na mesma propriedade em 1.628 sorteios; a virada do mês entre as páginas em 23.316; os pastos em D em 2.527 (2.111
+  com pasto cadastrado depois de D).
+- **Suítes finais**: `npm test` com 1.345 testes, 1.345 aprovados, 0 falhas (2.617 s, junto com a fase B da leva 2; eram 1.333 na
+  base: os 11 de `tests/revisao2.fase5.test.js` e a regressão da semente 19250080). `npm run ui:check` com a estática verde (página inicial montada com 395 KB de 450 KB; Financeiro, o maior sob demanda, 89 KB de 150 KB;
+  Relatórios, 20 KB) e 325 testes de navegador, 325 aprovados, 0 falhas (684 s, sozinho, depois da leva 2; eram 317: os 8 de
+  `tests/ui/revisao2.fase5.test.js`). A primeira rodada do `ui:check`, também sozinha, deu 323 de 325: a expectativa velha do "Pago"
+  do Sítio Novo em `tests/ui/relatorios.10a17.test.js` (84.6).
+
+### 84.8 Pendências
+
+- **O relatório 14 pelo lugar na data de referência**: o relatório 14 (custo por animal) e o 11 põem o custo da aplicação no lugar do
+  animal no dia da aplicação; o filtro "Propriedade" do painel nos itens 12 a 14 é pela propriedade do lançamento. Depois de 84.1 os
+  dois coincidem no registro; uma transferência lançada depois com data de antes os separa até a correção, e a verificação acusa
+  (`PROPRIEDADE_DO_NEGOCIO`). Gravar o pasto na aplicação (para o lançamento seguir sozinho) é mudança de modelo de dados e fica para
+  decisão do dono.
+- **A base estimada do rateio da venda** (`FinancialService.basesEstimadas`) segue com `arredondar` (84.4): a troca pede migrar as bases
+  gravadas, senão o alerta do rateio desatualizado as acusaria todas.
+- **A entrada inicial com valor de abertura** não entra na regra: o lançamento "Saldo de abertura do rebanho" fica na propriedade do
+  evento (a escolhida ou a padrão), e o rebanho do marco zero pode estar em pastos de mais de uma propriedade num lançamento só.
+  Aplicar a regra pediria um lançamento de abertura por propriedade (ou recusar o marco zero misto), o que muda a implantação e fica
+  para decisão do dono.
+- **A correção que mantém a propriedade gravada** (84.1) deixa a divergência à vista na verificação até a pessoa limpar o campo
+  Propriedade e corrigir de novo; o formulário não avisa no momento da correção.

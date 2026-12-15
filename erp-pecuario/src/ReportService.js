@@ -155,10 +155,22 @@ var ReportService = (function () {
    */
   function leituras_(def) {
     var abas = AnimalService.leituras().concat(FONTES[def.id].leituras());
-    if (def.filtros.indexOf('Pr') >= 0) abas.push('PROPRIEDADES');
+    // O pasto leva o nome da propriedade quando outro tem o mesmo nome (rotuloPasto_).
+    if (def.filtros.indexOf('Pr') >= 0 || def.filtros.indexOf('Pa') >= 0) abas.push('PROPRIEDADES');
     if (def.filtros.indexOf('Pc') >= 0) abas.push('PARCEIROS');
     if (def.filtros.indexOf('E') >= 0) abas.push('ESTACOES_MONTA');
     return Utils.unicos(abas);
+  }
+  /**
+   * O nome do pasto no texto do filtro: com a propriedade entre parênteses quando outro pasto (ativo ou não) tem o mesmo nome — o
+   * sistema aceita o nome repetido em propriedades diferentes (ESPECIFICACAO, seção 21), e o cabeçalho da prévia e dos arquivos não
+   * pode dizer "Pasto: Pasto A" para os dois (revisão da Fase 5, rodada 3, achado 11; a mesma regra do WeightService.painel).
+   */
+  function rotuloPasto_(L, pa) {
+    var chave = Utils.normalizarTexto(pa.nome || '');
+    var repetido = L.repo.vigentes('PASTOS').some(function (x) { return x.pasture_id !== pa.pasture_id && Utils.normalizarTexto(x.nome || '') === chave; });
+    var pr = repetido && !vazio_(pa.property_id) && L.repo.carregada('PROPRIEDADES') ? L.repo.porId('PROPRIEDADES', pa.property_id) : null;
+    return pr ? pa.nome + ' (' + pr.nome + ')' : pa.nome;
   }
   function aplicado_(fd, valores, texto) {
     return { codigo: fd.codigo, rotulo: fd.rotulo, valores: valores, texto: texto };
@@ -207,7 +219,7 @@ var ReportService = (function () {
         aplicados.push(aplicado_(fd, { property_id: pr ? lidos.property_id : null }, pr ? pr.nome : fd.padrao));
       } else if (cod === 'Pa') {
         var pa = vazio_(lidos.pasture_id) ? null : L.f.pasto(lidos.pasture_id);
-        aplicados.push(aplicado_(fd, { pasture_id: pa ? lidos.pasture_id : null }, pa ? pa.nome : fd.padrao));
+        aplicados.push(aplicado_(fd, { pasture_id: pa ? lidos.pasture_id : null }, pa ? rotuloPasto_(L, pa) : fd.padrao));
       } else if (cod === 'S') {
         aplicados.push(aplicado_(fd, { sexo: nulo_(lidos.sexo) }, vazio_(lidos.sexo) ? fd.padrao : SEXOS_FILTRO[lidos.sexo]));
       } else if (cod === 'C') {

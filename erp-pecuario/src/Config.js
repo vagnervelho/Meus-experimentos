@@ -21,7 +21,9 @@ var Config = (function () {
     itens_por_pagina: { inteiro: true, min: 1, max: 500 },
     ua_peso_kg: { minExc: 0 },
     arroba_kg: { minExc: 0 },
-    rendimento_carcaca_padrao_pct: { minExc: 0, maxExc: 100 },
+    // Uma casa, a do rendimento que o preço por arroba e a venda gravam (coluna DEC1): o padrão é copiado para o campo vazio
+    // (revisão da Fase 5, rodada 3, achado 3).
+    rendimento_carcaca_padrao_pct: { minExc: 0, maxExc: 100, casas: 1 },
     dias_gestacao: { inteiro: true, min: 1 },
     idade_min_reprodutiva_meses: { inteiro: true, min: 0 },
     idade_desmama_padrao_meses: { inteiro: true, min: 0 },

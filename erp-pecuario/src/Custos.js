@@ -132,7 +132,10 @@ var Custos = (function () {
     var margem = { valor: null, arrobas: null, estimado: false, base: null, motivo: null };
     // As arrobas da venda só existem com a passagem fechada em D: numa data antes da venda, o animal está no rebanho (achado do
     // teste aleatório da E4.4: a margem trazia as arrobas da venda futura).
-    if (fechada && venda && venda.arrobas > 0) { margem.arrobas = Math.round(venda.arrobas * 100) / 100; margem.estimado = venda.estimado === true; margem.base = venda.base; }
+    // As arrobas mostradas pela regra única de arredondamento (Utils.arredondar, a mesma da venda em FinancialService.precosMedios e
+    // do relatório 7; revisão da Fase 5, rodada 3, achado 2): Math.round sobre o quociente em ponto flutuante tomava 17,18499… por
+    // 17,18 com a venda dizendo 17,19. A margem divide pelas arrobas exatas.
+    if (fechada && venda && venda.arrobas > 0) { margem.arrobas = Utils.arredondar(venda.arrobas, 2); margem.estimado = venda.estimado === true; margem.base = venda.base; }
     // `causa`: o porquê da margem vazia em código (o relatório 14 o mostra como o motivo da célula; a tela, pela `mensagem`).
     if (resultado.valor === null) { margem.motivo = 'DADOS_INSUFICIENTES'; margem.causa = 'SEM_RESULTADO'; }
     else if (!margem.arrobas) {

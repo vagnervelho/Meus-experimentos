@@ -285,10 +285,22 @@ var Api = (function () {
     q.causa = texto_(e);
     return q;
   }
-  function ambienteInfo_(ambiente) {
-    var teste = ambiente !== 'PRODUCAO';
-    return { codigo: ambiente, base_de_teste: teste, faixa: teste ? FAIXA_TESTE : null };
+  /**
+   * O ambiente da sessão como a tela e os arquivos o mostram: a faixa "BASE DE TESTE" das telas (09, seção 18) e, nos arquivos
+   * exportados (XLSX, PDF e os CSV montados no aparelho), a marca da primeira linha e o prefixo do nome — o arquivo da base de teste
+   * vai para a mesma pasta Exportações e não pode ser tomado pelo da base real (revisão da Fase 5, rodada 3, achado 5). Na base
+   * real, tudo null.
+   */
+  function ambienteInfo(ambiente) {
+    var codigo = vazio_(ambiente) ? 'PRODUCAO' : ambiente;
+    var teste = codigo !== 'PRODUCAO';
+    return {
+      codigo: codigo, base_de_teste: teste, faixa: teste ? FAIXA_TESTE : null,
+      marca_arquivo: teste ? FAIXA_TESTE + ' (' + codigo + '): dados de teste, não os da fazenda.' : null,
+      prefixo_arquivo: teste ? 'base-de-teste-' : null,
+    };
   }
+  var ambienteInfo_ = ambienteInfo;
 
   // ------------------------------------------------------------------ pedido e envelope ----
   function normalizarPedido_(b) {
@@ -797,6 +809,7 @@ var Api = (function () {
     compactar: compactar,
     ROTAS_CANONICAS: ROTAS_CANONICAS,
     FAIXA_TESTE: FAIXA_TESTE,
+    ambienteInfo: ambienteInfo,
     RASCUNHO: RASCUNHO,
     rotas: rotas,
     assertOwner: assertOwner,

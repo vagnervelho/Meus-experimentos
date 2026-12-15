@@ -100,6 +100,17 @@ var HealthService = (function () {
     if (!num_(valorCentavos) || !num_(quantidade) || quantidade <= 0) return null;
     return Utils.dividir(valorCentavos, quantidade * 100, 4);
   }
+  /**
+   * O custo unitário gravado numa entrada confere com a compra: o de hoje (custoUnitarioEntrada) ou o da regra de antes do 84.4
+   * (arredondar(valor ÷ 100 ÷ quantidade, 4)), que a entrada gravada antes daquele conserto guarda — a mesma regra que ficou de
+   * propósito na base estimada do rateio (84.4 e 84.8). A diferença entre as duas só aparece a menos de 5e-7 da metade e não muda
+   * o saldo; a verificação não manda restaurar o backup sobre um dado certo (revisão da Fase 5, rodada 3, achado 9).
+   */
+  function custoUnitarioConfere(gravado, valorCentavos, quantidade) {
+    var hoje = custoUnitarioEntrada(valorCentavos, quantidade);
+    if (gravado === hoje) return true;
+    return hoje !== null && num_(gravado) && gravado === Utils.arredondar(valorCentavos / 100 / quantidade, 4);
+  }
   /** Variação do saldo de um movimento (03a, seção 4.7; DL-15): ENTRADA +, SAIDA −, AJUSTE com o próprio sinal. */
   function variacao(mov) {
     var q = num_(mov && mov.quantidade) ? mov.quantidade : 0;
@@ -600,8 +611,8 @@ var HealthService = (function () {
       var linhas = L.f.linhas(id);
       c.aplicacoes(id).forEach(function (r) {
         if (vazio_(r.data_aplicacao) || r.data_aplicacao < de || r.data_aplicacao > ate) return;
-        // O lugar do dia da aplicação (saiu no mesmo dia: o pasto em que estava antes da saída), a regra única do fato sem saída.
-        var s = Timeline.lugarDoFato(linhas, r.data_aplicacao, L.marcoZero);
+        // O lugar da aplicação na ordem do dia (saiu no mesmo dia: o pasto em que estava antes da saída), a regra única do fato sem saída.
+        var s = Timeline.lugarDoFato(linhas, r.data_aplicacao, L.marcoZero, Timeline.ordemDoEvento(L.f, r.event_id));
         var pasto = s.presente ? nulo_(s.pasture_id) : null;
         if (!vazio_(o.pasture_id) && pasto !== o.pasture_id) return;
         if (!vazio_(o.property_id) && InventoryService.propriedadeDe(L, pasto, s.entrada ? s.entrada.event_id : null) !== o.property_id) return;
@@ -862,6 +873,7 @@ var HealthService = (function () {
     carenciaHoje: carenciaHoje,
     valorConsumo: valorConsumo,
     custoUnitarioEntrada: custoUnitarioEntrada,
+    custoUnitarioConfere: custoUnitarioConfere,
     variacao: variacao,
     saldo: saldo,
     menorSaldo: menorSaldo,

@@ -6991,6 +6991,9 @@ function executar(sis, k, cmd, antesT, opcoes) {
   falhas.push(...oraculoRecusaEsperada(cmd, r, A));
   // Revisão da Fase 5, rodada 1 (seção 83.1): a compra e a venda na propriedade do pasto dos animais.
   falhas.push(...oraculoPropriedadeDoNegocio(cmd, r, gravou ? S : null, A, o.semGlobal ? null : sis.ultimaIntegridade));
+  // Revisão da Fase 5, rodada 3 (achado 8; seção 85.7): o registro, a correção ou o estorno que tira um fato com lançamento da
+  // propriedade dos pastos dele pede LUGAR_DO_FATO_MUDOU.
+  if (gravou) falhas.push(...oraculoLugarDoFatoMudou(cmd, r, A, S, pedidos));
   if (gravou) falhas.push(...oraculoParametrosArroba(sis, A, S));
   if (gravou && !o.semGlobal) falhas.push(...oraculoArrobaMexida(sis, A, S));
   falhas.push(...oraculoTituloIgual(cmd, r, A, S));
@@ -9700,7 +9703,7 @@ function divergentesDoFatoModelo(S) {
     if (e.event_type === 'LANCAMENTO_FINANCEIRO') fs.forEach((f) => { const d = dona(f.pasture_id); if (d) donas.add(d); });
     else (linhas.get(e.event_id) || []).forEach((l) => {
       if ((l.papel || 'SUJEITO') !== 'SUJEITO') return;
-      const d = dona(T5.saida ? l.pasto_origem_id : lugarNoDiaModelo(S, l.animal_id, e.event_date, true).pasto);
+      const d = dona(T5.saida ? l.pasto_origem_id : lugarNoDiaModelo(S, l.animal_id, e.event_date, true, e).pasto);
       if (d) donas.add(d);
     });
     if ((donas.size && (donas.size > 1 || !donas.has(e.property_id))) || fs.some((f) => f.property_id !== e.property_id)) div.set(e.event_id, Array.from(donas));
@@ -9717,6 +9720,8 @@ function correcaoQueMantem(cmd, e, S) {
   const o = S.ev.get(cmd.dados.event_id);
   if (!o || vazioF5(o.property_id) || e.property_id !== o.property_id || e.event_date !== o.event_date) return false;
   if (((cmd.dados.campos || {}).property_id || null) !== o.property_id) return false;
+  // Só o original com lançamento (revisão da Fase 5, rodada 3, achado 7; seção 85.6): a correção que acrescenta o custo vale pela regra.
+  if (!(S.t.FINANCEIRO || []).some((f) => f.event_id === o.event_id)) return false;
   if (e.event_type === 'LANCAMENTO_FINANCEIRO') {
     const pasto = (eid) => Array.from(new Set(S.t.FINANCEIRO.filter((f) => f.event_id === eid).map((f) => f.pasture_id || null))).sort().join('|');
     return pasto(o.event_id) === pasto(e.event_id);
@@ -9742,6 +9747,43 @@ function oraculoPropriedadeDoFato(cmd, r, S, integ) {
     acusados.forEach((id) => { if (!div.has(id) && out.length < 3) out.push(falha('PR_NEGOCIO:VERIFICACAO', 'a verificação acusa o evento ' + id + ' (' + (S.ev.get(id) || {}).event_type + ') em PROPRIEDADE_DO_NEGOCIO e o modelo não acha divergência')); });
     if (div.size) contar('propriedade do fato: divergências acusadas pela verificação', div.size);
   }
+  return out;
+}
+/**
+ * Revisão da Fase 5, rodada 3 (achado 8; CONTRATOS, seção 85.7): os fatos com lançamento que não guardam o pasto (a sanidade, a
+ * reprodução, a castração e a ocorrência) seguem o lugar do dia dos animais. O registro, a correção ou o estorno de outro evento que
+ * muda esse lugar (a transferência retroativa, o estorno da transferência anterior, a correção da entrada) e leva um desses fatos,
+ * antes todo na propriedade do lançamento, para pastos de outra propriedade pede o aviso LUGAR_DO_FATO_MUDOU. O modelo tira as
+ * propriedades das linhas cruas (lugarNoDiaModelo do fim do dia, na ordem do fato), antes e depois do passo.
+ */
+const FATOS_DE_LUGAR_F5 = { SANIDADE: 1, REPRODUCAO: 1, CASTRACAO: 1, OCORRENCIA: 1 };
+function donasDoLugarModelo(S, e) {
+  const pastos = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p]));
+  const donas = new Set();
+  S.t.EVENTO_ANIMAIS.forEach((l) => {
+    if (l.event_id !== e.event_id || (l.papel || 'SUJEITO') !== 'SUJEITO') return;
+    const pid = lugarNoDiaModelo(S, l.animal_id, e.event_date, true, e).pasto;
+    const p = pid ? pastos.get(pid) : null;
+    if (p && !vazioF5(p.property_id)) donas.add(p.property_id);
+  });
+  return Array.from(donas).sort();
+}
+function oraculoLugarDoFatoMudou(cmd, r, A, S, pedidos) {
+  if (!r || !r.ok || (r.meta && (r.meta.duplicado || r.meta.semAlteracao)) || !/^evento\.(registrar|corrigir|estornar)$/.test(cmd.rota) || !A.marco) return [];
+  const novo = r.data && r.data.event_id;
+  const comFin = new Set(S.t.FINANCEIRO.map((f) => f.event_id));
+  const out = [];
+  let n = 0;
+  S.t.EVENTOS.forEach((e) => {
+    if (!FATOS_DE_LUGAR_F5[e.event_type] || e.event_id === novo || !S.vig.get(e.event_id) || !A.vig.get(e.event_id) || e.pre_marco_zero === true || vazioF5(e.property_id) || !comFin.has(e.event_id)) return;
+    const antes = donasDoLugarModelo(A, e);
+    if (antes.length !== 1 || antes[0] !== e.property_id) return;
+    const depois = donasDoLugarModelo(S, e);
+    if (!depois.length || (depois.length === 1 && depois[0] === e.property_id)) return;
+    n++;
+    if (pedidos.indexOf('LUGAR_DO_FATO_MUDOU') < 0 && out.length < 3) out.push(falha('PR_NEGOCIO:LUGAR_SEM_AVISO', (cmd.rotulo || cmd.rota) + ' levou ' + e.event_type + ' ' + e.event_id + ' de ' + e.event_date + ' (propriedade ' + e.property_id + ') para pastos de ' + depois.join(', ') + ' sem pedir LUGAR_DO_FATO_MUDOU'));
+  });
+  if (n) contar('lugar do fato: fato levado para outra propriedade' + (pedidos.indexOf('LUGAR_DO_FATO_MUDOU') >= 0 ? ' com o aviso' : ''), n);
   return out;
 }
 function oraculoRecusaEsperada(cmd, r, A) {
@@ -10532,7 +10574,7 @@ function escolherPassada3F5(sis, S, r8, cmd, k) {
   if (cmd.chaveFixa || cmd.reenvio || cmd.outraChave || cmd.chaveDe !== undefined || cmd.estornoImediato || cmd.correcaoIdentica || cmd.correcaoTardia || cmd.desfazerImediato || cmd.previaAbertura || /^(importacao|operacao)\./.test(cmd.rota) || cmd.rotulo === 'saldo inicial do caixa') return;
   // Os comandos dirigidos da Fase 4 e das revisões ficam com metade das vezes (eles são a maior parte dos passos destas sementes).
   if (/^(fase 4|revisão)/.test(cmd.rotulo || '') && r8() < 0.5) return;
-  const qual = sis.p3Pendente && r8() < 0.7 ? sis.p3Pendente : pesado(r8, [['ganhoMedido', 3], ['estacaoCheia', 2], ['sanitarioMudou', 2]]);
+  const qual = sis.p3Pendente && r8() < 0.7 ? sis.p3Pendente : pesado(r8, [['ganhoMedido', 3], ['estacaoCheia', 2], ['sanitarioMudou', 2], ['transferenciaDesfeita', 2], ['custoAcrescido', 1]]);
   let novo = interacaoP3F5(sis, S, r8, qual);
   if (novo) { contar('passada 3 (fase 5): ' + qual); sis.p3Pendente = null; } else {
     novo = preparoP3F5(sis, S, r8, qual, k);
@@ -10615,11 +10657,13 @@ function interacaoP3F5(sis, S, r8, qual) {
     // da aplicação que estão no mesmo pasto para outro, ou a reclassificação de um deles para outra categoria do mesmo sexo.
     const cat = (id, d) => { const c = categoriaModelo(S, id, d); return c ? c.category_id : null; };
     const regs = vigentesDe(S, 'SANIDADE').filter((r) => r.data_aplicacao >= marco && r.data_aplicacao < HOJE && existe(S, r.animal_id) && presenca(S, r.animal_id, HOJE).fim
-      && presenca(S, r.animal_id, HOJE).pasto === lugarNoDiaModelo(S, r.animal_id, r.data_aplicacao, true).pasto && cat(r.animal_id, HOJE) === cat(r.animal_id, r.data_aplicacao));
+      && presenca(S, r.animal_id, HOJE).pasto === lugarNoDiaModelo(S, r.animal_id, r.data_aplicacao, true, S.ev.get(r.event_id)).pasto && cat(r.animal_id, HOJE) === cat(r.animal_id, r.data_aplicacao));
     const r = sorteio(r8, regs.sort((a, b) => cmp(String(a.health_id), String(b.health_id))));
     if (!r) return null;
-    const D = ateHoje(somaDias(r.data_aplicacao, 1 + Math.floor(r8() * Math.max(1, diasEntre(r.data_aplicacao, HOJE)))));
-    if (D <= r.data_aplicacao || !presenca(S, r.animal_id, D).fim) return null;
+    // Revisão da Fase 5, rodada 3 (achado 8; seção 85.7): às vezes no mesmo dia da aplicação (a transferência lançada depois dela
+    // não muda o lugar da aplicação: a ordem do dia é a dos registros).
+    const D = r8() < 0.3 ? r.data_aplicacao : ateHoje(somaDias(r.data_aplicacao, 1 + Math.floor(r8() * Math.max(1, diasEntre(r.data_aplicacao, HOJE)))));
+    if (D < r.data_aplicacao || !presenca(S, r.animal_id, D).fim) return null;
     if (r8() < 0.6) {
       const origem = presenca(S, r.animal_id, D).pasto;
       const outros = PASTOS_DE(S).filter((p) => p !== origem);
@@ -10634,7 +10678,49 @@ function interacaoP3F5(sis, S, r8, qual) {
     if (!cats.length) return null;
     return registrar({ tipo: 'RECLASSIFICACAO', data: D, id: r.animal_id, cat: sorteio(r8, cats).id }, 'a aplicação que mudou (a reclassificação depois dela)');
   }
+  if (qual === 'transferenciaDesfeita') {
+    // Revisão da Fase 5, rodada 3 (achado 8; seção 85.7): o estorno de uma transferência entre propriedades anterior (ou do mesmo
+    // dia) a um fato com lançamento de um dos animais dela; o fato volta para o pasto de antes, da outra propriedade (o aviso
+    // LUGAR_DO_FATO_MUDOU, conferido por oraculoLugarDoFatoMudou).
+    const cands = transferenciasAntesDeFatos(S);
+    const t = sorteio(r8, cands);
+    if (!t) return null;
+    return { rota: 'evento.estornar', dados: { event_id: t, justificativa: 'Lançado errado' }, rotulo: 'passada 3 (fase 5): o estorno da transferência anterior ao fato com lançamento' };
+  }
+  if (qual === 'custoAcrescido') {
+    // Revisão da Fase 5, rodada 3 (achado 7; seção 85.6): a correção pela entrada do servidor de uma ocorrência ou morte sem
+    // lançamento que acrescenta o custo; às vezes com a propriedade em branco (a dos pastos). PR_NEGOCIO:REGISTRO confere.
+    const comFin = new Set(S.t.FINANCEIRO.map((f) => f.event_id));
+    const evs = S.t.EVENTOS.filter((e) => (e.event_type === 'OCORRENCIA' || e.event_type === 'MORTE') && S.vig.get(e.event_id) && !e.pre_marco_zero && e.event_date >= marco && !comFin.has(e.event_id)).map((e) => e.event_id).sort();
+    const eid = sorteio(r8, evs);
+    if (!eid) return null;
+    const o = sis.api('evento.obter', { event_id: eid });
+    if (!o.ok || !o.data.correcao) return null;
+    const dados = Object.assign(sem(js(o.data.correcao), ['criados']), { event_id: eid, justificativa: 'Conferido de novo' });
+    dados.campos = Object.assign({}, dados.campos || {}, { custo_valor: sorteio(r8, [700, 7000]), custo_conta_id: sis.custeio });
+    if (r8() < 0.4) dados.campos.property_id = null;
+    return { rota: 'evento.corrigir', dados, rotulo: 'passada 3 (fase 5): a correção que acrescenta o custo (' + S.ev.get(eid).event_type + ')' };
+  }
   return null;
+}
+/** As transferências entre propriedades que vêm antes (ou no dia) de um fato com lançamento de um dos animais delas (o fato vale). */
+function transferenciasAntesDeFatos(S, soTransferencias) {
+  const dona = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p.property_id || null]));
+  const comFin = new Set(S.t.FINANCEIRO.map((f) => f.event_id));
+  const fatos = new Map();
+  S.t.EVENTOS.forEach((e) => { if (FATOS_DE_LUGAR_F5[e.event_type] && S.vig.get(e.event_id) && !e.pre_marco_zero && comFin.has(e.event_id)) fatos.set(e.event_id, e); });
+  const doAnimal = new Map();
+  S.t.EVENTO_ANIMAIS.forEach((l) => { const e = fatos.get(l.event_id); if (e) (doAnimal.get(l.animal_id) || doAnimal.set(l.animal_id, []).get(l.animal_id)).push(e.event_date); });
+  const out = new Set();
+  S.t.EVENTO_ANIMAIS.forEach((l) => {
+    const t = S.ev.get(l.event_id);
+    if (!t || t.event_type !== 'TRANSFERENCIA' || !S.vig.get(t.event_id) || t.pre_marco_zero || t.event_date < S.marco) return;
+    const a = dona.get(l.pasto_origem_id) || null;
+    const b = dona.get(l.pasto_destino_id) || null;
+    if (!a || !b || a === b) return;
+    if (soTransferencias || (doAnimal.get(l.animal_id) || []).some((d) => d >= t.event_date)) out.add(t.event_id);
+  });
+  return Array.from(out).sort();
 }
 function preparoP3F5(sis, S, r8, qual, k) {
   const marco = S.marco;
@@ -10665,9 +10751,45 @@ function preparoP3F5(sis, S, r8, qual, k) {
     const pasto = presenca(S, sorteio(r8, pres), D).pasto;
     const ids = alguns(r8, pres.filter((id) => presenca(S, id, D).pasto === pasto), 6);
     // A vacinação simples (o nome do produto, a dose por cabeça): as recusas da aplicação já têm o gerador delas (SANIDADE).
-    const spec = { tipo: 'SANIDADE', sub: 'VACINACAO', data: D, itens: ids.map((id) => ({ id, dose: null, resultado: null })), protocolo: null, carencia: null, proxima: null, lote: null, validade: null, custo: null,
+    // Às vezes com o serviço pago (o lançamento: o fato fica na propriedade do pasto; revisão da Fase 5, rodada 3, seção 85.7).
+    const spec = { tipo: 'SANIDADE', sub: 'VACINACAO', data: D, itens: ids.map((id) => ({ id, dose: null, resultado: null })), protocolo: null, carencia: null, proxima: null, lote: null, validade: null, custo: r8() < 0.5 ? { valor: 15000, vezes: null } : null,
       prod: null, nome: 'Vacina polivalente', modo: 'POR_CABECA', doseRef: 2, qtd: null, unidade: 'mL', motivo: null, diag: null };
     return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'passada 3 (fase 5): preparo, a aplicação sanitária no passado' };
+  }
+  if (qual === 'transferenciaDesfeita') {
+    // Com uma transferência entre propriedades: a vacinação paga dos animais dela no pasto de destino, no dia dela ou depois.
+    const dona = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p.property_id || null]));
+    const ts = transferenciasAntesDeFatos(S, true);
+    const t = sorteio(r8, ts);
+    if (t && r8() < 0.7) {
+      const ev = S.ev.get(t);
+      const ls = S.t.EVENTO_ANIMAIS.filter((l) => l.event_id === t);
+      const D = ateHoje(somaDias(ev.event_date, r8() < 0.4 ? 0 : Math.floor(r8() * 30)));
+      const ids = alguns(r8, Array.from(new Set(ls.filter((l) => existe(S, l.animal_id) && presenca(S, l.animal_id, D).fim && presenca(S, l.animal_id, D).pasto === l.pasto_destino_id).map((l) => l.animal_id))).sort(), 4);
+      if (ids.length) {
+        const spec = { tipo: 'SANIDADE', sub: 'VACINACAO', data: D, itens: ids.map((id) => ({ id, dose: null, resultado: null })), protocolo: null, carencia: null, proxima: null, lote: null, validade: null, custo: { valor: 15000, vezes: null },
+          prod: null, nome: 'Vacina polivalente', modo: 'POR_CABECA', doseRef: 2, qtd: null, unidade: 'mL', motivo: null, diag: null };
+        return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'passada 3 (fase 5): preparo, a aplicação paga depois da transferência entre propriedades' };
+      }
+    }
+    // Sem ela: a transferência para um pasto de outra propriedade, no passado.
+    const D = naFaixa(somaDias(HOJE, -sorteio(r8, [30, 60, 120])));
+    const pres = MOVEIS(S).filter((id) => existe(S, id) && presenca(S, id, D).fim);
+    if (!pres.length) return null;
+    const origem = presenca(S, sorteio(r8, pres), D).pasto;
+    const outros = PASTOS_DE(S).filter((p) => dona.get(p) && dona.get(origem) && dona.get(p) !== dona.get(origem));
+    if (!origem || !outros.length) return null;
+    const ids = alguns(r8, pres.filter((id) => presenca(S, id, D).pasto === origem), 4);
+    const spec = { tipo: 'TRANSFERENCIA', data: D, origem, destino: sorteio(r8, outros), ids };
+    return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'passada 3 (fase 5): preparo, a transferência entre propriedades' };
+  }
+  if (qual === 'custoAcrescido') {
+    // Sem ocorrência sem lançamento: uma, num dia passado, sem a despesa.
+    const D = naFaixa(somaDias(HOJE, -sorteio(r8, [10, 40, 90])));
+    const pres = MOVEIS(S).filter((id) => existe(S, id) && presenca(S, id, D).fim);
+    if (!pres.length) return null;
+    const spec = { tipo: 'OCORRENCIA', data: D, ids: alguns(r8, pres, 2), oc: 'OBSERVACAO', desc: 'Visto no curral', custo: null };
+    return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'passada 3 (fase 5): preparo, a ocorrência sem despesa' };
   }
   return null;
 }
@@ -11902,7 +12024,24 @@ function propriedadeModelo(S, pasto, eventId) {
  * (`presenca.pastoDia`; com `fimDoDia`, o do fim do dia quando ele está no rebanho no fim dele) e a propriedade dele (a do pasto;
  * sem pasto, a do evento da última entrada até o dia).
  */
-function lugarNoDiaModelo(S, id, d, fimDoDia) {
+function lugarNoDiaModelo(S, id, d, fimDoDia, ev) {
+  // O lugar do fato (fimDoDia): o estado na posição dele na ordem do dia (Timeline.lugarDoFato; revisão da Fase 5, rodada 3, achado
+  // 8, seção 85.7): as entradas do dia, os movimentos registrados antes dele (raiz, seq) e nenhuma saída; sem o evento (o registro
+  // novo), depois de todos os movimentos do dia.
+  if (fimDoDia) {
+    const pr = ev ? S.raiz(ev) : Infinity;
+    const sq = ev ? ev.event_seq : Infinity;
+    let n = 0;
+    let pa = null;
+    let entrada = null;
+    S.linhasDe(id).forEach((l) => {
+      if (l.data > d || DE_FATO(l)) return;
+      if (l.data === d && (classe(l) === 2 || (classe(l) === 1 && !(l.raiz < pr || (l.raiz === pr && l.seq < sq))))) return;
+      n += l.efeito; if (l.destino) pa = l.destino; if (l.efeito === -1) pa = null; if (l.efeito === 1) entrada = l;
+    });
+    const pasto = n >= 1 ? pa || null : null;
+    return { pasto, prop: propriedadeModelo(S, pasto, entrada ? entrada.ev : null) };
+  }
   const p = presenca(S, id, d);
   const pasto = (fimDoDia && p.fim ? p.pasto : p.pastoDia) || null;
   const entrada = S.linhasDe(id).filter((l) => l.efeito === 1 && l.data <= d).pop();
@@ -12680,22 +12819,26 @@ const FONTE_UNICA_FILTRADA = {
     const per = periodoDe_(S, primeira);
     const fr = {};
     ['sexo', 'pasture_id', 'property_id'].forEach((c) => { if (!vazioF5(f[c])) fr[c] = f[c]; });
-    const grupos = (D) => {
+    const grupos = (D, soInicial) => {
       const m = new Map();
-      const todos = presentesModelo(S, D).filter((x) => casaModelo(S, fr, x, D));
+      const todos = presentesModelo(S, D).filter((x) => casaModelo(S, fr, x, D) && (!soInicial || S.linhasDe(x.id).some((l) => l.efeito === 1 && l.tipo === 'ENTRADA_INICIAL' && l.data === S.marco)));
       todos.forEach((x) => { const c = categoriaModelo(S, x.id, D); const k = c ? c.category_id : 'SEM_CATEGORIA'; (m.get(k) || m.set(k, []).get(k)).push(x); });
       return { m, todos };
     };
-    const gi = grupos(per.ini);
+    // Revisão da Fase 5, rodada 3, achado 1 (CONTRATOS, seção 85.1): "no início" é a posição ao fim da véspera do período, a do
+    // relatório 13 (07, seção 8); com a véspera antes do marco zero, o rebanho inicial (a entrada inicial do marco zero).
+    const vespera = somaDias(per.ini, -1);
+    const dIni = vespera >= S.marco ? vespera : S.marco;
+    const gi = grupos(dIni, vespera < S.marco);
     const gf = grupos(per.fim);
     const pm = (g, k, D) => (g.m.has(k) ? comporModelo(sis, S, g.m.get(k), D).peso_medio.valor : null);
     const ks = Array.from(new Set(Array.from(gi.m.keys()).concat(Array.from(gf.m.keys())))).sort();
-    const b = ks.map((k) => [k, (gi.m.get(k) || []).length, pm(gi, k, per.ini), (gf.m.get(k) || []).length, pm(gf, k, per.fim)]);
+    const b = ks.map((k) => [k, (gi.m.get(k) || []).length, pm(gi, k, dIni), (gf.m.get(k) || []).length, pm(gf, k, per.fim)]);
     const a = linhas.filter((l) => l.valores.cabecas_inicio || l.valores.cabecas_fim).map((l) => [l.chave, l.valores.cabecas_inicio, l.valores.peso_inicio, l.valores.cabecas_fim, l.valores.peso_fim]).sort((x, y) => cmp(x[0], y[0]));
     if (JSON.stringify(a) !== JSON.stringify(b)) { const i = a.findIndex((x, j) => JSON.stringify(x) !== JSON.stringify(b[j])); ruim('DESEMPENHO_MODELO', 'com ' + JSON.stringify(fr) + ', de ' + per.ini + ' a ' + per.fim + ': a primeira categoria diferente ' + JSON.stringify(a[i] || null) + ' × o modelo ' + JSON.stringify(b[i] || null)); return; }
     const t = totaisDe_(primeira);
     const ta = [t.cabecas_inicio, t.peso_inicio, t.cabecas_fim, t.peso_fim];
-    const tb = [gi.todos.length, comporModelo(sis, S, gi.todos, per.ini).peso_medio.valor, gf.todos.length, comporModelo(sis, S, gf.todos, per.fim).peso_medio.valor];
+    const tb = [gi.todos.length, comporModelo(sis, S, gi.todos, dIni).peso_medio.valor, gf.todos.length, comporModelo(sis, S, gf.todos, per.fim).peso_medio.valor];
     if (JSON.stringify(ta) !== JSON.stringify(tb)) { ruim('DESEMPENHO_MODELO', 'com ' + JSON.stringify(fr) + ': os totais (cabeças e peso médio no início e no fim) ' + JSON.stringify(ta) + ' × o modelo ' + JSON.stringify(tb)); return; }
     contar('relatórios × modelo: desempenho (cabeças e peso médio)' + (Object.keys(fr).length ? ' (com filtro)' : ''));
     // Passada 3 (CONTRATOS, seção 82): o n e o GMD de cada categoria e o geral × o modelo dos ganhos (os intervalos entre pesagens
@@ -12720,7 +12863,7 @@ const FONTE_UNICA_FILTRADA = {
       const a = animalQueVale(S, r.animal_id);
       if (!a || a.situacao_cadastral === 'EXTERNO' || (!vazioF5(f.animal_id) && r.animal_id !== f.animal_id)) return;
       if (!vazioF5(f.pasture_id) || !vazioF5(f.property_id)) {
-        const lg = lugarNoDiaModelo(S, r.animal_id, r.data_aplicacao, true);
+        const lg = lugarNoDiaModelo(S, r.animal_id, r.data_aplicacao, true, S.ev.get(r.event_id));
         if ((!vazioF5(f.pasture_id) && lg.pasto !== f.pasture_id) || (!vazioF5(f.property_id) && lg.prop !== f.property_id)) return;
       }
       if (!vazioF5(f.category_id)) { const c = categoriaModelo(S, r.animal_id, r.data_aplicacao); if (!c || c.category_id !== f.category_id) return; }
@@ -13263,7 +13406,7 @@ function casosDirigidosF5(S) {
     const h = deHoje(r.animal_id);
     const chave = r.event_id + '|' + r.animal_id;
     par('sanitario', r.data_aplicacao, 'category_id', cat(r.animal_id, r.data_aplicacao), h.cat, chave, 'sanitário: a categoria');
-    par('sanitario', r.data_aplicacao, 'pasture_id', lugarNoDiaModelo(S, r.animal_id, r.data_aplicacao, true).pasto, h.pasto, chave, 'sanitário: o pasto');
+    par('sanitario', r.data_aplicacao, 'pasture_id', lugarNoDiaModelo(S, r.animal_id, r.data_aplicacao, true, S.ev.get(r.event_id)).pasto, h.pasto, chave, 'sanitário: o pasto');
   });
   (S.t.PESAGENS || []).forEach((p) => {
     if ((!vazioF5(p.event_id) && !S.vig.get(p.event_id)) || typeof p.peso_kg !== 'number' || !/^\d{4}-\d{2}-\d{2}$/.test(p.data_pesagem || '') || !noControle(p.data_pesagem) || !vale(p.animal_id)) return;

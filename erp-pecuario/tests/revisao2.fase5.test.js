@@ -159,7 +159,9 @@ test('achados 1 e 3: a transferência lançada depois que muda o animal de propr
   const v = cmd(s, 'evento.registrar', vacinar(m, ['501']));
   assert.equal(propriedades(s, v.event_id).evento, m.sitio);
   // A 501 estava no Pasto A desde 01/10 (lançado agora, com a data de antes): no dia da vacina ela era da Boa Vista.
-  cmd(s, 'evento.registrar', { tipo: 'TRANSFERENCIA', campos: { event_date: '2026-10-01', pasto_origem_id: m.pc, pasto_destino_id: S.PASTOS.A }, animais: [{ animal_id: m.id['501'] }] });
+  // Revisão da Fase 5, rodada 3, achado 8 (expectativa mudada de propósito; CONTRATOS, seção 85.10): a transferência que muda o lugar
+  // da vacinação com custo pede a confirmação LUGAR_DO_FATO_MUDOU antes de gravar; confirmada, o resto do caminho é o mesmo.
+  R.cmd(s, 'evento.registrar', { tipo: 'TRANSFERENCIA', campos: { event_date: '2026-10-01', pasto_origem_id: m.pc, pasto_destino_id: S.PASTOS.A }, animais: [{ animal_id: m.id['501'] }] }, chave(), { avisosAceitos: ['LUGAR_DO_FATO_MUDOU'] });
   assert.equal(total(rel(s, 'sanitario', Object.assign({ property_id: S.PROP }, OUT)), 'custo'), 300, 'o relatório 11 segue o lugar do dia');
   const ach = s.integridade().achados.filter((a) => a.checagem === 'PROPRIEDADE_DO_NEGOCIO');
   assert.deepEqual(ach.map((a) => a.id), [v.event_id], 'a verificação acusa a divergência que a transferência criou');
@@ -176,7 +178,8 @@ test('achados 1 e 3: depois da transferência lançada com data de antes, a corr
   const { s, m } = nova();
   const v = cmd(s, 'evento.registrar', vacinar(m, ['501', '502']));
   assert.equal(propriedades(s, v.event_id).evento, m.sitio);
-  cmd(s, 'evento.registrar', { tipo: 'TRANSFERENCIA', campos: { event_date: '2026-10-01', pasto_origem_id: m.pc, pasto_destino_id: S.PASTOS.A }, animais: [{ animal_id: m.id['501'] }] });
+  // Rodada 3, achado 8 (expectativa mudada de propósito; seção 85.10): a transferência pede a confirmação LUGAR_DO_FATO_MUDOU.
+  R.cmd(s, 'evento.registrar', { tipo: 'TRANSFERENCIA', campos: { event_date: '2026-10-01', pasto_origem_id: m.pc, pasto_destino_id: S.PASTOS.A }, animais: [{ animal_id: m.id['501'] }] }, chave(), { avisosAceitos: ['LUGAR_DO_FATO_MUDOU'] });
   // A entrada sem mudança que o formulário da correção recebe (evento.obter): a propriedade gravada vai nela.
   const o = R.chamar(s, 'evento.obter', { event_id: v.event_id });
   assert.equal(o.ok, true, JSON.stringify(o.error));
@@ -205,7 +208,9 @@ test('achado 2: o aviso TEMPORARIA_NAO_REMOVIDA diz o prazo da limpeza (7 dias) 
   const aviso = r.data.avisos.find((a) => a.codigo === 'TEMPORARIA_NAO_REMOVIDA');
   assert.ok(aviso);
   const dias = s.exec(() => s.G.Maintenance.EXPORTACAO_VALIDADE_DIAS);
-  assert.match(aviso.mensagem, new RegExp('em até ' + dias + ' dias'), 'o prazo está no aviso');
+  // Rodada 3, achado 6 (expectativa mudada de propósito; CONTRATOS, seção 85.10): a limpeza roda uma vez por dia e leva o que passou
+  // de 7 dias, então "em até 7 dias" era falso por até um dia; o aviso diz a regra que a limpeza cumpre.
+  assert.match(aviso.mensagem, new RegExp('na primeira limpeza diária depois que ela completa ' + dias + ' dias na pasta'), 'o prazo está no aviso');
   s.gas.clock.now += 1 * 86400000;
   s.exec((ctx) => s.G.Maintenance.limparExportacoes(ctx));
   assert.equal(d.arquivo(r.data.temporaria.id).trashed, false, 'depois de 1 dia: ainda dentro do prazo dito');

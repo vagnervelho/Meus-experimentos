@@ -24,17 +24,18 @@ var ReportCatalog = (function () {
    * Os filtros dos relatórios, na ordem em que a tela os mostra: os oito da tabela do 07 (seção 10) e os dois de um relatório só
    * (CONTRATOS, seção 75): E, a estação de monta do relatório 12 ("E ou P": sem ela, as estações que começaram no período), e G,
    * o agrupamento do relatório 17 ("categoria ou pasto"), com as `opcoes` fixas. `campos`: as chaves em `filtros`; `vazio`: o
-   * texto da opção vazia na tela, quando não é "Todos (padrão)".
+   * texto da opção vazia na tela (a de cada filtro de seleção, com a concordância: "Todas", "Todos", "Machos e fêmeas"; revisão da
+   * Fase 5, rodada 3, achado 13 — antes a tela juntava "Todos (" ao padrão, e saía "Todos (todas)").
    */
   var FILTROS = [
     { codigo: 'P', rotulo: 'Período', campos: ['data_inicio', 'data_fim'], tipo: 'periodo', padrao: 'os últimos 12 meses até hoje' },
     { codigo: 'D', rotulo: 'Data de posição', campos: ['data'], tipo: 'data', padrao: 'hoje' },
-    { codigo: 'Pr', rotulo: 'Propriedade', campos: ['property_id'], tipo: 'propriedade', padrao: 'todas' },
-    { codigo: 'Pa', rotulo: 'Pasto', campos: ['pasture_id'], tipo: 'pasto', padrao: 'todos' },
-    { codigo: 'S', rotulo: 'Sexo', campos: ['sexo'], tipo: 'sexo', padrao: 'machos e fêmeas' },
-    { codigo: 'C', rotulo: 'Categoria', campos: ['category_id'], tipo: 'categoria', padrao: 'todas' },
-    { codigo: 'An', rotulo: 'Animal', campos: ['animal_id'], tipo: 'animal', padrao: 'todos' },
-    { codigo: 'Pc', rotulo: 'Parceiro', campos: ['partner_id'], tipo: 'parceiro', padrao: 'todos' },
+    { codigo: 'Pr', rotulo: 'Propriedade', campos: ['property_id'], tipo: 'propriedade', padrao: 'todas', vazio: 'Todas' },
+    { codigo: 'Pa', rotulo: 'Pasto', campos: ['pasture_id'], tipo: 'pasto', padrao: 'todos', vazio: 'Todos' },
+    { codigo: 'S', rotulo: 'Sexo', campos: ['sexo'], tipo: 'sexo', padrao: 'machos e fêmeas', vazio: 'Machos e fêmeas' },
+    { codigo: 'C', rotulo: 'Categoria', campos: ['category_id'], tipo: 'categoria', padrao: 'todas', vazio: 'Todas' },
+    { codigo: 'An', rotulo: 'Animal', campos: ['animal_id'], tipo: 'animal', padrao: 'todos', vazio: 'Todos' },
+    { codigo: 'Pc', rotulo: 'Parceiro', campos: ['partner_id'], tipo: 'parceiro', padrao: 'todos', vazio: 'Todos' },
     { codigo: 'E', rotulo: 'Estação de monta', campos: ['estacao_id'], tipo: 'estacao', padrao: 'as que começaram no período', vazio: 'Todas (as que começaram no período)' },
     { codigo: 'G', rotulo: 'Agrupar por', campos: ['agrupar'], tipo: 'opcoes', padrao: 'categoria', vazio: 'Categoria (padrão)', opcoes: [{ valor: 'CATEGORIA', rotulo: 'Categoria' }, { valor: 'PASTO', rotulo: 'Pasto' }] },
   ];
@@ -359,8 +360,8 @@ var ReportCatalog = (function () {
       ],
       totais: [
         { id: 'n', rotulo: 'Animais com ganho medido (geral)', tipo: 'inteiro', casas: 0, regra: 'FONTE', explicacao: 'animais distintos com ganho medido no período (um animal que mudou de categoria conta uma vez)' },
-        { id: 'cabecas_inicio', rotulo: 'Cabeças no início', tipo: 'inteiro', casas: 0, regra: 'SOMA', coluna: 'cabecas_inicio' },
-        { id: 'peso_inicio', rotulo: 'Peso médio inicial (geral, kg)', tipo: 'kg', casas: 1, regra: 'FONTE', explicacao: 'Σ peso vigente ÷ cabeças com peso no início do período, o rebanho do recorte inteiro' },
+        { id: 'cabecas_inicio', rotulo: 'Cabeças no início', tipo: 'inteiro', casas: 0, regra: 'SOMA', coluna: 'cabecas_inicio', explicacao: 'o rebanho do recorte no início do período: a posição ao fim da véspera (quem entra no 1º dia é entrada do período), a mesma da taxa de mortalidade' },
+        { id: 'peso_inicio', rotulo: 'Peso médio inicial (geral, kg)', tipo: 'kg', casas: 1, regra: 'FONTE', explicacao: 'Σ peso vigente ÷ cabeças com peso no início do período (ao fim da véspera), o rebanho do recorte inteiro' },
         { id: 'cabecas_fim', rotulo: 'Cabeças no fim', tipo: 'inteiro', casas: 0, regra: 'SOMA', coluna: 'cabecas_fim' },
         { id: 'peso_fim', rotulo: 'Peso médio final (geral, kg)', tipo: 'kg', casas: 1, regra: 'FONTE', explicacao: 'Σ peso vigente ÷ cabeças com peso no fim do período, o rebanho do recorte inteiro' },
         { id: 'gmd', rotulo: 'GMD geral (kg/dia)', tipo: 'razao', casas: 3, regra: 'FONTE', explicacao: 'Σ ganho ÷ Σ dias de todos os animais com ganho medido, com o n mínimo' },

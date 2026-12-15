@@ -181,10 +181,30 @@ var TelaRelatorios = (function () {
     if (f.opcoes) return f.opcoes.map(function (o) { return [o.valor, o.rotulo]; });
     if (codigo === 'E') return Store.estacoes().map(function (e) { return [e.estacao_id, e.nome + ' (início em ' + Fmt.data(e.data_inicio) + ')']; });
     if (codigo === 'Pr') return Store.propriedades({ todas: true }).map(function (p) { return [p.property_id, p.nome + (p.status === 'INATIVO' ? ' (desativada)' : '')]; });
-    if (codigo === 'Pa') return Store.pastos({ todos: true }).map(function (p) { return [p.pasture_id, p.nome + (p.status === 'INATIVO' ? ' (desativado)' : '')]; });
+    if (codigo === 'Pa') {
+      // Dois pastos com o mesmo nome (permitido em propriedades diferentes; ESPECIFICACAO, seção 21): a opção leva a propriedade, como
+      // o texto do filtro que o servidor devolve (revisão da Fase 5, rodada 3, achado 11).
+      var pastos = Store.pastos({ todos: true });
+      var chave = function (p) { return String(p.nome || '').trim().toLowerCase(); };
+      return pastos.map(function (p) {
+        var repetido = pastos.some(function (x) { return x.pasture_id !== p.pasture_id && chave(x) === chave(p); });
+        var pr = repetido ? Store.propriedade(p.property_id) : null;
+        return [p.pasture_id, p.nome + (pr ? ' (' + pr.nome + ')' : '') + (p.status === 'INATIVO' ? ' (desativado)' : '')];
+      });
+    }
     if (codigo === 'S') return [['M', 'Machos'], ['F', 'Fêmeas']];
     if (codigo === 'C') return Store.categorias().map(function (c) { return [c.category_id, c.nome + (c.ativo === false ? ' (desativada)' : '')]; });
-    if (codigo === 'An') return Store.animais().map(function (a) { return [a.animal_id, Store.rotuloAnimal(a)]; });
+    if (codigo === 'An') {
+      // Os do rebanho e os que já saíram (vendidos, mortos, descartados: trazidos ao abrir o relatório, Store.carregarBaixados), com a
+      // situação: o histórico, as pesagens e o custo de quem saiu são o uso comum do filtro (revisão da Fase 5, rodada 3, achado 10).
+      var ativos = Store.animais();
+      var ids = {};
+      ativos.forEach(function (a) { ids[a.animal_id] = true; });
+      var sairam = (Store.baixados() || []).filter(function (a) { return !ids[a.animal_id]; });
+      return ativos.map(function (a) { return [a.animal_id, Store.rotuloAnimal(a)]; }).concat(sairam.map(function (a) {
+        return [a.animal_id, Store.rotuloAnimal(a) + ' (' + Fmt.rotulo('SITUACAO_CADASTRAL', a.situacao_cadastral).toLowerCase() + ')'];
+      }));
+    }
     if (codigo === 'Pc') return Store.parceiros({ todos: true }).map(function (p) { return [p.partner_id, p.nome]; });
     return [];
   }
@@ -204,7 +224,7 @@ var TelaRelatorios = (function () {
       }
       var campo = f.campos[0];
       var id = 'rel-' + campo;
-      var sel = h('select', { id: id, dataset: { filtro: f.codigo } }, h('option', { value: '', text: f.vazio || 'Todos (' + f.padrao + ')' }), opcoes(f).map(function (o) {
+      var sel = h('select', { id: id, dataset: { filtro: f.codigo } }, h('option', { value: '', text: f.vazio || 'Todos' }), opcoes(f).map(function (o) {
         return h('option', { value: o[0], text: o[1], selected: atuais[campo] === o[0] });
       }));
       entradas[campo] = sel;
@@ -322,7 +342,9 @@ var TelaRelatorios = (function () {
         marca.textContent = '';
         var campo = e && e.details && e.details[0] && e.details[0].campo;
         if (campo) form.marcarErro(String(campo).replace(/^filtros\./, ''));
-        corpo.appendChild(UI.estadoErro(e, { detalhes: e && e.details, acao: { texto: 'Tentar de novo', aoClicar: function () { pedir(pagina); } } }));
+        // "Tentar de novo" refaz o MESMO pedido: a página de Anterior/Próxima segue com os filtros resolvidos da página mostrada
+        // (revisão da Fase 5, rodada 3, achado 12; o caminho do erro que o achado 7 da rodada 2 deixou de fora).
+        corpo.appendChild(UI.estadoErro(e, { detalhes: e && e.details, acao: { texto: 'Tentar de novo', aoClicar: function () { pedir(pagina, mesma); } } }));
       } finally {
         destravar('Ver relatório');
       }
@@ -354,12 +376,18 @@ var TelaRelatorios = (function () {
           UI.botao('Anterior', { desabilitado: r.pagina <= 1, aoClicar: function () { pedir(r.pagina - 1, r); } }),
           UI.botao('Próxima', { desabilitado: r.pagina >= r.n_paginas, aoClicar: function () { pedir(r.pagina + 1, r); } }))));
     }
+    /**
+     * Os filtros do arquivo (CSV, XLSX e PDF): os da prévia na tela com o que o servidor resolveu nela (a data de posição e o período
+     * padrão, que dependem de "hoje"; filtrosResolvidos). Passada a meia-noite da fazenda entre a prévia e o toque, o arquivo é da mesma
+     * consulta da tela, não de outro dia (revisão da Fase 5, rodada 3, achado 4); só "Ver relatório" resolve "hoje" de novo.
+     */
+    function filtrosDaPrevia() { return filtrosResolvidos(pedido.daTela, atual); }
     async function exportar() {
       if (!atual) return;
       var destravar = UI.travar(baixar, 'Montando o arquivo…');
       Util.limpar(status);
       try {
-        var t = await todasAsLinhas(def.id, pedido.filtros, function (pg, de) { if (de > 1) { Util.limpar(status); status.appendChild(UI.nota('Buscando as linhas: parte ' + pg + ' de ' + de + '…', 'info')); } });
+        var t = await todasAsLinhas(def.id, filtrosDaPrevia(), function (pg, de) { if (de > 1) { Util.limpar(status); status.appendChild(UI.nota('Buscando as linhas: parte ' + pg + ' de ' + de + '…', 'info')); } });
         if (!vivo) return;
         var nome = Exportar.baixar(nomeArquivo(t.relatorio), csv(t.relatorio, t.linhas));
         Util.limpar(status);
@@ -392,7 +420,7 @@ var TelaRelatorios = (function () {
       // A prévia pode mudar enquanto o arquivo é gerado ("Ver relatório" segue ativo): o arquivo é o da consulta do toque.
       var doPedido = pedido;
       try {
-        var d = (await Cliente.consulta('relatorio.exportar', { id: def.id, filtros: pedido.filtros, formato: formato }, { semPrazo: true })).data;
+        var d = (await Cliente.consulta('relatorio.exportar', { id: def.id, filtros: filtrosDaPrevia(), formato: formato }, { semPrazo: true })).data;
         if (!vivo) return;
         var a = d.arquivo;
         var n = d.relatorio.n_linhas;
@@ -435,6 +463,7 @@ var TelaRelatorios = (function () {
           return;
         }
         titulo.textContent = def.numero + '. ' + def.titulo;
+        if (def.filtros.some(function (f) { return f.codigo === 'An'; })) { await Store.carregarBaixados(); if (!vivo) return; }
         form = formularioFiltros(def, escolhidos[def.id] || {});
         filtrosEl.appendChild(h('p', { class: 'suave', text: def.descricao }));
         filtrosEl.appendChild(form.el);

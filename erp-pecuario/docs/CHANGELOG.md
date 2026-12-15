@@ -4065,3 +4065,28 @@ nova; nenhum número mudou.
   `ui:check`, junto com o fuzz, pegou uma espera que faltava em `tests/ui/importacao.test.js` (a seção das linhas lida antes de a
   consulta `importacao.linhas` voltar): o teste ganhou a mesma espera do servidor dos testes irmãos da importação; nenhuma
   expectativa mudou.
+
+## 15/12/2026 — Revisão da Fase 5, rodada 2: o conserto dos 9 achados
+
+- **O custo e a receita dos fatos na propriedade do pasto dos animais** (achados 1, ALTA, e 3; CONTRATOS, 84.1): a sanidade com custo,
+  a morte e o descarte com custos ou receita, a despesa da reprodução, da castração e da ocorrência e o lançamento avulso com pasto iam
+  para a propriedade padrão das configurações, e o filtro "Propriedade" dava uma resposta nos relatórios 11 e 15 (pelo pasto) e outra
+  no painel, no relatório 14 e no caixa (pelo lançamento). Agora, como a compra e a venda (83.1), o lançamento fica na propriedade do
+  pasto dos animais no dia do fato (o de origem na morte e no descarte; o do avulso); outra é recusada (`PROPRIEDADE_DO_PASTO`), e
+  animais de duas propriedades num lançamento com custo também (`PROPRIEDADES_DIFERENTES`). Sem lançamento nada muda. A checagem
+  `PROPRIEDADE_DO_NEGOCIO` da verificação acusa também esses fatos (o gravado antes e o que uma transferência lançada depois mudou de
+  propriedade); a correção sem a propriedade acerta, e a correção sem mudança (a entrada do servidor) é aceita e mantém a gravada. O
+  lugar do dia é uma função só (`Timeline.lugarDoFato`), a mesma do relatório 11.
+- **O prazo da planilha temporária** (achado 2; 84.2): o aviso diz que a limpeza diária a leva para a lixeira em até 7 dias.
+- **As telas** (achados 5 a 9; 84.3): o cartão "Peso vivo total" diz a parte estimada e as cabeças sem peso (do servidor, como a UA);
+  o "Arquivo XLSX pronto" debaixo de outra prévia avisa que foi pedido antes dela e mostra os filtros dele; Anterior e Próxima usam a
+  data resolvida na página 1; no Início, mudar só um dos campos De/Até leva os dois; no G4, "UA: —" diz o motivo.
+- **A divisão em inteiros** (achado 4; 84.4): `Utils.dividir` divide em inteiros e o resto decide a metade; os preços médios, as
+  divisões dos relatórios de custo e o custo unitário da entrada de estoque não sobem mais um quociente a menos de 5e-7 da metade
+  (112.894.051 ÷ 112.500,3 = 1.003, não 1.004). A base estimada do rateio da venda ficou de fora, de propósito (pendência).
+- **Testes**: `tests/revisao2.fase5.test.js` (11) e `tests/ui/revisao2.fase5.test.js` (8), vermelhos antes do conserto; o teste
+  aleatório ganhou o oráculo `PR_NEGOCIO:REGISTRO`/`PR_NEGOCIO:VERIFICACAO` nos fatos, a área de 12.000,01 ha e o valor de 12.006.010
+  centavos; a regressão da semente 19250080 (a correção sem mudança recusada, achada na leva 1) em
+  `tests/fase5.fuzz.regressoes.test.js`. Expectativas mudadas de propósito (84.6): `tests/relatorios.10a17.test.js` e
+  `tests/ui/relatorios.10a17.test.js` (o fluxo do Sítio Novo com a cerca do Pasto C), `tests/pastures.test.js` (o `sem_peso` do peso vivo total) e `tests/fase5.fuzz.regressoes.test.js`
+  (a base com duas propriedades passa à semente 14869059; o remendo do pasto de hoje vai em `Timeline.lugarDoFato`).
