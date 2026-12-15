@@ -7564,6 +7564,14 @@ function oraculoCorrecaoTardia(cmd, r, A) {
   if (codigos.length && codigos.every((c) => RECUSAS_DA_CORRECAO_TARDIA.indexOf(c) >= 0 || (c !== 'CARENCIA_ATIVA' && pol[c] === 'BLOQUEIA') || (c === 'CARENCIA_ATIVA' && (pol[c] || 'BLOQUEIA') === 'BLOQUEIA' && carenciaDoOriginal()))) return [];
   // O lançamento do evento foi rateado por um RATEIO que vale: a correção gravaria outro lançamento (seção 57).
   if (rateioDependente(A, cmd.dados.event_id, r)) { contar('correção tardia barrada pelo rateio do lançamento'); return []; }
+  // Revisão da Fase 5, rodada 3 (seção 85.11; a semente 19350166): o fato com lançamento que uma mudança do lugar (o aviso
+  // LUGAR_DO_FATO_MUDOU aceito) deixou com animais em pastos de duas propriedades, corrigido sem a propriedade (a entrada do gerador:
+  // a dos pastos): a recusa PROPRIEDADES_DIFERENTES é a regra (84.1; o conserto é um registro por propriedade, como o aviso diz).
+  if (codigos.length && codigos.every((c) => c === 'PROPRIEDADES_DIFERENTES') && vazioF5((cmd.dados.campos || {}).property_id)) {
+    const e = A.ev.get(cmd.dados.event_id);
+    const dv = e && TIPOS_DO_FATO_F5[e.event_type] ? divergentesDoFatoModelo(A).div.get(e.event_id) : null;
+    if (dv && dv.length > 1) { contar('correção tardia sem a propriedade recusada: o fato ficou em duas propriedades'); return []; }
+  }
   return [falha('CORRECAO_TARDIA:RECUSADA', 'a correção sem mudança, mais tarde, de ' + cmd.dados.tipo + (cmd.dados.subtipo ? '/' + cmd.dados.subtipo : '') + ' foi recusada: ' + r.error.code + ' ' + r.error.message + ' ' + JSON.stringify((r.error.details || []).map((d) => d.codigo + ': ' + d.mensagem)).slice(0, 700))];
 }
 /**

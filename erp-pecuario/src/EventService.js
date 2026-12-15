@@ -4384,7 +4384,10 @@ var EventService = (function () {
         var kd = Object.keys(depois);
         if (ka.length !== 1 || ka[0] !== ev.property_id || !kd.length || (kd.length === 1 && kd[0] === ev.property_id)) return;
         avisoItem_(m, null, 'LUGAR_DO_FATO_MUDOU', 'Com esta mudança, ' + EventCatalog.nomeEvento(ev.event_type, nulo_(ev.event_subtype)) + ' de ' + br_(ev.event_date) + ' passa a ter os animais em ' + pastosDepois.join(', ') + ' (' + kd.map(nomeProp).join(', ') +
-          ') naquele dia, e o lançamento segue na propriedade ' + nomeProp(ev.property_id) + ': os relatórios por pasto e o painel divergem até a correção desse registro com a propriedade em branco. Confirme para gravar assim.', conflitoCom_(eid, ev.event_type, ev.event_subtype, ev.event_date));
+          ') naquele dia, e o lançamento segue na propriedade ' + nomeProp(ev.property_id) + ': os relatórios por pasto e o painel divergem até ' +
+          // Animais de duas propriedades: a correção com a propriedade em branco é recusada (PROPRIEDADES_DIFERENTES); o conserto é um
+          // registro por propriedade (revisão da Fase 5, rodada 3; CONTRATOS, seção 85.7).
+          (kd.length > 1 ? 'que esse registro seja estornado e lançado de novo, um para cada propriedade' : 'a correção desse registro com a propriedade em branco') + '. Confirme para gravar assim.', conflitoCom_(eid, ev.event_type, ev.event_subtype, ev.event_date));
       });
     });
   }
