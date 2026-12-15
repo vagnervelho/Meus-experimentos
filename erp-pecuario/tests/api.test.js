@@ -199,7 +199,8 @@ test('carga inicial condicional: completa na primeira vez; {atual: true} com a v
   assert.equal(d.atual, false);
   for (const k of ['configuracoes', 'listas', 'categorias', 'cobertura', 'parceiros', 'contas', 'propriedades', 'pastos', 'animais', 'alertas', 'catalogo', 'modulos', 'ambiente', 'sistema']) assert.ok(k in d, 'bootstrap sem ' + k);
   assert.equal(d.contas.length, 29, 'o plano de contas vai ao cliente (conta do custo da morte)');
-  assert.deepEqual(d.ambiente, { codigo: 'PRODUCAO', base_de_teste: false, faixa: null });
+  // A marca e o prefixo dos arquivos (revisão da Fase 5, rodada 3, achado 5; expectativa mudada de propósito, CONTRATOS, 85.10): null na base real.
+  assert.deepEqual(d.ambiente, { codigo: 'PRODUCAO', base_de_teste: false, faixa: null, marca_arquivo: null, prefixo_arquivo: null });
   assert.equal(d.animais.n, 2, 'ATIVOS + EXTERNOS');
   assert.deepEqual(d.animais.valores.situacao_cadastral.sort(), ['ATIVO', 'EXTERNO']);
   assert.deepEqual(d.pastos.map((p) => p.pasture_id).sort(), [PASTOS.A, PASTOS.B].sort());
@@ -244,7 +245,8 @@ test('ambiente TESTE isolado da produção: banco por TEST_SPREADSHEET_ID (nunca
   assert.deepEqual({ eventos: JSON.stringify(s.tabela('EVENTOS')), animais: JSON.stringify(s.tabela('ANIMAIS')), versao: versaoProd(s), primitiva: s.props().IO_PRIMITIVE }, prodAntes, 'a produção não mudou (o campo "banco" do cliente é ignorado)');
   assert.equal(r.meta.dataVersion, Number(s.props()['DATA_VERSION:' + teste]), 'versão por planilha');
   const b = chamar(s, { rota: 'sistema.bootstrap', ambiente: 'TESTE', dados: {} }).data;
-  assert.deepEqual(b.ambiente, { codigo: 'TESTE', base_de_teste: true, faixa: 'BASE DE TESTE' });
+  // Na base de teste, a marca da primeira linha e o prefixo do nome dos arquivos exportados (rodada 3, achado 5; CONTRATOS, 85.10).
+  assert.deepEqual(b.ambiente, { codigo: 'TESTE', base_de_teste: true, faixa: 'BASE DE TESTE', marca_arquivo: 'BASE DE TESTE (TESTE): dados de teste, não os da fazenda.', prefixo_arquivo: 'base-de-teste-' });
   assert.equal(b.animais.n, 1);
   // A mesma chave em bancos diferentes são operações diferentes.
   assert.equal(chamar(s, { rota: 'operacao.status', dados: { chave: 't-ev' } }).data.situacao, 'INEXISTENTE', 'a chave do teste não existe na produção');

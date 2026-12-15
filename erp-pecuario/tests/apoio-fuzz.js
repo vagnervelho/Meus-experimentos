@@ -10749,7 +10749,9 @@ function interacaoR3F5(sis, S, r8, qual) {
     // lançamento que acrescenta o custo; às vezes com a propriedade em branco (a dos pastos). PR_NEGOCIO:REGISTRO confere.
     const comFin = new Set(S.t.FINANCEIRO.map((f) => f.event_id));
     const evs = S.t.EVENTOS.filter((e) => (e.event_type === 'OCORRENCIA' || e.event_type === 'MORTE') && S.vig.get(e.event_id) && !e.pre_marco_zero && e.event_date >= marco && !comFin.has(e.event_id)).map((e) => e.event_id).sort();
-    const eid = sorteio(r8, evs);
+    // De preferência a que está fora da propriedade dos pastos (o caso do achado: a correção que mantém a propriedade gravada).
+    const fora = evs.filter((id) => { const e = S.ev.get(id); const d = donasDoLugarModelo(S, e); return d.length === 1 && d[0] !== e.property_id; });
+    const eid = sorteio(r8, fora.length && r8() < 0.7 ? fora : evs);
     if (!eid) return null;
     const o = sis.api('evento.obter', { event_id: eid });
     if (!o.ok || !o.data.correcao) return null;
@@ -10803,7 +10805,12 @@ function preparoR3F5(sis, S, r8, qual, k) {
     const D = naFaixa(somaDias(HOJE, -sorteio(r8, [10, 40, 90])));
     const pres = MOVEIS(S).filter((id) => existe(S, id) && presenca(S, id, D).fim);
     if (!pres.length) return null;
-    const spec = { tipo: 'OCORRENCIA', data: D, ids: alguns(r8, pres, 2), oc: 'OBSERVACAO', desc: 'Visto no curral', custo: null };
+    // Os animais de um pasto só, de preferência de outra propriedade que não a padrão (a ocorrência sem despesa fica na padrão).
+    const dona = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p.property_id || null]));
+    const padrao = S.config.get('propriedade_padrao_id') || null;
+    const outros = pres.filter((id) => { const pa = presenca(S, id, D).pasto; return pa && dona.get(pa) && dona.get(pa) !== padrao; });
+    const pasto = presenca(S, sorteio(r8, outros.length && r8() < 0.7 ? outros : pres), D).pasto;
+    const spec = { tipo: 'OCORRENCIA', data: D, ids: alguns(r8, pres.filter((id) => presenca(S, id, D).pasto === pasto), 2), oc: 'OBSERVACAO', desc: 'Visto no curral', custo: null };
     return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'rodada 3 (fase 5): preparo, a ocorrência sem despesa' };
   }
   return null;

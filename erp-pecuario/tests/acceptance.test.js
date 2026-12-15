@@ -114,11 +114,12 @@ test('aceitação das Fases 1 a 5 no fake: todos os cenários passam; só ficam 
   assert.match(ind.passos.find((x) => x.passo === 'preco').detalhe, /0 de 6 cabeças valoradas/);
   assert.match(ind.passos.find((x) => x.passo === 'minimo').detalhe, /Só 3 pesagens no mês \(mínimo 5\)\./);
   assert.match(ind.passos.find((x) => x.passo === 'filtro').detalhe, /O filtro pasto não vale para o relatório Fluxo financeiro e ficou de fora\. O filtro sexo não vale/);
-  assert.match(ct16.passos.find((x) => x.passo === '2').detalhe, /^relatorio-01-inventario-\d{4}-\d{2}-\d{2}-\d{4}\.xlsx \(\d+ bytes\) em ERP Pecuário\/Exportações; 5 linhas e 3 totais conferidos; temporária na lixeira$/);
+  // O arquivo da base de teste leva o prefixo (revisão da Fase 5, rodada 3, achado 5; expectativa mudada de propósito, CONTRATOS, 85.10).
+  assert.match(ct16.passos.find((x) => x.passo === '2').detalhe, /^base-de-teste-relatorio-01-inventario-\d{4}-\d{2}-\d{2}-\d{4}\.xlsx \(\d+ bytes\) em ERP Pecuário\/Exportações; 5 linhas e 3 totais conferidos; temporária na lixeira$/);
   assert.match(ct16.passos.find((x) => x.passo === '4').detalhe, /842 × 595 pt/);
   const exportacoes = js(s.gas.exec(() => s.G.FileService.porta().listar('exportacoes', {})));
   assert.deepEqual(exportacoes, [], 'nada sobra na pasta Exportações');
-  const naLixeira = s.gas.drive.fotografar().arquivos.map((x) => x[1]).filter((f) => /^relatorio-01-inventario-/.test(f.name));
+  const naLixeira = s.gas.drive.fotografar().arquivos.map((x) => x[1]).filter((f) => /^base-de-teste-relatorio-01-inventario-/.test(f.name));
   assert.deepEqual(naLixeira.map((f) => [f.mimeType, f.trashed]).sort(), [['application/pdf', true], ['application/vnd.google-apps.spreadsheet', true], ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', true]]);
   const bancoTesteAtual = s.gas.drive.arquivo(p.TEST_SPREADSHEET_ID);
   assert.notEqual(bancoTesteAtual.trashed, true, 'a base de teste final fica para a página de concorrência');

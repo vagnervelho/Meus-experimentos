@@ -484,11 +484,13 @@ var TestRunner = (function () {
    * O esperado do XLSX a partir da resposta de relatorio.obter (todas as linhas numa página) e do relatório que a exportação
    * devolveu (a hora dos dados e os filtros dela): o cabeçalho é "Filtros: ...", "Dados de dd/mm/aaaa hh:mm" e os avisos.
    */
-  function esperadoDoRelatorio_(obtido, exportado) {
+  function esperadoDoRelatorio_(obtido, exportado, ambiente) {
     var filtros = exportado.filtros.map(function (f) { return f.rotulo + ': ' + f.texto; }).join('; ');
+    // Na base de teste, a marca vem antes de tudo (Api.ambienteInfo; revisão da Fase 5, rodada 3, achado 5; CONTRATOS, 85.4).
+    var marca = ambiente ? Api.ambienteInfo(ambiente).marca_arquivo : null;
     return {
       titulo: obtido.titulo,
-      cabecalho: ['Filtros: ' + filtros, 'Dados de ' + exportado.gerado_em_local].concat((obtido.avisos || []).map(function (a) { return 'Aviso: ' + a.mensagem; })),
+      cabecalho: (marca ? [marca] : []).concat(['Filtros: ' + filtros], ['Dados de ' + exportado.gerado_em_local], (obtido.avisos || []).map(function (a) { return 'Aviso: ' + a.mensagem; })),
       colunas: obtido.colunas, linhas: obtido.linhas, totais: obtido.totais,
     };
   }
@@ -499,10 +501,10 @@ var TestRunner = (function () {
    * nota de cada grupo) e a legenda
    * das células vazias. obtido: relatorio.obter com todas as linhas numa página; exportado: o relatório que a exportação devolveu.
    */
-  function sequenciaPdf(obtido, exportado) {
+  function sequenciaPdf(obtido, exportado, ambiente) {
     var motivo = function (c) { return (obtido.motivos && obtido.motivos[c]) || ReportCatalog.MOTIVOS[c] || c; };
     var tx = ReportExport.textoPdf;
-    var seq = [obtido.titulo].concat(esperadoDoRelatorio_(obtido, exportado).cabecalho, obtido.colunas.map(function (c) { return c.rotulo; }));
+    var seq = [obtido.titulo].concat(esperadoDoRelatorio_(obtido, exportado, ambiente).cabecalho, obtido.colunas.map(function (c) { return c.rotulo; }));
     obtido.linhas.forEach(function (l) { obtido.colunas.forEach(function (c) { seq.push(tx(c, l.valores[c.id])); }); });
     seq.push('Totais');
     obtido.totais.forEach(function (t) {
@@ -536,8 +538,8 @@ var TestRunner = (function () {
     return seq;
   }
   /** O PDF lido (FileService.lerPdf) tem o texto do relatório na ordem? → [divergência] (vazio: confere). */
-  function divergenciasPdf(lido, obtido, exportado) {
-    var seq = sequenciaPdf(obtido, exportado);
+  function divergenciasPdf(lido, obtido, exportado, ambiente) {
+    var seq = sequenciaPdf(obtido, exportado, ambiente);
     var falta = LeitorPdf.faltaNaOrdem(lido.texto, seq);
     var out = [];
     if (falta) out.push('o PDF não tem ' + curto_(falta.esperado, 60) + ' (o ' + (falta.indice + 1) + 'º de ' + seq.length + ' trechos)' + (falta.depois_de !== null ? ' depois de ' + curto_(falta.depois_de, 40) : ''));
@@ -1966,8 +1968,9 @@ var TestRunner = (function () {
             verificar_(!temp || temp.trashed === true, 'a planilha temporária ficou fora da lixeira');
             igual_(d.relatorio.n_linhas, obtido.n_linhas, 'as linhas da exportação');
             verificar_(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(d.relatorio.gerado_em_local), '"Dados de" em dd/mm/aaaa hh:mm: ' + d.relatorio.gerado_em_local);
-            var esperado = esperadoDoRelatorio_(obtido, d.relatorio);
-            verificar_(esperado.cabecalho[0].indexOf('Pasto (CT-16)') >= 0, 'os filtros nomeiam o pasto: ' + esperado.cabecalho[0]);
+            var esperado = esperadoDoRelatorio_(obtido, d.relatorio, t.run.ambiente);
+            var linhaFiltros = esperado.cabecalho.filter(function (x) { return x.indexOf('Filtros: ') === 0; })[0] || '';
+            verificar_(linhaFiltros.indexOf('Pasto (CT-16)') >= 0, 'os filtros nomeiam o pasto: ' + linhaFiltros);
             var div = divergenciasXlsx_(files.lerXlsx(a.id), esperado);
             verificar_(!div.length, 'o XLSX diverge de relatorio.obter: ' + div.join('; '));
             return a.nome + ' (' + a.tamanho_bytes + ' bytes) em ' + a.pasta + '; ' + obtido.n_linhas + ' linhas e ' + obtido.totais.length + ' totais conferidos; temporária na lixeira';
@@ -2005,9 +2008,9 @@ var TestRunner = (function () {
           t.pendente('5', conteudo, 'O texto do PDF não se lê (' + (pdf.problemas.length ? pdf.problemas.slice(0, 2).join('; ') : pdf.sem_fonte + ' trecho(s) numa fonte sem mapa ToUnicode') + '): abra um PDF exportado pela tela e confira as linhas com a prévia.');
         } else {
           t.passo('5', conteudo, function () {
-            var div = divergenciasPdf(pdf, obtido, pdfExportado);
+            var div = divergenciasPdf(pdf, obtido, pdfExportado, t.run.ambiente);
             verificar_(!div.length, 'o PDF diverge de relatorio.obter: ' + div.join('; '));
-            return pdf.paginas.length + ' página(s); ' + sequenciaPdf(obtido, pdfExportado).length + ' trechos conferidos na ordem';
+            return pdf.paginas.length + ' página(s); ' + sequenciaPdf(obtido, pdfExportado, t.run.ambiente).length + ' trechos conferidos na ordem';
           });
         }
         t.passo('fim', 'O banco intacto: a exportação não grava na planilha-banco (a versão dos dados não muda) e "=SOMA(A1)" segue como foi digitado; a integridade sem erro', function () {
