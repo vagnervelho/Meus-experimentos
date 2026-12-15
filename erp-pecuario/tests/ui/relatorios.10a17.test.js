@@ -71,7 +71,9 @@ for (const largura of [1280, 360]) {
       await esperarPrevia(page, 'Propriedade: Sítio Novo');
       const fs1 = R.obter(s, 'fluxo_financeiro', { property_id: m.sitio });
       const t1 = await totais(page);
-      assert.deepEqual([t1.pago, t1.vencido_pagar, t1.saldo], ['R$ 0,00', 'R$ 6.300,00', '— (' + fs1.motivos.FILTRO_NAO_APLICAVEL + ')']);
+      // O Sítio pagou a cerca do Pasto C (R$ 100,00 em 30/06): o avulso fica na propriedade do pasto dele (expectativa mudada de
+      // propósito; CONTRATOS, 84.1 e 84.6 — antes ia para a principal).
+      assert.deepEqual([t1.pago, t1.vencido_pagar, t1.saldo], ['R$ 100,00', 'R$ 6.300,00', '— (' + fs1.motivos.FILTRO_NAO_APLICAVEL + ')']);
       assert.ok((await avisos(page)).FILTRO_NAO_APLICAVEL, 'o aviso do servidor sobre o saldo');
       assert.deepEqual(a.pedidos('relatorio.obter').map((p) => p.dados.filtros), [{}, { property_id: m.sitio }]);
 

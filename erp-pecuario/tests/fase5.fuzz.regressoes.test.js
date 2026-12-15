@@ -236,7 +236,7 @@ test('fuzz F5, passada 2: o G5 com o pasto põe a pesagem do dia da venda no pas
 // ser a semente 14869033 com 70 passos (fora das levas): vendas e compras aceitas, compras nas duas propriedades. Na rodada 2 (seção
 // 84.6), o gerador passou a sortear também a propriedade dos fatos com lançamento (a sanidade com custo, a morte, o descarte, o manejo
 // com despesa, o avulso com pasto) e a área e o valor da divisão exata; a sequência de 14869033 mudou e ela ficou sem rebanho ativo. A
-// base passou a ser a primeira semente de 14869000 em diante que cumpre a premissa: a 14869059, com 70 passos.
+// base passou a ser uma semente que cumpre a premissa, achada numa busca a partir de 14869000: a 14869059, com 70 passos.
 const SEMENTE2 = 14869059;
 let base2 = null;
 function sistemaDuas() {
