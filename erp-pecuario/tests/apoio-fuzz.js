@@ -6693,6 +6693,16 @@ function oraculoCorrecao(sis, S0, k, plano) {
       const novo = r.data.event_id;
       const a = fatosDoEvento(S, e.event_id);
       const b = fatosDoEvento(S2, novo);
+      // Revisão da Fase 5, rodada 3 (achado 8; seção 85.7): o fato com lançamento que ficou fora da propriedade dos pastos (o aviso
+      // LUGAR_DO_FATO_MUDOU aceito) e a entrada do gerador sem a propriedade (em branco: a dos pastos) — a correção põe o fato na
+      // propriedade dos pastos, o conserto que o aviso indica; o resto do fato fica igual.
+      const memo = ent.origem === 'gerador' ? sis.specs.get(e.event_id) : null;
+      const divE = memo && !memo.spec.prop && TIPOS_DO_FATO_F5[e.event_type] ? divergentesDoFatoModelo(S).div.get(e.event_id) : null;
+      if (divE && b.EVENTOS.property_id !== a.EVENTOS.property_id) {
+        if (divE.length !== 1 || b.EVENTOS.property_id !== divE[0] || b.FINANCEIRO.some((f) => f.property_id !== divE[0])) out.push(falha('CORRECAO:B1:VOLTA_AOS_PASTOS', contexto + 'o fato fora da propriedade dos pastos (' + divE.join(', ') + ') foi para ' + b.EVENTOS.property_id));
+        else contar('correção: sem mudança (gerador) põe o fato divergente na propriedade dos pastos');
+        [a, b].forEach((x) => { delete x.EVENTOS.property_id; x.FINANCEIRO.forEach((f) => { delete f.property_id; }); });
+      }
       Object.keys(a).forEach((aba) => {
         const d = primeiraDiferenca(a[aba], b[aba], aba);
         if (d) out.push(falha('CORRECAO:B1:' + tipoEChave(e) + ':' + aba, contexto + 'o fato gravado mudou: ' + d.caminho + ' ' + curto(d.antes) + ' → ' + curto(d.depois)));
@@ -7698,6 +7708,8 @@ function rodar(semente, passos, fora) {
   const r7 = aleatorio((semente ^ 0x85ebca6b) >>> 0);
   // Fuzz das Fases 1 a 5, passada 3: o GMD medido e a estação cheia, num gerador à parte (só com `opcoes.ganhoMedido`).
   const r8 = aleatorio((semente ^ 0xc2b2ae35) >>> 0);
+  // Revisão da Fase 5, rodada 3 (seção 85.11): as causas novas da rodada, num gerador à parte (as sementes de antes não mudam).
+  const r9 = aleatorio((semente ^ 0x27d4eb2f) >>> 0);
   const log = [];
   const stats = { aceitos: 0, recusados: 0, porRotulo: {}, porEvento: {} };
   let t = tabelas(sis);
@@ -7714,6 +7726,7 @@ function rodar(semente, passos, fora) {
     escolherVoltaPorDias(sis, S, r5, cmd);
     escolherRodada3(sis, S, r6, cmd);
     if (opcoes.ganhoMedido) escolherPassada3F5(sis, S, r8, cmd, k);
+    if (opcoes.duasPropriedades && semente >= SEMENTE_RODADA3_F5) escolherRodada3F5(sis, S, r9, cmd, k);
     const tempo = escolherTempo(sis, S, rt, k);
     if (tempo) cmd.tempo = tempo;
     const correcao = escolherCorrecao(S, rc, k);
@@ -10574,7 +10587,7 @@ function escolherPassada3F5(sis, S, r8, cmd, k) {
   if (cmd.chaveFixa || cmd.reenvio || cmd.outraChave || cmd.chaveDe !== undefined || cmd.estornoImediato || cmd.correcaoIdentica || cmd.correcaoTardia || cmd.desfazerImediato || cmd.previaAbertura || /^(importacao|operacao)\./.test(cmd.rota) || cmd.rotulo === 'saldo inicial do caixa') return;
   // Os comandos dirigidos da Fase 4 e das revisões ficam com metade das vezes (eles são a maior parte dos passos destas sementes).
   if (/^(fase 4|revisão)/.test(cmd.rotulo || '') && r8() < 0.5) return;
-  const qual = sis.p3Pendente && r8() < 0.7 ? sis.p3Pendente : pesado(r8, [['ganhoMedido', 3], ['estacaoCheia', 2], ['sanitarioMudou', 2], ['transferenciaDesfeita', 2], ['custoAcrescido', 1]]);
+  const qual = sis.p3Pendente && r8() < 0.7 ? sis.p3Pendente : pesado(r8, [['ganhoMedido', 3], ['estacaoCheia', 2], ['sanitarioMudou', 2]]);
   let novo = interacaoP3F5(sis, S, r8, qual);
   if (novo) { contar('passada 3 (fase 5): ' + qual); sis.p3Pendente = null; } else {
     novo = preparoP3F5(sis, S, r8, qual, k);
@@ -10660,10 +10673,8 @@ function interacaoP3F5(sis, S, r8, qual) {
       && presenca(S, r.animal_id, HOJE).pasto === lugarNoDiaModelo(S, r.animal_id, r.data_aplicacao, true, S.ev.get(r.event_id)).pasto && cat(r.animal_id, HOJE) === cat(r.animal_id, r.data_aplicacao));
     const r = sorteio(r8, regs.sort((a, b) => cmp(String(a.health_id), String(b.health_id))));
     if (!r) return null;
-    // Revisão da Fase 5, rodada 3 (achado 8; seção 85.7): às vezes no mesmo dia da aplicação (a transferência lançada depois dela
-    // não muda o lugar da aplicação: a ordem do dia é a dos registros).
-    const D = r8() < 0.3 ? r.data_aplicacao : ateHoje(somaDias(r.data_aplicacao, 1 + Math.floor(r8() * Math.max(1, diasEntre(r.data_aplicacao, HOJE)))));
-    if (D < r.data_aplicacao || !presenca(S, r.animal_id, D).fim) return null;
+    const D = ateHoje(somaDias(r.data_aplicacao, 1 + Math.floor(r8() * Math.max(1, diasEntre(r.data_aplicacao, HOJE)))));
+    if (D <= r.data_aplicacao || !presenca(S, r.animal_id, D).fim) return null;
     if (r8() < 0.6) {
       const origem = presenca(S, r.animal_id, D).pasto;
       const outros = PASTOS_DE(S).filter((p) => p !== origem);
@@ -10678,6 +10689,52 @@ function interacaoP3F5(sis, S, r8, qual) {
     if (!cats.length) return null;
     return registrar({ tipo: 'RECLASSIFICACAO', data: D, id: r.animal_id, cat: sorteio(r8, cats).id }, 'a aplicação que mudou (a reclassificação depois dela)');
   }
+  return null;
+}
+/**
+ * Revisão da Fase 5, rodada 3 (CONTRATOS, seção 85.11): as causas novas da rodada, num gerador à parte (`r9`, das sementes a partir de
+ * SEMENTE_RODADA3_F5 com duas propriedades: as sequências das sementes de antes não mudam):
+ *  - `mesmoDia` (achado 8): a transferência para um pasto de outra propriedade no mesmo dia de uma aplicação paga, lançada depois dela
+ *    (a aplicação segue no pasto de antes: a ordem do dia é a dos registros);
+ *  - `transferenciaDesfeita` (achado 8): o estorno de uma transferência entre propriedades anterior (ou do mesmo dia) a um fato com
+ *    lançamento (o aviso LUGAR_DO_FATO_MUDOU, conferido por oraculoLugarDoFatoMudou);
+ *  - `custoAcrescido` (achado 7): a correção pela entrada do servidor de uma ocorrência ou morte sem lançamento que acrescenta o custo
+ *    (às vezes com a propriedade em branco); PR_NEGOCIO:REGISTRO confere a propriedade.
+ */
+const SEMENTE_RODADA3_F5 = 19350000;
+function escolherRodada3F5(sis, S, r9, cmd, k) {
+  if (!S.marco || S.marco > HOJE || r9() > 0.12) return;
+  if (/^passada 3/.test(cmd.rotulo || '') || cmd.chaveFixa || cmd.reenvio || cmd.outraChave || cmd.chaveDe !== undefined || cmd.estornoImediato || cmd.correcaoIdentica || cmd.correcaoTardia || cmd.desfazerImediato || cmd.previaAbertura || /^(importacao|operacao)\./.test(cmd.rota) || cmd.rotulo === 'saldo inicial do caixa') return;
+  const qual = sis.r3Pendente && r9() < 0.7 ? sis.r3Pendente : pesado(r9, [['mesmoDia', 2], ['transferenciaDesfeita', 3], ['custoAcrescido', 2]]);
+  let novo = interacaoR3F5(sis, S, r9, qual);
+  if (novo) { contar('rodada 3 (fase 5): ' + qual); sis.r3Pendente = null; } else {
+    novo = preparoR3F5(sis, S, r9, qual, k);
+    contar('rodada 3 (fase 5): ' + qual + (novo ? ' (preparo)' : ' (sem como montar)'));
+    sis.r3Pendente = novo ? qual : null;
+  }
+  if (!novo) return;
+  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada'].forEach((x) => { delete cmd[x]; });
+  Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novo);
+}
+const vacinacaoPaga = (D, ids) => ({ tipo: 'SANIDADE', sub: 'VACINACAO', data: D, itens: ids.map((id) => ({ id, dose: null, resultado: null })), protocolo: null, carencia: null, proxima: null, lote: null, validade: null,
+  custo: { valor: 15000, vezes: null }, prod: null, nome: 'Vacina polivalente', modo: 'POR_CABECA', doseRef: 2, qtd: null, unidade: 'mL', motivo: null, diag: null });
+function interacaoR3F5(sis, S, r8, qual) {
+  const marco = S.marco;
+  if (qual === 'mesmoDia') {
+    const dona = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p.property_id || null]));
+    const comFin = new Set(S.t.FINANCEIRO.map((f) => f.event_id));
+    const regs = vigentesDe(S, 'SANIDADE').filter((r) => comFin.has(r.event_id) && r.data_aplicacao >= marco && r.data_aplicacao <= HOJE && existe(S, r.animal_id) && presenca(S, r.animal_id, r.data_aplicacao).fim);
+    const r = sorteio(r8, regs.sort((a, b) => cmp(String(a.health_id), String(b.health_id))));
+    if (!r) return null;
+    const D = r.data_aplicacao;
+    const origem = presenca(S, r.animal_id, D).pasto;
+    const outros = PASTOS_DE(S).filter((p) => p !== origem && dona.get(p) && dona.get(p) !== dona.get(origem));
+    if (!origem || !outros.length) return null;
+    const ids = alguns(r8, Array.from(new Set(regs.filter((x) => x.event_id === r.event_id).map((x) => x.animal_id).filter((id) => presenca(S, id, D).fim && presenca(S, id, D).pasto === origem))).sort(), 4);
+    if (!ids.length) return null;
+    const spec = { tipo: 'TRANSFERENCIA', data: D, origem, destino: sorteio(r8, outros), ids };
+    return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'rodada 3 (fase 5): a transferência no dia da aplicação paga, depois dela' };
+  }
   if (qual === 'transferenciaDesfeita') {
     // Revisão da Fase 5, rodada 3 (achado 8; seção 85.7): o estorno de uma transferência entre propriedades anterior (ou do mesmo
     // dia) a um fato com lançamento de um dos animais dela; o fato volta para o pasto de antes, da outra propriedade (o aviso
@@ -10685,7 +10742,7 @@ function interacaoP3F5(sis, S, r8, qual) {
     const cands = transferenciasAntesDeFatos(S);
     const t = sorteio(r8, cands);
     if (!t) return null;
-    return { rota: 'evento.estornar', dados: { event_id: t, justificativa: 'Lançado errado' }, rotulo: 'passada 3 (fase 5): o estorno da transferência anterior ao fato com lançamento' };
+    return { rota: 'evento.estornar', dados: { event_id: t, justificativa: 'Lançado errado' }, rotulo: 'rodada 3 (fase 5): o estorno da transferência anterior ao fato com lançamento' };
   }
   if (qual === 'custoAcrescido') {
     // Revisão da Fase 5, rodada 3 (achado 7; seção 85.6): a correção pela entrada do servidor de uma ocorrência ou morte sem
@@ -10699,7 +10756,55 @@ function interacaoP3F5(sis, S, r8, qual) {
     const dados = Object.assign(sem(js(o.data.correcao), ['criados']), { event_id: eid, justificativa: 'Conferido de novo' });
     dados.campos = Object.assign({}, dados.campos || {}, { custo_valor: sorteio(r8, [700, 7000]), custo_conta_id: sis.custeio });
     if (r8() < 0.4) dados.campos.property_id = null;
-    return { rota: 'evento.corrigir', dados, rotulo: 'passada 3 (fase 5): a correção que acrescenta o custo (' + S.ev.get(eid).event_type + ')' };
+    return { rota: 'evento.corrigir', dados, rotulo: 'rodada 3 (fase 5): a correção que acrescenta o custo (' + S.ev.get(eid).event_type + ')' };
+  }
+  return null;
+}
+function preparoR3F5(sis, S, r8, qual, k) {
+  const marco = S.marco;
+  const naFaixa = (d) => (d < marco ? marco : ateHoje(d));
+  if (qual === 'mesmoDia') {
+    const D = naFaixa(somaDias(HOJE, -sorteio(r8, [20, 60, 120])));
+    const pres = MOVEIS(S).filter((id) => existe(S, id) && presenca(S, id, D).fim);
+    if (!pres.length) return null;
+    const pasto = presenca(S, sorteio(r8, pres), D).pasto;
+    const spec = vacinacaoPaga(D, alguns(r8, pres.filter((id) => presenca(S, id, D).pasto === pasto), 5));
+    return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'rodada 3 (fase 5): preparo, a aplicação paga no passado' };
+  }
+  if (qual === 'transferenciaDesfeita') {
+    // Com uma transferência entre propriedades: a vacinação paga dos animais dela no pasto de destino, no dia dela ou depois.
+    const dona = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p.property_id || null]));
+    const ts = transferenciasAntesDeFatos(S, true);
+    const t = sorteio(r8, ts);
+    if (t && r8() < 0.7) {
+      const ev = S.ev.get(t);
+      const ls = S.t.EVENTO_ANIMAIS.filter((l) => l.event_id === t);
+      const D = ateHoje(somaDias(ev.event_date, r8() < 0.4 ? 0 : Math.floor(r8() * 30)));
+      const ids = alguns(r8, Array.from(new Set(ls.filter((l) => existe(S, l.animal_id) && presenca(S, l.animal_id, D).fim && presenca(S, l.animal_id, D).pasto === l.pasto_destino_id).map((l) => l.animal_id))).sort(), 4);
+      if (ids.length) {
+        const spec = { tipo: 'SANIDADE', sub: 'VACINACAO', data: D, itens: ids.map((id) => ({ id, dose: null, resultado: null })), protocolo: null, carencia: null, proxima: null, lote: null, validade: null, custo: { valor: 15000, vezes: null },
+          prod: null, nome: 'Vacina polivalente', modo: 'POR_CABECA', doseRef: 2, qtd: null, unidade: 'mL', motivo: null, diag: null };
+        return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'rodada 3 (fase 5): preparo, a aplicação paga depois da transferência entre propriedades' };
+      }
+    }
+    // Sem ela: a transferência para um pasto de outra propriedade, no passado.
+    const D = naFaixa(somaDias(HOJE, -sorteio(r8, [30, 60, 120])));
+    const pres = MOVEIS(S).filter((id) => existe(S, id) && presenca(S, id, D).fim);
+    if (!pres.length) return null;
+    const origem = presenca(S, sorteio(r8, pres), D).pasto;
+    const outros = PASTOS_DE(S).filter((p) => dona.get(p) && dona.get(origem) && dona.get(p) !== dona.get(origem));
+    if (!origem || !outros.length) return null;
+    const ids = alguns(r8, pres.filter((id) => presenca(S, id, D).pasto === origem), 4);
+    const spec = { tipo: 'TRANSFERENCIA', data: D, origem, destino: sorteio(r8, outros), ids };
+    return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'rodada 3 (fase 5): preparo, a transferência entre propriedades' };
+  }
+  if (qual === 'custoAcrescido') {
+    // Sem ocorrência sem lançamento: uma, num dia passado, sem a despesa.
+    const D = naFaixa(somaDias(HOJE, -sorteio(r8, [10, 40, 90])));
+    const pres = MOVEIS(S).filter((id) => existe(S, id) && presenca(S, id, D).fim);
+    if (!pres.length) return null;
+    const spec = { tipo: 'OCORRENCIA', data: D, ids: alguns(r8, pres, 2), oc: 'OBSERVACAO', desc: 'Visto no curral', custo: null };
+    return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'rodada 3 (fase 5): preparo, a ocorrência sem despesa' };
   }
   return null;
 }
@@ -10751,45 +10856,9 @@ function preparoP3F5(sis, S, r8, qual, k) {
     const pasto = presenca(S, sorteio(r8, pres), D).pasto;
     const ids = alguns(r8, pres.filter((id) => presenca(S, id, D).pasto === pasto), 6);
     // A vacinação simples (o nome do produto, a dose por cabeça): as recusas da aplicação já têm o gerador delas (SANIDADE).
-    // Às vezes com o serviço pago (o lançamento: o fato fica na propriedade do pasto; revisão da Fase 5, rodada 3, seção 85.7).
-    const spec = { tipo: 'SANIDADE', sub: 'VACINACAO', data: D, itens: ids.map((id) => ({ id, dose: null, resultado: null })), protocolo: null, carencia: null, proxima: null, lote: null, validade: null, custo: r8() < 0.5 ? { valor: 15000, vezes: null } : null,
+    const spec = { tipo: 'SANIDADE', sub: 'VACINACAO', data: D, itens: ids.map((id) => ({ id, dose: null, resultado: null })), protocolo: null, carencia: null, proxima: null, lote: null, validade: null, custo: null,
       prod: null, nome: 'Vacina polivalente', modo: 'POR_CABECA', doseRef: 2, qtd: null, unidade: 'mL', motivo: null, diag: null };
     return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'passada 3 (fase 5): preparo, a aplicação sanitária no passado' };
-  }
-  if (qual === 'transferenciaDesfeita') {
-    // Com uma transferência entre propriedades: a vacinação paga dos animais dela no pasto de destino, no dia dela ou depois.
-    const dona = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p.property_id || null]));
-    const ts = transferenciasAntesDeFatos(S, true);
-    const t = sorteio(r8, ts);
-    if (t && r8() < 0.7) {
-      const ev = S.ev.get(t);
-      const ls = S.t.EVENTO_ANIMAIS.filter((l) => l.event_id === t);
-      const D = ateHoje(somaDias(ev.event_date, r8() < 0.4 ? 0 : Math.floor(r8() * 30)));
-      const ids = alguns(r8, Array.from(new Set(ls.filter((l) => existe(S, l.animal_id) && presenca(S, l.animal_id, D).fim && presenca(S, l.animal_id, D).pasto === l.pasto_destino_id).map((l) => l.animal_id))).sort(), 4);
-      if (ids.length) {
-        const spec = { tipo: 'SANIDADE', sub: 'VACINACAO', data: D, itens: ids.map((id) => ({ id, dose: null, resultado: null })), protocolo: null, carencia: null, proxima: null, lote: null, validade: null, custo: { valor: 15000, vezes: null },
-          prod: null, nome: 'Vacina polivalente', modo: 'POR_CABECA', doseRef: 2, qtd: null, unidade: 'mL', motivo: null, diag: null };
-        return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'passada 3 (fase 5): preparo, a aplicação paga depois da transferência entre propriedades' };
-      }
-    }
-    // Sem ela: a transferência para um pasto de outra propriedade, no passado.
-    const D = naFaixa(somaDias(HOJE, -sorteio(r8, [30, 60, 120])));
-    const pres = MOVEIS(S).filter((id) => existe(S, id) && presenca(S, id, D).fim);
-    if (!pres.length) return null;
-    const origem = presenca(S, sorteio(r8, pres), D).pasto;
-    const outros = PASTOS_DE(S).filter((p) => dona.get(p) && dona.get(origem) && dona.get(p) !== dona.get(origem));
-    if (!origem || !outros.length) return null;
-    const ids = alguns(r8, pres.filter((id) => presenca(S, id, D).pasto === origem), 4);
-    const spec = { tipo: 'TRANSFERENCIA', data: D, origem, destino: sorteio(r8, outros), ids };
-    return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'passada 3 (fase 5): preparo, a transferência entre propriedades' };
-  }
-  if (qual === 'custoAcrescido') {
-    // Sem ocorrência sem lançamento: uma, num dia passado, sem a despesa.
-    const D = naFaixa(somaDias(HOJE, -sorteio(r8, [10, 40, 90])));
-    const pres = MOVEIS(S).filter((id) => existe(S, id) && presenca(S, id, D).fim);
-    if (!pres.length) return null;
-    const spec = { tipo: 'OCORRENCIA', data: D, ids: alguns(r8, pres, 2), oc: 'OBSERVACAO', desc: 'Visto no curral', custo: null };
-    return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'passada 3 (fase 5): preparo, a ocorrência sem despesa' };
   }
   return null;
 }

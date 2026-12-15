@@ -552,3 +552,41 @@ test('revisão F5 r2: semente 19250080 — a correção sem mudança da vermifug
   const integ = sis.ultimaIntegridade || null;
   assert.ok(integ && integ.achados.some((x) => x.checagem === 'PROPRIEDADE_DO_NEGOCIO' && x.id === verm.event_id), 'a verificação do último passo acusa a vermifugação');
 });
+
+// ------------------------------------------------------------------ revisão da Fase 5, rodada 3 (CONTRATOS, seção 85.11) ----
+// A semente 19349980 (fora da faixa da leva, na prova do gerador novo `transferenciaDesfeita`), encolhida de 66 comandos para 3: a
+// transferência de 05/11 do Pasto C (Fazenda do Teste) para o Pasto R (Fazenda do Retiro), a vacinação paga dos dois animais no mesmo
+// dia, já no Pasto R (fica no Retiro), e o estorno da transferência. No código de antes da rodada 3, o estorno levava a vacinação
+// para o Pasto C sem aviso (PR_NEGOCIO:LUGAR_SEM_AVISO, o oráculo novo); agora ele pede LUGAR_DO_FATO_MUDOU. A correção sem mudança
+// pela entrada do gerador (sem a propriedade: a dos pastos) põe a vacinação na Fazenda do Teste — o conserto que o aviso indica (o
+// oráculo da correção passou a aceitar só essa diferença: CORRECAO:B1:VOLTA_AOS_PASTOS).
+const OPCOES_19349980 = {"ordem":"alpha","reuso":false,"vazio":false,"duasPropriedades":true,"ganhoMedido":true,"semente":19349980};
+const COMANDOS_19349980 = [
+  {"k":8,"rota":"evento.registrar","dados":{"tipo":"TRANSFERENCIA","campos":{"event_date":"2026-11-05","pasto_origem_id":"@p:C","pasto_destino_id":"@p:R"},"animais":[{"animal_id":"@b:6"},{"animal_id":"@b:7"}]},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"spec":{"tipo":"TRANSFERENCIA","data":"2026-11-05","origem":"@p:C","destino":"@p:R","ids":["@b:6","@b:7"]},"rotulo":"passada 3 (fase 5): a aplicação que mudou (a transferência depois dela)"},
+  {"k":55,"rota":"evento.registrar","dados":{"tipo":"SANIDADE","subtipo":"VACINACAO","campos":{"event_date":"2026-11-05","nome_produto":"Vacina polivalente","modo_dose":"POR_CABECA","dose_referencia":2,"unidade_dose":"mL","custo_valor":15000,"custo_conta_id":"@conta"},"animais":[{"animal_id":"@b:6"},{"animal_id":"@b:7"}]},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"spec":{"tipo":"SANIDADE","sub":"VACINACAO","data":"2026-11-05","itens":[{"id":"@b:6","dose":null,"resultado":null},{"id":"@b:7","dose":null,"resultado":null}],"protocolo":null,"carencia":null,"proxima":null,"lote":null,"validade":null,"custo":{"valor":15000,"vezes":null},"prod":null,"nome":"Vacina polivalente","modo":"POR_CABECA","doseRef":2,"qtd":null,"unidade":"mL","motivo":null,"diag":null},"rotulo":"passada 3 (fase 5): preparo, a aplicação paga depois da transferência entre propriedades"},
+  {"k":59,"rota":"evento.estornar","dados":{"event_id":"@8.e0","justificativa":"Lançado errado"},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"rotulo":"passada 3 (fase 5): o estorno da transferência anterior ao fato com lançamento"},
+];
+test('revisão F5 r3: semente 19349980 — o estorno da transferência anterior à vacinação paga pede LUGAR_DO_FATO_MUDOU; a correção com a propriedade em branco põe a vacinação na propriedade dos pastos', () => {
+  const k = 'lugar do fato: fato levado para outra propriedade com o aviso';
+  const a = F.COBERTURA[k] || 0;
+  const fora = {};
+  const falha = F.reproduzir(OPCOES_19349980, JSON.parse(JSON.stringify(COMANDOS_19349980)), fora);
+  assert.equal(falha, null, falha ? 'passo ' + falha.k + ' [' + falha.assinatura + ']: ' + falha.mensagem : '');
+  assert.deepEqual(fora.resultados, { 8: 'OK', 55: 'OK', 59: 'OK' });
+  assert.ok((F.COBERTURA[k] || 0) > a, 'o oráculo viu o aviso pedido');
+  const sis = fora.sis;
+  const S = F.estado(F.tabelas(sis));
+  const vac = S.t.EVENTOS.find((e) => S.vig.get(e.event_id) && e.event_type === 'SANIDADE');
+  const integ = sis.ultimaIntegridade || null;
+  assert.ok(integ && integ.achados.some((x) => x.checagem === 'PROPRIEDADE_DO_NEGOCIO' && x.id === vac.event_id), 'a verificação acusa a vacinação até a correção');
+  const o = sis.api('evento.obter', { event_id: vac.event_id });
+  const d = Object.assign(JSON.parse(JSON.stringify(o.data.correcao)), { event_id: vac.event_id, justificativa: 'Com a propriedade dos pastos' });
+  delete d.criados;
+  d.campos.property_id = null;
+  const r = sis.api('evento.corrigir', d, { idempotencyKey: 'r3-19349980', avisosAceitos: F.AVISOS });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  const S2 = F.estado(F.tabelas(sis));
+  const novo = S2.ev.get(r.data.event_id);
+  assert.notEqual(novo.property_id, vac.property_id, 'a vacinação saiu do Retiro');
+  assert.ok(S2.t.FINANCEIRO.filter((f) => f.event_id === novo.event_id).every((f) => f.property_id === novo.property_id), 'o lançamento acompanha');
+});

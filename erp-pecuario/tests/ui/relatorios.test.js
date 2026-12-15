@@ -343,8 +343,9 @@ test('filtros genéricos (catálogo falso pelo servidor de teste): o período (D
     await esperarPrevia(page);
     // Só os filtros aceitos: o período em duas datas (De/Até) com o padrão, o animal e o parceiro.
     assert.deepEqual(await page.$$eval('[data-filtros-relatorio] [data-filtro]', (els) => els.map((e) => e.dataset.filtro + ':' + e.id)), ['P:rel-data_inicio', 'P:rel-data_fim', 'An:rel-animal_id', 'Pc:rel-partner_id']);
-    assert.match(await textoTela(page, '[data-filtros-relatorio]'), /De.*Até.*Vazio = os últimos 12 meses até hoje\..*Animal.*Todos \(todos\).*Parceiro.*Todos \(todos\)/);
-    assert.deepEqual(await page.$$eval('#rel-partner_id option', (os) => os.map((o) => o.textContent)), ['Todos (todos)', 'Fazenda Vizinha']);
+    // A primeira opção diz o vazio do filtro ("Todos"; revisão da Fase 5, rodada 3, achado 13: antes "Todos (todos)"; CONTRATOS, 85.10).
+    assert.match(await textoTela(page, '[data-filtros-relatorio]'), /De.*Até.*Vazio = os últimos 12 meses até hoje\..*Animal.*Todos.*Parceiro.*Todos/);
+    assert.deepEqual(await page.$$eval('#rel-partner_id option', (os) => os.map((o) => o.textContent)), ['Todos', 'Fazenda Vizinha']);
     assert.ok((await page.$$eval('#rel-animal_id option', (os) => os.map((o) => o.textContent))).includes('0457'));
     await page.fill('#rel-data_inicio', '2026-01-01');
     await page.fill('#rel-data_fim', '2026-06-30');

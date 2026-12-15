@@ -42,7 +42,9 @@ O app abre por um link que quem instalou o sistema passou a você. Só a conta G
   mostra uma página de erro, ou o app mostra **Acesso não confirmado**.
 
 Se aparecer no topo a faixa **BASE DE TESTE — estes dados não são os da fazenda**, você abriu o link de teste. Nada do
-que você lançar ali vale para a fazenda. Feche e abra o link de sempre.
+que você lançar ali vale para a fazenda. Feche e abra o link de sempre. Os arquivos exportados da base de teste (CSV,
+planilha e PDF) têm o nome começando por **base-de-teste-** e, na primeira linha, **BASE DE TESTE (…): dados de teste,
+não os da fazenda.**
 
 ### 1.2 O menu
 
@@ -168,6 +170,12 @@ Exemplo: passar todo o gado do Pasto do Açude para o Pasto da Sede.
 Para mover um animal só, use **Transferir** na ficha dele. Para escolher alguns de vários pastos, marque-os no
 **Rebanho** e use **Registrar evento com N selecionados**.
 
+Uma transferência com data passada (ou o estorno de uma transferência) pode mudar o pasto em que os animais estavam no dia
+de uma aplicação, de um manejo ou de uma ocorrência com custo já lançados. Se isso leva o registro para um pasto de outra
+propriedade, o app pede confirmação (**Com esta mudança, … passa a ter os animais em …**). Confirmando, depois corrija
+aquele registro deixando **Propriedade** em branco: o custo vai para a propriedade certa. Uma transferência lançada no
+mesmo dia, depois da aplicação, não muda a aplicação.
+
 ### 3.4 Compra
 
 Exemplo: dois garrotes comprados da Fazenda Boa Vista a R$ 2.400,00 a cabeça.
@@ -266,7 +274,8 @@ protocolos (por exemplo, aftosa em maio e novembro) ficam em **Protocolos**.
 
 Com mais de uma propriedade, o custo da aplicação fica na propriedade do pasto em que os animais estavam no dia: deixe
 **Propriedade** em branco. Outra propriedade é recusada, e animais de duas propriedades com custo pedem uma aplicação
-para cada uma. O mesmo vale para a despesa da reprodução, da castração e da ocorrência.
+para cada uma. O mesmo vale para a despesa da reprodução, da castração e da ocorrência. Ao corrigir um registro sem custo
+para acrescentar o custo, deixe **Propriedade** em branco: ele vai para a propriedade do pasto.
 
 ### 4.3 Reprodução
 
@@ -411,9 +420,18 @@ financeiro e 17 Patrimônio pecuário.
    - **Baixar CSV**: o arquivo é montado no próprio aparelho e baixa na hora. Abre no Excel ou no Google Planilhas;
    - **Gerar planilha (XLSX)** ou **Gerar PDF**: o arquivo é gerado no Google Drive. A tela mostra **Gerando arquivo…**
      (pode levar até um minuto). Depois, o nome do arquivo e o botão **Abrir o arquivo**. O arquivo fica na pasta
-     **ERP Pecuário/Exportações** do seu Google Drive por 7 dias; depois vai para a lixeira do Drive.
+     **ERP Pecuário/Exportações** do seu Google Drive por pelo menos 7 dias; a limpeza é diária, e ele vai para a lixeira
+     do Drive na primeira limpeza depois de completar 7 dias.
 
-O arquivo traz exatamente o que a tela mostrou, com a hora dos dados. Se você trocar os filtros e tocar **Ver
+Na primeira opção de cada filtro aparece o que ele traz vazio (**Todas** as propriedades, **Todos** os pastos, **Machos e
+fêmeas**). Dois pastos com o mesmo nome em propriedades diferentes aparecem com a propriedade entre parênteses. No filtro
+**Animal** estão também os que já saíram do rebanho, com a situação (por exemplo, *(vendido)* ou *(morto)*): o histórico,
+as pesagens e o custo deles continuam consultáveis. No **Desempenho por categoria**, as cabeças e o peso do início são
+os do fim da véspera do período (com o período a partir do marco zero, os do saldo inicial).
+
+O arquivo traz exatamente o que a tela mostrou, com a hora dos dados, inclusive a mesma data de posição ou o mesmo
+período quando eles ficaram vazios (passada a meia-noite, o arquivo não muda de dia); **Anterior**, **Próxima** e
+**Tentar de novo** também. Se você trocar os filtros e tocar **Ver
 relatório** enquanto o arquivo é gerado, a mensagem do arquivo pronto avisa que ele foi pedido antes da prévia de agora
 e mostra os filtros dele. Se a planilha ou o PDF passar de 10 MB, o app
 avisa e oferece **Baixar CSV**, que não tem esse limite. Também dá para estreitar os filtros.
