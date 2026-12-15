@@ -43,7 +43,8 @@ test('painel do pasto: composição, peso vivo, UA com a parte estimada rotulada
   const p = painel(c, { pasture_id: PASTOS.A });
   assert.deepEqual([p.nome, p.data, p.motivo, p.cabecas, p.machos, p.femeas, p.sem_categoria], ['Pasto A', A.HOJE, null, 3, 1, 2, 0]);
   assert.deepEqual(nomesCat(p), [['GARROTE', 1], ['NOVILHA_24_MAIS', 2]]);
-  assert.deepEqual(p.peso_vivo_total, { valor: 1100, motivo: null, n: 3, estimado: true, unidade: 'kg' });
+  // Revisão da Fase 5, rodada 2 (expectativa mudada de propósito; CONTRATOS, 84.3): o peso vivo total traz as cabeças sem peso, como a UA.
+  assert.deepEqual(p.peso_vivo_total, { valor: 1100, motivo: null, n: 3, estimado: true, unidade: 'kg', sem_peso: 0 });
   assert.deepEqual([p.ua.valor, p.ua.n, p.ua.estimado, p.ua.ua_peso_kg, p.ua.sem_peso], [2.44, 3, true, 450, 0]);
   assert.deepEqual(p.ua.partes, { pesada: { cabecas: 2, peso_kg: 750, ua: 1.67 }, estimativa_visual: { cabecas: 0, peso_kg: 0, ua: 0 }, pesagem_vencida: { cabecas: 0, peso_kg: 0, ua: 0 }, sem_pesagem: { cabecas: 1, peso_kg: 350, ua: 0.78 } });
   assert.match(p.ua.rotulo, /UA estimada em parte: 1 cabeça\(s\) sem pesagem, pelo peso de referência da categoria\./);
@@ -66,7 +67,7 @@ test('painel do pasto: composição, peso vivo, UA com a parte estimada rotulada
 test('painel: dado ausente vira null com motivo, nunca zero; pasto vazio é zero de verdade', () => {
   const { c } = lotado();
   const semPeso = painel(c, { pasture_id: PASTOS.C });
-  assert.deepEqual([semPeso.cabecas, semPeso.peso_vivo_total.valor, semPeso.peso_vivo_total.motivo, semPeso.ua.valor, semPeso.ua.motivo, semPeso.ua.sem_peso], [1, null, 'DADOS_INSUFICIENTES', null, 'DADOS_INSUFICIENTES', 1]);
+  assert.deepEqual([semPeso.cabecas, semPeso.peso_vivo_total.valor, semPeso.peso_vivo_total.motivo, semPeso.ua.valor, semPeso.ua.motivo, semPeso.ua.sem_peso, semPeso.peso_vivo_total.sem_peso], [1, null, 'DADOS_INSUFICIENTES', null, 'DADOS_INSUFICIENTES', 1, 1]);
   assert.match(semPeso.ua.rotulo, /1 cabeça\(s\) sem peso ficaram fora da UA/);
   assert.deepEqual([semPeso.ua_ha.valor, semPeso.ua_ha.motivo, semPeso.ocupacao_pct.valor, semPeso.ocupacao_pct.motivo], [null, 'DADOS_INSUFICIENTES', null, 'SEM_VALOR_DE_REFERENCIA']);
   const semArea = painel(c, { pasture_id: PASTOS.B });

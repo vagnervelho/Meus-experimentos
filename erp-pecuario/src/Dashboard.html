@@ -135,12 +135,13 @@ var TelaInicio = (function () {
   function faixaRebanho(v) {
     var it = v.itens;
     var ua = it.ua;
-    var notasUa = [ua.pct_estimado ? Fmt.numero(ua.pct_estimado, 1) + '% do peso estimado' : null, ua.sem_peso ? inteiro(ua.sem_peso) + (ua.sem_peso === 1 ? ' cabeça sem peso, fora da UA' : ' cabeças sem peso, fora da UA') : null];
+    // A UA e o peso vivo total (o mesmo peso) dizem a parte estimada e as cabeças sem peso que ficaram fora (R-14: estimativa
+    // rotulada e cobertura à vista; revisão da Fase 5, rodada 2, achado 5). Os números vêm do servidor (o % é nulo sem valor).
+    var notas = function (x, fora) { return [x.pct_estimado ? Fmt.numero(x.pct_estimado, 1) + '% do peso estimado' : null, x.sem_peso ? inteiro(x.sem_peso) + (x.sem_peso === 1 ? ' cabeça' : ' cabeças') + ' sem peso, fora d' + fora : null]; };
+    var notasUa = notas(ua, 'a UA');
     var pm = it.peso_medio;
     var pv = it.peso_vivo_total;
-    // O peso vivo total diz, como a UA (o mesmo peso), a parte estimada e as cabeças sem peso que ficaram fora (R-14: estimativa
-    // rotulada e cobertura à vista; revisão da Fase 5, rodada 2, achado 5). Os números vêm do servidor.
-    var notasPeso = [pv.valor !== null && pv.pct_estimado ? Fmt.numero(pv.pct_estimado, 1) + '% do peso estimado' : null, pv.sem_peso ? inteiro(pv.sem_peso) + (pv.sem_peso === 1 ? ' cabeça sem peso, fora do total' : ' cabeças sem peso, fora do total') : null];
+    var notasPeso = notas(pv, 'o total');
     var ve = it.valor_estimado;
     // A cobertura (quantas cabeças valoradas e por quê) acompanha o cartão também sem valor: é ela que mostra o que falta.
     var cob = ve.cobertura && ve.cobertura.cabecas ? ve.cobertura.rotulo : null;

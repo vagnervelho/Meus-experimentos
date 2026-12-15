@@ -233,8 +233,11 @@ test('fuzz F5, passada 2: o G5 com o pasto põe a pesagem do dia da venda no pas
 // que nenhuma base de uma propriedade só pegava (81.1). A base era a semente 14869000; na revisão da Fase 5, rodada 1 (seção 83.7),
 // o gerador passou a sortear a compra e a venda na propriedade do pasto dos animais (e às vezes a de outro, para a recusa), a
 // sequência de 14869000 mudou e ela ficou sem venda nenhuma (a venda sem a propriedade não tinha o que mostrar). A base passou a
-// ser a semente 14869033 com 70 passos (fora das levas): vendas e compras aceitas, compras nas duas propriedades.
-const SEMENTE2 = 14869033;
+// ser a semente 14869033 com 70 passos (fora das levas): vendas e compras aceitas, compras nas duas propriedades. Na rodada 2 (seção
+// 84.6), o gerador passou a sortear também a propriedade dos fatos com lançamento (a sanidade com custo, a morte, o descarte, o manejo
+// com despesa, o avulso com pasto) e a área e o valor da divisão exata; a sequência de 14869033 mudou e ela ficou sem rebanho ativo. A
+// base passou a ser a primeira semente de 14869000 em diante que cumpre a premissa: a 14869059, com 70 passos.
+const SEMENTE2 = 14869059;
 let base2 = null;
 function sistemaDuas() {
   if (base2) return base2;
@@ -434,7 +437,9 @@ test('fuzz F5, passada 3: a valoração pela categoria de hoje (a conta comum do
 test('fuzz F5, passada 3: o sanitário (relatório 11) pela categoria de hoje e pelo pasto de hoje é pego pelo oráculo dirigido (pendência da seção 81.6)', () => {
   const casos = [
     ['categoria', (G) => duranteFonte(G, 'ReportSources2', 'sanitario', () => [G.AnimalService, 'categoriaEm'], (o, L) => function (L2, a) { return o(L2, a, L.hoje); })],
-    ['pasto', (G) => duranteFonte(G, 'ReportSources2', 'sanitario', () => [G.Timeline, 'situacaoEm'], (o, L) => function (ls, d, mz) { return o(ls, L.hoje, mz); })],
+    // O lugar do dia da aplicação sai de Timeline.lugarDoFato (a regra única com a propriedade do fato; revisão da Fase 5, rodada 2,
+    // CONTRATOS, 84.1): o remendo do pasto de hoje vai nela, não mais em situacaoEm, que ela chama por dentro.
+    ['pasto', (G) => duranteFonte(G, 'ReportSources2', 'sanitario', () => [G.Timeline, 'lugarDoFato'], (o, L) => function (ls, d, mz) { return o(ls, L.hoje, mz); })],
   ];
   casos.forEach(([nome, remendo]) => {
     const f = comRemendoP3(remendo, F.oraculoDirigidoF5);
@@ -506,4 +511,44 @@ test('revisão F5 r1: semente 19140149 — a base estimada da venda só com o pe
   assert.equal(rats.length, 3, 'a receita e as duas deduções com a base estimada');
   const al = sis.api('alerta.listar', {}).data.alertas.find((a) => a.codigo === 'RATEIO_DESATUALIZADO');
   assert.deepEqual(al.ids.slice().sort(), rats.map((r) => r.financial_id).sort(), 'os 3 lançamentos da venda no alerta');
+});
+
+// ------------------------------------------------------------------ revisão da Fase 5, rodada 2 (CONTRATOS, seção 84.5) ----
+// A semente 19250080 da leva 1 (CORRECAO:B1:RECUSA:SANIDADE/VERMIFUGACAO no passo 49), encolhida de 47 comandos para 7 no código sem
+// `mantemAPropriedade_`: a vermifugação importada em 15/05 (o Vermífugo F do cadastro: com custo) fica na Fazenda do Teste, a do
+// pasto do animal no dia; a correção de localização lançada depois, com data de 01/01, põe o animal no Pasto R (Fazenda do Retiro).
+// A correção sem mudança da vermifugação (a entrada do servidor, com a propriedade gravada) era recusada com PROPRIEDADE_DO_PASTO;
+// a correção sem mudança é aceita sem mudar o fato (seção 50). Agora ela mantém a propriedade gravada, e a verificação segue
+// acusando a divergência (84.1).
+const OPCOES_19250080 = {"ordem":"reverse","reuso":false,"vazio":false,"duasPropriedades":true,"semente":19250080};
+const COMANDOS_19250080 = [
+  {"k":35,"rota":"importacao.criar","dados":{"tipo":"SANIDADE","arquivo_nome":"sanidade-35.csv","texto":"data;procedimento;produto;nome;modo;dose;unidade;diagnostico;carencia;proxima;brinco\n15/05/2026;vermifugação;Vermífugo F;;por cabeça;5;mL;;;11/11/2026;2","formato":{"delimitador":";","codificacao":"UTF-8","formato_data":"dd/MM/yyyy","decimal":","}},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"rotulo":"importar SANIDADE"},
+  {"k":38,"rota":"importacao.validarBloco","dados":{"import_id":"@35.i0","bloco":1,"mapeamento":{"colunas":{"data":"data","procedimento":"procedimento","produto":"produto","nome":"nome_produto","modo":"modo_dose","dose":"dose_lancamento","unidade":"unidade","diagnostico":"diagnostico","carencia":"carencia","proxima":"proxima","brinco":"brinco"},"confiancas":{},"padroes":{}}},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"simular":true,"rotulo":"validar 1"},
+  {"k":39,"rota":"importacao.importarBloco","dados":{"import_id":"@35.i0","bloco":1,"modo":"TOTAL"},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"semJustAviso":true,"rotulo":"importar 1"},
+  {"k":42,"rota":"importacao.concluir","dados":{"import_id":"@35.i0"},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"rotulo":"concluir"},
+  {"k":44,"rota":"evento.registrar","dados":{"tipo":"AJUSTE_INVENTARIO","subtipo":"CORRECAO_LOCALIZACAO","campos":{"event_date":"2026-01-01","justificativa":"Achado em outro pasto"},"animais":[{"animal_id":"@b:2","pasto_destino_id":"@p:R"}]},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"spec":{"tipo":"CORRECAO_LOCALIZACAO","data":"2026-01-01","id":"@b:2","destino":"@p:R","origem":null},"rotulo":"CORRECAO_LOCALIZACAO"},
+  {"k":46,"rota":"evento.registrar","dados":{"tipo":"LANCAMENTO_FINANCEIRO","campos":{"event_date":"2026-01-28","conta_id":"00000000-0000-4000-8000-000000000061","valor":100001,"descricao":"Parcelado Outros gastos","competencia_inicio":"2026-01-28","competencia_fim":"2026-02-26"},"parcelas":[{"data_vencimento":"2026-01-28","valor":25001},{"data_vencimento":"2026-02-27","valor":25000,"pago_em":"2026-02-27"},{"data_vencimento":"2026-03-29","valor":25000},{"data_vencimento":"2026-04-28","valor":25000}]},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"spec":{"tipo":"LANCAMENTO_FINANCEIRO","data":"2026-01-28","conta":"00000000-0000-4000-8000-000000000061","valor":100001,"descricao":"Parcelado Outros gastos","parcelas":[{"venc":"2026-01-28","valor":25001},{"venc":"2026-02-27","valor":25000,"pago":"2026-02-27"},{"venc":"2026-03-29","valor":25000},{"venc":"2026-04-28","valor":25000}],"ini":"2026-01-28","fim":"2026-02-26"},"rotulo":"fase 4: avulso em parcelas com os valores digitados"},
+  {"k":49,"rota":"evento.corrigir","dados":{"tipo":"LANCAMENTO_FINANCEIRO","campos":{"event_date":"2026-01-28","conta_id":"00000000-0000-4000-8000-000000000061","valor":100001,"descricao":"Parcelado Outros gastos","competencia_inicio":"2026-01-28","competencia_fim":"2026-02-26"},"parcelas":[{"data_vencimento":"2026-01-28","valor":25001},{"data_vencimento":"2026-02-27","valor":25000,"pago_em":"2026-02-27"},{"data_vencimento":"2026-03-29","valor":25000},{"data_vencimento":"2026-04-28","valor":25000}],"event_id":"@46.e0","justificativa":"Conferido de novo"},"avisos":["POSSIVEL_DUPLICIDADE","LOTACAO_ACIMA_DA_CAPACIDADE","BRINCO_PARECIDO","IDADE_REPRODUTIVA","INTERVALO_PARTO_CURTO","VALOR_DIVERGENTE","RATEIO_SEM_PESO","CARENCIA_ATIVA","CATEGORIAS_SEM_COBERTURA","PESO_IMPLAUSIVEL","ESTOQUE_INSUFICIENTE","PRODUTO_VENCIDO","RATEIO_BASE_ZERO"],"aceitar":true,"correcaoIdentica":true,"correcao":{"semente":310570851,"b4":false},"rotulo":"correção idêntica de LANCAMENTO_FINANCEIRO"},
+];
+test('revisão F5 r2: semente 19250080 — a correção sem mudança da vermifugação com custo, depois de a correção de localização mudar o pasto do dia, é aceita e mantém a propriedade gravada; a verificação acusa a divergência', () => {
+  const k = 'correção: sem mudança aceita (servidor)';
+  const a = F.COBERTURA[k] || 0;
+  const fora = {};
+  const falha = F.reproduzir(OPCOES_19250080, JSON.parse(JSON.stringify(COMANDOS_19250080)), fora);
+  assert.equal(falha, null, falha ? 'passo ' + falha.k + ' [' + falha.assinatura + ']: ' + falha.mensagem : '');
+  assert.deepEqual(fora.resultados, { 35: 'OK', 38: 'OK', 39: 'OK', 42: 'OK', 44: 'OK', 46: 'OK', 49: 'OK' });
+  assert.ok((F.COBERTURA[k] || 0) > a, 'o oráculo da correção aceitou a correção sem mudança pela entrada do servidor');
+  const sis = fora.sis;
+  const S = F.estado(F.tabelas(sis));
+  const verm = S.t.EVENTOS.find((e) => S.vig.get(e.event_id) && e.event_type === 'SANIDADE');
+  assert.ok(S.t.FINANCEIRO.some((f) => f.event_id === verm.event_id), 'a vermifugação tem lançamento (o custo do produto)');
+  const o = sis.api('evento.obter', { event_id: verm.event_id });
+  const d = Object.assign(JSON.parse(JSON.stringify(o.data.correcao)), { event_id: verm.event_id, justificativa: 'Conferido de novo' });
+  delete d.criados;
+  const r = sis.api('evento.corrigir', d, { idempotencyKey: 'r2-19250080', avisosAceitos: F.AVISOS });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  const S2 = F.estado(F.tabelas(sis));
+  assert.equal(S2.ev.get(r.data.event_id).property_id, verm.property_id, 'a propriedade gravada fica');
+  const integ = sis.ultimaIntegridade || null;
+  assert.ok(integ && integ.achados.some((x) => x.checagem === 'PROPRIEDADE_DO_NEGOCIO' && x.id === verm.event_id), 'a verificação do último passo acusa a vermifugação');
 });
