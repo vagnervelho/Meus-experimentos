@@ -76,8 +76,13 @@ A base da cópia era outra planilha, mas foi criada dentro da raiz do principal.
 
 ## Pendências
 
-- **Do dono:** mover a planilha-base da cópia, renomear as pastas, abrir o app da cópia uma vez e autorizar, para que a cópia rode
-  como ele nos acessos do visitante e nos gatilhos.
+- **Do dono, situação em 15/12/2026 (13:00 UTC):** pastas renomeadas (a raiz da cópia como "ERP Pecuário — demonstração do visitante", a
+  principal de volta a "ERP Pecuário"). O dono disse ter aberto o app da cópia e autorizado. A planilha-base da cópia **ainda está na
+  raiz do principal**, ao lado da base principal e com o mesmo título; não atrapalha (os dois sistemas a acham pelo ID), mas convém
+  movê-la para a raiz da cópia.
+- **Gatilhos da cópia:** o backup diário rodou todos os dias de 10/12 a 15/12, às 03h56 (America/Porto_Velho), na pasta Backups
+  da própria cópia. Conferido pela listagem da pasta no Drive.
+- **Link do visitante:** o da base DEMO (`/exec?ambiente=DEMO`), como pede a correção da sessão de desenvolvimento até a pendência (j).
 - **Não testado aqui:** a entrada do visitante sem e-mail ativo. O navegador desta sessão não tem conta Google. Conferir no primeiro
   acesso do pai.
 - **Quando o acesso de visitante definitivo existir,** a cópia pode ser desligada: arquivar a implantação dela e mandar o projeto e a
