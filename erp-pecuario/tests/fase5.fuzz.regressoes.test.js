@@ -604,7 +604,7 @@ const COMANDOS_19350166 = [
   {"k":93,"rota":"evento.corrigir","dados":{"tipo":"SANIDADE","subtipo":"VACINACAO","campos":{"event_date":"2026-10-24","nome_produto":"Vacina polivalente","modo_dose":"POR_CABECA","dose_referencia":2,"unidade_dose":"mL","custo_valor":15000,"custo_conta_id":"@conta"},"animais":[{"animal_id":"@b:4"},{"animal_id":"@b:5"}],"event_id":"@24.e0","justificativa":"Conferido de novo"},"avisos":[],"aceitar":true,"simular":true,"correcaoTardia":true,"tempo":{"D":"2026-06-10","avanco":1},"rotulo":"correção sem mudança, mais tarde, de SANIDADE/VACINACAO"},
 ];
 test('revisão F5 r3: semente 19350166 — a transferência retroativa que deixa a vacinação paga com animais de duas propriedades avisa que o conserto é um registro por propriedade; a correção sem a propriedade é recusada com PROPRIEDADES_DIFERENTES', () => {
-  const k = 'correção tardia sem a propriedade recusada: o fato ficou em duas propriedades';
+  const k = 'correção sem a propriedade recusada: o fato ficou em duas propriedades';
   const a = F.COBERTURA[k] || 0;
   const tudo = {};
   const f = F.reproduzir(OPCOES_19350166, JSON.parse(JSON.stringify(COMANDOS_19350166)), tudo);
