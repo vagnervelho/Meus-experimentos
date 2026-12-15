@@ -95,7 +95,7 @@ var ReportService = (function () {
       var pv = a.peso;
       var valores = {
         codigo: a.codigo_interno, brinco: nulo_(a.brinco), nome: nulo_(cad.nome), sexo: SEXOS[a.sexo] || null,
-        categoria: cat ? cat.nome : null, idade_meses: typeof a.idade_meses === 'number' ? a.idade_meses : null, pasto: pasto ? pasto.nome : null,
+        categoria: cat ? cat.nome : null, idade_meses: typeof a.idade_meses === 'number' ? a.idade_meses : null, pasto: pasto ? PastureService.rotulo(L.repo, pasto) : null,
         peso_kg: typeof pv.kg === 'number' ? pv.kg : null, data_peso: nulo_(pv.data_pesagem), origem_peso: ORIGEM_PESO[pv.situacao] || null,
       };
       var motivos = {};
@@ -167,10 +167,7 @@ var ReportService = (function () {
    * pode dizer "Pasto: Pasto A" para os dois (revisão da Fase 5, rodada 3, achado 11; a mesma regra do WeightService.painel).
    */
   function rotuloPasto_(L, pa) {
-    var chave = Utils.normalizarTexto(pa.nome || '');
-    var repetido = L.repo.vigentes('PASTOS').some(function (x) { return x.pasture_id !== pa.pasture_id && Utils.normalizarTexto(x.nome || '') === chave; });
-    var pr = repetido && !vazio_(pa.property_id) && L.repo.carregada('PROPRIEDADES') ? L.repo.porId('PROPRIEDADES', pa.property_id) : null;
-    return pr ? pa.nome + ' (' + pr.nome + ')' : pa.nome;
+    return PastureService.rotulo(L.repo, pa);
   }
   function aplicado_(fd, valores, texto) {
     return { codigo: fd.codigo, rotulo: fd.rotulo, valores: valores, texto: texto };

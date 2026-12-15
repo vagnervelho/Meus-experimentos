@@ -91,7 +91,7 @@ var DashboardService = (function () {
     var lista = Object.keys(g).map(function (id) {
       var p = L.f.pasto(id);
       var c = InventoryService.compor(L, g[id], Df);
-      return { pasture_id: id, nome: p ? p.nome : null, cabecas: c.cabecas, ua: { valor: c.ua.valor, motivo: c.ua.motivo, n: c.ua.n, estimado: c.ua.estimado } };
+      return { pasture_id: id, nome: p ? p.nome : null, rotulo: p ? PastureService.rotulo(L.repo, p) : null, cabecas: c.cabecas, ua: { valor: c.ua.valor, motivo: c.ua.motivo, n: c.ua.n, estimado: c.ua.estimado } };
     });
     var cs = InventoryService.compor(L, sem, Df);
     return { lista: Utils.ordenarPor(lista, ['nome', 'pasture_id']), sem: { cabecas: cs.cabecas, ua: { valor: cs.cabecas ? cs.ua.valor : null, motivo: cs.cabecas ? cs.ua.motivo : null, n: cs.ua.n, estimado: cs.ua.estimado } } };

@@ -1196,6 +1196,17 @@ var ImportService = (function () {
     });
     return out;
   }
+  /** Os avisos do desfazer de uma importação de eventos concluída: o lugar do fato dos animais que ela só tocou (EventService). */
+  function avisosDoDesfazer_(tx, imp) {
+    var ids = [];
+    tx.cru.cru('EVENTOS').forEach(function (e) { if (e.import_id === imp.import_id && tx.repo.eventoVigente(e.event_id)) ids.push(e.event_id); });
+    var criados = {};
+    var tocados = {};
+    ids.forEach(function (id) {
+      tx.repo.por('EVENTO_ANIMAIS', 'event_id', id).forEach(function (l) { if (l.atributos_iniciais_json) criados[l.animal_id] = true; else tocados[l.animal_id] = true; });
+    });
+    return EventService.avisosLugarDoFatoSem(tx, ids, Object.keys(tocados).filter(function (id) { return !criados[id]; }));
+  }
   /**
    * importacao.desfazer. pedido: {dados: {import_id, justificativa, justificativa_aviso?}, avisosAceitos}. Leva a
    * importação a CANCELADO: nenhum evento dela vale, sem apagar linha (as linhas e o arquivo original ficam como prova).
@@ -1222,10 +1233,14 @@ var ImportService = (function () {
           exigirNenhumaEmCurso_(tx, imp, 'desfazer outra');
           var dep = dependentes_(tx, imp, gravadas);
           if (dep.length) throw Validation.erro('CONFLICT', 'Não dá para desfazer: ' + (dep.length === 1 ? dep[0].mensagem : dep.length + ' lançamentos ou cadastros feitos depois dependem dos animais importados. Estorne-os antes.'), dep);
+          // Sem os eventos dela, o lugar dos animais que ela só tocou muda (a transferência importada): o fato com lançamento que passa a
+          // ter os animais noutra propriedade pede LUGAR_DO_FATO_MUDOU, como o estorno (revisão da Fase 5, rodada 4, achado 4; seção 86.4).
+          var avisos = avisosDoDesfazer_(tx, imp);
         }
         var teveEventos = imp.status === 'IMPORTANDO' || imp.status === 'IMPORTADO';
         AuditService.alteracao(tx, 'IMPORTACOES', imp.import_id, { status: 'CANCELADO', finished_at: tx.agora }, tx.dados.justificativa);
         return {
+          avisos: avisos || [],
           resumo: { import_id: imp.import_id, status_anterior: imp.status }, derivados: teveEventos ? { tudo: true } : null,
           resposta: function (t) { return relatorioFinal_(t, imp.import_id); },
         };

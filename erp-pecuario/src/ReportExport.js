@@ -88,7 +88,7 @@ var ReportExport = (function () {
   }
   /**
    * O documento do relatório, o mesmo para os dois formatos (r: a resposta de ReportService.consultaInteira, com todas as
-   * linhas). → {titulo, cabecalho: [texto], colunas, linhas, totais: [{rotulo, tipo, casas, valor, nota}], subtotais: null |
+   * linhas). → {titulo, cabecalho: [texto], papeis: [a classe de cada linha do cabeçalho no PDF: marca, filtros, dados-de, aviso], colunas, linhas, totais: [{rotulo, tipo, casas, valor, nota}], subtotais: null |
    * {titulo, cabecalho: [texto], notas (a coluna "Notas" no fim, quando algum grupo tem nota), grupos: [{nome, celulas: [{tipo,
    * casas, valor}], nota}]}, legenda: [[coluna, por quê]]}.
    */
@@ -114,6 +114,9 @@ var ReportExport = (function () {
       titulo: r.titulo,
       // A base de teste: a marca vem antes de tudo (Api.ambienteInfo; revisão da Fase 5, rodada 3, achado 5).
       cabecalho: (marca ? [marca] : []).concat(['Filtros: ' + textoFiltros_(r), 'Dados de ' + r.gerado_em_local], r.avisos.map(function (a) { return 'Aviso: ' + a.mensagem; })),
+      // O papel de cada linha do cabeçalho (a classe no PDF), ao lado do texto: a marca não desloca os outros (revisão da Fase 5,
+      // rodada 4, achado 3; CONTRATOS, seção 86.3).
+      papeis: (marca ? ['marca'] : []).concat(['filtros', 'dados-de'], r.avisos.map(function () { return 'aviso'; })),
       colunas: r.colunas,
       linhas: r.linhas,
       totais: r.totais.map(function (t) {
@@ -239,7 +242,7 @@ var ReportExport = (function () {
   function html(doc) {
     var p = ['<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + escapar_(doc.titulo) + '</title><style>' + CSS + '</style></head><body>'];
     p.push('<h1>' + escapar_(doc.titulo) + '</h1>');
-    doc.cabecalho.forEach(function (t, i) { p.push('<p class="' + (i === 0 ? 'filtros' : i === 1 ? 'dados-de' : 'aviso') + '">' + escapar_(t) + '</p>'); });
+    doc.cabecalho.forEach(function (t, i) { p.push('<p class="' + (doc.papeis ? doc.papeis[i] : i === 0 ? 'filtros' : i === 1 ? 'dados-de' : 'aviso') + '">' + escapar_(t) + '</p>'); });
     p.push('<table class="dados"><thead><tr>' + doc.colunas.map(function (c) { return th_(c.rotulo); }).join('') + '</tr></thead><tbody>');
     doc.linhas.forEach(function (l) { p.push('<tr>' + doc.colunas.map(function (c) { return td_(c, l.valores[c.id]); }).join('') + '</tr>'); });
     p.push('</tbody></table>');

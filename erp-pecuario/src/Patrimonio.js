@@ -313,7 +313,7 @@ var Patrimonio = (function () {
     return Utils.ordenarPor(lista, [function (x) { var c = x.chave ? L.categoriaPorId[x.chave] : null; return c && typeof c.prioridade === 'number' ? c.prioridade : 999999; }, 'nome']);
   }
   function porPasto_(L, itens) {
-    var lista = agrupar_(itens, function (it) { return nulo_(it.x.pasture_id); }, function (it, k) { var p = k ? L.f.pasto(k) : null; return p ? p.nome : 'Sem pasto'; });
+    var lista = agrupar_(itens, function (it) { return nulo_(it.x.pasture_id); }, function (it, k) { var p = k ? L.f.pasto(k) : null; return p ? PastureService.rotulo(L.repo, p) : 'Sem pasto'; });
     return Utils.ordenarPor(lista, [function (x) { return x.chave ? 0 : 1; }, 'nome']);
   }
   /**

@@ -200,7 +200,7 @@ var PastureService = (function () {
     var prop = L.repo.porId('PROPRIEDADES', p.property_id);
     var arr = vazio_(p.arrendador_id) ? null : L.repo.porId('PARCEIROS', p.arrendador_id);
     return {
-      pasture_id: p.pasture_id, nome: p.nome, identificacao: nulo_(p.identificacao), property_id: p.property_id, propriedade_nome: prop ? prop.nome : null,
+      pasture_id: p.pasture_id, nome: p.nome, rotulo: rotulo(L.repo, p), identificacao: nulo_(p.identificacao), property_id: p.property_id, propriedade_nome: prop ? prop.nome : null,
       area_hectares: nulo_(p.area_hectares), tipo_capim: nulo_(p.tipo_capim), posse: p.posse, arrendador_id: nulo_(p.arrendador_id),
       arrendador_nome: arr ? arr.nome : null, status: p.status, capacidade_estimada_ua_ha: nulo_(p.capacidade_estimada_ua_ha),
       capacidade_estimada_cabecas: nulo_(p.capacidade_estimada_cabecas), observacoes: nulo_(p.observacoes),
@@ -350,7 +350,22 @@ var PastureService = (function () {
   function listar(ctx, filtros) { return UnitOfWork.read(ctx, consultaListar(filtros)); }
   function painel(ctx, dados) { return UnitOfWork.read(ctx, consultaPainel(dados)); }
 
+  /**
+   * O rótulo único do pasto (ESPECIFICACAO, seção 21: o nome se repete só em propriedades diferentes): o nome, e, quando outro pasto
+   * (que vale) tem o mesmo nome, a propriedade entre parênteses ("Pasto A (Retiro)"). A regra do filtro (85.9), das células e dos
+   * grupos dos relatórios e do G4 do painel, numa função só (revisão da Fase 5, rodada 4, achados 5 e 6; CONTRATOS, seção 86.5).
+   * `repo`: o repositório da leitura (PASTOS e, para o nome da propriedade, PROPRIEDADES); `pasto`: a linha do pasto (ou null).
+   */
+  function rotulo(repo, pasto) {
+    if (!pasto) return null;
+    var chave = Utils.normalizarTexto(pasto.nome || '');
+    var repetido = repo.vigentes('PASTOS').some(function (x) { return x.pasture_id !== pasto.pasture_id && Utils.normalizarTexto(x.nome || '') === chave; });
+    var pr = repetido && !vazio_(pasto.property_id) && repo.carregada('PROPRIEDADES') ? repo.porId('PROPRIEDADES', pasto.property_id) : null;
+    return pr ? pasto.nome + ' (' + pr.nome + ')' : nulo_(pasto.nome);
+  }
+
   return {
+    rotulo: rotulo,
     lotacao: lotacao,
     comandoSalvarPropriedade: comandoSalvarPropriedade,
     comandoSalvarPasto: comandoSalvarPasto,

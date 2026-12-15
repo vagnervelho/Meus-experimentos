@@ -36,7 +36,17 @@ var Maintenance = (function () {
   /** Anexo TEMPORARIO (ou arquivo sem linha em ANEXOS) com mais de 24 h não foi promovido: vai para a lixeira. */
   var ANEXO_TEMPORARIO_HORAS = 24;
   var MS_HORA = 3600000;
+  /**
+   * A restauração feita por um pedido (o `pedido_id` da janela de restauração), nas propriedades do script: a nova tentativa do mesmo
+   * pedido não copia o backup de novo (revisão da Fase 5, rodada 4, achado 2; CONTRATOS, seção 86.2).
+   */
+  var CHAVE_RESTAURACAO = 'RESTAURACAO_PEDIDO:';
+  var PEDIDO_ID_MAX = 64;
 
+  function lerJson_(t) {
+    if (vazio_(t)) return null;
+    try { return JSON.parse(t); } catch (e) { return null; }
+  }
   function vazio_(v) {
     return v === null || v === undefined || v === '';
   }
@@ -215,8 +225,9 @@ var Maintenance = (function () {
    * Restauração (sistema.restaurarBackup; 06, seção 10): copia o backup pelo Drive (a cópia passa a ser o banco),
    * cria a versão de dados do banco novo acima da última servida, grava o marcador do banco novo ANTES de trocá-lo,
    * troca o banco em uso e roda recoverAll; registra em AUDITORIA e verifica a integridade. O banco anterior fica no
-   * Drive. pedido: {dados: {backup_id, justificativa (obrigatória)}}. Devolve {banco_anterior, banco, backup, recuperacao,
-   * dataVersion, integridade}. Erros: NOT_FOUND, VALIDATION (sem justificativa; backup de outro ambiente:
+   * Drive. pedido: {dados: {backup_id, justificativa (obrigatória), pedido_id (o da janela: a nova tentativa do mesmo pedido termina
+   * a restauração já feita, sem outra cópia)}}. Devolve {banco_anterior, banco, repetida, backup, recuperacao, dataVersion,
+   * integridade}. Erros: NOT_FOUND, VALIDATION (sem justificativa; backup de outro ambiente:
    * BACKUP_DE_OUTRA_BASE), LOCKED, CONFIG.
    */
   function restaurar(ctx, pedido) {
@@ -235,11 +246,25 @@ var Maintenance = (function () {
     if (vazio_(d.justificativa) || !String(d.justificativa).trim()) {
       throw Validation.erro('VALIDATION', 'Diga por que está restaurando o backup: o motivo fica registrado no histórico do sistema.', [Validation.detalhe({ codigo: 'CAMPO_OBRIGATORIO', campo: 'justificativa', mensagem: 'Diga por que está restaurando o backup.' })]);
     }
-    if (deOutra) throw Validation.erro('VALIDATION', 'Este backup é de outra base (' + (ap.erp_ambiente === 'PRODUCAO' ? 'a base real' : 'uma base de teste ou de demonstração') + '), não da que está aberta. Escolha um backup desta base na lista.', [Validation.detalhe({ codigo: 'BACKUP_DE_OUTRA_BASE', campo: 'backup_id', mensagem: 'Escolha um backup desta base.' })]);
+    var pedidoId = vazio_(d.pedido_id) ? null : d.pedido_id;
+    if (pedidoId !== null && (typeof pedidoId !== 'string' || pedidoId.length > PEDIDO_ID_MAX)) {
+      throw Validation.erro('VALIDATION', 'O identificador do pedido de restauração é inválido. Feche a janela e abra de novo.', [Validation.detalhe({ codigo: 'FORMATO_INVALIDO', campo: 'pedido_id', mensagem: 'Identificador inválido.' })]);
+    }
+    // A nova tentativa do mesmo pedido (a QUOTA que chegou depois da troca do banco; a pessoa que toca de novo na mesma janela): a
+    // restauração já trocou o banco, e o pedido termina o que faltou na cópia que ele criou, sem copiar o backup de novo.
+    var feita = pedidoId === null ? null : lerJson_(props[CHAVE_RESTAURACAO + pedidoId]);
+    if (feita && feita.backup !== b.id) throw Validation.erro('VALIDATION', 'Este pedido de restauração já foi usado para outro backup. Feche a janela e abra de novo.', [Validation.detalhe({ codigo: 'PEDIDO_REPETIDO', campo: 'pedido_id', mensagem: 'Pedido já usado.' })]);
+    if (deOutra && !feita) throw Validation.erro('VALIDATION', 'Este backup é de outra base (' + (ap.erp_ambiente === 'PRODUCAO' ? 'a base real' : 'uma base de teste ou de demonstração') + '), não da que está aberta. Escolha um backup desta base na lista.', [Validation.detalhe({ codigo: 'BACKUP_DE_OUTRA_BASE', campo: 'backup_id', mensagem: 'Escolha um backup desta base.' })]);
     if (!ctx.lock.tentar(ESPERA_LOCK_MS)) throw Validation.erro('LOCKED', 'O sistema está ocupado gravando outra operação. Aguarde alguns segundos e tente de novo.');
     var novo;
     var rec;
+    var anterior = feita ? feita.banco_anterior : ctx.banco;
     try {
+      if (feita) {
+        novo = feita.banco;
+        rec = UnitOfWork.recoverAll(contextoDoBanco_(ctx, novo));
+        return concluirRestauracao_(ctx, d, b, ap, anterior, novo, rec, true);
+      }
       var agora = ctx.clock.agora();
       var copia = files.copiar(b.id, { nome: NOME_BANCO + ' (restaurado do backup de ' + (ap.erp_data || b.createdTime) + ')', pasta: 'raiz', appProperties: { erp_tipo: 'BANCO', erp_restaurado_de: b.id } });
       novo = copia.id;
@@ -248,25 +273,34 @@ var Maintenance = (function () {
       ctx.props.gravar(chaveVersao_(novo), String(Math.max(versaoAnterior, versaoCopia) + 1));
       ctx.props.gravar(UnitOfWork.chaveMarcador(novo), JSON.stringify({ restauracao: true, backup: b.id, desde: agora }));
       if (!vazio_(props['IO_PRIMITIVE:' + ctx.banco])) ctx.props.gravar('IO_PRIMITIVE:' + novo, props['IO_PRIMITIVE:' + ctx.banco]);
+      // O pedido fica registrado ANTES da troca: a QUOTA de qualquer leitura depois dela (recoverAll, a auditoria, a verificação) volta
+      // ao aparelho, que repete o mesmo pedido; a repetição acha este registro e não restaura de novo (revisão da Fase 5, rodada 4,
+      // achado 2; CONTRATOS, seção 86.2).
+      if (pedidoId !== null) ctx.props.gravar(CHAVE_RESTAURACAO + pedidoId, JSON.stringify({ backup: b.id, banco_anterior: ctx.banco, banco: novo, em: agora }));
       ctx.props.gravar(chave, novo);
       rec = UnitOfWork.recoverAll(contextoDoBanco_(ctx, novo));
     } finally {
       if (ctx.lock.tem()) ctx.lock.soltar();
     }
+    return concluirRestauracao_(ctx, d, b, ap, anterior, novo, rec, false);
+  }
+  /** A auditoria (idempotente pela chave do banco novo) e a verificação da restauração; `repetida`: a nova tentativa do mesmo pedido. */
+  function concluirRestauracao_(ctx, d, b, ap, anterior, novo, rec, repetida) {
+    if (ctx.lock.tem()) ctx.lock.soltar();
     var nc = contextoDoBanco_(ctx, novo);
     UnitOfWork.run(nc, {
       rota: 'sistema.restaurarBackup', idempotencyKey: 'restauracao:' + novo, dados: { backup_id: b.id }, reads: [], permiteDuranteImportacao: true,
       tratador: function (tx) {
         tx.plano.auditar({
           entidade: 'SISTEMA', acao: 'MANUTENCAO', justificativa: String(d.justificativa).trim(),
-          valor_novo: 'Banco restaurado do backup "' + b.name + '" (' + b.id + '). O banco anterior (' + ctx.banco + ') continua no Drive.',
+          valor_novo: 'Banco restaurado do backup "' + b.name + '" (' + b.id + '). O banco anterior (' + anterior + ') continua no Drive.',
         });
-        return { resumo: { banco: novo, backup_id: b.id, banco_anterior: ctx.banco } };
+        return { resumo: { banco: novo, backup_id: b.id, banco_anterior: anterior } };
       },
     });
     var integridade = AuditService.verificarIntegridade(nc).dados;
     return {
-      banco_anterior: ctx.banco, banco: novo, backup: { id: b.id, nome: b.name, data: ap.erp_data || null, motivo: ap.erp_motivo || null },
+      banco_anterior: anterior, banco: novo, repetida: repetida, backup: { id: b.id, nome: b.name, data: ap.erp_data || null, motivo: ap.erp_motivo || null },
       recuperacao: rec, dataVersion: UnitOfWork.versao(nc), integridade: integridade,
     };
   }

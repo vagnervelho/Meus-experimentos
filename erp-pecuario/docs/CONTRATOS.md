@@ -9969,3 +9969,223 @@ Cada semente com 100 passos e os oráculos a cada 5 passos e no fim (seção 80.
   para decisão do dono.
 - **A correção que mantém a propriedade gravada** (84.1) deixa a divergência à vista na verificação até a pessoa limpar o campo
   Propriedade e corrigir de novo; o formulário não avisa no momento da correção.
+
+## 85. Revisão da Fase 5, rodada 3 (conserto) — `ReportSources` (`inicioDoPeriodo_`), `Custos` (as arrobas da margem), `Config` (o rendimento padrão com 1 casa), `Api` (`ambienteInfo`: a marca e o prefixo dos arquivos da base de teste), `ReportExport` (a marca e o nome), `FileService` (o prazo da temporária), `EventService` (`mantemAPropriedade_` só com lançamento; `donasDoFato_` na ordem do dia; `avisoLugarDoFato_`, o aviso `LUGAR_DO_FATO_MUDOU`), `Timeline` (`lugarDoFato` na ordem canônica do dia; `ordemDoEvento`), `HealthService` (`custoUnitarioConfere`; o lugar da aplicação na ordem do dia), `AuditService` (a mesma ordem; o custo unitário da regra antiga), `ReportService` (`rotuloPasto_`), `ReportCatalog` (o vazio de cada filtro; o texto do início do relatório 9), `TestRunner` (o CT-16 com a marca), `Reports` e `Components` (telas); `docs/GUIA_DO_USUARIO.md` (seções 1.1, 3.3, 4.2 e 7); `tests/revisao3.fase5.test.js` e `tests/ui/revisao3.fase5.test.js` (novos), `tests/apoio-fuzz.js`, `tests/fase5.fuzz.regressoes.test.js` (as regressões das sementes 19349980 e 19350166) e os testes com a expectativa mudada de propósito (85.10)
+
+A terceira rodada da revisão da Fase 5 trouxe 13 achados confirmados. Cada um foi reproduzido por um teste escrito antes do conserto
+e conferido falhando pela causa do achado no código de antes (os 11 de `tests/revisao3.fase5.test.js` e os 6 de
+`tests/ui/revisao3.fase5.test.js`; os de tela rodados numa cópia do commit de antes fora do repositório, com o mesmo arquivo de teste),
+e consertado na causa, em todos os caminhos que a mesma causa alcançava. Nenhum foi refutado nem adiado.
+
+### 85.1 O início do relatório 9 é a posição ao fim da véspera (achado 1)
+
+- **O defeito**: o relatório 9 (desempenho por categoria) contava "Cabeças no início" e o peso médio inicial no fim do 1º dia do
+  período; o 13 (mortalidade) e o 3 (movimentações) contam o início na véspera. Com uma compra e uma morte no 1º dia, os três
+  davam inícios diferentes para o mesmo recorte, e "fim − início" do 9 não batia com o saldo do 3.
+- **A regra** (`ReportSources.inicioDoPeriodo_`, a fonte única do início): a composição ao fim da véspera; com o período começando no
+  marco zero (a véspera é anterior a ele), a composição do marco zero só com o saldo inicial (`ENTRADA_INICIAL` do dia), sem as
+  outras entradas do dia, que são entradas do período. O texto da coluna (`ReportCatalog`) diz "ao fim da véspera".
+- **O teste**: a compra de 2 e a morte de 1 em 01/05, período de 01/05 a 30/06: início 4 cabeças e 402,5 kg, expostos − entradas do
+  13 = início, fim − início = saldo do 3; o período no marco zero começa com as 4 do saldo inicial.
+
+### 85.2 As arrobas da margem e o rendimento padrão (achados 2 e 3)
+
+- **Achado 2**: a margem por arroba (`Custos`, `financeiro.custosAnimal`) arredondava as arrobas com `Math.round(x * 100) / 100`, e a
+  venda (`evento.simular`, relatório 7) com `Utils.arredondar` (a regra única, metade para longe do zero em 6 casas): 491 kg a 52,5%
+  davam 17,18 numa tela e 17,19 na outra. Agora as duas saem de `Utils.arredondar(venda.arrobas, 2)` (17,19; valor por arroba
+  12.543 centavos).
+- **Achado 3**: as configurações aceitavam o rendimento de carcaça padrão com 2 casas (52,25), que o preço por arroba sem rendimento
+  informado não consegue usar (o campo do evento tem 1 casa). `Config` passou a exigir 1 casa (`casas: 1` na faixa de
+  `rendimento_carcaca_padrao_pct`, a mesma conferência de faixa das outras configurações): 52,25 é recusado com a mensagem da casa,
+  52,5 passa.
+
+### 85.3 O arquivo e o "Tentar de novo" com os filtros resolvidos da prévia (achados 4 e 12)
+
+- **Achado 4**: o CSV, o XLSX e o PDF pediam os filtros da tela sem o que o servidor resolveu na prévia (a data de posição e o período
+  padrão, que dependem de "hoje"). Passada a meia-noite da fazenda entre a prévia e o toque, o arquivo vinha de outro dia: o animal
+  morto no dia novo sumia do inventário que a tela mostrava. Agora `Reports.filtrosDaPrevia()` (os filtros da tela com os resolvidos
+  da página mostrada, `filtrosResolvidos`, o mesmo do achado 7 da rodada 2) vai no CSV (`todasAsLinhas`) e no XLSX e no PDF
+  (`relatorio.exportar`). Só "Ver relatório" resolve "hoje" de novo.
+- **Achado 12**: o "Tentar de novo" do erro de Anterior/Próxima chamava `pedir(pagina)` sem a página mostrada: resolvia "hoje" outra
+  vez, o caminho que o achado 7 da rodada 2 deixou de fora. Agora refaz o mesmo pedido (`pedir(pagina, mesma)`).
+
+### 85.4 A marca da base de teste nos arquivos (achado 5)
+
+- **O defeito**: o arquivo exportado da base de teste (DEMO ou TESTE) era idêntico ao da base real e ia para a mesma pasta
+  Exportações, sem marca nem no nome.
+- **A regra** (`Api.ambienteInfo`, a fonte única do ambiente da tela e dos arquivos): na base de teste, a marca
+  "BASE DE TESTE (DEMO): dados de teste, não os da fazenda." e o prefixo "base-de-teste-". `ReportExport` põe a marca como primeira
+  linha do cabeçalho do XLSX e do PDF e o prefixo no nome; o bootstrap manda o mesmo objeto à tela, e o `Exportar` do aparelho
+  (`Components`) põe a marca na primeira linha dos CSV com preâmbulo (o relatório, o rebanho, os erros da importação) e o prefixo no
+  nome. O modelo da importação, sem preâmbulo, fica como é. Na base real, nada muda.
+
+### 85.5 O prazo da planilha temporária (achado 6)
+
+- **O defeito**: o aviso `TEMPORARIA_NAO_REMOVIDA` (84.2) dizia que a planilha ia para a lixeira "em até 7 dias", mas a limpeza é
+  diária e leva o que tem mais de 7 dias: uma planilha criada às 06:05 do dia 13 sai na limpeza das 06:00 do dia 21, quase 8 dias
+  depois.
+- **A regra**: a mensagem diz "na primeira limpeza diária depois que ela completa 7 dias na pasta" (`Maintenance.EXPORTACAO_VALIDADE_DIAS`),
+  e o guia diz "por pelo menos 7 dias".
+
+### 85.6 A correção que acrescenta custo segue a regra da propriedade do fato (achado 7)
+
+- **O defeito**: `mantemAPropriedade_` (84.1) deixava a correção manter a propriedade gravada no original quando a data e os animais
+  eram os mesmos, também quando o original não tinha lançamento. Uma ocorrência sem despesa gravada na propriedade padrão, com os
+  animais no Pasto C de outra propriedade, era corrigida para ACRESCENTAR o custo e o lançamento novo ficava fora da propriedade dos
+  pastos, sem recusa (o mesmo na morte corrigida com custo e na vacinação de nome digitado trocada por um produto do cadastro).
+- **A regra**: só mantém a propriedade gravada a correção de um original com lançamento (`antes.length`); a que acrescenta o custo
+  segue a regra (`PROPRIEDADE_DO_PASTO` com a propriedade gravada; a dos pastos com o campo em branco; `PROPRIEDADES_DIFERENTES` com
+  animais de duas). O oráculo do teste aleatório (`correcaoQueMantem`) mudou junto.
+
+### 85.7 O lugar do fato na ordem do dia e o aviso da mudança (achado 8)
+
+- **O defeito**: o lugar do fato (`Timeline.lugarDoFato`, 84.1) era o pasto do FIM do dia: uma transferência lançada no mesmo dia,
+  DEPOIS de uma vacinação paga, levava a vacinação para o pasto de destino, e a verificação acusava a vacinação (que estava certa).
+  E uma mudança do lugar depois do fato (a transferência retroativa, o estorno da transferência anterior, a correção da entrada)
+  levava o fato com lançamento para pastos de outra propriedade sem aviso nenhum: o relatório 11 e o painel divergiam calados.
+- **A regra do lugar**: `lugarDoFato(linhas, data, marcoZero, ordem)` dá o estado depois das linhas que vêm antes do fato na ordem
+  canônica do dia (`ordenar`: as entradas; os movimentos e fatos pela posição na cadeia, `ordem_seq`, e pelo `event_seq`, a ordem de
+  registro; as saídas por último), com `Timeline.ordemDoEvento` (a correção ocupa a posição do original). A saída do dia nunca tira o
+  animal do pasto (o de antes da saída, como era). A mesma função no registro e na correção (`donasDoFato_`, com a ordem do evento
+  novo), no relatório 11 (`HealthService.aplicacoesNoPeriodo`) e na verificação (`PROPRIEDADE_DO_NEGOCIO`).
+- **O aviso** (`EventService.avisoLugarDoFato_`, no registro e na correção de qualquer tipo, depois da propriedade do fato, e no
+  estorno, depois dos rateios dependentes): para os animais cujas linhas novas ou desfeitas mexem no lugar, cada sanidade,
+  reprodução, castração ou ocorrência com lançamento que vale (sem ser o próprio evento, nem pré-marco zero) e estava toda na
+  propriedade do lançamento passa a ter animais noutra → `LUGAR_DO_FATO_MUDOU` ("Com esta mudança, a vacinação de 20/10/2026 passa a
+  ter os animais em Pasto C (Sítio Novo) naquele dia, e o lançamento segue na propriedade Fazenda Boa Vista: os relatórios por pasto e
+  o painel divergem até a correção desse registro com a propriedade em branco. Confirme para gravar assim."). Confirmado, o comando
+  grava, a verificação acusa o fato, e a correção dele com a propriedade em branco o põe na propriedade dos pastos. Quando a mudança
+  deixa o fato com animais de duas propriedades, a correção com a propriedade em branco é recusada (`PROPRIEDADES_DIFERENTES`, 84.1),
+  e o aviso diz o conserto dessa vez: "até que esse registro seja estornado e lançado de novo, um para cada propriedade" (achado pelo
+  teste aleatório, a semente 19350166; 85.11). A transferência com data depois do fato não pede nada.
+
+### 85.8 O custo unitário gravado pela regra de antes (achado 9)
+
+- **O defeito**: o 84.4 trocou o custo unitário da entrada de insumo para a divisão em inteiros (`Utils.dividir`), e a checagem
+  `COPIAS` da verificação passou a exigir a regra nova: um movimento gravado antes (1,5789 = `arredondar(157.898 / 100 / 100,019; 4)`,
+  onde a regra nova dá 1,579) virava ERRO de integridade sem nada errado.
+- **A regra**: `HealthService.custoUnitarioConfere(gravado, centavos, quantidade)` aceita a regra de hoje ou a de antes do 84.4 (a
+  mesma conta nos dois lugares); um valor que nenhuma das duas dá (1,58) segue acusado.
+
+### 85.9 Os filtros na tela (achados 10, 11 e 13)
+
+- **Achado 10**: o filtro Animal só listava o rebanho ativo; o histórico (relatório 4), as pesagens e o custo de quem saiu não se
+  pediam pela tela. Agora a lista traz também os que saíram (`Store.carregarBaixados`, ao abrir um relatório com o filtro), com a
+  situação entre parênteses ("(morto)", "(vendido)").
+- **Achado 11**: dois pastos de mesmo nome em propriedades diferentes ficavam iguais na lista e no texto do filtro. Agora a opção
+  (`Reports`) e o texto aplicado da prévia e do arquivo (`ReportService.rotuloPasto_`) levam a propriedade entre parênteses quando há
+  outro pasto com o mesmo nome; o nome sem homônimo fica como está.
+- **Achado 13**: a primeira opção (vazia) dizia "Todos (todos)", também na Propriedade, no Sexo e na Categoria. Agora cada filtro
+  diz o seu vazio (`ReportCatalog.FILTROS[].vazio`): Todas (Propriedade e Categoria), Todos (Pasto, Animal e Parceiro), Machos e
+  fêmeas (Sexo).
+
+### 85.10 Expectativas mudadas de propósito
+
+- `tests/revisao2.fase5.test.js`:
+  - as duas transferências retroativas do teste da propriedade do fato (84.1) levam a vacinação para outra propriedade e agora pedem
+    a confirmação `LUGAR_DO_FATO_MUDOU` (85.7): o teste a aceita (`avisosAceitos`) e segue conferindo o mesmo desfecho;
+  - o texto da planilha temporária (84.2) passou a "na primeira limpeza diária depois que ela completa 7 dias na pasta" (85.5).
+- `tests/ui/relatorios.test.js`: a primeira opção dos filtros é o vazio de cada um ("Todas", "Todos", "Machos e fêmeas"), não
+  "Todos (todas)", "Todos (machos e fêmeas)" (85.9, achado 13), no Inventário e no relatório de teste com os filtros Animal e
+  Parceiro.
+- `tests/ui/relatorios.exportacao.test.js`: o pedido do XLSX e do PDF leva a data de posição resolvida na prévia
+  (`filtros: { data: '2026-11-13' }` e `{ pasture_id, data }`), não os filtros crus da tela (85.3, achado 4). A primeira rodada do
+  `ui:check` pegou essas duas expectativas velhas (329 de 331); os testes ganharam o comentário.
+- `tests/fase5.fuzz.regressoes.test.js`: nenhuma mudou; os geradores novos (85.11) ficam num sorteio à parte, só nas sementes a partir
+  de 19350000, e as bases fixadas pelas regressões não mudam.
+- `tests/api.test.js` (o bootstrap na base real e na de teste): o `ambiente` ganhou `marca_arquivo` e `prefixo_arquivo` (null na base
+  real; a marca e "base-de-teste-" na de teste) (85.4).
+- `tests/acceptance.test.js` (o CT-16 da aceitação, que roda na base de teste): o arquivo exportado se chama
+  "base-de-teste-relatorio-01-inventario-…" (85.4). O CT-16 do `TestRunner` (o roteiro que também roda na conta do dono) passou a
+  esperar a marca como primeira linha do cabeçalho do XLSX e do PDF na base de teste (`esperadoDoRelatorio_`, `sequenciaPdf` e
+  `divergenciasPdf` com o ambiente); a primeira rodada do `npm test` pegou as duas expectativas velhas (10 testes de
+  `tests/acceptance.test.js`, `tests/api.test.js` e `tests/cota.test.js`, todos pelo CT-16 ou pelo objeto do ambiente).
+- Nenhuma outra expectativa mudou. A página inicial ficou dentro da meta de 395 KB (`tests/telas.sobdemanda.test.js`): a marca e o
+  prefixo do CSV entraram no `Exportar` com o código enxugado (404.470 bytes de 404.480).
+
+### 85.11 O teste aleatório
+
+- **Os geradores** (`tests/apoio-fuzz.js`, `escolherRodada3F5`, num sorteio à parte, `r9`, das sementes a partir de 19350000 com
+  duas propriedades; as sequências das sementes de antes não mudam):
+  - `mesmoDia` (achado 8): a transferência para um pasto de outra propriedade no dia de uma aplicação paga, lançada depois dela;
+  - `transferenciaDesfeita` (achado 8): o estorno de uma transferência entre propriedades anterior (ou do mesmo dia) a um fato com
+    lançamento de um dos animais dela; o preparo lança a transferência entre propriedades e a vacinação paga depois dela;
+  - `custoAcrescido` (achado 7): a correção pela entrada do servidor de uma ocorrência ou morte sem lançamento que acrescenta o custo,
+    às vezes com a propriedade em branco, de preferência a que está fora da propriedade dos pastos; o preparo lança a ocorrência sem
+    despesa com os animais de um pasto só, de preferência de outra propriedade que não a padrão.
+- **Os oráculos**:
+  - `PR_NEGOCIO:LUGAR_SEM_AVISO` (novo, `oraculoLugarDoFatoMudou`): o registro, a correção ou o estorno aceito que leva uma sanidade,
+    reprodução, castração ou ocorrência com lançamento, antes toda na propriedade dele, para pastos de outra (pelo modelo das linhas
+    cruas, antes e depois do passo) tem de ter pedido `LUGAR_DO_FATO_MUDOU`;
+  - o modelo do lugar (`lugarNoDiaModelo` do fim do dia) respeita a ordem do dia do fato (a raiz e o seq das linhas), e o
+    `PR_NEGOCIO:VERIFICACAO` confere a verificação com ele;
+  - `correcaoQueMantem` só vale com lançamento no original (85.6);
+  - o modelo do desempenho (relatório 9) conta o início na véspera (85.1);
+  - a correção sem mudança pela entrada do gerador (sem a propriedade) de um fato que ficou fora da propriedade dos pastos (o aviso
+    aceito) põe o fato na propriedade dos pastos — o conserto que o aviso indica; o oráculo `CORRECAO:B1` aceita só essa diferença
+    (`CORRECAO:B1:VOLTA_AOS_PASTOS` se for para outra).
+- **Os oráculos pegam o código de antes**: a sequência encolhida da semente 19349980 (abaixo) falha com `PR_NEGOCIO:LUGAR_SEM_AVISO`
+  no `EventService` de antes da rodada e passa no de agora; numa cópia fora do repositório sem o conserto do achado 7 (a linha
+  `if (!antes.length) return false;` de `mantemAPropriedade_` tirada), as sementes 19360000 a 19360003 (fora da faixa da leva) deram 2
+  falhas `PR_NEGOCIO:REGISTRO` (a 19360000 no passo 33, a ocorrência corrigida com custo; a 19360002 no passo 82, a morte), e as
+  quatro passam limpas no código final. A primeira versão do gerador `custoAcrescido`, sem a preferência acima, não chegava ao caso
+  (a 19360002 passava na cópia sem o conserto): a leva que tinha começado com ela foi parada depois de 97 sementes limpas e
+  recomeçada do zero com o gerador final.
+- **A semente 19349980** (fora da faixa da leva, na prova do gerador `transferenciaDesfeita` antes de ele ir para o sorteio à parte):
+  `CORRECAO:B1:SANIDADE/VACINACAO:EVENTOS` no passo 69, encolhida de 66 comandos para 3 (a transferência de 05/11 do Pasto C para o
+  Pasto R, a vacinação paga no mesmo dia já no Pasto R, o estorno da transferência). Era do oráculo: a correção sem mudança pela
+  entrada do gerador, sem a propriedade, punha a vacinação na propriedade dos pastos, o desfecho certo depois do aviso aceito. O
+  oráculo foi ajustado (acima) e a sequência foi para `tests/fase5.fuzz.regressoes.test.js`, com o aviso pedido e a correção com a
+  propriedade em branco conferidos.
+- **A semente 19350166** (leva 1, `CORRECAO_TARDIA:RECUSADA` no passo 93), encolhida de 91 comandos para 3: a vacinação paga de 24/10
+  de dois animais do Pasto B (Fazenda do Teste), a transferência de um deles para o Pasto R (Fazenda do Retiro) com data de 07/03 (o
+  aviso aceito) e a correção sem mudança, mais tarde, pela entrada do gerador (sem a propriedade), recusada com
+  `PROPRIEDADES_DIFERENTES`. A recusa é a regra (84.1: animais de duas propriedades num lançamento com custo); o defeito era do aviso,
+  que mandava corrigir com a propriedade em branco — o que, nesse caso, é recusado. O aviso passou a dizer o conserto certo (85.7), os
+  oráculos das correções sem mudança (`recusaDasDuasPropriedades`, na correção tardia e em `recusaDocumentada`: o `CORRECAO:B1`, o
+  `CORRECAO:B2` e o título igual) aceitam essa recusa só quando o fato ficou com animais de duas propriedades (pelo modelo), e a
+  sequência foi para `tests/fase5.fuzz.regressoes.test.js` (com o texto do aviso conferido). A primeira versão do ajuste cobria só a
+  correção tardia; a leva 2 parou na mesma semente pelo `CORRECAO:B1:RECUSA` (a mesma recusa, pela entrada do gerador no oráculo da
+  correção) e o ajuste passou à função comum.
+
+### 85.12 Os números
+
+Cada semente com 100 passos e os oráculos a cada 5 passos e no fim (seção 80.5), em 4 processos, com timeout, sozinha na máquina
+salvo onde dito.
+
+- **A leva interrompida** (19:26, a faixa 19350000 a 19350299 com a primeira versão do gerador `custoAcrescido`): parada depois de 97
+  sementes limpas, porque o gerador não chegava à causa do achado 7 (85.11). Recomeçada do zero.
+- **Leva 1** (o gerador final): **1 falha**, a 19350166 (`CORRECAO_TARDIA:RECUSADA` no passo 93), depois de 81 sementes limpas;
+  encolhida de 91 comandos para 3. O conserto (o texto do aviso, 85.7) e o ajuste do oráculo (85.11); a leva foi parada.
+- **Leva 2** (o código com o conserto): **1 falha**, a mesma 19350166 (`CORRECAO:B1:RECUSA` no passo 97, a mesma recusa por outro
+  oráculo), depois de 69 sementes limpas; o ajuste passou à função comum (`recusaDasDuasPropriedades`), e a leva foi parada.
+- **Leva 3**, as 300 sementes 19350000 a 19350299 com o código final (`src/*.js`, `src/*.html` e `tests/apoio-fuzz.js` com o mesmo
+  resumo do começo ao fim da leva), em duas fases de 4 processos (as 38 primeiras de cada quarto das 20:45 às 21:26, as 37 restantes
+  das 21:26 às 22:09), sozinha: **0 falhas**; 21.194 comandos aceitos e 7.087 recusados.
+- **Cobertura da leva 3**: os geradores novos montaram 171 transferências no dia da aplicação paga, 152 estornos de transferência
+  anterior a um fato com lançamento e 129 correções que acrescentam custo (com 65, 312 e 138 preparos); o aviso `LUGAR_DO_FATO_MUDOU`
+  pedido em 97 passos que levaram um fato para outra propriedade (nenhum sem o aviso); 27 correções sem mudança pela entrada do gerador
+  que puseram o fato divergente na propriedade dos pastos e 9 recusadas com `PROPRIEDADES_DIFERENTES` pelo fato em duas propriedades;
+  a propriedade do fato em 53.961 conferências (2.042 registros e correções com lançamento na propriedade dos pastos; 1.813
+  divergências acusadas pela verificação, nenhuma a mais nem a menos); a propriedade do negócio em 15.164 lançamentos (75 recusas
+  `PROPRIEDADE_DO_PASTO` e 62 `PROPRIEDADES_DIFERENTES`); o desempenho (relatório 9, com o início na véspera) × o modelo em 1.366
+  consultas sem filtro e 3.703 com filtro, e × `peso.desempenho` em 40.374.
+- **Suítes finais**: `npm test` com 1.358 testes, 1.358 aprovados, 0 falhas (1.173 s, sozinho, depois do `ui:check`; eram 1.345: os 11 de `tests/revisao3.fase5.test.js` e as 2 regressões das sementes 19349980 e 19350166). `npm run ui:check` com a estática verde (página inicial montada com 395 KB de 450 KB;
+  Financeiro, o maior sob demanda, 89 KB de 150 KB; Relatórios, 21 KB) e 331 testes de navegador, 331 aprovados, 0 falhas (680 s,
+  sozinho, depois da leva 3; eram 325: os 6 de `tests/ui/revisao3.fase5.test.js`). A primeira rodada do `ui:check`, também sozinha,
+  deu 329 de 331: as expectativas velhas de `tests/ui/relatorios.test.js` e `tests/ui/relatorios.exportacao.test.js` (85.10). As
+  rodadas do `npm test` durante o conserto pegaram as expectativas velhas de `tests/api.test.js` e `tests/acceptance.test.js` (85.10).
+
+### 85.13 Pendências
+
+- **O rendimento padrão de 2 casas já gravado** (85.2, achado 3): a regra vale no `config.salvar`; um valor com 2 casas gravado antes
+  (pela tela de antes) não é reescrito. Fica como está até a pessoa salvar as configurações de novo, quando a recusa pede 1 casa.
+  Migrar o valor gravado (arredondar para 1 casa) muda o preço por arroba de vendas já calculadas e fica para decisão do dono.
+- **O aviso só cobre os fatos sem pasto gravado** (85.7): `LUGAR_DO_FATO_MUDOU` olha a sanidade, a reprodução, a castração e a
+  ocorrência (`FATOS_DE_LUGAR`), que seguem o lugar do dia. A morte e o descarte guardam o pasto de origem na linha, e o avulso o
+  pasto dele: não mudam com o lugar. A pendência 84.8 (gravar o pasto também na aplicação, para o lançamento seguir sozinho) continua
+  para decisão do dono; o aviso e a verificação deixam a divergência à vista até a correção.
+- **A política do aviso**: `LUGAR_DO_FATO_MUDOU` não entra na lista da política de avisos (`Config.CODIGOS_AVISO`); fica sempre
+  AVISA, como os outros avisos de consequência fora da lista.
+- **A base estimada do rateio da venda** (84.8) segue com `arredondar`, pelo mesmo motivo de lá.
+- **O marco zero misto e a correção que mantém a propriedade** (84.8): sem mudança nesta rodada.

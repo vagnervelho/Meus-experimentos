@@ -346,6 +346,9 @@ var TelaConfig = (function () {
     } }));
   }
   function restaurar(b, origem) {
+    // Um pedido por janela: a nova tentativa (a QUOTA, o toque de novo depois do erro) leva o mesmo, e o servidor não restaura duas vezes
+    // (revisão da Fase 5, rodada 4, achado 2).
+    var pedido = 'rst-' + Util.uuid();
     var palavra = h('input', { type: 'text', id: 'rst-palavra', autocomplete: 'off' });
     var just = Campos.criar({ id: 'justificativa', rotulo: 'Por que restaurar', tipo: 'texto', obrigatorio: true }, { idBase: 'rst' });
     just.marcarObrigatorio(true);
@@ -357,7 +360,7 @@ var TelaConfig = (function () {
       Util.limpar(st);
       if (palavra.value.trim().toUpperCase() !== 'RESTAURAR') { st.appendChild(UI.nota('Digite RESTAURAR para confirmar.', 'erro')); palavra.focus(); return; }
       if (Util.vazio(just.ler())) { just.erro('Diga por que restaurar.'); just.focar(); return; }
-      rodar(bt, 'Restaurando…', st, 'sistema.restaurarBackup', { backup_id: b.id, justificativa: String(just.ler()).trim() }, function () {
+      rodar(bt, 'Restaurando…', st, 'sistema.restaurarBackup', { backup_id: b.id, justificativa: String(just.ler()).trim(), pedido_id: pedido }, function () {
         f.fechar({ forcar: true });
         UI.aviso('Backup restaurado. O sistema voltou para os dados de ' + Fmt.instante(b.instante) + '.', { tipo: 'ok' });
         Store.carregar({ forcar: true }).then(function () { App.recasca(); recarregar('sistema'); }, function (e) { UI.aviso('Recarregue a página: ' + e.message, { tipo: 'erro' }); });

@@ -424,10 +424,12 @@ financeiro e 17 Patrimônio pecuário.
      do Drive na primeira limpeza depois de completar 7 dias.
 
 Na primeira opção de cada filtro aparece o que ele traz vazio (**Todas** as propriedades, **Todos** os pastos, **Machos e
-fêmeas**). Dois pastos com o mesmo nome em propriedades diferentes aparecem com a propriedade entre parênteses. No filtro
+fêmeas**). Dois pastos com o mesmo nome em propriedades diferentes aparecem com a propriedade entre parênteses, no
+filtro, nas linhas e nos subtotais dos relatórios e no gráfico **Animais por pasto** do Início. No filtro
 **Animal** estão também os que já saíram do rebanho, com a situação (por exemplo, *(vendido)* ou *(morto)*): o histórico,
 as pesagens e o custo deles continuam consultáveis. No **Desempenho por categoria**, as cabeças e o peso do início são
-os do fim da véspera do período (com o período a partir do marco zero, os do saldo inicial).
+os do fim da véspera do período (com o período a partir do marco zero, os do saldo inicial, contando também quem morreu,
+foi vendido ou mudou de pasto no próprio dia do marco zero).
 
 O arquivo traz exatamente o que a tela mostrou, com a hora dos dados, inclusive a mesma data de posição ou o mesmo
 período quando eles ficaram vazios (passada a meia-noite, o arquivo não muda de dia); **Anterior**, **Próxima** e
@@ -566,6 +568,9 @@ agora**. A tabela **Backups** mostra a data e o motivo de cada um. **Último bac
    gravado depois deixa de aparecer. A planilha atual fica guardada no Drive.*
 3. Digite **RESTAURAR** (para confirmar), escreva **Por que restaurar** e toque em **Restaurar o backup**.
 4. Recarregue o app nos outros aparelhos.
+
+Se o Google limitar o ritmo no meio da restauração (a mensagem *O Google limitou o ritmo…*), o app tenta de novo sozinho, e
+você pode tocar de novo em **Restaurar o backup** na mesma folha: a restauração não é feita duas vezes.
 
 Tudo o que foi lançado depois daquele backup some da tela (a planilha anterior continua guardada no Drive). Antes de
 restaurar, anote o que foi lançado depois, para lançar de novo.

@@ -182,15 +182,9 @@ var TelaRelatorios = (function () {
     if (codigo === 'E') return Store.estacoes().map(function (e) { return [e.estacao_id, e.nome + ' (início em ' + Fmt.data(e.data_inicio) + ')']; });
     if (codigo === 'Pr') return Store.propriedades({ todas: true }).map(function (p) { return [p.property_id, p.nome + (p.status === 'INATIVO' ? ' (desativada)' : '')]; });
     if (codigo === 'Pa') {
-      // Dois pastos com o mesmo nome (permitido em propriedades diferentes; ESPECIFICACAO, seção 21): a opção leva a propriedade, como
-      // o texto do filtro que o servidor devolve (revisão da Fase 5, rodada 3, achado 11).
-      var pastos = Store.pastos({ todos: true });
-      var chave = function (p) { return String(p.nome || '').trim().toLowerCase(); };
-      return pastos.map(function (p) {
-        var repetido = pastos.some(function (x) { return x.pasture_id !== p.pasture_id && chave(x) === chave(p); });
-        var pr = repetido ? Store.propriedade(p.property_id) : null;
-        return [p.pasture_id, p.nome + (pr ? ' (' + pr.nome + ')' : '') + (p.status === 'INATIVO' ? ' (desativado)' : '')];
-      });
+      // Dois pastos com o mesmo nome (permitido em propriedades diferentes; ESPECIFICACAO, seção 21): a opção leva a propriedade, pelo
+      // rótulo único que o servidor manda na lista (PastureService.rotulo; revisão da Fase 5, rodadas 3 e 4, achados 11 e 5).
+      return Store.pastos({ todos: true }).map(function (p) { return [p.pasture_id, (p.rotulo || p.nome) + (p.status === 'INATIVO' ? ' (desativado)' : '')]; });
     }
     if (codigo === 'S') return [['M', 'Machos'], ['F', 'Fêmeas']];
     if (codigo === 'C') return Store.categorias().map(function (c) { return [c.category_id, c.nome + (c.ativo === false ? ' (desativada)' : '')]; });

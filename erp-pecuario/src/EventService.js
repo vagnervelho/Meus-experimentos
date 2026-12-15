@@ -5046,6 +5046,19 @@ var EventService = (function () {
     return m.conflitos;
   }
 
+  /**
+   * O aviso LUGAR_DO_FATO_MUDOU de quem tira eventos fora do estorno (o desfazer de uma importação de eventos concluída;
+   * ImportService): os mesmos fatos e a mesma mensagem do estorno (avisoLugarDoFato_), com o motor sem os eventos tirados. `animais`:
+   * os que ficam no rebanho (os que os eventos só tocaram). Devolve os avisos (revisão da Fase 5, rodada 4, achado 4; CONTRATOS,
+   * seção 86.4).
+   */
+  function avisosLugarDoFatoSem(tx, eventos, animais) {
+    if (!(eventos || []).length || !(animais || []).length) return [];
+    var m = motor_(tx, eventos);
+    avisoLugarDoFato_(m, null, animais, {});
+    return m.avisos;
+  }
+
   // ------------------------------------------------------------------ estorno ----
   /**
    * O que o estorno cancela no financeiro (para a revisão: 08, 4.4): os lançamentos do evento, o valor e os títulos em
@@ -5453,6 +5466,7 @@ var EventService = (function () {
     planejarCorrecao: planejarCorrecao,
     conferirRestauracao: conferirRestauracao,
     conferirEstoqueSem: conferirEstoqueSem,
+    avisosLugarDoFatoSem: avisosLugarDoFatoSem,
     rateiosDependentes: rateiosDependentes,
     HISTORICO_IMPORTADO: HISTORICO_IMPORTADO,
     corrigir: corrigir,

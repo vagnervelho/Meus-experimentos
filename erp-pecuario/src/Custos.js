@@ -306,7 +306,7 @@ var Custos = (function () {
     return {
       // A chave da linha é o animal e o dia da entrada (estável na correção do evento de entrada, que troca o identificador dele).
       chave: a.animal_id + '|' + p.entrada.data, animal_id: a.animal_id, codigo_interno: a.codigo_interno || null, brinco: Timeline.brincoEm(L.f, a.animal_id, ref),
-      sexo: nulo_(a.sexo), categoria: cat ? { category_id: cat.category_id, nome: cat.nome } : null, pasture_id: nulo_(pasto), pasto_nome: pst ? pst.nome : null,
+      sexo: nulo_(a.sexo), categoria: cat ? { category_id: cat.category_id, nome: cat.nome } : null, pasture_id: nulo_(pasto), pasto_nome: pst ? PastureService.rotulo(L.repo, pst) : null,
       property_id: pst ? pst.property_id : null, situacao: situacaoDaPassagem_(p, D), data_referencia: ref,
       entrada: { data: p.entrada.data, tipo: p.entrada.tipo }, saida: aberta ? null : { data: p.saida.data, tipo: p.saida.tipo },
       dias: c.dias, aquisicao: c.aquisicao, aquisicao_origem: c.aquisicao_origem, sanitario: c.sanitario, alimentacao: c.alimentacao, reproducao: c.reproducao,
@@ -503,7 +503,7 @@ var Custos = (function () {
       var arr = vazio_(p.arrendador_id) ? null : tx.repo.porId('PARCEIROS', p.arrendador_id);
       var area = typeof p.area_hectares === 'number' && p.area_hectares > 0 ? p.area_hectares : null;
       pastos.push({
-        pasture_id: p.pasture_id, nome: p.nome, identificacao: nulo_(p.identificacao), property_id: p.property_id, status: p.status, posse: p.posse || 'PROPRIO',
+        pasture_id: p.pasture_id, nome: p.nome, rotulo: PastureService.rotulo(tx.repo, p), identificacao: nulo_(p.identificacao), property_id: p.property_id, status: p.status, posse: p.posse || 'PROPRIO',
         arrendador_id: nulo_(p.arrendador_id), arrendador_nome: arr ? arr.nome : null, area_hectares: area,
         custo: g.custo, alocado: g.alocado, nao_alocado: g.nao_alocado, animais_dia: dias,
         custo_ha: area === null ? { valor: null, motivo: 'DADOS_INSUFICIENTES', mensagem: 'Sem a área do pasto no cadastro.' } : { valor: razao_(g.custo, area), motivo: null },

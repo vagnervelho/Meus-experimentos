@@ -202,9 +202,9 @@ var TelaInicio = (function () {
     var semDado = v.motivo ? 'Sem dados: ' + Fmt.rotulo('MOTIVO', v.motivo) + '.' : 'Nenhum animal no rebanho em ' + dia + '.';
     var pastos = (sr.pasto.valor || []).map(function (p) {
       // A UA vazia com o motivo (R-14; 08, seção 11: o "—" e o porquê; revisão da Fase 5, rodada 2, achado 9).
-      return { x: p.nome || 'Pasto', y: p.cabecas, nota: p.ua.valor === null ? 'UA: — (' + notaMotivo(p.ua) + ')' : Fmt.numero(p.ua.valor, 2) + ' UA' };
+      return { x: p.rotulo || 'Pasto', y: p.cabecas, nota: p.ua.valor === null ? 'UA: — (' + notaMotivo(p.ua) + ')' : Fmt.numero(p.ua.valor, 2) + ' UA' };
     });
-    var estimadas = (sr.pasto.valor || []).filter(function (p) { return p.ua.estimado; }).map(function (p) { return p.nome || 'Pasto'; });
+    var estimadas = (sr.pasto.valor || []).filter(function (p) { return p.ua.estimado; }).map(function (p) { return p.rotulo || 'Pasto'; });
     var etPasto = (sr.pasto.etiquetas || []).concat(estimadas.length ? ['UA estimada em parte (pesagem vencida ou sem pesagem): ' + estimadas.join(', ')] : []);
     if (sr.pasto.sem_pasto && sr.pasto.sem_pasto.cabecas) pastos.push({ x: 'Sem pasto', y: sr.pasto.sem_pasto.cabecas, nota: null });
     var cats = (sr.categoria.valor || []).map(function (c) { return { x: c.nome, y: c.cabecas }; });
@@ -304,7 +304,7 @@ var TelaInicio = (function () {
     var partes = ['De ' + Fmt.data(p.inicio) + ' a ' + Fmt.data(p.fim)];
     var prop = f.property_id ? Store.propriedades({ todas: true }).filter(function (x) { return x.property_id === f.property_id; })[0] : null;
     if (f.property_id) partes.push(prop ? prop.nome : 'Propriedade escolhida');
-    if (f.pasture_id) partes.push((Store.pasto(f.pasture_id) || {}).nome || 'Pasto escolhido');
+    if (f.pasture_id) partes.push((Store.pasto(f.pasture_id) || {}).rotulo || 'Pasto escolhido');
     if (f.sexo) partes.push(f.sexo === 'M' ? 'Machos' : 'Fêmeas');
     if (f.category_id) partes.push((Store.categoria(f.category_id) || {}).nome || 'Categoria escolhida');
     if (p.etiqueta) partes.push('fluxos ' + p.etiqueta);

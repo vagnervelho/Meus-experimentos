@@ -60,9 +60,10 @@ var ReportSources = (function () {
     if (!vazio_(b)) return String(b);
     return a ? nulo_(a.codigo_interno) : null;
   }
+  /** O pasto como as telas o mostram: o rótulo único (o homônimo com a propriedade; PastureService.rotulo, seção 86.5). */
   function nomePasto_(L, id) {
     var p = vazio_(id) ? null : L.f.pasto(id);
-    return p ? p.nome : null;
+    return p ? PastureService.rotulo(L.repo, p) : null;
   }
   function nomePropriedade_(L, id) {
     var p = vazio_(id) ? null : L.repo.porId('PROPRIEDADES', id);
@@ -501,13 +502,14 @@ var ReportSources = (function () {
   // ------------------------------------------------------------------ 9. Desempenho por categoria ----
   /**
    * Os presentes em D no recorte (sexo pelo cadastro, pasto e propriedade em D), por categoria em D: {geral, porCat}. `soInicial`:
-   * só o rebanho inicial (os que entraram pela ENTRADA_INICIAL no marco zero), o início do período que começa no marco zero.
+   * o saldo inicial no lugar logo depois da ENTRADA_INICIAL (InventoryService.rebanhoInicial, a fonte do relatório 13), o início
+   * do período que começa no marco zero; não a posição ao fim do marco zero, que perde quem morreu, foi vendido ou mudou de pasto
+   * nele (revisão da Fase 5, rodada 4, achado 1; CONTRATOS, seção 86.1).
    */
   function composicoes_(L, data, f, soInicial) {
-    var pr = InventoryService.presentes(L, data);
+    var pr = soInicial ? InventoryService.rebanhoInicial(L) : InventoryService.presentes(L, data);
     if (pr.motivo) return null;
     var itens = pr.itens.filter(function (x) {
-      if (soInicial && !L.f.linhas(x.registro.animal_id).some(function (l) { return !l.pre_marco_zero && l.efeito === 1 && l.event_type === 'ENTRADA_INICIAL' && l.event_date === L.marcoZero; })) return false;
       if (!vazio_(f.sexo) && x.registro.sexo !== f.sexo) return false;
       if (!vazio_(f.pasture_id) && x.pasture_id !== f.pasture_id) return false;
       if (!vazio_(f.property_id) && x.property_id !== f.property_id) return false;

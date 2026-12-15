@@ -4090,3 +4090,35 @@ nova; nenhum número mudou.
   `tests/fase5.fuzz.regressoes.test.js`. Expectativas mudadas de propósito (84.6): `tests/relatorios.10a17.test.js` e
   `tests/ui/relatorios.10a17.test.js` (o fluxo do Sítio Novo com a cerca do Pasto C), `tests/pastures.test.js` (o `sem_peso` do peso vivo total) e `tests/fase5.fuzz.regressoes.test.js`
   (a base com duas propriedades passa à semente 14869059; o remendo do pasto de hoje vai em `Timeline.lugarDoFato`).
+
+## 15/12/2026 — Revisão da Fase 5, rodada 3: o conserto dos 13 achados
+
+- **O início do relatório 9 na véspera** (achado 1; CONTRATOS, 85.1): "Cabeças no início" e o peso médio inicial passaram a ser os do
+  fim da véspera do período (no marco zero, os do saldo inicial), como o 13 e o 3: fim − início bate com o saldo das movimentações.
+- **As arrobas da margem e o rendimento padrão** (achados 2 e 3; 85.2): a margem por arroba arredonda as arrobas pela regra única
+  (17,19, não 17,18), e as configurações aceitam o rendimento de carcaça padrão só com 1 casa.
+- **O arquivo e o "Tentar de novo" com os filtros da prévia** (achados 4 e 12; 85.3): o CSV, o XLSX e o PDF saem da mesma data de
+  posição e do mesmo período da prévia na tela, também passada a meia-noite; o "Tentar de novo" de uma página refaz o mesmo pedido.
+- **A marca da base de teste nos arquivos** (achado 5; 85.4): na base de teste, o XLSX, o PDF e os CSV começam por "BASE DE TESTE
+  (…): dados de teste, não os da fazenda." e o nome leva o prefixo "base-de-teste-".
+- **O prazo da planilha temporária** (achado 6; 85.5): o aviso diz "na primeira limpeza diária depois que ela completa 7 dias na
+  pasta".
+- **A propriedade do fato** (achados 7 e 8; 85.6 e 85.7): a correção que acrescenta custo a um fato sem lançamento segue a regra da
+  propriedade dos pastos; o lugar do fato respeita a ordem de registro no dia (a transferência lançada depois, no mesmo dia, não leva
+  a aplicação junto); e o registro, a correção ou o estorno que leva um fato com lançamento para pastos de outra propriedade pede a
+  confirmação `LUGAR_DO_FATO_MUDOU`, que diz o conserto (a correção com a propriedade em branco ou, com animais de duas propriedades,
+  um registro por propriedade).
+- **O custo unitário gravado pela regra antiga** (achado 9; 85.8): a verificação aceita o custo unitário da entrada de insumo gravado
+  pela regra de antes do 84.4.
+- **Os filtros na tela** (achados 10, 11 e 13; 85.9): o filtro Animal traz também quem saiu do rebanho, com a situação; os pastos de
+  mesmo nome levam a propriedade na lista e no texto do filtro; a primeira opção diz o vazio de cada filtro (Todas, Todos, Machos e
+  fêmeas).
+- **Testes**: `tests/revisao3.fase5.test.js` (11) e `tests/ui/revisao3.fase5.test.js` (6), vermelhos antes do conserto; o teste
+  aleatório ganhou os geradores `mesmoDia`, `transferenciaDesfeita` e `custoAcrescido` (num sorteio à parte, a partir da semente
+  19350000) e o oráculo `PR_NEGOCIO:LUGAR_SEM_AVISO`; as regressões das sementes 19349980 e 19350166 em
+  `tests/fase5.fuzz.regressoes.test.js`. Expectativas mudadas de propósito (85.10): `tests/revisao2.fase5.test.js`,
+  `tests/ui/relatorios.test.js`, `tests/api.test.js` e `tests/acceptance.test.js` (com o CT-16 do `TestRunner`).
+- **Verificado em Node**: `npm test` com 1.358 testes, 1.358 aprovados, 0 falhas (eram 1.345). `npm run ui:check`: a estática verde
+  (página inicial montada com 395 KB de 450 KB) e 331 testes de navegador, 331 aprovados, 0 falhas (eram 325). O teste aleatório: as
+  300 sementes 19350000 a 19350299 com 100 passos, 0 falhas na leva final (21.194 comandos aceitos e 7.087 recusados), depois de duas
+  levas paradas pela semente 19350166 (85.12).

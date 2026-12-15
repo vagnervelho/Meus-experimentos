@@ -358,7 +358,7 @@ var ReportSources2 = (function () {
     var linhas = [];
     lp.pastos.forEach(function (x) {
       var posse = POSSE[x.posse] || x.posse;
-      var base = { pasto: [x.nome], posse: [posse], area_ha: [x.area_hectares, 'SEM_AREA'], animais_dia: [x.animais_dia] };
+      var base = { pasto: [x.rotulo], posse: [posse], area_ha: [x.area_hectares, 'SEM_AREA'], animais_dia: [x.animais_dia] };
       var celulas = function (o) { var c = Utils.clonar(base); Object.keys(o).forEach(function (k) { c[k] = o[k]; }); return c; };
       if (!x.contas.length) {
         linhas.push(A().linha(x.pasture_id + '|', celulas({

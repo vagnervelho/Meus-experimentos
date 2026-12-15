@@ -7726,6 +7726,8 @@ function rodar(semente, passos, fora) {
   const r8 = aleatorio((semente ^ 0xc2b2ae35) >>> 0);
   // Revisão da Fase 5, rodada 3 (seção 85.11): as causas novas da rodada, num gerador à parte (as sementes de antes não mudam).
   const r9 = aleatorio((semente ^ 0x27d4eb2f) >>> 0);
+  // Revisão da Fase 5, rodada 4 (seção 86.6): as causas novas da rodada, num gerador à parte (as sementes de antes não mudam).
+  const r10 = aleatorio((semente ^ 0x7feb352d) >>> 0);
   const log = [];
   const stats = { aceitos: 0, recusados: 0, porRotulo: {}, porEvento: {} };
   let t = tabelas(sis);
@@ -7743,6 +7745,7 @@ function rodar(semente, passos, fora) {
     escolherRodada3(sis, S, r6, cmd);
     if (opcoes.ganhoMedido) escolherPassada3F5(sis, S, r8, cmd, k);
     if (opcoes.duasPropriedades && semente >= SEMENTE_RODADA3_F5) escolherRodada3F5(sis, S, r9, cmd, k);
+    if (semente >= SEMENTE_RODADA4_F5) escolherRodada4F5(sis, S, r10, cmd, k, opcoes);
     const tempo = escolherTempo(sis, S, rt, k);
     if (tempo) cmd.tempo = tempo;
     const correcao = escolherCorrecao(S, rc, k);
@@ -9798,7 +9801,8 @@ function donasDoLugarModelo(S, e) {
   return Array.from(donas).sort();
 }
 function oraculoLugarDoFatoMudou(cmd, r, A, S, pedidos) {
-  if (!r || !r.ok || (r.meta && (r.meta.duplicado || r.meta.semAlteracao)) || !/^evento\.(registrar|corrigir|estornar)$/.test(cmd.rota) || !A.marco) return [];
+  // Rodada 4 (achado 4; seção 86.4): também o desfazer de uma importação de eventos concluída.
+  if (!r || !r.ok || (r.meta && (r.meta.duplicado || r.meta.semAlteracao)) || !/^(evento\.(registrar|corrigir|estornar)|importacao\.desfazer)$/.test(cmd.rota) || !A.marco) return [];
   const novo = r.data && r.data.event_id;
   const comFin = new Set(S.t.FINANCEIRO.map((f) => f.event_id));
   const out = [];
@@ -10832,6 +10836,145 @@ function preparoR3F5(sis, S, r8, qual, k) {
   return null;
 }
 /** As transferências entre propriedades que vêm antes (ou no dia) de um fato com lançamento de um dos animais delas (o fato vale). */
+/**
+ * Revisão da Fase 5, rodada 4 (CONTRATOS, seção 86.6): as causas novas da rodada, num gerador à parte (`r10`, das sementes a partir de
+ * SEMENTE_RODADA4_F5; as sequências das sementes de antes não mudam):
+ *  - `fatoNoMarcoZero` (achado 1): a morte ou a transferência, no próprio marco zero, de um animal do saldo inicial (o início do
+ *    relatório 9 no período que começa no marco zero; o modelo do desempenho e o oráculo UMA_FONTE_INICIO, o 9 × o 13);
+ *  - `desfazerTransferencia` (achado 4, com duas propriedades): o desfazer de uma importação de TRANSFERENCIAS concluída entre
+ *    propriedades depois de um fato pago dos animais dela (PR_NEGOCIO:LUGAR_SEM_AVISO, que passou a olhar o desfazer); o preparo cria a
+ *    importação (a continuação dela é a do gerador comum) e lança a vacinação paga no pasto de destino;
+ *  - `pastoHomonimo` (achados 5 e 6, com duas propriedades): o pasto de outra propriedade com o nome de um que existe, e animais nele
+ *    (o rótulo único no G4, no item 15, na lista de pastos, no relatório 1 e nos grupos do 17, pelo modelo `rotuloPastoModelo`).
+ */
+const SEMENTE_RODADA4_F5 = 19450000;
+function escolherRodada4F5(sis, S, r10, cmd, k, opcoes) {
+  if (!S.marco || S.marco > HOJE || r10() > 0.15) return;
+  if (/^(passada 3|rodada 3)/.test(cmd.rotulo || '') || cmd.chaveFixa || cmd.reenvio || cmd.outraChave || cmd.chaveDe !== undefined || cmd.estornoImediato || cmd.correcaoIdentica || cmd.correcaoTardia || cmd.desfazerImediato || cmd.previaAbertura || /^(importacao|operacao)\./.test(cmd.rota) || cmd.rotulo === 'saldo inicial do caixa') return;
+  const quais = opcoes.duasPropriedades ? [['fatoNoMarcoZero', 2], ['desfazerTransferencia', 3], ['pastoHomonimo', 2]] : [['fatoNoMarcoZero', 1]];
+  const qual = sis.r4Pendente && r10() < 0.7 ? sis.r4Pendente : pesado(r10, quais);
+  let novo = interacaoR4F5(sis, S, r10, qual);
+  if (novo) { contar('rodada 4 (fase 5): ' + qual); sis.r4Pendente = null; } else {
+    novo = preparoR4F5(sis, S, r10, qual, k);
+    contar('rodada 4 (fase 5): ' + qual + (novo ? ' (preparo)' : ' (sem como montar)'));
+    sis.r4Pendente = novo ? qual : null;
+  }
+  if (!novo) return;
+  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada', 'mapa'].forEach((x) => { delete cmd[x]; });
+  Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novo);
+}
+const ultimaDataModelo = (S, id) => S.linhasDe(id).reduce((m, l) => (l.data > m ? l.data : m), '');
+/** Os animais do saldo inicial ainda sem nenhum outro fato: a morte ou a transferência no marco zero não esbarra na linha do tempo. */
+function inicialSemOutroFato(S) {
+  return MOVEIS(S).filter((id) => {
+    const ls = S.linhasDe(id);
+    return existe(S, id) && ls.length === 1 && ls[0].tipo === 'ENTRADA_INICIAL' && ls[0].efeito === 1 && ls[0].data === S.marco && ls[0].destino;
+  }).sort();
+}
+/** As importações de TRANSFERENCIAS concluídas com uma transferência entre propriedades: [{imp, ev, linhas}]. */
+function importacoesEntrePropriedades(S) {
+  const dona = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p.property_id || null]));
+  const imps = new Map(S.t.IMPORTACOES.filter((i) => i.status === 'IMPORTADO').map((i) => [i.import_id, i]));
+  const out = [];
+  S.t.EVENTOS.forEach((e) => {
+    if (e.event_type !== 'TRANSFERENCIA' || vazioF5(e.import_id) || !imps.has(e.import_id) || !S.vig.get(e.event_id) || e.pre_marco_zero) return;
+    const ls = S.t.EVENTO_ANIMAIS.filter((l) => l.event_id === e.event_id && dona.get(l.pasto_origem_id) && dona.get(l.pasto_destino_id) && dona.get(l.pasto_origem_id) !== dona.get(l.pasto_destino_id));
+    if (ls.length) out.push({ imp: imps.get(e.import_id), ev: e, linhas: ls });
+  });
+  return out.sort((a, b) => cmp(a.ev.event_id, b.ev.event_id));
+}
+/** Os pastos homônimos (o mesmo nome normalizado em propriedades diferentes): [[pasto, outro]]. */
+function homonimosModelo(S) {
+  const out = [];
+  S.t.PASTOS.forEach((p) => S.t.PASTOS.forEach((q) => { if (p.pasture_id < q.pasture_id && normTextoModelo(p.nome) === normTextoModelo(q.nome) && p.property_id !== q.property_id) out.push([p, q]); }));
+  return out;
+}
+function interacaoR4F5(sis, S, r10, qual) {
+  const marco = S.marco;
+  if (qual === 'fatoNoMarcoZero') {
+    const id = sorteio(r10, inicialSemOutroFato(S));
+    if (!id) return null;
+    const origem = S.linhasDe(id)[0].destino;
+    if (r10() < 0.5) return { rota: 'evento.registrar', dados: montarDados(sis, { tipo: 'MORTE', data: marco, ids: [id] }), spec: { tipo: 'MORTE', data: marco, ids: [id] }, rotulo: 'rodada 4 (fase 5): a morte de um animal do saldo inicial no marco zero' };
+    const destino = sorteio(r10, PASTOS_DE(S).filter((p) => p !== origem && (S.t.PASTOS.find((x) => x.pasture_id === p) || {}).status !== 'INATIVO'));
+    if (!destino) return null;
+    const spec = { tipo: 'TRANSFERENCIA', data: marco, origem, destino, ids: [id] };
+    return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'rodada 4 (fase 5): a transferência de um animal do saldo inicial no marco zero' };
+  }
+  if (qual === 'desfazerTransferencia') {
+    // Uma importação entre propriedades com um fato pago de um animal dela no dia da transferência ou depois: desfazê-la tira o fato da
+    // propriedade do lançamento (o aviso LUGAR_DO_FATO_MUDOU, conferido por oraculoLugarDoFatoMudou).
+    const comFin = new Set(S.t.FINANCEIRO.map((f) => f.event_id));
+    const cands = importacoesEntrePropriedades(S).filter((x) => x.linhas.some((l) => S.t.EVENTO_ANIMAIS.some((m) => {
+      const e = S.ev.get(m.event_id);
+      return m.animal_id === l.animal_id && e && FATOS_DE_LUGAR_F5[e.event_type] && S.vig.get(e.event_id) && comFin.has(e.event_id) && e.event_date >= x.ev.event_date;
+    })));
+    const x = sorteio(r10, cands);
+    if (!x || S.t.IMPORTACOES.some((i) => ['RASCUNHO', 'VALIDADO', 'IMPORTANDO'].indexOf(i.status) >= 0)) return null;
+    return { rota: 'importacao.desfazer', dados: { import_id: x.imp.import_id, justificativa: 'Arquivo errado' }, rotulo: 'rodada 4 (fase 5): desfazer a importação da transferência entre propriedades depois do fato pago' };
+  }
+  if (qual === 'pastoHomonimo') {
+    // Animais no pasto homônimo (vazio): a transferência de hoje (o G4 com os dois pastos de mesmo nome).
+    const vazios = homonimosModelo(S).flat().filter((p) => p.status !== 'INATIVO' && !MOVEIS(S).some((id) => presenca(S, id, HOJE).pasto === p.pasture_id));
+    const alvo = sorteio(r10, vazios.sort((a, b) => cmp(a.pasture_id, b.pasture_id)));
+    if (!alvo) return null;
+    const pres = MOVEIS(S).filter((id) => existe(S, id) && presenca(S, id, HOJE).fim && presenca(S, id, HOJE).pasto && presenca(S, id, HOJE).pasto !== alvo.pasture_id);
+    if (!pres.length) return null;
+    const origem = presenca(S, sorteio(r10, pres), HOJE).pasto;
+    const ids = alguns(r10, pres.filter((id) => presenca(S, id, HOJE).pasto === origem), 2);
+    const spec = { tipo: 'TRANSFERENCIA', data: HOJE, origem, destino: alvo.pasture_id, ids };
+    return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'rodada 4 (fase 5): animais no pasto homônimo' };
+  }
+  return null;
+}
+function preparoR4F5(sis, S, r10, qual, k) {
+  if (qual === 'fatoNoMarcoZero') {
+    // Sem animal do saldo inicial ainda sem outro fato: um a mais no rebanho inicial (a entrada inicial é sempre do marco zero).
+    const spec = { tipo: 'ENTRADA_INICIAL', data: S.marco, novos: [novoSpecAnimal(sis, S, r10, S.marco, true)] };
+    return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'rodada 4 (fase 5): preparo, um animal a mais no saldo inicial' };
+  }
+  if (qual === 'desfazerTransferencia') {
+    // Com a importação entre propriedades concluída: a vacinação paga dos animais dela no pasto de destino, no dia dela ou depois.
+    const x = sorteio(r10, importacoesEntrePropriedades(S));
+    if (x) {
+      const D = ateHoje(somaDias(x.ev.event_date, r10() < 0.4 ? 0 : Math.floor(r10() * 20)));
+      const ids = alguns(r10, Array.from(new Set(x.linhas.filter((l) => existe(S, l.animal_id) && presenca(S, l.animal_id, D).fim && presenca(S, l.animal_id, D).pasto === l.pasto_destino_id).map((l) => l.animal_id))).sort(), 3);
+      if (ids.length) {
+        const spec = vacinacaoPaga(D, ids);
+        return { rota: 'evento.registrar', dados: montarDados(sis, spec), spec, rotulo: 'rodada 4 (fase 5): preparo, a aplicação paga depois da transferência importada' };
+      }
+    }
+    // Sem ela: a importação de uma transferência para um pasto de outra propriedade, depois do último fato do animal.
+    if (S.t.IMPORTACOES.some((i) => ['RASCUNHO', 'VALIDADO', 'IMPORTANDO'].indexOf(i.status) >= 0)) return null;
+    const dona = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p.property_id || null]));
+    const nomes = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p.nome]));
+    // O nome do pasto identifica o pasto no arquivo: só os de nome sem homônimo.
+    const unico = (pid) => S.t.PASTOS.filter((p) => normTextoModelo(p.nome) === normTextoModelo(nomes.get(pid))).length === 1;
+    const cands = MOVEIS(S).filter((id) => {
+      if (!existe(S, id) || !S.animais.get(id).brinco || S.animais.get(id).situacao_cadastral !== 'ATIVO') return false;
+      const pa = presenca(S, id, HOJE).pasto;
+      return pa && dona.get(pa) && unico(pa) && ultimaDataModelo(S, id) < HOJE;
+    }).sort();
+    const id = sorteio(r10, cands);
+    if (!id) return null;
+    const origem = presenca(S, id, HOJE).pasto;
+    const destino = sorteio(r10, PASTOS_DE(S).filter((p) => dona.get(p) && dona.get(p) !== dona.get(origem) && unico(p) && (S.t.PASTOS.find((x) => x.pasture_id === p) || {}).status !== 'INATIVO'));
+    if (!destino) return null;
+    const ult = ultimaDataModelo(S, id);
+    const D = ateHoje(somaDias(ult < S.marco ? S.marco : ult, 1 + Math.floor(r10() * 10)));
+    const texto = ['data;origem;destino;brinco', [br(D), nomes.get(origem), nomes.get(destino), S.animais.get(id).brinco].join(';')].join('\n');
+    return { rota: 'importacao.criar', dados: { tipo: 'TRANSFERENCIAS', arquivo_nome: 'transferencias-r4-' + k + '.csv', texto, formato: FORMATO }, mapa: { colunas: { data: 'data', origem: 'pasto_origem', destino: 'pasto_destino', brinco: 'brinco' }, confiancas: {}, padroes: {} }, rotulo: 'rodada 4 (fase 5): preparo, importar a transferência entre propriedades' };
+  }
+  if (qual === 'pastoHomonimo') {
+    // O pasto de outra propriedade com o nome de um que existe.
+    const props = S.t.PROPRIEDADES.filter((p) => p.status !== 'INATIVO').map((p) => p.property_id).sort();
+    const p = sorteio(r10, S.t.PASTOS.filter((x) => x.status !== 'INATIVO').sort((a, b) => cmp(a.pasture_id, b.pasture_id)));
+    const outra = p ? sorteio(r10, props.filter((x) => x !== p.property_id)) : null;
+    if (!p || !outra) return null;
+    return { rota: 'pasto.salvar', dados: { campos: { property_id: outra, nome: p.nome, area_hectares: 3, posse: 'PROPRIO' } }, rotulo: 'rodada 4 (fase 5): preparo, o pasto homônimo noutra propriedade' };
+  }
+  return null;
+}
 function transferenciasAntesDeFatos(S, soTransferencias) {
   const dona = new Map(S.t.PASTOS.map((p) => [p.pasture_id, p.property_id || null]));
   const comFin = new Set(S.t.FINANCEIRO.map((f) => f.event_id));
@@ -11925,7 +12068,8 @@ function oraculoRelatorios(sis, S, k) {
         S.animais.forEach((a, id) => {
           if (a.situacao_cadastral === 'EXTERNO') return;
           const pr = presenca(S, id, D);
-          if (pr.fim) esperado.push(id + '@' + ((S.t.PASTOS.find((x) => x.pasture_id === pr.pasto) || {}).nome || '-'));
+          // Rodada 4 (achado 6; seção 86.5): o pasto pelo rótulo único (o homônimo com a propriedade).
+          if (pr.fim) esperado.push(id + '@' + (rotuloPastoModelo(S, pr.pasto) || '-'));
         });
         const obtido = linhas.map((l) => l.chave + '@' + (l.valores.pasto || '-'));
         if (JSON.stringify(obtido.slice().sort()) !== JSON.stringify(esperado.sort())) ruim('INVENTARIO_REPLAY', rot + ': o relatório tem ' + obtido.length + ' linha(s) e o replay ' + esperado.length + ' animal(is) no rebanho (' + JSON.stringify(obtido.filter((x) => esperado.indexOf(x) < 0).concat(['×'], esperado.filter((x) => obtido.indexOf(x) < 0))).slice(0, 300) + ')');
@@ -12193,6 +12337,38 @@ function pesagensIndividuaisTodas(S) {
   return S._indiv;
 }
 /** Os animais no rebanho ao fim do dia D pelo replay, na ordem do código: [{id, a, pasto, prop}]. */
+/** O texto normalizado do nome (Utils.normalizarTexto: sem acento, minúsculo, espaços simples). */
+const normTextoModelo = (t) => String(t === null || t === undefined ? '' : t).trim().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ');
+/**
+ * Revisão da Fase 5, rodada 4 (achados 5 e 6; seção 86.5): o rótulo único do pasto pelo modelo — o nome, e a propriedade entre
+ * parênteses quando outro pasto tem o mesmo nome (PastureService.rotulo).
+ */
+function rotuloPastoModelo(S, pid) {
+  const p = S.t.PASTOS.find((x) => x.pasture_id === pid);
+  if (!p) return null;
+  const rep = S.t.PASTOS.some((x) => x.pasture_id !== pid && normTextoModelo(x.nome) === normTextoModelo(p.nome));
+  const pr = rep && p.property_id ? S.t.PROPRIEDADES.find((x) => x.property_id === p.property_id) : null;
+  return pr ? p.nome + ' (' + pr.nome + ')' : p.nome;
+}
+/**
+ * Revisão da Fase 5, rodada 4 (achado 1; seção 86.1): o saldo inicial no lugar logo depois da ENTRADA_INICIAL do marco zero
+ * (InventoryService.rebanhoInicial) — o início do período que começa no marco zero; quem morre ou muda de pasto nele estava no início.
+ */
+/** Algum animal do saldo inicial morreu, saiu ou mudou de pasto no próprio marco zero (a borda do achado 1 da rodada 4). */
+function inicioMexidoNoMarco(S) {
+  return S.linhas.some((l) => !l.pre && l.data === S.marco && l.tipo !== 'ENTRADA_INICIAL' && (l.efeito === -1 || l.destino));
+}
+function rebanhoInicialModelo(S) {
+  const out = [];
+  S.animais.forEach((a, id) => {
+    if (a.situacao_cadastral === 'EXTERNO' || !animalQueVale(S, id)) return;
+    const l = S.linhasDe(id).find((x) => x.tipo === 'ENTRADA_INICIAL' && x.efeito === 1 && x.data === S.marco);
+    if (!l) return;
+    out.push({ id, a, pasto: l.destino || null, prop: propriedadeModelo(S, l.destino || null, l.ev) });
+  });
+  out.sort((x, y) => cmp(x.a.codigo_interno || '', y.a.codigo_interno || ''));
+  return out;
+}
 function presentesModelo(S, D) {
   const I = indiceF5(S);
   if (I.memoPres.has(D)) return I.memoPres.get(D);
@@ -12580,7 +12756,18 @@ function oraculoPainelModelo(sis, S, k) {
         const cartoes = pl.data.filter((c) => c.cabecas > 0 && (vazioF5(f.property_id) || c.property_id === f.property_id) && (vazioF5(f.pasture_id) || true)).map((c) => [c.pasture_id, c.cabecas, c.ua.valor]).sort((a, b) => cmp(a[0], b[0]));
         const doPainel = (it.por_pasto.valor || []).map((p) => [p.pasture_id, p.cabecas, p.ua.valor]).sort((a, b) => cmp(a[0], b[0]));
         conf('UMA_FONTE_ITEM15', 'item 15 = cartões de pasto.listar', doPainel, cartoes);
+        // Rodada 4 (achados 5 e 6; seção 86.5): a lista de pastos da tela leva o rótulo único do modelo.
+        const rl = pl.data.find((c) => c.rotulo !== rotuloPastoModelo(S, c.pasture_id));
+        if (rl) ruim('ROTULO_PASTO', rot + ': o rótulo de ' + rl.pasture_id + ' na lista de pastos ' + JSON.stringify(rl.rotulo) + ' × o modelo ' + JSON.stringify(rotuloPastoModelo(S, rl.pasture_id)));
       }
+    }
+    // Rodada 4 (achados 5 e 6; seção 86.5): cada pasto do G4 e do item 15 com o rótulo único do modelo (o homônimo com a propriedade);
+    // com nomes em propriedades diferentes, nenhuma barra junta dois pastos.
+    {
+      const g4 = ((d.series && d.series.pasto && d.series.pasto.valor) || []).concat(it.por_pasto.valor || []);
+      const errado = g4.find((p) => p.rotulo !== rotuloPastoModelo(S, p.pasture_id));
+      if (errado) ruim('ROTULO_PASTO', rot + ': o pasto ' + errado.pasture_id + ' no G4 ou no item 15 ' + JSON.stringify(errado.rotulo) + ' × o modelo ' + JSON.stringify(rotuloPastoModelo(S, errado.pasture_id)));
+      else if (g4.length) contar('painel × modelo: o rótulo único de cada pasto' + (homonimosModelo(S).length ? ' (com homônimo)' : ''));
     }
     // Itens 4 a 7 e G6 e G7: os fluxos do período pelo modelo.
     const linhas = fluxosModelo(S, ini, Df, f);
@@ -12800,6 +12987,12 @@ const FONTE_UNICA_FILTRADA = {
     const tb = [t.data.estimado.valor, t.data.cobertura.pct, t.data.custo.valor, t.data.negociado.valor];
     if (JSON.stringify(ta) !== JSON.stringify(tb)) { ruim('UMA_FONTE_PATRIMONIO', 'com ' + JSON.stringify(f) + ', os totais ' + JSON.stringify(ta) + ' × a tela ' + JSON.stringify(tb)); return; }
     contar('relatórios com filtros: patrimônio × financeiro.patrimonio' + (porPasto ? ' (por pasto)' : ''));
+    // Rodada 4 (achado 6; seção 86.5): o grupo por pasto leva o rótulo único do modelo.
+    if (porPasto) {
+      const errado = linhas.find((l) => S.t.PASTOS.some((p) => p.pasture_id === l.chave) && l.valores.grupo !== rotuloPastoModelo(S, l.chave));
+      if (errado) { ruim('ROTULO_PASTO', 'o grupo ' + JSON.stringify(errado.valores.grupo) + ' do pasto ' + errado.chave + ' × o modelo ' + JSON.stringify(rotuloPastoModelo(S, errado.chave))); return; }
+      contar('relatórios: o rótulo do pasto nos grupos do 17' + (homonimosModelo(S).length ? ' (com homônimo)' : ''));
+    }
     // Passada 3 (CONTRATOS, seção 82): os grupos (as cabeças, o estimado e o motivo do vazio) e o total estimado × o modelo da valoração
     // (o replay com os filtros, a categoria e o pasto em D, o peso vigente e o preço das linhas cruas), não só × a tela do Financeiro,
     // que faz a mesma conta (`Patrimonio.grupos`).
@@ -12913,7 +13106,8 @@ const FONTE_UNICA_FILTRADA = {
     ['sexo', 'pasture_id', 'property_id'].forEach((c) => { if (!vazioF5(f[c])) fr[c] = f[c]; });
     const grupos = (D, soInicial) => {
       const m = new Map();
-      const todos = presentesModelo(S, D).filter((x) => casaModelo(S, fr, x, D) && (!soInicial || S.linhasDe(x.id).some((l) => l.efeito === 1 && l.tipo === 'ENTRADA_INICIAL' && l.data === S.marco)));
+      // Rodada 4 (achado 1; seção 86.1): no marco zero, o saldo inicial logo depois da entrada, não a posição ao fim do dia.
+      const todos = (soInicial ? rebanhoInicialModelo(S) : presentesModelo(S, D)).filter((x) => casaModelo(S, fr, x, D));
       todos.forEach((x) => { const c = categoriaModelo(S, x.id, D); const k = c ? c.category_id : 'SEM_CATEGORIA'; (m.get(k) || m.set(k, []).get(k)).push(x); });
       return { m, todos };
     };
@@ -12932,7 +13126,16 @@ const FONTE_UNICA_FILTRADA = {
     const ta = [t.cabecas_inicio, t.peso_inicio, t.cabecas_fim, t.peso_fim];
     const tb = [gi.todos.length, comporModelo(sis, S, gi.todos, dIni).peso_medio.valor, gf.todos.length, comporModelo(sis, S, gf.todos, per.fim).peso_medio.valor];
     if (JSON.stringify(ta) !== JSON.stringify(tb)) { ruim('DESEMPENHO_MODELO', 'com ' + JSON.stringify(fr) + ': os totais (cabeças e peso médio no início e no fim) ' + JSON.stringify(ta) + ' × o modelo ' + JSON.stringify(tb)); return; }
-    contar('relatórios × modelo: desempenho (cabeças e peso médio)' + (Object.keys(fr).length ? ' (com filtro)' : ''));
+    contar('relatórios × modelo: desempenho (cabeças e peso médio)' + (Object.keys(fr).length ? ' (com filtro)' : '') + (vespera < S.marco ? ' (desde o marco zero)' : ''));
+    // Rodada 4 (achado 1; seção 86.1): o início do 9 é o do 13 no mesmo recorte (a fonte única do início), também no marco zero.
+    if (vespera < S.marco) {
+      const filtros13 = Object.assign({ data_inicio: per.ini, data_fim: per.fim }, fr);
+      const r13 = sis.api('relatorio.obter', { id: 'mortalidade', filtros: filtros13, pagina: 1, tamanho: 1 });
+      const m13 = r13.ok ? /\((\d+) no início do período \+ \d+ entradas?\)/.exec((r13.data.avisos || []).map((x) => x.mensagem).join(' ')) : null;
+      if (!r13.ok) ruim('RECUSA', 'o relatório 13 recusado: ' + r13.error.code);
+      else if (m13 && Number(m13[1]) !== t.cabecas_inicio) ruim('UMA_FONTE_INICIO', 'com ' + JSON.stringify(fr) + ', desde o marco zero: o início do 9 ' + t.cabecas_inicio + ' × o do 13 ' + m13[1]);
+      else if (m13) contar('relatórios: o início do 9 = o do 13 desde o marco zero' + (inicioMexidoNoMarco(S) ? ' (com fato no marco zero)' : ''));
+    }
     // Passada 3 (CONTRATOS, seção 82): o n e o GMD de cada categoria e o geral × o modelo dos ganhos (os intervalos entre pesagens
     // individuais na mesma permanência, a categoria no início de cada um, os dias em cada pasto com o pasto e a propriedade do filtro).
     const g = ganhosModelo(sis, S, per.ini, per.fim, fr);
@@ -13505,6 +13708,18 @@ function casosDirigidosF5(S) {
     const h = deHoje(p.animal_id);
     par('pesagens', p.data_pesagem, 'category_id', cat(p.animal_id, p.data_pesagem), h.cat, p.weight_id, 'pesagens: a categoria');
     par('pesagens', p.data_pesagem, 'pasture_id', lugarNoDiaModelo(S, p.animal_id, p.data_pesagem, false).pasto, h.pasto, p.weight_id, 'pesagens: o pasto');
+  });
+  // Rodada 4 (achado 1; seção 86.1): o fato no próprio marco zero de um animal do saldo inicial — o relatório 9 desde o marco zero, sem
+  // filtro e com o pasto de antes e o de depois (o início é o saldo inicial logo depois da entrada, como o 13).
+  S.linhas.forEach((l) => {
+    if (l.pre || l.data !== S.marco || l.tipo === 'ENTRADA_INICIAL' || !(l.efeito === -1 || l.destino) || !vale(l.animal)) return;
+    const ent = S.linhasDe(l.animal).find((x) => x.tipo === 'ENTRADA_INICIAL' && x.efeito === 1 && x.data === S.marco);
+    if (!ent) return;
+    const ate = S.marco > HOJE ? S.marco : (somaDias(S.marco, 30) > HOJE ? HOJE : somaDias(S.marco, 30));
+    const tipo = 'desempenho: o início no marco zero com fato nele';
+    casos.push({ rel: 'desempenho', de: S.marco, ate, exato: true, filtros: {}, chave: null, tipo });
+    if (ent.destino) casos.push({ rel: 'desempenho', de: S.marco, ate, exato: true, filtros: { pasture_id: ent.destino }, chave: null, tipo: tipo + ' (o pasto de antes)' });
+    if (l.destino) casos.push({ rel: 'desempenho', de: S.marco, ate, exato: true, filtros: { pasture_id: l.destino }, chave: null, tipo: tipo + ' (o pasto de depois)' });
   });
   S.linhas.forEach((l) => {
     if (l.pre || l.efeito !== -1 || l.tipo !== 'MORTE' || !noControle(l.data) || !vale(l.animal)) return;

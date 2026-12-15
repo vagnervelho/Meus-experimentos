@@ -145,6 +145,31 @@ var InventoryService = (function () {
     return { motivo: null, itens: Utils.ordenarPor(itens, function (x) { return x.registro.codigo_interno; }) };
   }
   /**
+   * O saldo inicial: os animais que entraram pela ENTRADA_INICIAL do marco zero, no lugar logo depois dela (Timeline.passos: o
+   * estado depois do passo da entrada, antes de qualquer outro fato do dia), com a mesma forma de `presentes` (o retrato em D0).
+   * O início do período que começa no marco zero, a fonte única do relatório 9 (ReportSources.inicioDoPeriodo_) e do 13
+   * (`mortalidade`): quem morre, é vendido ou muda de pasto no próprio marco zero estava no início; quem chega a um pasto nele é
+   * entrada (revisão da Fase 5, rodada 4, achado 1; CONTRATOS, seção 86.1). Sem marco zero → DADOS_INSUFICIENTES.
+   */
+  function rebanhoInicial(L) {
+    if (vazio_(L.marcoZero)) return { motivo: 'DADOS_INSUFICIENTES', itens: null };
+    var porAnimal = Utils.agruparPor(L.f.todasAsLinhas(), 'animal_id');
+    var itens = [];
+    Object.keys(porAnimal).forEach(function (id) {
+      var a = L.repo.porId('ANIMAIS', id);
+      if (!a) return;
+      Timeline.passos(porAnimal[id]).forEach(function (p) {
+        if (p.linha.event_date !== L.marcoZero || p.linha.event_type !== 'ENTRADA_INICIAL' || p.antes.presente || !p.depois.presente) return;
+        var e = p.depois;
+        itens.push(itemPresente_(L, a, L.marcoZero, {
+          pasture_id: e.pasture_id, property_id: propriedadeDe_(L, e.pasture_id, e.entrada ? e.entrada.event_id : null),
+          no_rebanho_desde: L.marcoZero, no_pasto_desde: L.marcoZero,
+        }));
+      });
+    });
+    return { motivo: null, itens: Utils.ordenarPor(itens, function (x) { return x.registro.codigo_interno; }) };
+  }
+  /**
    * Um item de presença em D: `registro` (a projeção de hoje) e `animal` (o retrato em D), calculado na primeira leitura e
    * guardado no item. Quem só conta cabeças, sexo, categoria e peso em D (a posição, os cartões dos pastos, a série mensal
    * da visão geral, os grupos do desempenho) lê `registro`: o sexo e o código não mudam com a data, e a categoria e o peso
@@ -500,6 +525,9 @@ var InventoryService = (function () {
     var inicio = 0;
     if (vespera >= L.marcoZero) {
       presentes(L, vespera).itens.forEach(function (x) { if (casa_(L, o, x, vespera)) inicio++; });
+    } else {
+      // P começa no marco zero: o início é o saldo inicial (rebanhoInicial, a mesma fonte do relatório 9).
+      rebanhoInicial(L).itens.forEach(function (x) { if (casa_(L, o, x, L.marcoZero)) inicio++; });
     }
     var entradas = 0;
     var porAnimal = Utils.agruparPor(L.f.todasAsLinhas(), 'animal_id');
@@ -509,10 +537,8 @@ var InventoryService = (function () {
       Timeline.passos(porAnimal[id]).forEach(function (p) {
         var d = p.linha.event_date;
         if (d < periodo.inicio || d > periodo.fim) return;
-        if (!recorte(p.antes) && recorte(p.depois)) {
-          // P que começa no marco zero: o rebanho inicial é o do início de P, não entrada.
-          if (d === L.marcoZero && p.linha.event_type === 'ENTRADA_INICIAL') inicio++; else entradas++;
-        }
+        // P que começa no marco zero: o rebanho inicial é o do início de P (contado acima), não entrada.
+        if (!recorte(p.antes) && recorte(p.depois) && !(d === L.marcoZero && p.linha.event_type === 'ENTRADA_INICIAL' && !p.antes.presente)) entradas++;
       });
     });
     var den = inicio + entradas;
@@ -714,6 +740,7 @@ var InventoryService = (function () {
     periodo: periodo_,
     inventarioEm: inventarioEm,
     presentes: presentes,
+    rebanhoInicial: rebanhoInicial,
     presentesNoDia: presentesNoDia,
     compor: compor,
     posicao: posicao,

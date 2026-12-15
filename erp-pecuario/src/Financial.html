@@ -318,7 +318,7 @@ var TelaFinanceiro = (function () {
     var desativado = function (x) { return x.ativo === false ? ' (desativado)' : ''; };
     var conta = selecao('fin-conta', [['', 'Todas']].concat(Store.contas(null, { todos: true }).map(function (c) { return [c.conta_id, c.nome + desativado(c)]; })), filtros.conta_id);
     var parceiro = selecao('fin-parceiro', [['', 'Todos']].concat(Store.parceiros({ todos: true }).map(function (p) { return [p.partner_id, p.nome + desativado(p)]; })), filtros.partner_id);
-    var pasto = selecao('fin-pasto', [['', 'Todos']].concat(Store.pastos({ todos: true }).map(function (p) { return [p.pasture_id, p.nome]; })), filtros.pasture_id);
+    var pasto = selecao('fin-pasto', [['', 'Todos']].concat(Store.pastos({ todos: true }).map(function (p) { return [p.pasture_id, p.rotulo || p.nome]; })), filtros.pasture_id);
     var sit = selecao('fin-situacao', SITUACOES, filtros.situacao);
     var pag = selecao('fin-pagamento', PAGAMENTOS, filtros.status_pagamento);
     var busca = h('input', { type: 'search', id: 'fin-busca', value: filtros.busca, autocomplete: 'off', placeholder: 'descrição ou documento' });
@@ -822,7 +822,7 @@ var TelaFinanceiro = (function () {
     var data = h('input', { type: 'date', id: 'cus-data', value: filtrosCustos.data });
     var de = h('input', { type: 'date', id: 'cus-de', value: filtrosCustos.de });
     var sit = selecao('cus-situacao', [['TODOS', 'No rebanho e os que saíram'], ['NO_REBANHO', 'Só os do rebanho'], ['SAIRAM', 'Só os que saíram no período']], filtrosCustos.situacao);
-    var pasto = selecao('cus-pasto', [['', 'Todos']].concat(Store.pastos({ todos: true }).map(function (p) { return [p.pasture_id, p.nome]; })), filtrosCustos.pasture_id);
+    var pasto = selecao('cus-pasto', [['', 'Todos']].concat(Store.pastos({ todos: true }).map(function (p) { return [p.pasture_id, p.rotulo || p.nome]; })), filtrosCustos.pasture_id);
     var cat = selecao('cus-categoria', [['', 'Todas']].concat(Store.categorias().map(function (c) { return [c.category_id, c.nome]; })), filtrosCustos.category_id);
     var sexo = selecao('cus-sexo', [['', 'Machos e fêmeas'], ['M', 'Machos'], ['F', 'Fêmeas']], filtrosCustos.sexo);
     var busca = h('input', { type: 'search', id: 'cus-busca', value: filtrosCustos.busca, autocomplete: 'off', placeholder: 'brinco ou código' });
@@ -986,7 +986,7 @@ var TelaFinanceiro = (function () {
         corpo.appendChild(UI.tabela({
           id: 'custos-pastos', rotulo: 'Custo por pasto', linhas: r.pastos, chave: function (p) { return p.pasture_id; },
           colunas: [
-            { id: 'nome', rotulo: 'Pasto', formatar: function (p) { return link('pasto/' + p.pasture_id, p.nome); } },
+            { id: 'nome', rotulo: 'Pasto', formatar: function (p) { return link('pasto/' + p.pasture_id, p.rotulo || p.nome); } },
             { id: 'posse', rotulo: 'Posse', valor: function (p) { return Fmt.rotulo('POSSE', p.posse) + (p.arrendador_nome ? ' de ' + p.arrendador_nome : ''); } },
             { id: 'area_hectares', rotulo: 'Área (ha)', num: true, formatar: function (p) { return p.area_hectares === null ? '—' : Fmt.numero(p.area_hectares, Fmt.casas(p.area_hectares)); } },
             { id: 'custo', rotulo: 'Custo no período', num: true, formatar: function (p) { return Fmt.dinheiro(p.custo); } },
@@ -998,7 +998,7 @@ var TelaFinanceiro = (function () {
           ], vazio: { texto: 'Nenhum pasto com custo ou animal no período.' },
         }).el);
         var lancs = [];
-        r.pastos.forEach(function (p) { p.lancamentos.forEach(function (x) { lancs.push({ chave: p.pasture_id + ':' + x.financial_id, pasto: p.nome, x: x }); }); });
+        r.pastos.forEach(function (p) { p.lancamentos.forEach(function (x) { lancs.push({ chave: p.pasture_id + ':' + x.financial_id, pasto: p.rotulo || p.nome, x: x }); }); });
         if (lancs.length) {
           corpo.appendChild(UI.secao('Lançamentos dos pastos', UI.tabela({
             id: 'custos-pastos-lancamentos', rotulo: 'Lançamentos dos pastos no período', linhas: lancs, chave: function (l) { return l.chave; },
@@ -1118,7 +1118,7 @@ var TelaFinanceiro = (function () {
     var vivo = true;
     cabecalho(el, 'patrimonio');
     var data = h('input', { type: 'date', id: 'pat-data', value: filtrosPat.data });
-    var pasto = selecao('pat-pasto', [['', 'Todos']].concat(Store.pastos({ todos: true }).map(function (p) { return [p.pasture_id, p.nome]; })), filtrosPat.pasture_id);
+    var pasto = selecao('pat-pasto', [['', 'Todos']].concat(Store.pastos({ todos: true }).map(function (p) { return [p.pasture_id, p.rotulo || p.nome]; })), filtrosPat.pasture_id);
     var sexo = selecao('pat-sexo', [['', 'Machos e fêmeas'], ['M', 'Machos'], ['F', 'Fêmeas']], filtrosPat.sexo);
     var categoria = selecao('pat-categoria', [['', 'Todas']].concat(Store.categorias().map(function (c) { return [c.category_id, c.nome]; })), filtrosPat.category_id);
     el.appendChild(h('form', { class: 'filtros', 'aria-label': 'Patrimônio', on: { submit: function (ev) { ev.preventDefault(); carregar(); } } },
