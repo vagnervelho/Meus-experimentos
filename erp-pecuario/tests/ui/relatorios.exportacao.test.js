@@ -89,7 +89,9 @@ test('XLSX e PDF pelo servidor (1280 px): botões desligados sem linhas; "Gerand
     await page.clock.fastForward(11000);
     await page.waitForSelector('[data-exportacao="PRONTO"]', { timeout: 15000 });
     await page.evaluate(() => { window.__gas.atrasar = null; });
-    assert.deepEqual(a.pedidos('relatorio.exportar').map((p) => p.dados), [{ id: 'inventario', filtros: {}, formato: 'XLSX' }]);
+    // O pedido leva os filtros da tela com a data de posição que o servidor resolveu na prévia (revisão da Fase 5, rodada 3, achado 4;
+    // expectativa mudada de propósito, CONTRATOS, 85.10): antes ia sem ela e o arquivo resolvia "hoje" de novo.
+    assert.deepEqual(a.pedidos('relatorio.exportar').map((p) => p.dados), [{ id: 'inventario', filtros: { data: '2026-11-13' }, formato: 'XLSX' }]);
     const t0 = R.todasAsPaginas(s, 'inventario', {}, 1000);
     const nome = 'relatorio-01-inventario-2026-11-13-1000.xlsx';
     assert.match(await textoTela(page, '[data-exportacao="PRONTO"]'), new RegExp('Arquivo XLSX pronto: 6 linhas, dados de 13/11/2026 10:00\\. Fica na pasta ERP Pecuário/Exportações do seu Google Drive por 7 dias\\.' + nome.replace(/\./g, '\\.') + 'Abrir o arquivo'));
@@ -105,7 +107,8 @@ test('XLSX e PDF pelo servidor (1280 px): botões desligados sem linhas; "Gerand
     await page.click('button:has-text("Ver relatório")');
     await esperarPrevia(page, 'Pasto: Pasto A');
     assert.equal(await gerar(page, 'PDF'), 'PRONTO');
-    assert.deepEqual(a.pedidos('relatorio.exportar')[1].dados, { id: 'inventario', filtros: { pasture_id: S.PASTOS.A }, formato: 'PDF' });
+    // Com a data de posição resolvida na prévia (rodada 3, achado 4; CONTRATOS, 85.10).
+    assert.deepEqual(a.pedidos('relatorio.exportar')[1].dados, { id: 'inventario', filtros: { pasture_id: S.PASTOS.A, data: '2026-11-13' }, formato: 'PDF' });
     const p = await abrirLink(a, s);
     assert.equal(p.arquivo.mimeType, 'application/pdf');
     const t1 = R.todasAsPaginas(s, 'inventario', { pasture_id: S.PASTOS.A }, 1000);

@@ -85,7 +85,8 @@ test('Relatórios sob demanda: o menu pede a tela uma vez; a lista com o número
     await esperarPrevia(page);
     assert.match(page.url(), /#\/relatorios\/inventario$/);
     assert.deepEqual(await page.$$eval('[data-filtros-relatorio] [data-filtro]', (els) => els.map((e) => e.dataset.filtro)), ['D', 'Pr', 'Pa', 'S', 'C'], 'só os filtros aceitos, na ordem do catálogo');
-    assert.match(await textoTela(page, '[data-filtros-relatorio]'), /Data de posição.*Vazio = hoje\..*Propriedade.*Todos \(todas\).*Pasto.*Todos \(todos\).*Sexo.*Todos \(machos e fêmeas\).*Categoria.*Todos \(todas\)/);
+    // A primeira opção diz o vazio de cada filtro (revisão da Fase 5, rodada 3, achado 13; expectativa mudada de propósito, CONTRATOS, 85.10).
+    assert.match(await textoTela(page, '[data-filtros-relatorio]'), /Data de posição.*Vazio = hoje\..*Propriedade.*Todas.*Pasto.*Todos.*Sexo.*Machos e fêmeas.*Categoria.*Todas/);
     assert.equal(await page.getAttribute('#rel-data', 'max'), '2026-11-13', 'a data de posição vai até hoje');
     // Os totais e as linhas vêm do servidor (relatorio.obter); o aparelho só formata.
     const r0 = R.obter(s, 'inventario', {});
