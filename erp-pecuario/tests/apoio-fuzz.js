@@ -10615,7 +10615,9 @@ function escolherPassada3F5(sis, S, r8, cmd, k) {
     sis.p3Pendente = novo ? qual : null;
   }
   if (!novo) return;
-  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada'].forEach((x) => { delete cmd[x]; });
+  // `tituloIgual` (a marca do oráculo da correção sem mudança da Fase 4) não passa ao comando novo (revisão da Fase 5, rodada 4: a
+  // semente 19450089; seção 86.7).
+  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada', 'tituloIgual'].forEach((x) => { delete cmd[x]; });
   Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novo);
 }
 function interacaoP3F5(sis, S, r8, qual) {
@@ -10733,7 +10735,9 @@ function escolherRodada3F5(sis, S, r9, cmd, k) {
     sis.r3Pendente = novo ? qual : null;
   }
   if (!novo) return;
-  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada'].forEach((x) => { delete cmd[x]; });
+  // `tituloIgual` (a marca do oráculo da correção sem mudança da Fase 4) não passa ao comando novo (revisão da Fase 5, rodada 4: a
+  // semente 19450089; seção 86.7).
+  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada', 'tituloIgual'].forEach((x) => { delete cmd[x]; });
   Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novo);
 }
 const vacinacaoPaga = (D, ids) => ({ tipo: 'SANIDADE', sub: 'VACINACAO', data: D, itens: ids.map((id) => ({ id, dose: null, resultado: null })), protocolo: null, carencia: null, proxima: null, lote: null, validade: null,
@@ -10860,7 +10864,7 @@ function escolherRodada4F5(sis, S, r10, cmd, k, opcoes) {
     sis.r4Pendente = novo ? qual : null;
   }
   if (!novo) return;
-  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada', 'mapa'].forEach((x) => { delete cmd[x]; });
+  ['spec', 'simular', 'dvVelha', 'dvAtual', 'semJustAviso', 'relogio', 'recusaEsperada', 'propriedadeTrocada', 'mapa', 'tituloIgual'].forEach((x) => { delete cmd[x]; });
   Object.assign(cmd, { avisos: AVISOS, aceitar: true, simular: false }, novo);
 }
 const ultimaDataModelo = (S, id) => S.linhasDe(id).reduce((m, l) => (l.data > m ? l.data : m), '');
