@@ -626,3 +626,25 @@ test('revisão F5 r3: semente 19350166 — a transferência retroativa que deixa
   assert.ok(av, JSON.stringify(r.error.details));
   assert.match(av.mensagem, /estornado e lançado de novo, um para cada propriedade/);
 });
+
+// ------------------------------------------------------------------ revisão da Fase 5, rodada 4 (CONTRATOS, seção 86.7) ----
+// A semente 19450089 da leva 1 (TITULO_IGUAL:RECUSA no passo 40). O passo 40 nasceu como a correção sem mudança da Fase 4 (a marca
+// `tituloIgual`: "aceita, com os mesmos valores"), e o gerador da rodada 3 o trocou pela correção que acrescenta o custo da
+// OCORRENCIA com a propriedade da base, com os animais no Pasto R (Fazenda do Retiro). A recusa PROPRIEDADE_DO_PASTO é a regra
+// (84.1), não defeito: o defeito era do teste aleatório, que deixava a marca da correção sem mudança no comando trocado. Os geradores
+// das rodadas 3 e 4 e da passada 3 tiram a marca. O encolhimento não serve aqui: a marca não é gravada no registro dos comandos, e a
+// repetição sem ela não falha; por isso a regressão roda os 40 passos da semente.
+test('revisão F5 r4: semente 19450089 — a correção que acrescenta o custo, trocada pelo gerador da rodada 3, não leva a marca da correção sem mudança; a recusa PROPRIEDADE_DO_PASTO é a regra', () => {
+  const r = F.rodar(19450089, 41);
+  assert.equal(r.falha, null, r.falha ? 'passo ' + r.k + ' [' + r.falha.assinatura + ']: ' + r.falha.mensagem : '');
+  const c = r.comandos.find((x) => x.k === 40);
+  assert.equal(c.rota, 'evento.corrigir');
+  assert.equal(c.rotulo, 'rodada 3 (fase 5): a correção que acrescenta o custo (OCORRENCIA)');
+  assert.deepEqual(r.stats.porRotulo[c.rotulo], { ok: 0, recusa: { 'VALIDATION:PROPRIEDADE_DO_PASTO': 1 } });
+  // A mesma sequência repetida com a marca de volta no passo 40 cai no oráculo da correção sem mudança: a falha da leva.
+  const ate = r.comandos.filter((x) => x.k <= 40 && !x.fim);
+  const comMarca = JSON.parse(JSON.stringify(ate)).map((x) => (x.k === 40 ? Object.assign(x, { tituloIgual: true }) : x));
+  const f = F.reproduzir(r.opcoes, comMarca);
+  assert.ok(f && f.k === 40 && f.assinatura === 'TITULO_IGUAL:RECUSA', JSON.stringify(f));
+  assert.equal(F.reproduzir(r.opcoes, JSON.parse(JSON.stringify(ate))), null);
+});

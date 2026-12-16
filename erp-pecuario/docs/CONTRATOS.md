@@ -10190,7 +10190,7 @@ salvo onde dito.
 - **A base estimada do rateio da venda** (84.8) segue com `arredondar`, pelo mesmo motivo de lá.
 - **O marco zero misto e a correção que mantém a propriedade** (84.8): sem mudança nesta rodada.
 
-## 86. Revisão da Fase 5, rodada 4 (conserto) — `InventoryService` (`rebanhoInicial`; `mortalidade` pela mesma fonte), `ReportSources` (`composicoes_` do início no marco zero; `nomePasto_` pelo rótulo único), `Maintenance` (`restaurar` com o `pedido_id`; `concluirRestauracao_`), `ReportExport` (`papeis` do cabeçalho do PDF), `EventService` (`avisosLugarDoFatoSem`), `ImportService` (`avisosDoDesfazer_` no `importacao.desfazer`), `PastureService` (`rotulo`, e o `rotulo` nos itens de `pasto.listar`), `ReportService` (`rotuloPasto_` e o relatório 1 pelo `rotulo`), `DashboardService` (o `rotulo` do G4 e do item 15), `Custos` (o relatório 14, o Financeiro e a lista de pastos dos custos), `ReportSources2` (o relatório 15), `Patrimonio` (o relatório 17 e o patrimônio do Financeiro por pasto), `Settings`, `Dashboard`, `Reports` e `Financial` (telas); `docs/GUIA_DO_USUARIO.md`; `tests/revisao4.fase5.test.js` e `tests/ui/revisao4.fase5.test.js` (novos), `tests/apoio-fuzz.js`
+## 86. Revisão da Fase 5, rodada 4 (conserto) — `InventoryService` (`rebanhoInicial`; `mortalidade` pela mesma fonte), `ReportSources` (`composicoes_` do início no marco zero; `nomePasto_` pelo rótulo único), `Maintenance` (`restaurar` com o `pedido_id`; `concluirRestauracao_`), `ReportExport` (`papeis` do cabeçalho do PDF), `EventService` (`avisosLugarDoFatoSem`), `ImportService` (`avisosDoDesfazer_` no `importacao.desfazer`), `PastureService` (`rotulo`, e o `rotulo` nos itens de `pasto.listar`), `ReportService` (`rotuloPasto_` e o relatório 1 pelo `rotulo`), `DashboardService` (o `rotulo` do G4 e do item 15), `Custos` (o relatório 14, o Financeiro e a lista de pastos dos custos), `ReportSources2` (o relatório 15), `Patrimonio` (o relatório 17 e o patrimônio do Financeiro por pasto), `Settings`, `Dashboard`, `Reports` e `Financial` (telas); `docs/GUIA_DO_USUARIO.md`; `tests/revisao4.fase5.test.js` e `tests/ui/revisao4.fase5.test.js` (novos), `tests/apoio-fuzz.js`, `tests/fase5.fuzz.regressoes.test.js` (a regressão da semente 19450089 e a expectativa mudada de propósito, 86.6)
 
 A quarta rodada da revisão da Fase 5 trouxe 6 achados confirmados. Cada um foi reproduzido por um teste escrito antes do conserto e
 conferido falhando pela causa do achado no código de antes (os 11 de `tests/revisao4.fase5.test.js`: 8 vermelhos e 3 controles
@@ -10309,6 +10309,16 @@ arquivos de teste, e consertado na causa, em todos os caminhos que a mesma causa
   19460009 (fora da faixa da leva) deram 6 falhas: 5 `PAINEL5:ROTULO_PASTO` (o painel sem o rótulo) e 1
   `DIRIGIDO5:DESEMPENHO_MODELO` (o início no marco zero com fato nele, o pasto de antes). No código final, as sementes 19460000 a
   19460007 passam limpas.
+- **A falha do teste aleatório na leva 1** (a semente 19450089, `TITULO_IGUAL:RECUSA` no passo 40): o passo nasceu como a correção
+  sem mudança da Fase 4 (a marca `tituloIgual`, "aceita com os mesmos valores") e o gerador da rodada 3 o trocou pela correção que
+  acrescenta o custo da `OCORRENCIA` com a propriedade da base, com o animal no Pasto R (Fazenda do Retiro). O servidor recusou com
+  `PROPRIEDADE_DO_PASTO`, que é a regra (84.1). O defeito era do teste aleatório: a marca passava ao comando trocado. Os geradores da
+  passada 3 e das rodadas 3 e 4 (`escolherPassada3F5`, `escolherRodada3F5`, `escolherRodada4F5`) passaram a tirá-la, como já tiravam
+  as outras marcas. A falha não aparecia antes porque o sorteio da rodada 4 muda as sequências das sementes a partir de 19450000. O
+  encolhimento não funciona nesse caso: a marca não fica no registro dos comandos (`gravavel`), e a repetição sem ela passa. Por isso a
+  regressão (`tests/fase5.fuzz.regressoes.test.js`, "semente 19450089") roda os 40 passos da semente: o passo 40 é recusado com
+  `PROPRIEDADE_DO_PASTO` sem falha, e a mesma sequência repetida com a marca de volta no passo 40 cai em `TITULO_IGUAL:RECUSA`. Com
+  o `tests/apoio-fuzz.js` de antes, o teste falha pela causa. Nenhum código de `src/` mudou por essa falha.
 
 ### 86.8 Os números
 
