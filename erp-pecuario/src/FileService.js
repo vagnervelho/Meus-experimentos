@@ -4,7 +4,9 @@
  * Regra do escopo drive.file (01, seção 4.4): todo arquivo nasce pelo Drive v3 (Drive.Files.create / copy / update);
  * o app só enxerga o que ele mesmo criou. Os bytes de um arquivo são lidos pela rota REST `alt=media` (UrlFetchApp
  * com o token do script), nunca por DriveApp. Pastas: `ERP Pecuário` e, dentro dela, `Backups`, `Exportações`,
- * `Anexos` e `Testes`; os IDs ficam em Script Properties (`DRIVE_FOLDERS`) e são reencontrados ou recriados.
+ * `Anexos` e `Testes`; os IDs ficam em Script Properties (`DRIVE_FOLDERS`) e são reencontrados ou recriados. A raiz leva nas
+ * appProperties o ID do script dono (`erp_projeto`): dois projetos na mesma conta (a cópia de demonstração) não dividem pastas
+ * (CONTRATOS, seção 87).
  *
  * Anexos (03a, seção 5.1): o arquivo vai ao Drive ANTES do comando (o Drive não participa do commit); a linha de
  * ANEXOS nasce na fase C do comando, por auditoria. Arquivo cujo comando não confirmou fica sem linha e é levado à
@@ -16,6 +18,8 @@ var FileService = (function () {
   var MIME_PASTA = 'application/vnd.google-apps.folder';
   var MIME_PLANILHA = 'application/vnd.google-apps.spreadsheet';
   var PROP_PASTAS = 'DRIVE_FOLDERS';
+  /** appProperty da raiz e dos backups com o ID do script dono (CONTRATOS, seção 87). */
+  var PROP_PROJETO = 'erp_projeto';
   var URL_ARQUIVOS = 'https://www.googleapis.com/drive/v3/files/';
   var MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   var MIME_PDF = 'application/pdf';
@@ -43,6 +47,19 @@ var FileService = (function () {
 
   function vazio_(v) {
     return v === null || v === undefined || v === '';
+  }
+  /**
+   * ID do projeto do Apps Script em execução (ScriptApp.getScriptId): a identificação do sistema nas appProperties da raiz e dos
+   * backups (CONTRATOS, seção 87). null se o serviço não responder (as pastas caem no ID guardado e no nome, como antes).
+   */
+  function projeto() {
+    try {
+      var id = ScriptApp.getScriptId();
+      return vazio_(id) ? null : String(id);
+    } catch (e) {
+      console.error('FileService: ScriptApp.getScriptId falhou: ' + texto_(e));
+      return null;
+    }
   }
   function interno_(mensagem) {
     return Validation.erro('INTERNAL', mensagem);
@@ -126,22 +143,65 @@ var FileService = (function () {
         throw e;
       }
     }
+    /** A pasta (recurso do Drive) se `id` é uma pasta fora da lixeira (e, com `paiId`, dentro dele); senão null. */
     function pastaValida_(id, paiId) {
       var f = obter(id);
-      return !!f && f.mimeType === MIME_PASTA && f.trashed !== true && (!paiId || (f.parents || []).indexOf(paiId) >= 0);
+      return !!f && f.mimeType === MIME_PASTA && f.trashed !== true && (!paiId || (f.parents || []).indexOf(paiId) >= 0) ? f : null;
     }
-    function acharPasta_(nome, paiId) {
+    /** Primeira pasta (a mais antiga) que passa no filtro `aceita(recurso)`, entre as de nome `nome` dentro de `paiId`. */
+    function acharPasta_(nome, paiId, aceita) {
       var q = 'name = ' + literal_(nome) + ' and mimeType = ' + literal_(MIME_PASTA) + ' and trashed = false and ' + literal_(paiId) + ' in parents';
+      var r = drive_('files.list', function () { return Drive.Files.list({ q: q, orderBy: 'createdTime', pageSize: 100, fields: CAMPOS_LISTA }); });
+      var f = (r.files || []).filter(function (x) { return !aceita || aceita(x); })[0];
+      return f ? f.id : null;
+    }
+    /** A raiz marcada com o ID deste script (em qualquer lugar do Drive: o dono pode tê-la movido ou renomeado), ou null. */
+    function acharRaizDoProjeto_(id) {
+      var q = 'mimeType = ' + literal_(MIME_PASTA) + ' and trashed = false and appProperties has { key=' + literal_(PROP_PROJETO) + ' and value=' + literal_(id) + ' }';
       var r = drive_('files.list', function () { return Drive.Files.list({ q: q, orderBy: 'createdTime', pageSize: 10, fields: CAMPOS_LISTA }); });
       var f = (r.files || [])[0];
       return f ? f.id : null;
     }
-    function criarPasta_(nome, paiId) {
-      return drive_('files.create', function () { return Drive.Files.create({ name: nome, mimeType: MIME_PASTA, parents: [paiId], appProperties: { erp_tipo: 'PASTA' } }); }).id;
+    function marcarRaiz_(id, scriptId) {
+      var marca = {};
+      marca[PROP_PROJETO] = scriptId;
+      drive_('files.update', function () { return Drive.Files.update({ appProperties: marca }, id); });
+    }
+    function criarPasta_(nome, paiId, extras) {
+      var ap = { erp_tipo: 'PASTA' };
+      Object.keys(extras || {}).forEach(function (k) { ap[k] = extras[k]; });
+      return drive_('files.create', function () { return Drive.Files.create({ name: nome, mimeType: MIME_PASTA, parents: [paiId], appProperties: ap }); }).id;
     }
     /**
-     * Garante as cinco pastas (reencontra pelo ID guardado, depois pelo nome; senão cria). Devolve
-     * {raiz, backups, exportacoes, anexos, testes, criadas: [nomes]}.
+     * A raiz do sistema (CONTRATOS, seção 87.h), nesta ordem: (1) o ID guardado em DRIVE_FOLDERS (Script Properties do próprio
+     * projeto), se ainda for uma pasta e não estiver marcada por OUTRO projeto; (2) a pasta marcada com o ID deste script
+     * (`erp_projeto`); (3) só quando não há nada guardado, a pasta "ERP Pecuário" em Meu Drive sem marca de projeto (a de uma versão
+     * anterior); senão (4) uma pasta nova. A raiz achada sem a marca deste script é marcada na primeira vez.
+     */
+    function raiz_(guardada, scriptId, criadas) {
+      var f = vazio_(guardada) ? null : pastaValida_(guardada, null);
+      var dono = f ? ((f.appProperties || {})[PROP_PROJETO] || null) : null;
+      var id = f && (!scriptId || !dono || dono === scriptId) ? f.id : null;
+      if (f && !id) console.error('FileService: a raiz guardada em ' + PROP_PASTAS + ' é de outro projeto do Apps Script; procurando a deste.');
+      if (!id && scriptId) id = acharRaizDoProjeto_(scriptId);
+      if (!id && vazio_(guardada)) {
+        id = acharPasta_(PASTAS.raiz, 'root', function (x) { var d = (x.appProperties || {})[PROP_PROJETO]; return !scriptId ? true : vazio_(d) || d === scriptId; });
+      }
+      if (!id) {
+        var marca = {};
+        if (scriptId) marca[PROP_PROJETO] = scriptId;
+        criadas.push(PASTAS.raiz);
+        return criarPasta_(PASTAS.raiz, 'root', marca);
+      }
+      if (scriptId) {
+        var atual = f && f.id === id ? f : obter(id);
+        if (((atual && atual.appProperties) || {})[PROP_PROJETO] !== scriptId) marcarRaiz_(id, scriptId);
+      }
+      return id;
+    }
+    /**
+     * Garante as cinco pastas (a raiz pelo ID guardado, pela marca do projeto ou, sem nada guardado, pelo nome; as subpastas pelo
+     * ID guardado, depois pelo nome dentro da raiz; senão cria). Devolve {raiz, backups, exportacoes, anexos, testes, criadas: [nomes]}.
      */
     function garantirPastas() {
       var store = PropertiesService.getScriptProperties();
@@ -149,15 +209,14 @@ var FileService = (function () {
       try {
         guardadas = JSON.parse(store.getProperty(PROP_PASTAS) || '{}') || {};
       } catch (e) {
-        // Propriedade ilegível: as pastas são reencontradas pelo nome (ou recriadas) e a propriedade é regravada.
-        console.error('FileService: ' + PROP_PASTAS + ' ilegível, pastas reencontradas pelo nome: ' + texto_(e));
+        // Propriedade ilegível: as pastas são reencontradas pela marca do projeto (ou pelo nome, ou recriadas) e a propriedade é regravada.
+        console.error('FileService: ' + PROP_PASTAS + ' ilegível, pastas reencontradas pela marca do projeto: ' + texto_(e));
         guardadas = {};
       }
       var criadas = [];
       var ids = {};
       try {
-        ids.raiz = pastaValida_(guardadas.raiz, null) ? guardadas.raiz : acharPasta_(PASTAS.raiz, 'root');
-        if (!ids.raiz) { ids.raiz = criarPasta_(PASTAS.raiz, 'root'); criadas.push(PASTAS.raiz); }
+        ids.raiz = raiz_(guardadas.raiz, projeto(), criadas);
         SUBPASTAS.forEach(function (k) {
           ids[k] = pastaValida_(guardadas[k], ids.raiz) ? guardadas[k] : acharPasta_(PASTAS[k], ids.raiz);
           if (!ids[k]) { ids[k] = criarPasta_(PASTAS[k], ids.raiz); criadas.push(PASTAS.raiz + '/' + PASTAS[k]); }
@@ -472,6 +531,7 @@ var FileService = (function () {
     }
     return {
       PASTAS: PASTAS,
+      projeto: projeto,
       garantirPastas: garantirPastas,
       pastas: pastas,
       obter: obter,
@@ -898,6 +958,8 @@ var FileService = (function () {
     MIME_PASTA: MIME_PASTA,
     MIME_PLANILHA: MIME_PLANILHA,
     PASTAS: PASTAS,
+    PROP_PROJETO: PROP_PROJETO,
+    projeto: projeto,
     TAMANHO_MAX_ANEXO: TAMANHO_MAX_ANEXO,
     MIME_ANEXO: MIME_ANEXO,
     LEITURAS_ANEXO: LEITURAS_ANEXO,

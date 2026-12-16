@@ -4179,3 +4179,39 @@ sessão principal feito durante ela, só com documentos).
   (890,7 s, sozinho). `npm run ui:check`: estática verde (página inicial montada com 395 KB de 450 KB; sob demanda, Financial 89 KB,
   Reproduction 67 KB, Weights 64 KB, Import 48 KB, Settings 41 KB, Events 31 KB, Health 24 KB e Reports 21 KB, de 150 KB cada) e
   **335 testes de navegador, 335 aprovados, 0 falhas** (629,1 s, sozinho, depois do `npm test`).
+
+## 16/12/2026 — Pendências pós-entrega da Fase 5: backups e pastas por projeto (CONTRATOS 87.h a 87.j)
+
+- **Por quê**: a cópia de demonstração de 09/12 é um segundo projeto do Apps Script na mesma conta. No primeiro `setup`, ela adotou
+  pelo nome as pastas do sistema principal
+  (`docs/implantacao/resultados/2026-12-09_copia-demonstracao-visitante.md`).
+- **`FileService.garantirPastas`** (87.h): a raiz é achada nesta ordem: pelo ID guardado nas propriedades do próprio projeto, depois
+  pela marca `erp_projeto` (o ID do script) nas `appProperties`, e pelo nome só quando não há nada guardado. Nunca adota uma raiz
+  marcada por outro projeto. A raiz achada é marcada na primeira vez.
+- **`Maintenance.listarBackups`** (87.i): o backup novo leva `erp_projeto`. Sem `todos`, a lista (e a retenção, que usa a lista) deixa
+  de fora:
+  - o backup de outro projeto;
+  - o backup sem marca de um banco que este projeto nunca serviu.
+- **`Maintenance.restaurar`** (87.j; também pela rota `sistema.restaurarBackup`): só aceita um backup que esteja na pasta Backups do
+  próprio sistema e não esteja marcado por outro projeto. Outro arquivo é recusado com `VALIDATION` `BACKUP_DE_OUTRO_SISTEMA`.
+- **Harness**: `createGas({scriptId})` e `gas.projetos.trocar(id)` simulam dois projetos com o mesmo Drive e propriedades e gatilhos
+  separados. **Testes novos**: `tests/pendencias.fase5.backups.test.js` (5), conferidos falhando no código de antes.
+- Verificado em Node: os 5 testes novos e os 28 arquivos de teste que tocam arquivos, backups, restauração e configuração (304
+  testes, 0 falhas). O `npm test` completo fica com a última etapa da leva. A verificar na conta do dono: a marca na raiz do principal
+  na primeira execução da versão nova (implantar primeiro no principal, 87.h).
+
+## 16/12/2026 — Pendências pós-entrega da Fase 5: alertas e manutenção (CONTRATOS 87.a e 87.m)
+
+- **Por quê**: o alerta de volumetria da E5.5 ficava só no relatório da verificação de integridade. Ele não chegava à lista de
+  alertas. E os registros dos pedidos de restauração da rodada 4 (86.2) nunca eram limpos (86.9).
+- **`AlertService`** (87.a): o tipo `VOLUMETRIA` ("Planilha perto do limite", SISTEMA, MEDIA) entra em `alerta.listar`. O texto é o
+  da checagem VOLUMETRIA, montado pela mesma função (`AuditService.avisosVolumetria`, nova), com o limiar e o aviso de 80% só em
+  `AuditService.volumetria`. O resumo guardado da verificação e o `alertas_estado.volumetria` levam o limiar, as células e o ritmo
+  das abas perto. O resumo antigo, sem a medição, deixa a volumetria **não avaliada**, nunca "nada perto".
+- **`Maintenance`** (87.m): a restauração concluída (a auditoria gravada) marca `concluida_em` no registro do pedido. A rotina diária
+  ganhou a etapa `restauracoes`, que remove os registros concluídos há mais de 7 dias (o prazo das exportações). O registro sem
+  conclusão, que pode ser o único rastro de uma restauração sem auditoria, e o registro ilegível ficam.
+- **Testes novos**: `tests/pendencias.fase5.alertas.test.js` (5), conferidos falhando no código de antes. Expectativa mudada de
+  propósito, mais estrita: `tests/volumetria.test.js` e `tests/maintenance.test.js` (os campos novos do resumo e do estado).
+- Verificado em Node: os 5 testes novos e os arquivos afetados (volumetria, manutenção, integridade, alertas consolidados, revisão 4,
+  api, inventário). O `npm test` completo fica com a última etapa da leva.

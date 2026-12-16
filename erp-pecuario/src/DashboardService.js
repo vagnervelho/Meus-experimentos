@@ -144,10 +144,17 @@ var DashboardService = (function () {
       };
     }
     var s = InventoryService.somarFluxos(linhas, null);
+    // O valor em reais (R-14; CONTRATOS, 80.6 e 87.k): a cabeça sem valor no lançamento principal fica de fora com a cobertura;
+    // nenhuma com valor, vazio com o motivo. Tudo com valor: só {valor, motivo}, como antes.
+    var reais = function (x) {
+      var o = { valor: x.valor, motivo: x.valor === null ? x.motivo_valor : null };
+      if (x.sem_valor) o.cobertura = { cabecas: x.cabecas, com_valor: x.cabecas - x.sem_valor, sem_valor: x.sem_valor, motivo: x.motivo_valor };
+      return o;
+    };
     return {
       nascimentos: item_(4, 'F', s.nascimentos.cabecas, null, s.nascimentos.eventos, extra()),
-      compras: item_(5, 'F', s.compras.cabecas, null, s.compras.eventos, extra({ reais: { valor: s.compras.valor, motivo: null } })),
-      vendas: item_(6, 'F', s.vendas.cabecas, null, s.vendas.eventos, extra({ reais: { valor: s.vendas.valor, motivo: null }, descartes: { cabecas: s.descartes.cabecas, eventos: s.descartes.eventos } })),
+      compras: item_(5, 'F', s.compras.cabecas, null, s.compras.eventos, extra({ reais: reais(s.compras) })),
+      vendas: item_(6, 'F', s.vendas.cabecas, null, s.vendas.eventos, extra({ reais: reais(s.vendas), descartes: { cabecas: s.descartes.cabecas, eventos: s.descartes.eventos } })),
       mortes: item_(7, 'F', s.mortes.cabecas, null, s.mortes.eventos, extra({ baixas_divergencia: s.baixas_contagem.cabecas })),
     };
   }
@@ -267,7 +274,10 @@ var DashboardService = (function () {
       var s = InventoryService.somarFluxos(porMes[m.mes] || [], motivo);
       var parcial = !motivo && !vazio_(L.marcoZero) && m.inicio < L.marcoZero;
       nm.push({ mes: m.mes, inicio: m.inicio, fim: m.fim, parcial: parcial, nascimentos: s.nascimentos.cabecas, mortes: s.mortes.cabecas, motivo: motivo });
-      cv.push({ mes: m.mes, inicio: m.inicio, fim: m.fim, parcial: parcial, compras: s.compras.cabecas, valor_compras: s.compras.valor, vendas: s.vendas.cabecas, valor_vendas: s.vendas.valor, motivo: motivo });
+      // CONTRATOS, 87.k: o valor do mês sem as cabeças sem valor no lançamento principal (quantas e o motivo ao lado; nenhuma com
+      // valor, vazio com o motivo).
+      cv.push({ mes: m.mes, inicio: m.inicio, fim: m.fim, parcial: parcial, compras: s.compras.cabecas, valor_compras: s.compras.valor, sem_valor_compras: s.compras.sem_valor, motivo_valor_compras: s.compras.motivo_valor,
+        vendas: s.vendas.cabecas, valor_vendas: s.vendas.valor, sem_valor_vendas: s.vendas.sem_valor, motivo_valor_vendas: s.vendas.motivo_valor, motivo: motivo });
     });
     // G8: receitas (venda + outras) e custos operacionais (o item 13) de cada mês, pela competência (Conciliacao.recorte).
     var col = {};

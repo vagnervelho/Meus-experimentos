@@ -1658,7 +1658,7 @@ dados, {chave, avisos})` (confere a projeção depois de cada comando), `ler(con
 
 | Membro | Contrato |
 |---|---|
-| `garantirPastas() → {raiz, backups, exportacoes, anexos, testes, criadas: [nomes]}` | Reencontra pelo ID de `DRIVE_FOLDERS`, depois pelo nome na pasta-mãe; senão cria. Regrava `DRIVE_FOLDERS` só se mudou. Falha do Drive → `CONFIG` com a instrução do escopo `drive` |
+| `garantirPastas() → {raiz, backups, exportacoes, anexos, testes, criadas: [nomes]}` | A raiz: pelo ID de `DRIVE_FOLDERS` (se não estiver marcada por outro projeto), depois pela marca `erp_projeto` = ID do script, e pelo nome em Meu Drive (sem marca de outro projeto) só sem nada guardado; a raiz achada é marcada (seção 87.h). As subpastas: pelo ID guardado, depois pelo nome dentro da raiz; senão cria. Regrava `DRIVE_FOLDERS` só se mudou. Falha do Drive → `CONFIG` com a instrução do escopo `drive` |
 | `pastas()` | Os IDs (garante na primeira chamada da execução) |
 | `obter(id) → File \| null` | Metadados (`id, name, mimeType, createdTime, modifiedTime, appProperties, size, trashed, parents`); 404 → `null` |
 | `criarPlanilha(nome, pasta, appProperties) → id` | Planilha nova pelo Drive (nunca `SpreadsheetApp.create`) |
@@ -1716,9 +1716,9 @@ troca de ID na restauração), `erp_data` (yyyy-MM-dd no fuso), `erp_motivo`, `e
 | `chaveDoAmbiente(ambiente)`, `primitivaDoBanco(props, banco)` | Chave de Script Properties do banco do ambiente; forma de gravação: `IO_PRIMITIVE:<banco>` → `IO_PRIMITIVE` → `Database.PRIMITIVAS[0]` |
 | `setup({usuario, fuso, tabelas, ambiente})` | `ambiente` TESTE/DEMO: o banco nasce na pasta Testes ("ERP Pecuário — BASE DE TESTE", `erp_ambiente`), vai para `TEST_`/`DEMO_SPREADSHEET_ID` e a forma de gravação para `IO_PRIMITIVE:<banco>`; `IO_PRIMITIVE` e `IO_PRIMITIVE_RELATORIO` de produção não mudam. 06, seção 4, idempotente: dono (`OWNER_EMAIL` na primeira vez; outro → `DENIED`) → lock (`LOCKED`) → pastas e sonda do Drive (`CONFIG` com a contingência) → backup cru do banco existente (SETUP; banco registrado sumido → `CONFIG`, nunca cria outro) → corpus numa planilha temporária na pasta Testes, que vai para a lixeira (nenhuma passa → `CONFIG`, banco intocado) → banco pelo Drive → abas na dimensão exata (a aba padrão vazia do banco novo sai) → colunas ao final → sementes por chave natural num comando (`anexaSemPai`, AUDITORIA `MANUTENCAO`) → fuso de `CONFIGURACOES.fuso` e locale `pt_BR` → SCHEMA_META (colunas do sistema na ordem real; `versao` sobe quando cresce) → contadores → gatilhos → proteção "somente aviso" → integridade. `tabelas` = definições que substituem as do Schema (migração; teste do esquema da fase seguinte). Devolve `{banco, banco_criado, pastas, drive, backup, primitiva: {primitiva, resultados: [{primitiva, ok, divergencias, erro}]}, abas: {criadas, colunas_acrescentadas, removidas}, sementes: {CONFIGURACOES, LISTAS, PLANO_CONTAS, CATEGORIAS}, fuso, schema_meta: {criadas, atualizadas}, contadores: {proximo_event_seq, proximo_codigo_interno}, gatilhos, protecoes, integridade}` |
 | `backup(ctx, {motivo})` | `MOTIVOS_BACKUP`: DIARIO, SOB_DEMANDA (padrão), SETUP, IMPORTACAO, RESTAURACAO. `UnitOfWork.exclusivo` (lock, recuperação, flush) e cópia pelo Drive; o DIARIO aplica a retenção. `{backup: {id, nome, data, instante, motivo}, retencao}`. Falha da cópia → `CONFIG` com instrução |
-| `listarBackups(ctx, {todos}?)` | Deste banco e dos anteriores do mesmo ambiente (os de antes de uma restauração; união por `erp_banco` e `erp_ambiente`), ou de todos, do mais novo: `[{id, nome, data, instante, motivo, banco, ambiente}]`. A retenção, o `estado` (lista para restaurar, `ultimo_backup`) e o alerta BACKUP_ATRASADO usam esta lista |
+| `listarBackups(ctx, {todos}?)` | Deste banco e dos anteriores do mesmo ambiente (os de antes de uma restauração; união por `erp_banco` e `erp_ambiente`; sem `todos`, só os do próprio projeto, seção 87.i), ou de todos, do mais novo: `[{id, nome, data, instante, motivo, banco, ambiente}]`. A retenção, o `estado` (lista para restaurar, `ultimo_backup`) e o alerta BACKUP_ATRASADO usam esta lista |
 | `aplicarRetencao(ctx) → {mantidos, removidos: [nome]}` | Os `backup_retencao_diarios` DIARIO mais recentes; dos mais antigos, o último de cada mês nos `backup_retencao_mensais` meses mais recentes; os demais motivos ficam o mesmo número de dias; o resto vai para a lixeira |
-| `restaurar(ctx, {dados: {backup_id, justificativa}})` | `justificativa` obrigatória (`VALIDATION` `CAMPO_OBRIGATORIO`, como na tela); backup de outro ambiente (base de teste no lugar da real e vice-versa) → `VALIDATION` `BACKUP_DE_OUTRA_BASE`. 06, seção 10: cópia do backup pelo Drive (pasta raiz, `erp_tipo = BANCO`); `DATA_VERSION` do novo = maior das duas + 1; marcador do novo ANTES de trocar a propriedade do banco em uso (`SPREADSHEET_ID`, ou `TEST_`/`DEMO_` quando é a do contexto; a `IO_PRIMITIVE:<id>` do banco de teste passa para o novo); `recoverAll`; AUDITORIA `MANUTENCAO` no novo; integridade. O anterior fica no Drive. `{banco_anterior, banco, backup, recuperacao, dataVersion, integridade}`. Erros: `NOT_FOUND` (não é backup), `LOCKED`, `CONFIG` |
+| `restaurar(ctx, {dados: {backup_id, justificativa}})` | `justificativa` obrigatória (`VALIDATION` `CAMPO_OBRIGATORIO`, como na tela); backup de outro ambiente (base de teste no lugar da real e vice-versa) → `VALIDATION` `BACKUP_DE_OUTRA_BASE`; arquivo fora da pasta Backups deste sistema ou marcado por outro projeto → `VALIDATION` `BACKUP_DE_OUTRO_SISTEMA` (seção 87.j). 06, seção 10: cópia do backup pelo Drive (pasta raiz, `erp_tipo = BANCO`); `DATA_VERSION` do novo = maior das duas + 1; marcador do novo ANTES de trocar a propriedade do banco em uso (`SPREADSHEET_ID`, ou `TEST_`/`DEMO_` quando é a do contexto; a `IO_PRIMITIVE:<id>` do banco de teste passa para o novo); `recoverAll`; AUDITORIA `MANUTENCAO` no novo; integridade. O anterior fica no Drive. `{banco_anterior, banco, backup, recuperacao, dataVersion, integridade}`. Erros: `NOT_FOUND` (não é backup), `LOCKED`, `CONFIG` |
 | `limparExportacoes(ctx) → {removidas}` | Exportações com mais de `EXPORTACAO_VALIDADE_DIAS` (7): tudo na pasta Exportações, o arquivo entregue por `relatorio.exportar` e a planilha temporária que tenha ficado fora da lixeira (seção 74.6) |
 | `limparAnexos(ctx) → {temporarios, orfaos, arquivos_removidos}` | TEMPORARIO com mais de 24 h → REMOVIDO (comando auditado) e lixeira; arquivo deste banco na pasta Anexos sem linha em ANEXOS e com mais de 24 h → lixeira; arquivo de anexo REMOVIDO (ou só de linha inerte, de gravação que não confirmou) ainda fora da lixeira → lixeira, salvo se uma linha consultável o usa (`FileService.consultavel`) |
 | `manutencaoDiaria(ctx)` | Corpo de `trgManutencaoDiaria`: backup DIARIO com retenção → exportações → anexos. Etapa que falha não impede as seguintes; vai para ERROS_LOG (`MANUTENCAO_<ETAPA>`) e no fim lança `INTERNAL` com `erro.relatorio`. Sem falha: `{backup, retencao, exportacoes, anexos, falhas: []}` |
@@ -10362,3 +10362,120 @@ arquivos fora do repositório.
 - **A lista de pastos do filtro do painel** mostra a propriedade quando há mais de uma propriedade (a regra de antes, mais larga que a
   do rótulo); o resumo do filtro aplicado usa o rótulo. Unificar a lista com o rótulo fica para a revisão das telas.
 - As pendências do 85.13 seguem sem mudança.
+
+## 87. Pendências pós-entrega da Fase 5 — `FileService` (`projeto`, `PROP_PROJETO`, a raiz em `garantirPastas`), `Maintenance` (`copiar_`, `listarBackups`, `restaurar`); `tests/harness.js` (`scriptId`, `projetos.trocar`); `tests/pendencias.fase5.backups.test.js` (novo); `AlertService` (o tipo VOLUMETRIA), `AuditService` (`avisosVolumetria`; o resumo guardado com o limiar e as células), `Maintenance` (`estado`: a volumetria com o limiar e as células; `concluirRestauracao_`, `limparPedidosRestauracao`, a etapa `restauracoes` da rotina diária); `tests/pendencias.fase5.alertas.test.js` (novo) e os testes com a expectativa mudada de propósito (87.a)
+
+Um item por pendência; os grupos foram feitos em paralelo e cada um acrescenta os seus itens.
+
+### 87.h A raiz do sistema pelo projeto, não pelo nome (backups e pastas por projeto)
+
+- **O problema**: com `DRIVE_FOLDERS` vazio, `garantirPastas` reencontrava a raiz só pelo nome ("ERP Pecuário" em Meu Drive). Dois
+  projetos do Apps Script na mesma conta e no mesmo projeto do Cloud (a cópia de demonstração de 09/12,
+  `docs/implantacao/resultados/2026-12-09_copia-demonstracao-visitante.md`) enxergam os arquivos um do outro pelo `drive.file`, e a
+  cópia adotou as cinco pastas do principal.
+- **O conserto** (`FileService`): a raiz leva nas `appProperties` a marca `erp_projeto` com o ID do script
+  (`ScriptApp.getScriptId()`, exposto como `FileService.projeto()` e `FileService.PROP_PROJETO`). A ordem da busca:
+  1. o ID guardado em `DRIVE_FOLDERS` (Script Properties do próprio projeto), se ainda for uma pasta fora da lixeira e não estiver
+     marcada por **outro** projeto;
+  2. a pasta marcada com o ID deste script, em qualquer lugar do Drive (o dono pode tê-la movido ou renomeado);
+  3. só quando não há nada guardado (`DRIVE_FOLDERS` sem raiz): a pasta "ERP Pecuário" em Meu Drive sem marca de outro projeto (a
+     raiz criada por uma versão anterior);
+  4. senão, uma pasta nova, já marcada.
+
+  A raiz achada sem a marca deste script é marcada na primeira vez (`files.update` das `appProperties`). Um ID guardado que não vale
+  mais (pasta apagada) não volta ao nome: sem raiz marcada, nasce outra. Antes voltava ao nome. As subpastas seguem como antes:
+  pelo ID guardado, depois pelo nome dentro da raiz. Sem o ID do script (o serviço não respondeu), vale a regra de antes.
+- **Resíduo conhecido**: a raiz da instalação principal só ganha a marca quando a versão nova roda nela (o primeiro `garantirPastas`,
+  na primeira manutenção diária ou na primeira exportação, anexo ou backup). Se uma cópia sem `DRIVE_FOLDERS` rodar a versão nova
+  antes disso, ela pode adotar pelo nome a raiz sem marca do principal. Implantar primeiro no principal fecha o caso. A cópia de
+  09/12 já tem `DRIVE_FOLDERS` próprio (ajustado à mão pelo dono) e não passa pelo nome.
+- **Testes**: `tests/pendencias.fase5.backups.test.js`, os três testes "(h)". O harness ganhou `createGas({scriptId})` e
+  `gas.projetos.trocar(id)`: o mesmo Drive e as mesmas planilhas, com as Script Properties e os gatilhos de cada projeto. O ID
+  padrão continua `TEST_SCRIPT_ID`, e os testes existentes não mudam.
+
+### 87.i A lista de backups só do próprio sistema
+
+- **O problema**: sem `todos`, `listarBackups` une os backups do banco em uso (`erp_banco`) com os do mesmo ambiente
+  (`erp_ambiente`, para a lista seguir mostrando os de antes de uma restauração). Na pasta Backups dividida de 09/12, o backup do
+  `setup` da cópia (ambiente PRODUCAO) entraria na lista e na retenção do principal.
+- **O conserto** (`Maintenance`): todo backup novo leva `erp_projeto` (o ID do script). Sem `todos`, a lista deixa de fora o backup
+  marcado por outro projeto. O backup de outro banco do mesmo ambiente só entra se:
+  - tem a marca deste projeto; ou
+  - não tem marca (é de antes desta seção) e o banco dele já foi servido por este projeto (`DATA_VERSION:<banco>` nas Script
+    Properties, gravada a cada comando confirmado no banco e na restauração; a limpeza da base de teste antiga do
+    `runAcceptanceTests` a apaga, e os backups dessa base saem da lista da base de teste nova).
+
+  Os backups antigos de um banco anterior do principal continuam na lista. O da cópia, cujo banco o principal nunca serviu, fica
+  fora, e a retenção (que usa a lista) não o leva à lixeira. `{todos: true}` segue sendo tudo o que está na pasta Backups do
+  próprio sistema.
+- **Testes**: `tests/pendencias.fase5.backups.test.js`, o teste "(i)".
+
+### 87.j Restaurar só um backup da pasta Backups do próprio sistema
+
+- **O problema**: `sistema.restaurarBackup` recebe o `backup_id` do navegador. `restaurar` abria o arquivo e conferia só
+  `erp_tipo = BACKUP` e o ambiente. Quem estivesse na base PRODUCAO da cópia e tivesse o ID de um backup do principal conseguiria
+  restaurá-lo dentro da cópia.
+- **O conserto** (`Maintenance.restaurar`): depois do `NOT_FOUND`, o backup precisa ter entre os `parents` a pasta Backups deste
+  sistema (`files.pastas().backups`) e não pode estar marcado por outro projeto. Senão a recusa é `VALIDATION`, com o detalhe
+  `BACKUP_DE_OUTRO_SISTEMA` no campo `backup_id`: "Este arquivo não está na pasta de backups deste sistema (é de outra instalação ou
+  foi movido). Escolha um backup na lista." Nada é copiado e o banco em uso não muda.
+- **Testes**: `tests/pendencias.fase5.backups.test.js`, o teste "(j)". A recusa foi conferida pela `Maintenance.restaurar` e pela
+  rota `sistema.restaurarBackup` (`api`). O teste cobre também um arquivo marcado como BACKUP que está na raiz do próprio sistema, e
+  confirma que o próprio backup, da cópia e do principal, continua sendo restaurado.
+- Os cinco testes novos foram conferidos falhando no código de antes, cada um pela causa (`git stash` só de `src/`).
+
+### 87.a O alerta de volumetria em `alerta.listar`
+
+- **O problema**: a checagem VOLUMETRIA da verificação de integridade (76.6) e o estado da manutenção
+  (`alertas_estado.volumetria`) já existiam, mas nenhum módulo transformava o estado em alerta. A aba perto do limiar de
+  arquivamento aparecia só no relatório da verificação, e a lista de `alerta.listar` (e o contador do menu, e o Início) não a trazia.
+- **O conserto**:
+  - `AuditService.avisosVolumetria(vol)` (pura, nova, exportada) monta os avisos `[{tabela?, campo, situacao, mensagem}]`: um por aba
+    PERTO ou ACIMA e um para as células. A checagem VOLUMETRIA passou a usá-la (`conferirVolumetria_`), sem mudar texto nem achado.
+    O limiar e o aviso de 80% continuam só em `AuditService.volumetria`: é a fonte única.
+  - O resumo guardado da verificação (`INTEGRIDADE:<banco>`) leva também `limiar`, `celulas` (`{total, limite, pct, situacao}`) e o
+    `por_ano` de cada aba perto. `Maintenance.estado` passa `limiar` e `celulas` em `alertas_estado.volumetria`. O resumo continua
+    pequeno: só as abas perto entram.
+  - `AlertService`: o tipo `VOLUMETRIA` ("Planilha perto do limite", grupo SISTEMA, gravidade MEDIA, ação "Abrir a verificação de
+    integridade" em `config/sistema`) entra no catálogo, na `ORDEM` (depois de RATEIO_DESATUALIZADO) e em `NOVOS`. O alerta é um
+    só, com o texto da checagem (os avisos juntos, na ordem da verificação). `n` é o número de avisos e `ids` é `<ABA>:<situação>`
+    (e `CELULAS:<situação>`). A `data_referencia` é o dia da verificação que mediu. Com `ids`, o "já vi" vale até uma aba entrar,
+    sair ou mudar de PERTO para ACIMA. Linhas a mais na mesma situação não desfazem o "já vi".
+  - **O não avaliado** (R-14: nunca "nada perto" sem ter medido): o resumo sem a volumetria (de antes da Fase 5) ou sem o limiar e as
+    células (de antes desta seção) vira `nao_avaliados` VOLUMETRIA `DADOS_INSUFICIENTES`, com a ação "Verificar a integridade agora".
+    O limiar não informado também vira não avaliado. Sem verificação nenhuma, o não avaliado INTEGRIDADE_COM_ERRO já pede a
+    verificação, e a volumetria não repete. Quando quem chama não informa `estado.volumetria` (os testes que montam o estado à mão),
+    nada é presumido e o tipo não aparece. A rota real sempre informa, pela `Maintenance.estado`.
+- **Expectativa mudada de propósito**: `tests/volumetria.test.js` (o resumo guardado e `alertas_estado.volumetria` com `por_ano`,
+  `limiar` e `celulas`) e `tests/maintenance.test.js` (`alertas_estado.volumetria` com `limiar` e `celulas`). As duas conferências
+  ficaram mais estritas: acrescentam os campos novos e não tiram nada.
+- **Testes**: `tests/pendencias.fase5.alertas.test.js`, os três testes "(a)": a lista com o texto igual ao achado da verificação, o
+  "já vi" e a volta ao pendente na passagem de PERTO para ACIMA; o não avaliado com os dois resumos antigos e o silêncio sem
+  verificação; e `avisosVolumetria` com a aba e as células.
+
+### 87.m A limpeza dos pedidos de restauração
+
+- **O problema** (86.9): os registros `RESTAURACAO_PEDIDO:<pedido_id>` nas propriedades do script nunca eram limpos.
+- **O rastro de auditoria**: o registro não é o rastro exigido. A restauração fica na linha de AUDITORIA do banco restaurado
+  (`concluirRestauracao_`, idempotente pela chave `restauracao:<banco>`), que cita o backup e o banco anterior. A cópia também guarda
+  `erp_restaurado_de` nas `appProperties`. O registro só existe para a nova tentativa da mesma janela (86.2), que chega em segundos
+  (`Cliente.consulta`: 10, 20 e 30 s). Há uma exceção: se a restauração trocou o banco e a auditoria não chegou a ser gravada (a QUOTA
+  sem nova tentativa), o registro é o único rastro do banco anterior. Por isso a limpeza só apaga o que tem a conclusão registrada.
+- **O conserto** (`Maintenance`):
+  - `concluirRestauracao_` grava `concluida_em` no registro do pedido depois que a auditoria é gravada (também na nova tentativa que
+    conclui).
+  - `limparPedidosRestauracao(ctx)` (nova, exportada) vira a quarta etapa da rotina diária (`restauracoes` no relatório, depois dos
+    anexos). Ela remove o registro concluído há mais de **7 dias** (`RESTAURACAO_PEDIDO_VALIDADE_DIAS`, o prazo das exportações) e
+    devolve `{removidos, sem_conclusao}`. Ficam sempre: o registro sem `concluida_em` (a restauração interrompida antes da auditoria
+    e os registros de antes desta seção) e o ilegível. Esses aparecem em `sem_conclusao`.
+  - **A escolha do prazo**: as exportações vencem em 7 dias e os anexos temporários em 24 h. Um prazo de horas já cobriria as novas
+    tentativas. Os 7 dias deixam folga para uma janela esquecida aberta, sem custo: são poucos registros pequenos. Depois do prazo, a
+    mesma janela, se ainda estiver aberta, restaura de novo como uma janela nova, que é o comportamento de antes da seção 86.2.
+- **Resíduo**: os registros sem conclusão (os de antes desta seção, que nunca ganham `concluida_em`, e os interrompidos) continuam se
+  acumulando, como antes. São raros. Apagá-los pede conferir a AUDITORIA do banco que cada um criou, e essa leitura de outro banco
+  fica para quando houver motivo.
+- **Testes**: `tests/pendencias.fase5.alertas.test.js`, os dois testes "(m)". O primeiro confere: o registro marcado como concluído;
+  a permanência aos 6 dias, com a nova tentativa ainda `repetida`; a remoção aos 8 dias; e a linha de AUDITORIA intacta. O segundo
+  confere o registro sem conclusão e o ilegível mantidos aos 30 dias.
+- Os cinco testes novos foram conferidos falhando no código de antes, cada um pela causa: o tipo fora do catálogo, o não avaliado
+  ausente, a função ausente, o registro sem `concluida_em` e a etapa ausente na rotina diária.

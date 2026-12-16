@@ -3213,6 +3213,30 @@ registrarImportador('OCORRENCIAS', {
  */
 const COBERTURA = {};
 const contar = (k, n) => { COBERTURA[k] = (COBERTURA[k] || 0) + (n === undefined ? 1 : n); };
+/**
+ * Pendências pós-entrega da Fase 5 (CONTRATOS, 87.l): quantas vezes cada indicador do relatório de reprodução (relatório 12; os 8 de
+ * INDICADORES_REPRO_MODELO) foi conferido pelo modelo, com número (`com_valor`) e vazio com o motivo (`nulo`). Conta só o que o
+ * oráculo conferiu de fato (os indicadores iguais ao modelo, nos totais e nos subtotais de cada estação; o "sem estação" com
+ * SEM_ESTACAO). Acumula entre as sementes, como a COBERTURA; `rodar` expõe a parte de cada semente em `stats.indicadoresReproducao`.
+ */
+const INDICADORES_REPRO_CONFERIDOS = {};
+function contarIndicadoresRepro(x) {
+  INDICADORES_REPRO_MODELO.forEach((kk) => {
+    const c = INDICADORES_REPRO_CONFERIDOS[kk] || (INDICADORES_REPRO_CONFERIDOS[kk] = { com_valor: 0, nulo: 0 });
+    if (x[kk].valor !== null) c.com_valor++; else c.nulo++;
+  });
+}
+/** A diferença entre duas fotos de INDICADORES_REPRO_CONFERIDOS (a parte de uma semente ou de uma leva): {indicador: {com_valor, nulo}}. */
+function indicadoresReproDesde(antes) {
+  const out = {};
+  INDICADORES_REPRO_MODELO.forEach((kk) => {
+    const a = (antes || {})[kk] || { com_valor: 0, nulo: 0 };
+    const d = INDICADORES_REPRO_CONFERIDOS[kk] || { com_valor: 0, nulo: 0 };
+    out[kk] = { com_valor: d.com_valor - a.com_valor, nulo: d.nulo - a.nulo };
+  });
+  return out;
+}
+const fotoIndicadoresRepro = () => JSON.parse(JSON.stringify(INDICADORES_REPRO_CONFERIDOS));
 /** O animal existe de fato (nem anulado nem pendente): os candidatos das interações e dos blocos (às vezes não, a recusa). */
 const existe = (S, id) => ['ANULADO', 'PENDENTE'].indexOf((S.animais.get(id) || {}).situacao_cadastral) < 0;
 const vigentesDe = (S, aba) => (S.t[aba] || []).filter((r) => S.vig.get(r.event_id));
@@ -7730,9 +7754,12 @@ function rodar(semente, passos, fora) {
   const r10 = aleatorio((semente ^ 0x7feb352d) >>> 0);
   const log = [];
   const stats = { aceitos: 0, recusados: 0, porRotulo: {}, porEvento: {} };
+  // CONTRATOS, 87.l: os indicadores da reprodução conferidos nesta semente (a foto de agora; `comRepro` fecha a conta em cada saída).
+  const repro0 = fotoIndicadoresRepro();
+  const comRepro = (o) => { stats.indicadoresReproducao = indicadoresReproDesde(repro0); return o; };
   let t = tabelas(sis);
   const inicial = oraculoGlobal(sis, estado(t), []);
-  if (inicial.length) return { semente, opcoes, comandos: [], falha: inicial[0], falhas: inicial, k: -1, stats };
+  if (inicial.length) return comRepro({ semente, opcoes, comandos: [], falha: inicial[0], falhas: inicial, k: -1, stats });
   for (let k = 0; k < passos; k++) {
     const S = estado(t);
     S.foco = sis.foco;
@@ -7761,7 +7788,7 @@ function rodar(semente, passos, fora) {
       const c = ex.r.error.code + (det ? ':' + det.codigo : '');
       stats.porRotulo[rot].recusa[c] = (stats.porRotulo[rot].recusa[c] || 0) + 1;
     }
-    if (ex.falhas.length) return { semente, opcoes, comandos: log, falha: ex.falhas[0], falhas: ex.falhas, k, stats };
+    if (ex.falhas.length) return comRepro({ semente, opcoes, comandos: log, falha: ex.falhas[0], falhas: ex.falhas, k, stats });
     nomear(sis, k, t, ex.depoisT);
     memorizar(sis, k, cmd, ex.r, estado(t), ex.S);
     t = ex.depoisT;
@@ -7770,9 +7797,9 @@ function rodar(semente, passos, fora) {
   // Fuzz das Fases 1 a 5, passada 1 (CONTRATOS, seção 80): os oráculos da Fase 5 no fim da semente, sobre a base final (a marca
   // `fim` no registro repete esta conferência na reprodução e no encolhimento).
   const fim = oraculosFase5(sis, estado(t), passos);
-  if (fim.length) { log.push({ k: passos, fim: true }); return { semente, opcoes, comandos: log, falha: fim[0], falhas: fim, k: passos, stats }; }
+  if (fim.length) { log.push({ k: passos, fim: true }); return comRepro({ semente, opcoes, comandos: log, falha: fim[0], falhas: fim, k: passos, stats }); }
   stats.cota = sis.cota || {};
-  return { semente, opcoes, comandos: log, falha: null, stats };
+  return comRepro({ semente, opcoes, comandos: log, falha: null, stats });
 }
 // ------------------------------------------------------------------ cota da Sheets API ----
 /**
@@ -12477,7 +12504,9 @@ function somarFluxosModelo(linhas) {
   const out = {};
   TIPOS_FLUXO_MODELO.forEach((t) => {
     const ls = linhas.filter((x) => x.tipo === t);
-    out[t] = { cabecas: ls.length, eventos: new Set(ls.map((x) => x.ev)).size, valor: ls.reduce((s, x) => s + (x.valor || 0), 0), sem_valor: ls.filter((x) => x.valor === null).length };
+    // CONTRATOS, 87.k (a regra do 80.6): a cabeça sem valor fica de fora da soma; nenhuma com valor, a soma é null (não zero).
+    const sem = ls.filter((x) => x.valor === null).length;
+    out[t] = { cabecas: ls.length, eventos: new Set(ls.map((x) => x.ev)).size, valor: sem && sem === ls.length ? null : ls.reduce((s, x) => s + (x.valor === null ? 0 : x.valor), 0), sem_valor: sem };
   });
   return out;
 }
@@ -13210,7 +13239,7 @@ const FONTE_UNICA_FILTRADA = {
     if (m.semEstacao) {
       const errados = INDICADORES_REPRO_MODELO.filter((kk) => t[kk].valor !== null || t[kk].motivo !== 'SEM_ESTACAO');
       if (linhas.length || errados.length) ruim('REPRODUCAO_MODELO', rot + ': nenhuma estação no modelo e o relatório trouxe ' + linhas.length + ' linha(s) e ' + errados.join(', ') + ' fora de SEM_ESTACAO');
-      else contar('relatórios × modelo: reprodução sem estação');
+      else { contar('relatórios × modelo: reprodução sem estação'); contarIndicadoresRepro(t); }
       return;
     }
     const a = linhas.map((l) => [l.chave, l.valores.exposicao, l.valores.dg, l.valores.data_dg, l.valores.parto, l.valores.crias, l.valores.iep_dias]).sort((x, y) => cmp(x[0], y[0]));
@@ -13218,6 +13247,7 @@ const FONTE_UNICA_FILTRADA = {
     const ta = [t.expostas.valor].concat(ind(t));
     const tb = [m.ind.expostas].concat(ind(m.ind));
     if (JSON.stringify(ta) !== JSON.stringify(tb)) { ruim('REPRODUCAO_MODELO', rot + ': os indicadores ' + JSON.stringify(ta) + ' × o modelo ' + JSON.stringify(tb)); return; }
+    contarIndicadoresRepro(t);
     // Os subtotais de cada estação (o nome; o nome repetido entre as estações com exposta leva o início).
     const conta = new Map();
     m.estacoes.forEach((x) => conta.set(x.e.nome, (conta.get(x.e.nome) || 0) + 1));
@@ -13226,7 +13256,8 @@ const FONTE_UNICA_FILTRADA = {
     const ga = (primeira.subtotais ? primeira.subtotais.grupos : []).map((g) => { const tg = Object.fromEntries(g.totais.map((x) => [x.id, x])); return [String(g.valor), tg.expostas.valor].concat(ind(tg)); }).sort((x, y) => cmp(x[0], y[0]));
     const gb = Array.from(porNome.entries()).map(([nome, fs]) => { const x = indicadoresReproModelo(sis, S, fs, D); return [String(nome), x.expostas].concat(ind(x)); }).sort((x, y) => cmp(x[0], y[0]));
     if (JSON.stringify(ga) !== JSON.stringify(gb)) ruim('REPRODUCAO_MODELO', rot + ': os subtotais por estação ' + JSON.stringify(ga).slice(0, 400) + ' × o modelo ' + JSON.stringify(gb).slice(0, 400));
-    else contar('relatórios × modelo: reprodução (fêmeas, indicadores e subtotais)' + (f.estacao_id ? ' (estação escolhida)' : '') + (gb.length > 1 ? ' (várias estações)' : '') + (m.ind.prenhez.valor !== null ? ' (prenhez com número)' : ''));
+    else if (gb.length > 1) (primeira.subtotais ? primeira.subtotais.grupos : []).forEach((g) => contarIndicadoresRepro(Object.fromEntries(g.totais.map((x) => [x.id, x]))));
+    if (JSON.stringify(ga) === JSON.stringify(gb)) contar('relatórios × modelo: reprodução (fêmeas, indicadores e subtotais)' + (f.estacao_id ? ' (estação escolhida)' : '') + (gb.length > 1 ? ' (várias estações)' : '') + (m.ind.prenhez.valor !== null ? ' (prenhez com número)' : ''));
   },
 };
 /**
@@ -13834,13 +13865,15 @@ function oraculosFase5(sis, S, k) {
 module.exports = {
   D0, HOJE, AVISOS, aleatorio, montar, tabelas, estado, presenca, oraculoGlobal, oraculoEfeito, oraculoRecusa, gerar, executar, rodar, reproduzir, encolher, relatorio, opcoesDaSemente,
   TIPOS, IMPORTADORES, registrarTipo, registrarImportador, chaveDosDados, COBERTURA,
+  // Pendências pós-entrega da Fase 5 (CONTRATOS, 87.l): os indicadores da reprodução conferidos pelo modelo.
+  INDICADORES_REPRO_MODELO, INDICADORES_REPRO_CONFERIDOS, indicadoresReproDesde, fotoIndicadoresRepro,
   // Fuzz das Fases 1 a 4, passada 1: o modelo das três visões (funções puras, testadas à parte).
   identidadeDasVisoes, competenciaPorMes, competenciaAteModelo, TERMOS_IDENTIDADE,
   // Revisão da Fase 4, rodada 3: o registro que criou o animal, pelo qual o gerador espera a recusa do estorno, e a chave das parcelas
   // do b1 depois do comando seguinte (achado 16), testados à parte.
   criadorUnico, parcelasDoEventoModelo,
   // Fuzz das Fases 1 a 5, passada 1 (CONTRATOS, seção 80): o modelo do painel e os oráculos da Fase 5.
-  categoriaModelo, pesoVigenteModelo, presentesModelo, comporModelo, fluxosModelo, recorteModelo, oraculosFase5, oraculoPainelModelo, oraculoRelatoriosFiltrados, oraculoAlertasModelo,
+  categoriaModelo, pesoVigenteModelo, presentesModelo, comporModelo, fluxosModelo, somarFluxosModelo, recorteModelo, oraculosFase5, oraculoPainelModelo, oraculoRelatoriosFiltrados, oraculoAlertasModelo,
   // Fuzz das Fases 1 a 5, passada 3 (CONTRATOS, seção 82): os modelos dos relatórios 9, 10 e 12 e do item 11, e o oráculo dirigido.
   ganhosModelo, reproducaoModelo, valoracaoModelo, casosDirigidosF5, oraculoDirigidoF5, FONTE_UNICA_FILTRADA,
 };

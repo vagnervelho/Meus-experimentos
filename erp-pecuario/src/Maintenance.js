@@ -42,6 +42,13 @@ var Maintenance = (function () {
    */
   var CHAVE_RESTAURACAO = 'RESTAURACAO_PEDIDO:';
   var PEDIDO_ID_MAX = 64;
+  /**
+   * O registro do pedido de restauração CONCLUÍDO (a auditoria gravada no banco restaurado: `concluida_em`) sai na limpeza diária
+   * depois de 7 dias, o prazo das exportações (CONTRATOS, seção 87.m). Ele só serve à nova tentativa da mesma janela (segundos
+   * depois, pelo Cliente.consulta); o rastro da restauração é a linha da AUDITORIA, que fica. Sem `concluida_em` (a auditoria
+   * pode não ter sido gravada) ou ilegível: nunca é apagado.
+   */
+  var RESTAURACAO_PEDIDO_VALIDADE_DIAS = 7;
 
   function lerJson_(t) {
     if (vazio_(t)) return null;
@@ -115,6 +122,8 @@ var Maintenance = (function () {
     var nome = 'ERP Pecuário — backup ' + data + ' ' + horaLocal_(agora, fuso) + ' (' + MOTIVOS_BACKUP[motivo] + ')';
     var marcas = { erp_tipo: 'BACKUP', erp_banco: banco, erp_data: data, erp_motivo: motivo, erp_instante: agora };
     if (ambiente) marcas.erp_ambiente = ambiente;
+    var projeto = FileService.projeto();
+    if (projeto) marcas[FileService.PROP_PROJETO] = projeto;
     var c = files.copiar(banco, {
       nome: nome, pasta: 'backups', descricao: 'Backup ' + MOTIVOS_BACKUP[motivo] + ' do ERP Pecuário. Restaure só pelo sistema (Sistema → Restaurar backup).',
       appProperties: marcas,
@@ -164,15 +173,28 @@ var Maintenance = (function () {
   }
   /**
    * Backups deste banco e dos bancos anteriores do mesmo ambiente (os de antes de uma restauração), do mais novo para o
-   * mais antigo: [{id, nome, data, instante, motivo, banco, ambiente}]. `{todos: true}`: os de todos os ambientes.
+   * mais antigo: [{id, nome, data, instante, motivo, banco, ambiente}]. `{todos: true}`: os de todos os ambientes (o que há na
+   * pasta Backups do sistema). Sem `todos`, só os do próprio sistema (CONTRATOS, seção 87.i): o backup marcado por outro projeto do
+   * Apps Script (`erp_projeto`) fica fora; o do mesmo ambiente e de outro banco entra se tem a marca deste projeto ou, sem marca (de
+   * antes da seção 87), se o banco dele já foi servido por este projeto (`DATA_VERSION:<banco>` nas propriedades dele).
    */
   function listarBackups(ctx, opcoes) {
     var todos = opcoes && opcoes.todos;
     var filtros = [{ erp_tipo: 'BACKUP' }];
+    var props = null;
+    var projeto = null;
     if (!todos) {
+      props = ctx.props.ler();
+      projeto = FileService.projeto();
       filtros = [{ erp_tipo: 'BACKUP', erp_banco: ctx.banco }];
-      var ambiente = ambienteDoBanco_(ctx.props.ler(), ctx.banco);
+      var ambiente = ambienteDoBanco_(props, ctx.banco);
       if (ambiente) filtros.push({ erp_tipo: 'BACKUP', erp_ambiente: ambiente });
+    }
+    function doSistema_(a) {
+      var dono = a[FileService.PROP_PROJETO];
+      if (projeto && !vazio_(dono) && dono !== projeto) return false;
+      if (a.erp_banco === ctx.banco) return true;
+      return (projeto && dono === projeto) || (!vazio_(a.erp_banco) && !vazio_(props[chaveVersao_(a.erp_banco)]));
     }
     var vistos = {};
     var lista = [];
@@ -181,6 +203,7 @@ var Maintenance = (function () {
         if (vistos[f.id]) return;
         vistos[f.id] = true;
         var a = f.appProperties || {};
+        if (!todos && !doSistema_(a)) return;
         lista.push({ id: f.id, nome: f.name, data: a.erp_data || null, instante: a.erp_instante || f.createdTime, motivo: a.erp_motivo || null, banco: a.erp_banco || null, ambiente: a.erp_ambiente || null });
       });
     });
@@ -227,8 +250,8 @@ var Maintenance = (function () {
    * troca o banco em uso e roda recoverAll; registra em AUDITORIA e verifica a integridade. O banco anterior fica no
    * Drive. pedido: {dados: {backup_id, justificativa (obrigatória), pedido_id (o da janela: a nova tentativa do mesmo pedido termina
    * a restauração já feita, sem outra cópia)}}. Devolve {banco_anterior, banco, repetida, backup, recuperacao, dataVersion,
-   * integridade}. Erros: NOT_FOUND, VALIDATION (sem justificativa; backup de outro ambiente:
-   * BACKUP_DE_OUTRA_BASE), LOCKED, CONFIG.
+   * integridade}. Erros: NOT_FOUND, VALIDATION (sem justificativa; backup de outro ambiente: BACKUP_DE_OUTRA_BASE; arquivo fora da
+   * pasta Backups deste sistema ou marcado por outro projeto: BACKUP_DE_OUTRO_SISTEMA, seção 87.j), LOCKED, CONFIG.
    */
   function restaurar(ctx, pedido) {
     var d = (pedido && pedido.dados) || {};
@@ -237,6 +260,14 @@ var Maintenance = (function () {
     var b = vazio_(d.backup_id) ? null : files.obter(d.backup_id);
     var ap = (b && b.appProperties) || {};
     if (!b || b.trashed === true || ap.erp_tipo !== 'BACKUP') throw Validation.erro('NOT_FOUND', 'O backup escolhido não foi encontrado (pode ter ido para a lixeira). Escolha outro na lista.');
+    // Só um backup da pasta Backups deste sistema (CONTRATOS, seção 87.j): o backup_id vem do navegador, e outro projeto do Apps
+    // Script na mesma conta (a cópia de demonstração) enxerga os arquivos deste pelo drive.file. Marcado por outro projeto: recusado.
+    var pastaBackups = files.pastas().backups;
+    var donoBackup = ap[FileService.PROP_PROJETO];
+    var projetoAtual = FileService.projeto();
+    if ((b.parents || []).indexOf(pastaBackups) < 0 || (projetoAtual && !vazio_(donoBackup) && donoBackup !== projetoAtual)) {
+      throw Validation.erro('VALIDATION', 'Este arquivo não está na pasta de backups deste sistema (é de outra instalação ou foi movido). Escolha um backup na lista.', [Validation.detalhe({ codigo: 'BACKUP_DE_OUTRO_SISTEMA', campo: 'backup_id', mensagem: 'Escolha um backup desta instalação na lista.' })]);
+    }
     var props = ctx.props.ler();
     var chave = CHAVES_BANCO.filter(function (k) { return props[k] === ctx.banco; })[0];
     if (!chave) throw Validation.erro('CONFIG', 'O banco em uso não está registrado nas propriedades do sistema. Execute a configuração inicial (setup).');
@@ -298,6 +329,15 @@ var Maintenance = (function () {
         return { resumo: { banco: novo, backup_id: b.id, banco_anterior: anterior } };
       },
     });
+    // A auditoria está gravada: o registro do pedido passa a poder sair na limpeza diária (seção 87.m).
+    if (!vazio_(d.pedido_id)) {
+      var chaveP = CHAVE_RESTAURACAO + d.pedido_id;
+      var reg = lerJson_(ctx.props.ler()[chaveP]);
+      if (reg && vazio_(reg.concluida_em)) {
+        reg.concluida_em = ctx.clock.agora();
+        ctx.props.gravar(chaveP, JSON.stringify(reg));
+      }
+    }
     var integridade = AuditService.verificarIntegridade(nc).dados;
     return {
       banco_anterior: anterior, banco: novo, repetida: repetida, backup: { id: b.id, nome: b.name, data: ap.erp_data || null, motivo: ap.erp_motivo || null },
@@ -363,14 +403,31 @@ var Maintenance = (function () {
     return n;
   }
 
+  /**
+   * Os registros dos pedidos de restauração (`RESTAURACAO_PEDIDO:<pedido_id>`, seção 86.2) concluídos há mais de 7 dias saem das
+   * propriedades do script (seção 87.m). O sem conclusão e o ilegível ficam (são o único rastro de uma restauração que não chegou à
+   * auditoria). Devolve {removidos, sem_conclusao}.
+   */
+  function limparPedidosRestauracao(ctx) {
+    var limite = Utils.instanteIso(ctx.clock.agoraMs() - RESTAURACAO_PEDIDO_VALIDADE_DIAS * 24 * MS_HORA);
+    var props = ctx.props.ler();
+    var n = { removidos: 0, sem_conclusao: 0 };
+    Object.keys(props).filter(function (k) { return k.indexOf(CHAVE_RESTAURACAO) === 0; }).sort().forEach(function (k) {
+      var reg = lerJson_(props[k]);
+      if (!reg || vazio_(reg.concluida_em) || !Utils.instanteValido(reg.concluida_em)) { n.sem_conclusao += 1; return; }
+      if (reg.concluida_em < limite) { ctx.props.remover(k); n.removidos += 1; }
+    });
+    return n;
+  }
+
   // ------------------------------------------------------------------ rotinas agendadas ----
   /**
-   * Rotina diária (trgManutencaoDiaria), em ordem: backup com retenção → limpeza de exportações → limpeza de anexos.
+   * Rotina diária (trgManutencaoDiaria), em ordem: backup com retenção → limpeza de exportações → limpeza de anexos → limpeza dos pedidos de restauração concluídos (seção 87.m).
    * Uma etapa que falha não impede as seguintes; cada falha vai para ERROS_LOG e, no fim, a rotina lança INTERNAL
    * com o relatório em `erro.relatorio` (o Apps Script avisa o dono da falha do gatilho). Devolve o relatório.
    */
   function manutencaoDiaria(ctx) {
-    var rel = { backup: null, retencao: null, exportacoes: null, anexos: null, falhas: [] };
+    var rel = { backup: null, retencao: null, exportacoes: null, anexos: null, restauracoes: null, falhas: [] };
     function etapa(nome, fn) {
       try {
         fn();
@@ -382,6 +439,7 @@ var Maintenance = (function () {
     etapa('backup', function () { var b = backup(ctx, { motivo: 'DIARIO' }); rel.backup = b.backup; rel.retencao = b.retencao; });
     etapa('exportacoes', function () { rel.exportacoes = limparExportacoes(ctx); });
     etapa('anexos', function () { rel.anexos = limparAnexos(ctx); });
+    etapa('restauracoes', function () { rel.restauracoes = limparPedidosRestauracao(ctx); });
     UnitOfWork.descarregarErros(ctx);
     if (rel.falhas.length) {
       var erro = Validation.erro('INTERNAL', 'A rotina diária terminou com ' + rel.falhas.length + ' etapa(s) com falha: ' + rel.falhas.map(function (f) { return f.etapa; }).join(', ') + '. Veja o registro de erros.');
@@ -665,7 +723,12 @@ var Maintenance = (function () {
       alertas_estado: {
         backup: { ultimo_em: backups[0] ? backups[0].instante : null },
         integridade: integridade && !integridade.erro ? { verificado_em: integridade.gerado_em, erros: integridade.erros } : null,
-        volumetria: integridade && !integridade.erro && integridade.volumetria ? { verificado_em: integridade.gerado_em, perto: integridade.volumetria.perto, celulas_pct: integridade.volumetria.celulas_pct } : null,
+        // Seção 87.a: com o limiar e as células, o alerta VOLUMETRIA remonta o texto da checagem (AuditService.avisosVolumetria); o
+        // resumo de antes desta seção não os tem (null), e a volumetria fica não avaliada até a próxima verificação.
+        volumetria: integridade && !integridade.erro && integridade.volumetria ? {
+          verificado_em: integridade.gerado_em, perto: integridade.volumetria.perto, celulas_pct: integridade.volumetria.celulas_pct,
+          limiar: integridade.volumetria.limiar === undefined ? null : integridade.volumetria.limiar, celulas: integridade.volumetria.celulas || null,
+        } : null,
         ciencia: ciencia,
       },
     };
@@ -718,6 +781,8 @@ var Maintenance = (function () {
     restaurar: restaurar,
     limparExportacoes: limparExportacoes,
     limparAnexos: limparAnexos,
+    limparPedidosRestauracao: limparPedidosRestauracao,
+    RESTAURACAO_PEDIDO_VALIDADE_DIAS: RESTAURACAO_PEDIDO_VALIDADE_DIAS,
     manutencaoDiaria: manutencaoDiaria,
     integridadeSemanal: integridadeSemanal,
     garantirGatilhos: garantirGatilhos,

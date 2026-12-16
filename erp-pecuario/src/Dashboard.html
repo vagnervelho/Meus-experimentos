@@ -161,13 +161,20 @@ var TelaInicio = (function () {
     var p = v.periodo;
     var titulo = p.motivo ? 'Movimento no período' : 'Movimento de ' + Fmt.data(p.inicio_efetivo) + ' a ' + Fmt.data(p.fim);
     var comValor = function (x) { return inteiro(x.valor) + ' · ' + (x.reais && x.reais.valor !== null ? Fmt.dinheiro(x.reais.valor) : '—'); };
+    // O valor em reais sem as cabeças sem valor no lançamento (R-14; CONTRATOS, 87.k): o "—" ou o valor parcial dizem o porquê.
+    var semReais = function (x) {
+      var c = x.reais && x.reais.cobertura;
+      if (x.valor === null || !x.reais) return null;
+      if (x.reais.valor === null) return 'Valor: ' + Fmt.rotulo('MOTIVO', x.reais.motivo) + (c ? ' (' + inteiro(c.sem_valor) + (c.sem_valor === 1 ? ' cabeça)' : ' cabeças)') : '');
+      return c ? inteiro(c.sem_valor) + (c.sem_valor === 1 ? ' cabeça' : ' cabeças') + ' fora do valor: ' + Fmt.rotulo('MOTIVO', c.motivo) : null;
+    };
     var vd = it.vendas;
     var mt = it.mortes;
     var c = emComum([it.nascimentos, it.compras, vd, mt]);
     return faixa(titulo, 'movimento', grade(titulo, [
       cartao(v, 'nascimentos', 'Nascimentos', it.nascimentos, inteiro(it.nascimentos.valor), ['nascidos vivos'], null, c),
-      cartao(v, 'compras', 'Compras', it.compras, comValor(it.compras), ['cabeças · valor dos animais'], null, c),
-      cartao(v, 'vendas', 'Vendas', vd, comValor(vd), ['cabeças · valor dos animais', vd.descartes && vd.descartes.cabecas ? inteiro(vd.descartes.cabecas) + ' descartada(s), à parte' : null], null, c),
+      cartao(v, 'compras', 'Compras', it.compras, comValor(it.compras), ['cabeças · valor dos animais', semReais(it.compras)], null, c),
+      cartao(v, 'vendas', 'Vendas', vd, comValor(vd), ['cabeças · valor dos animais', semReais(vd), vd.descartes && vd.descartes.cabecas ? inteiro(vd.descartes.cabecas) + ' descartada(s), à parte' : null], null, c),
       cartao(v, 'mortes', 'Mortes', mt, inteiro(mt.valor), [mt.baixas_divergencia ? inteiro(mt.baixas_divergencia) + ' baixada(s) por divergência de contagem, à parte' : null], null, c),
     ]), c);
   }
@@ -235,9 +242,14 @@ var TelaInicio = (function () {
       { nome: 'Mortes', pontos: nm.pontos.map(function (x) { return { x: mes(x.mes), y: x.mortes, nota: notaMes(x) }; }) },
     ] }), nm.etiquetas]);
     var cv = sr.compras_vendas;
+    // O valor do mês sem as cabeças sem valor no lançamento (CONTRATOS, 87.k): o motivo no lugar do valor, ou quantas ficaram fora.
+    var reaisMes = function (valor, sem, motivo) {
+      if (valor === null || valor === undefined) return Fmt.rotulo('MOTIVO', motivo);
+      return Fmt.dinheiro(valor) + (sem ? ' (' + inteiro(sem) + (sem === 1 ? ' cabeça' : ' cabeças') + ' sem valor)' : '');
+    };
     g.push([UI.grafico({ tipo: 'barras', titulo: 'Compras e vendas por mês (cabeças)', rotuloX: 'Mês', rotuloValor: 'Cabeças', dado: 'G7', formatar: inteiro, vazio: 'Sem dados no período.', series: [
-      { nome: 'Compras', pontos: cv.pontos.map(function (x) { return { x: mes(x.mes), y: x.compras, nota: x.motivo ? notaMes(x) : x.compras ? Fmt.dinheiro(x.valor_compras) : notaMes(x) }; }) },
-      { nome: 'Vendas', pontos: cv.pontos.map(function (x) { return { x: mes(x.mes), y: x.vendas, nota: x.motivo ? notaMes(x) : x.vendas ? Fmt.dinheiro(x.valor_vendas) : notaMes(x) }; }) },
+      { nome: 'Compras', pontos: cv.pontos.map(function (x) { return { x: mes(x.mes), y: x.compras, nota: x.motivo ? notaMes(x) : x.compras ? reaisMes(x.valor_compras, x.sem_valor_compras, x.motivo_valor_compras) : notaMes(x) }; }) },
+      { nome: 'Vendas', pontos: cv.pontos.map(function (x) { return { x: mes(x.mes), y: x.vendas, nota: x.motivo ? notaMes(x) : x.vendas ? reaisMes(x.valor_vendas, x.sem_valor_vendas, x.motivo_valor_vendas) : notaMes(x) }; }) },
     ] }), cv.etiquetas]);
     var rc = sr.receitas_custos;
     var naRc = [naoAtribuido(v.itens.receita_vendas, 'Receita não atribuída no período'), naoAtribuido(v.itens.custos_operacionais, 'custos não atribuídos')].filter(Boolean);

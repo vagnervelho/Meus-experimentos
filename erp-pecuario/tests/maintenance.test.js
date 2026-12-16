@@ -171,7 +171,10 @@ test('rotina diária: backup e retenção → exportações velhas → anexos te
   assert.equal(est.ultimo_backup.motivo, 'DIARIO');
   assert.deepEqual(est.gatilhos.sort(), ['trgIntegridadeSemanal', 'trgManutencaoDiaria']);
   // Fase 5, E5.4 (CONTRATOS, seção 77): o estado leva também a ciência dos alertas ("já vi"; nada visto numa base nova).
-  assert.deepEqual(est.alertas_estado, { backup: { ultimo_em: rel.backup.instante }, integridade: { verificado_em: sem.gerado_em, erros: 0 }, volumetria: { verificado_em: sem.gerado_em, perto: [], celulas_pct: resumoSem.volumetria.celulas_pct }, ciencia: {} });
+  assert.deepEqual(est.alertas_estado, { backup: { ultimo_em: rel.backup.instante }, integridade: { verificado_em: sem.gerado_em, erros: 0 }, volumetria: { verificado_em: sem.gerado_em, perto: [], celulas_pct: resumoSem.volumetria.celulas_pct, limiar: resumoSem.volumetria.limiar, celulas: resumoSem.volumetria.celulas }, ciencia: {} });
+  // Seção 87.a (expectativa mudada de propósito): o estado leva o limiar e as células da última verificação (o alerta VOLUMETRIA).
+  assert.equal(typeof resumoSem.volumetria.limiar, 'number');
+  assert.equal(resumoSem.volumetria.celulas.situacao, 'OK');
   const alertas = s.read(G.InventoryService.consultaAlertas(est.alertas_estado));
   assert.deepEqual(alertas.nao_avaliados, [], 'o estado da manutenção alimenta os alertas de backup e integridade');
   assert.ok(!alertas.alertas.some((a) => a.codigo === 'BACKUP_ATRASADO' || a.codigo === 'INTEGRIDADE_COM_ERRO'));

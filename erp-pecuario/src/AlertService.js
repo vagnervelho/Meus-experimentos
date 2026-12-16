@@ -19,7 +19,7 @@
  */
 var AlertService = (function () {
   var GRAVIDADES = ['ALTA', 'MEDIA', 'BAIXA'];
-  var NOVOS = ['SEM_PESAGEM', 'PASTO_ACIMA_DA_CAPACIDADE', 'ESTOQUE_ABAIXO_DO_MINIMO'];
+  var NOVOS = ['SEM_PESAGEM', 'PASTO_ACIMA_DA_CAPACIDADE', 'ESTOQUE_ABAIXO_DO_MINIMO', 'VOLUMETRIA'];
   var DIAS_SEM_PESAGEM_PADRAO = 180;
 
   function vazio_(v) {
@@ -42,7 +42,7 @@ var AlertService = (function () {
   var ORDEM = [
     'INTEGRIDADE_COM_ERRO', 'IMPORTACAO_INCOMPLETA', 'BACKUP_ATRASADO', 'LANCAMENTO_SEM_CONTA', 'SALDO_PROJETADO_NEGATIVO',
     'PARCELA_VENCIDA', 'SANITARIO_VENCIDO', 'PARCELA_A_VENCER', 'SANITARIO_PROXIMO', 'EM_CARENCIA', 'PRENHEZ_VENCIDA',
-    'PARTO_PREVISTO', 'NAO_LOCALIZADO', 'PASTO_ACIMA_DA_CAPACIDADE', 'ESTOQUE_ABAIXO_DO_MINIMO', 'RATEIO_DESATUALIZADO',
+    'PARTO_PREVISTO', 'NAO_LOCALIZADO', 'PASTO_ACIMA_DA_CAPACIDADE', 'ESTOQUE_ABAIXO_DO_MINIMO', 'RATEIO_DESATUALIZADO', 'VOLUMETRIA',
     'ATIVO_SEM_PASTO', 'SEM_CATEGORIA', 'SEM_BRINCO', 'SEM_PESAGEM',
   ];
   var TIPOS = {
@@ -62,6 +62,7 @@ var AlertService = (function () {
     PASTO_ACIMA_DA_CAPACIDADE: tipo_('Pasto acima da capacidade', 'PASTOS', 'MEDIA', acao_('pastos', 'Ver os pastos')),
     ESTOQUE_ABAIXO_DO_MINIMO: tipo_('Estoque abaixo do mínimo', 'SANIDADE', 'MEDIA', acao_('sanidade/produtos', 'Ver os produtos')),
     RATEIO_DESATUALIZADO: tipo_('Rateio desatualizado', 'FINANCEIRO', 'MEDIA', acao_('financeiro/alertas', 'Ver os lançamentos')),
+    VOLUMETRIA: tipo_('Planilha perto do limite', 'SISTEMA', 'MEDIA', acao_('config/sistema', 'Abrir a verificação de integridade')),
     ATIVO_SEM_PASTO: tipo_('Animais sem pasto', 'REBANHO', 'BAIXA', acao_('rebanho', 'Ver os animais sem pasto', { atalho: 'SEM_PASTO' })),
     SEM_CATEGORIA: tipo_('Animais sem categoria', 'REBANHO', 'BAIXA', acao_('rebanho', 'Ver os animais sem categoria', { atalho: 'SEM_CATEGORIA' })),
     SEM_BRINCO: tipo_('Animais sem brinco', 'REBANHO', 'BAIXA', acao_('rebanho', 'Ver os animais sem brinco', { atalho: 'SEM_BRINCO' })),
@@ -75,6 +76,7 @@ var AlertService = (function () {
     INTEGRIDADE_COM_ERRO: acao_('config/sistema', 'Verificar a integridade agora'),
     SEM_PESAGEM: acao_('config/parametros', 'Informar o limite de dias sem pesagem'),
     PASTO_ACIMA_DA_CAPACIDADE: acao_('pastos', 'Ver os pastos'),
+    VOLUMETRIA: acao_('config/sistema', 'Verificar a integridade agora'),
   };
   /** Código sem catálogo (alerta novo de outro módulo): não some — entra com o padrão. */
   var PADRAO = tipo_('Aviso do sistema', 'SISTEMA', 'MEDIA', acao_('config/sistema', 'Ver o sistema'));
@@ -184,6 +186,37 @@ var AlertService = (function () {
     };
   }
 
+  /**
+   * A volumetria da planilha (CONTRATOS, seções 76.6 e 87.a): a da ÚLTIMA verificação de integridade (`estado.volumetria`, o resumo
+   * guardado pela Maintenance), com o texto da checagem VOLUMETRIA montado pela mesma função (AuditService.avisosVolumetria: o mesmo
+   * limiar, o mesmo aviso de 80%). Um alerta só, com um item por aba perto do limiar e um para as células (a ciência vale até um
+   * item entrar, sair ou mudar de situação). `estado.volumetria` ausente: quem chama não informou (não é presumido nada). null sem
+   * verificação nenhuma: o não avaliado da integridade já pede a verificação. Resumo sem a volumetria, ou de antes da seção 87 (sem
+   * o limiar e as células): não avaliada, com o motivo (R-14: nunca "nada perto" sem ter medido).
+   */
+  function volumetria_(L, estado) {
+    var e = estado || {};
+    if (e.volumetria === undefined) return {};
+    var v = e.volumetria;
+    if (!v || !v.celulas) {
+      if (!v && !e.integridade) return {};
+      return { nao: { codigo: 'VOLUMETRIA', motivo: 'DADOS_INSUFICIENTES', mensagem: 'A última verificação de integridade não mediu o tamanho da planilha (é de uma versão anterior): verifique a integridade de novo para saber se alguma aba está perto do limiar de arquivamento.' } };
+    }
+    var avisos = AuditService.avisosVolumetria(v);
+    if (!avisos.length) {
+      if (v.limiar !== null) return {};
+      return { nao: { codigo: 'VOLUMETRIA', motivo: 'DADOS_INSUFICIENTES', mensagem: 'O limiar de arquivamento não está informado nas configurações: as abas não foram comparadas com ele.', acao: acao_('config/parametros', 'Informar o limiar de arquivamento') } };
+    }
+    return {
+      alerta: {
+        codigo: 'VOLUMETRIA', nivel: 'AVISO', n: avisos.length, entidade: 'SISTEMA',
+        ids: avisos.map(function (a) { return (a.tabela || 'CELULAS') + ':' + a.situacao; }),
+        data_referencia: vazio_(v.verificado_em) || !Utils.instanteValido(v.verificado_em) || vazio_(L.tx.ctx && L.tx.ctx.fuso) ? null : Utils.hoje(v.verificado_em, L.tx.ctx.fuso),
+        mensagem: avisos.map(function (a) { return a.mensagem; }).join(' '),
+      },
+    };
+  }
+
   // ------------------------------------------------------------------ a lista consolidada ----
   function dataRef_(a, hoje) {
     if (Object.prototype.hasOwnProperty.call(a, 'data_referencia')) return a.data_referencia === undefined ? hoje : a.data_referencia;
@@ -248,7 +281,7 @@ var AlertService = (function () {
     var L = AnimalService.leitor(tx);
     L.memoPresentes = {};
     var base = InventoryService.alertas(L, estado || {});
-    [semPesagem_(L), pastos_(L), estoque_(L)].forEach(function (r) {
+    [semPesagem_(L), pastos_(L), estoque_(L), volumetria_(L, estado)].forEach(function (r) {
       if (r.alerta) base.alertas.push(r.alerta);
       if (r.nao) base.nao_avaliados.push(r.nao);
     });

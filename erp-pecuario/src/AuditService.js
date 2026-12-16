@@ -378,18 +378,33 @@ var AuditService = (function () {
       perto: abas.filter(function (a) { return a.situacao !== 'OK'; }), celulas: celulas,
     };
   }
+  /**
+   * Os avisos da volumetria, puros: um por aba perto (ou acima) do limiar e um para as células da planilha, [{tabela?, campo,
+   * mensagem}]. `vol`: a volumetria (`volumetria`) ou o resumo dela ({limiar, perto, celulas}: o do relatório e o guardado). Fonte
+   * única do texto e do limiar: a checagem VOLUMETRIA da verificação e o alerta VOLUMETRIA de `alerta.listar` (AlertService; CONTRATOS,
+   * seção 87.a) chamam esta mesma função.
+   */
+  function avisosVolumetria(vol) {
+    var n = function (x) { return Utils.formatarNumero(x, 0); };
+    var out = [];
+    (vol.perto || []).forEach(function (a) {
+      var quando = a.situacao === 'ACIMA' ? 'já passou do limiar de arquivamento (' + n(vol.limiar) + ' linhas)' : 'está com ' + Utils.formatarNumero(a.pct, 1) + '% do limiar de arquivamento (' + n(vol.limiar) + ' linhas)';
+      var ritmo = a.por_ano === null || a.por_ano === undefined ? '' : a.situacao === 'ACIMA' ? ' Cresce cerca de ' + n(a.por_ano) + ' linhas por ano.' : a.anos_ate_limiar === null || a.anos_ate_limiar === undefined ? '' : ' No ritmo de ' + n(a.por_ano) + ' linhas por ano, chega ao limiar em cerca de ' + Utils.formatarNumero(a.anos_ate_limiar, 1) + ' ano(s).';
+      out.push({ tabela: a.tabela, campo: 'linhas', situacao: a.situacao, mensagem: 'A aba ' + a.tabela + ' tem ' + n(a.linhas) + ' linhas e ' + quando + '.' + ritmo + ' Os comandos e as telas ficam mais lentos com a aba cheia: planeje o arquivamento dos fatos antigos.' });
+    });
+    if (vol.celulas && vol.celulas.situacao !== 'OK') {
+      out.push({ campo: 'celulas', situacao: vol.celulas.situacao, mensagem: 'A planilha tem ' + n(vol.celulas.total) + ' células, ' + Utils.formatarNumero(vol.celulas.pct, 1) + '% do limite de ' + n(vol.celulas.limite) + ' usado no planejamento. Acima dele a planilha para de aceitar linhas: planeje o arquivamento.' });
+    }
+    return out;
+  }
   /** A checagem VOLUMETRIA da verificação: um alerta por aba perto (ou acima) do limiar e um para as células da planilha. */
   function conferirVolumetria_(col, vol) {
     col.aplicar('VOLUMETRIA');
-    var n = function (x) { return Utils.formatarNumero(x, 0); };
-    vol.perto.forEach(function (a) {
-      var quando = a.situacao === 'ACIMA' ? 'já passou do limiar de arquivamento (' + n(vol.limiar) + ' linhas)' : 'está com ' + Utils.formatarNumero(a.pct, 1) + '% do limiar de arquivamento (' + n(vol.limiar) + ' linhas)';
-      var ritmo = a.por_ano === null ? '' : a.situacao === 'ACIMA' ? ' Cresce cerca de ' + n(a.por_ano) + ' linhas por ano.' : a.anos_ate_limiar === null ? '' : ' No ritmo de ' + n(a.por_ano) + ' linhas por ano, chega ao limiar em cerca de ' + Utils.formatarNumero(a.anos_ate_limiar, 1) + ' ano(s).';
-      col.achado('VOLUMETRIA', { tabela: a.tabela, campo: 'linhas', mensagem: 'A aba ' + a.tabela + ' tem ' + n(a.linhas) + ' linhas e ' + quando + '.' + ritmo + ' Os comandos e as telas ficam mais lentos com a aba cheia: planeje o arquivamento dos fatos antigos.' });
+    avisosVolumetria(vol).forEach(function (a) {
+      var achado = { campo: a.campo, mensagem: a.mensagem };
+      if (a.tabela !== undefined) achado = { tabela: a.tabela, campo: a.campo, mensagem: a.mensagem };
+      col.achado('VOLUMETRIA', achado);
     });
-    if (vol.celulas.situacao !== 'OK') {
-      col.achado('VOLUMETRIA', { campo: 'celulas', mensagem: 'A planilha tem ' + n(vol.celulas.total) + ' células, ' + Utils.formatarNumero(vol.celulas.pct, 1) + '% do limite de ' + n(vol.celulas.limite) + ' usado no planejamento. Acima dele a planilha para de aceitar linhas: planeje o arquivamento.' });
-    }
   }
   /** O resumo da volumetria que fica no relatório e no resumo da última verificação (sem as abas pequenas). */
   function resumoVolumetria_(vol) {
@@ -2375,7 +2390,13 @@ var AuditService = (function () {
     var rel = r.dados;
     var vol = rel.volumetria;
     // A volumetria vai no resumo só com as abas perto do limiar (o resumo é pequeno: Script Properties).
-    var volume = vol ? { celulas_pct: vol.celulas.pct, perto: vol.perto.map(function (a) { return { tabela: a.tabela, linhas: a.linhas, pct: a.pct, situacao: a.situacao, anos_ate_limiar: a.anos_ate_limiar }; }) } : null;
+    // Com o limiar, o ritmo de cada aba perto e as células (CONTRATOS, seção 87.a): o alerta VOLUMETRIA de alerta.listar remonta
+    // o texto da checagem pela mesma função (avisosVolumetria), sem reler a planilha.
+    var volume = vol ? {
+      celulas_pct: vol.celulas.pct, limiar: vol.limiar,
+      celulas: { total: vol.celulas.total, limite: vol.celulas.limite, pct: vol.celulas.pct, situacao: vol.celulas.situacao },
+      perto: vol.perto.map(function (a) { return { tabela: a.tabela, linhas: a.linhas, pct: a.pct, situacao: a.situacao, anos_ate_limiar: a.anos_ate_limiar, por_ano: a.por_ano }; }),
+    } : null;
     ctx.props.gravar(CHAVE_RESUMO + ctx.banco, JSON.stringify({ gerado_em: rel.gerado_em, ok: rel.ok, erros: rel.erros, alertas: rel.alertas, volumetria: volume }));
     return r;
   }
@@ -3323,6 +3344,7 @@ var AuditService = (function () {
     CELULAS_LIMITE: CELULAS_LIMITE,
     VOLUME_AVISO_PCT: VOLUME_AVISO_PCT,
     volumetria: volumetria,
+    avisosVolumetria: avisosVolumetria,
     verificarIntegridade: verificarIntegridade,
     repararIntegridade: repararIntegridade,
     CHECAGENS_DOMINIO: CHECAGENS_DOMINIO,

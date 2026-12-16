@@ -256,7 +256,7 @@ function makeUrlFetch(http, amb) {
 }
 
 // ------------------------------------------------------- ScriptApp --------
-function makeScriptApp(triggers, amb) {
+function makeScriptApp(triggers, amb, projeto) {
   let seq = 0;
   function builder(handler) {
     const spec = { handler, type: 'CLOCK' };
@@ -287,7 +287,7 @@ function makeScriptApp(triggers, amb) {
     newTrigger: (handler) => builder(handler),
     deleteTrigger: (t) => { const i = triggers.indexOf(t); if (i >= 0) triggers.splice(i, 1); },
     getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }),
-    getScriptId: () => 'TEST_SCRIPT_ID',
+    getScriptId: () => projeto.scriptId,
     AuthMode: { FULL: 'FULL', NONE: 'NONE', LIMITED: 'LIMITED' },
     EventType: { CLOCK: 'CLOCK' },
     TriggerSource: { CLOCK: 'CLOCK' },
@@ -354,6 +354,11 @@ function createGas(opts) {
   const email = o.email || 'dono@gmail.com';
   const http = { calls: [], fetchAllBatches: [], handler: null, rotas: [] };
   const triggers = [];
+  /**
+   * O projeto do Apps Script em uso (o ID do script). Dois projetos na mesma conta dividem o Drive (e as planilhas), mas cada um
+   * tem as suas Script Properties e os seus gatilhos: `projetos.trocar(id)` guarda os do projeto corrente e passa aos do outro.
+   */
+  const projeto = { scriptId: o.scriptId || 'TEST_SCRIPT_ID', guardados: new Map() };
   const logs = [];
   const session = { activeEmail: email, effectiveEmail: email, timeZone: FUSO_PADRAO };
   const ctxRef = {};
@@ -674,7 +679,7 @@ function createGas(opts) {
       getTemporaryActiveUserKey: () => 'tmp-key',
     }),
     UrlFetchApp: makeUrlFetch(http, amb),
-    ScriptApp: makeScriptApp(triggers, amb),
+    ScriptApp: makeScriptApp(triggers, amb, projeto),
     HtmlService: makeHtmlService(ctxRef),
     SpreadsheetApp: mundo.SpreadsheetApp,
     Sheets: mundo.Sheets,
@@ -757,6 +762,22 @@ function createGas(opts) {
       criar: (nome, pais) => drive.Drive.Files.create({ name: nome || 'Planilha de teste', mimeType: drive.apoio.MIME_PLANILHA, parents: pais }).id,
     }),
     drive: drive.apoio,
+    /**
+     * Outro projeto do Apps Script na mesma conta (a cópia de demonstração; CONTRATOS, seção 87): o Drive e as planilhas são os
+     * mesmos; as Script Properties e os gatilhos são de cada projeto. Só fora de gas.exec().
+     */
+    projetos: {
+      atual: () => projeto.scriptId,
+      trocar: (id) => {
+        projeto.guardados.set(projeto.scriptId, { props: new Map(props.script._data), gatilhos: triggers.slice() });
+        const outro = projeto.guardados.get(id) || { props: new Map(), gatilhos: [] };
+        props.script._data.clear();
+        outro.props.forEach((v, k) => props.script._data.set(k, v));
+        triggers.length = 0;
+        outro.gatilhos.forEach((t) => triggers.push(t));
+        projeto.scriptId = id;
+      },
+    },
     /**
      * Medidor de requisições às APIs (Sheets e Drive avançados, REST do Drive). `leituras`/`gravacoes` são as da Sheets
      * API (as que têm o limite de 60 por minuto por usuário); as do Drive vêm à parte. `medir(fn)` roda fn e devolve

@@ -89,10 +89,14 @@ test('verificação de integridade: VOLUMETRIA OK na base pequena; com o limiar 
   // A grade é a de cada verificação (outra execução): as 840 linhas acrescentadas cresceram a grade de EVENTO_ANIMAIS.
   assert.ok(acima.volumetria.celulas.total > ok.volumetria.celulas.total, 'a grade de agora, não a de outra execução');
   const resumo = JSON.parse(s.props()['INTEGRIDADE:' + s.banco()]);
-  assert.deepEqual(resumo.volumetria.perto, [{ tabela: 'EVENTO_ANIMAIS', linhas: 1260, pct: 126, situacao: 'ACIMA', anos_ate_limiar: 0 }]);
+  // Seção 87.a (expectativa mudada de propósito): o resumo leva também o ritmo de cada aba perto, o limiar e as células, para o
+  // alerta VOLUMETRIA de alerta.listar remontar o texto da checagem pela mesma função (AuditService.avisosVolumetria).
+  assert.deepEqual(resumo.volumetria.perto, [{ tabela: 'EVENTO_ANIMAIS', linhas: 1260, pct: 126, situacao: 'ACIMA', anos_ate_limiar: 0, por_ano: 1455 }]);
+  assert.equal(resumo.volumetria.limiar, 1000);
+  assert.deepEqual(resumo.volumetria.celulas, { total: acima.volumetria.celulas.total, limite: 10000000, pct: acima.volumetria.celulas.pct, situacao: 'OK' });
   assert.equal(typeof resumo.volumetria.celulas_pct, 'number');
   const est = s.exec((ctx) => s.G.Maintenance.estado(ctx));
-  assert.deepEqual(est.alertas_estado.volumetria, { verificado_em: resumo.gerado_em, perto: resumo.volumetria.perto, celulas_pct: resumo.volumetria.celulas_pct });
+  assert.deepEqual(est.alertas_estado.volumetria, { verificado_em: resumo.gerado_em, perto: resumo.volumetria.perto, celulas_pct: resumo.volumetria.celulas_pct, limiar: 1000, celulas: resumo.volumetria.celulas });
 });
 
 test('grade da volumetria sem leitura a mais: a da estrutura já lida pela porta (se ela não gravou depois); senão, lida agora', () => {

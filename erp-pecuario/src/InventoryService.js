@@ -557,17 +557,34 @@ var InventoryService = (function () {
       return x.status !== 'CANCELADO' && (conta ? x.conta_id === conta.conta_id : x.natureza === natureza);
     })[0];
     var out = {};
-    if (fin) alocacoesEm_(L, fin.financial_id, data).forEach(function (a) { out[a.animal_id] = (out[a.animal_id] || 0) + (a.valor_alocado || 0); });
+    // A alocação sem o valor (a célula vazia, mexida à mão) deixa o animal sem valor: null, nunca zero (R-14; CONTRATOS, 87.k).
+    if (fin) alocacoesEm_(L, fin.financial_id, data).forEach(function (a) {
+      var v = typeof a.valor_alocado === 'number' ? a.valor_alocado : null;
+      out[a.animal_id] = v === null || out[a.animal_id] === null ? null : (out[a.animal_id] || 0) + v;
+    });
     return out;
   }
   var TIPOS_FLUXO = ['nascimentos', 'compras', 'vendas', 'mortes', 'descartes', 'baixas_contagem'];
   var COM_VALOR = { compras: true, vendas: true };
+  /**
+   * A soma dos fluxos por tipo (itens 4 a 7, G6 e G7): {tipo: {cabecas, eventos, motivo}}; na compra e na venda, também `valor` (a soma
+   * do que coube a cada cabeça no lançamento principal), `sem_valor` (as cabeças sem valor nele) e `motivo_valor`. A cabeça sem valor
+   * não entra como zero (R-14; CONTRATOS, 80.6 e 87.k): nenhuma com valor → `valor` null com SEM_VALOR_NO_EVENTO; parte delas → o
+   * valor das que têm, com `sem_valor` e o motivo do que ficou de fora. Sem cabeça, zero é informação. `motivo` (o do período):
+   * tudo vazio com ele.
+   */
   function somarFluxos_(linhas, motivo) {
     var out = {};
     TIPOS_FLUXO.forEach(function (t) {
       var ls = linhas.filter(function (x) { return x.tipo === t; });
       var item = { cabecas: motivo ? null : ls.length, eventos: motivo ? null : Utils.unicos(ls.map(function (x) { return x.event_id; })).length, motivo: motivo || null };
-      if (COM_VALOR[t]) item.valor = motivo ? null : ls.reduce(function (s, x) { return s + (x.valor || 0); }, 0);
+      if (COM_VALOR[t]) {
+        var com = ls.filter(function (x) { return typeof x.valor === 'number'; });
+        var sem = ls.length - com.length;
+        item.valor = motivo || (sem && !com.length) ? null : com.reduce(function (s, x) { return s + x.valor; }, 0);
+        item.sem_valor = motivo ? null : sem;
+        item.motivo_valor = motivo || (sem ? 'SEM_VALOR_NO_EVENTO' : null);
+      }
       out[t] = item;
     });
     return out;
