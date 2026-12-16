@@ -10322,7 +10322,33 @@ arquivos de teste, e consertado na causa, em todos os caminhos que a mesma causa
 
 ### 86.8 Os números
 
-PREENCHER_NUMEROS
+Cada semente com 100 passos e os oráculos a cada 5 passos e no fim (seção 80.5), em 4 processos, com timeout, a saída em
+arquivos fora do repositório.
+
+- **Duas levas interrompidas sem falha**: a primeira (23:18 a 23:50, dividindo a máquina com o `npm test`) foi parada depois de 33
+  sementes limpas, para rodar as suítes sozinhas. A segunda começou às 00:19 e é a leva 1 abaixo.
+- **Leva 1** (00:19): **1 falha**, a 19450089 (`TITULO_IGUAL:RECUSA` no passo 40), depois de 133 sementes; as outras 132 passaram
+  limpas. Era um defeito do teste aleatório, não do sistema (86.7). O conserto foi no `tests/apoio-fuzz.js`, com a regressão. A leva
+  parou quando a máquina reiniciou (01:04).
+- **Leva 2**, as 300 sementes 19450000 a 19450299 com o código final (`src/` igual ao da leva 1, e o `tests/apoio-fuzz.js` com o
+  conserto da marca), de 01:06 a 02:35, em 4 processos (dividindo a máquina com o `npm test` das 01:15 às 01:43): **0 falhas**;
+  21.768 comandos aceitos e 6.689 recusados.
+- **Cobertura da leva 2**: os geradores novos montaram 775 fatos no marco zero (com 839 preparos), 37 desfazeres de importação de
+  transferências entre propriedades (319 preparos; 89 sem como montar) e 134 transferências para um pasto homônimo (173 preparos).
+  O início do 9 bateu com o do 13 desde o marco zero em 5.521 conferências, 4.404 delas com fato no marco zero. O desempenho desde o
+  marco zero bateu com o modelo em 1.925 consultas sem filtro e 4.111 com filtro. Os casos dirigidos do início no marco zero com fato
+  nele foram 801 sem filtro, 787 no pasto de antes e 544 no de depois. O rótulo único do painel × o modelo deu 4.008 conferências
+  (996 com homônimo), e o rótulo nos grupos do 17, 2.095 (595 com homônimo). O aviso `LUGAR_DO_FATO_MUDOU` foi pedido em 124 passos
+  que levaram um fato para outra propriedade (registro, correção, estorno e desfazer), nenhum sem o aviso. A propriedade do fato
+  passou por 48.607 conferências, com 2.670 divergências acusadas pela verificação, nenhuma a mais nem a menos. As exportações em PDF
+  bateram com `relatorio.obter` em 10.164 conferências, mais 1.153 com os filtros sorteados.
+- **Suítes finais**: o `npm run ui:check` rodou sozinho depois da leva 2, das 02:35 às 02:46: a estática verde (página inicial
+  montada com 395 KB de 450 KB; Financeiro, o maior sob demanda, com 89 KB de 150 KB; Relatórios com 21 KB) e 335 testes de
+  navegador, 335 aprovados, 0 falhas. Eram 331; os 4 novos são os de `tests/ui/revisao4.fase5.test.js`. O `npm test` deu 1.370
+  testes, 1.370 aprovados, 0 falhas (eram 1.358: os 11 de `tests/revisao4.fase5.test.js` e a regressão da semente 19450089). A
+  rodada durante a leva 2 levou 1.712 s; a rodada final, sozinha, depois do `ui:check` e com os documentos prontos, das 02:50 às
+  03:07, levou 1.052 s. As rodadas do `npm test` durante o conserto pegaram a expectativa velha de
+  `tests/fase5.fuzz.regressoes.test.js` (86.6).
 
 ### 86.9 Pendências
 

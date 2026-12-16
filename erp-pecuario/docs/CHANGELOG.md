@@ -4123,7 +4123,7 @@ nova; nenhum número mudou.
   300 sementes 19350000 a 19350299 com 100 passos, 0 falhas na leva final (21.194 comandos aceitos e 7.087 recusados), depois de duas
   levas paradas pela semente 19350166 (85.12).
 
-## 15/12/2026 — Revisão da Fase 5, rodada 4: o conserto dos 6 achados
+## 16/12/2026 — Revisão da Fase 5, rodada 4: o conserto dos 6 achados
 
 - **O início no marco zero** (achado 1; CONTRATOS, 86.1): com o período começando no marco zero, o relatório 9 conta o início pelo
   saldo inicial no lugar da entrada (`InventoryService.rebanhoInicial`), a mesma fonte do 13: quem morre, é vendido ou muda de pasto
@@ -4139,5 +4139,11 @@ nova; nenhum número mudou.
 - **Testes**: `tests/revisao4.fase5.test.js` (11) e `tests/ui/revisao4.fase5.test.js` (4), vermelhos antes do conserto (salvo os 3
   controles); o teste aleatório ganhou os geradores `fatoNoMarcoZero`, `desfazerTransferencia` e `pastoHomonimo` (num sorteio à parte,
   a partir da semente 19450000), os oráculos do início no marco zero (`UMA_FONTE_INICIO`) e do rótulo do pasto (`ROTULO_PASTO`) e o
-  `LUGAR_SEM_AVISO` no desfazer da importação.
-- **Verificado em Node**: PREENCHER_VERIFICADO
+  `LUGAR_SEM_AVISO` no desfazer da importação. A falha da semente 19450089 na leva 1 era do próprio teste aleatório (a marca da
+  correção sem mudança ficava no comando trocado pelo gerador da rodada 3) e ganhou regressão em `tests/fase5.fuzz.regressoes.test.js`.
+  Expectativa mudada de propósito (86.6): `tests/fase5.fuzz.regressoes.test.js` (o remendo da mortalidade agora é pego primeiro por
+  `UMA_FONTE_INICIO`).
+- **Verificado em Node**: `npm test` com 1.370 testes, 1.370 aprovados, 0 falhas (eram 1.358). `npm run ui:check`: a estática verde
+  (página inicial montada com 395 KB de 450 KB) e 335 testes de navegador, 335 aprovados, 0 falhas (eram 331). O teste aleatório: as
+  300 sementes 19450000 a 19450299 com 100 passos, 0 falhas na leva final (21.768 comandos aceitos e 6.689 recusados), depois de uma
+  leva parada pela semente 19450089 (86.8).

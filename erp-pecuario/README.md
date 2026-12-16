@@ -8,17 +8,20 @@ evento registrado, auditado e reversível por estorno ou correção.
 O desenho técnico (Fase 0) está em [`docs/fase-0/`](docs/fase-0/README.md); o resumo canônico é
 [`docs/fase-0/00-desenho-base.md`](docs/fase-0/00-desenho-base.md).
 
-## Estado atual (28/11/2026)
+## Estado atual (16/12/2026)
 
-**Fases 1 (Fundação), 2 (Motor de eventos), 3 (Manejo) e 4 (Financeiro): código entregue neste repositório, testado em Node e
-no navegador do ambiente de desenvolvimento. Nada foi implantado nem executado na conta Google do dono.** As quatro fases só
-fecham depois que o dono rodar `runDiagnostics` e `runAcceptanceTests` na conta dele; na Fase 2, validar as contas de compra e
-venda com um caso real e confirmar a forma de venda (PR-09); na Fase 3, abrir as telas novas no app real, testar o modo curral no
-celular, no curral, cadastrar produtos e protocolos com o veterinário e confirmar PR-06, PR-07, PR-10 e PR-11; na Fase 4, conferir
-as três visões do dinheiro (caixa, resultado e custo por animal) com um mês real, definir os preços de referência, informar o saldo inicial do caixa
-e fechar o primeiro mês. Detalhes em [`docs/RELATORIO_FASE1.md`](docs/RELATORIO_FASE1.md),
-[`docs/RELATORIO_FASE2.md`](docs/RELATORIO_FASE2.md), [`docs/RELATORIO_FASE3.md`](docs/RELATORIO_FASE3.md) e
-[`docs/RELATORIO_FASE4.md`](docs/RELATORIO_FASE4.md).
+**Fases 1 (Fundação), 2 (Motor de eventos), 3 (Manejo), 4 (Financeiro) e 5 (Inteligência gerencial): código entregue neste
+repositório, testado em Node e no navegador do ambiente de desenvolvimento.** A conta Google do dono roda, numa base de teste, a
+versão da Fase 4 depois da convergência da revisão (`docs/implantacao/VERSAO.txt`); a Fase 5 ainda não foi implantada. A revisão
+independente da Fase 5 convergiu: quatro rodadas, 42 achados confirmados, todos corrigidos, e a última sem achado alto. As fases
+só fecham depois das execuções na conta do dono: `runDiagnostics` e `runAcceptanceTests` em todas; na Fase 2, validar as contas de
+compra e venda com um caso real e confirmar a forma de venda (PR-09); na Fase 3, abrir as telas novas no app real, testar o modo
+curral no celular, no curral, cadastrar produtos e protocolos com o veterinário e confirmar PR-06, PR-07, PR-10 e PR-11; na Fase 4,
+conferir as três visões do dinheiro (caixa, resultado e custo por animal) com um mês real, definir os preços de referência, informar
+o saldo inicial do caixa e fechar o primeiro mês; na Fase 5, o CT-16 (XLSX e PDF no Drive real), a medição com `runPerformanceCheck`
+e o painel e os relatórios no celular e no computador. Detalhes em [`docs/RELATORIO_FASE1.md`](docs/RELATORIO_FASE1.md),
+[`docs/RELATORIO_FASE2.md`](docs/RELATORIO_FASE2.md), [`docs/RELATORIO_FASE3.md`](docs/RELATORIO_FASE3.md),
+[`docs/RELATORIO_FASE4.md`](docs/RELATORIO_FASE4.md) e [`docs/RELATORIO_FASE5.md`](docs/RELATORIO_FASE5.md).
 
 O que a Fase 1 faz:
 
@@ -86,17 +89,31 @@ custo por animal; e, ao lado, o valor estimado do rebanho):
 - O histórico de eventos, as configurações e o Financeiro são carregados quando o menu os abre, para a página inicial continuar
   leve no celular.
 
-Fica para a fase seguinte ([`docs/fase-0/10-plano-de-implementacao.md`](docs/fase-0/10-plano-de-implementacao.md)): dashboard
-completo, relatórios, XLSX e PDF (Fase 5). O menu mostra só o que já foi entregue.
+O que a Fase 5 acrescenta (decisão apoiada em painel, relatórios e alertas; todo número vem do servidor, e sem dado o app mostra o
+motivo, nunca um zero inventado):
+
+- O painel do Início com os 16 indicadores, os 9 gráficos (cada um com a tabela) e os 6 filtros (período, propriedade, pasto, sexo
+  e categoria), com a etiqueta de cada número que o filtro não divide.
+- Os 17 relatórios (inventário, pastos, movimentações, histórico individual, nascimentos, compras, vendas, pesagens, desempenho por
+  categoria e por pasto, sanitário, reprodução, mortalidade, custos por animal e por pasto, fluxo financeiro e patrimônio), com
+  filtros, totais e subtotais, numa data passada ou num período.
+- A exportação em CSV, planilha (XLSX) e PDF, com o que a tela mostrou; os arquivos ficam na pasta Exportações do Drive.
+- Os alertas consolidados por grupo, com a ciência; o alerta de volumetria das abas na verificação de integridade.
+- O custo e a receita de cada fato ficam na propriedade do pasto dos animais no dia; a mudança desse lugar pede confirmação.
+- O guia do usuário ([`docs/GUIA_DO_USUARIO.md`](docs/GUIA_DO_USUARIO.md)) e a medição de desempenho na conta real
+  (`runPerformanceCheck`).
+
+As cinco fases do plano ([`docs/fase-0/10-plano-de-implementacao.md`](docs/fase-0/10-plano-de-implementacao.md)) estão no código. O
+menu mostra tudo o que foi entregue.
 
 ## Estrutura
 
 | Pasta | Conteúdo |
 |---|---|
-| `src/` | O que vai para o Apps Script: 32 arquivos `.js` (viram `.gs`), 14 `.html` e o manifesto `appsscript.json` |
+| `src/` | O que vai para o Apps Script: 40 arquivos `.js` (viram `.gs`), 15 `.html` e o manifesto `appsscript.json` |
 | `tests/` | Testes em Node (`*.test.js`), harness `vm` com fakes fiéis das APIs do Google (`harness.js`, `fakes/`) e testes de interface com Playwright (`ui/`) |
-| `scripts/` | `push-gas.js` (envio com clasp), `gen-schema.js` (gera `src/Schema.js` dos dicionários de dados), `ui-check.js`, `medir-trava.js` (tempo dos comandos da base de demonstração no Node) |
-| `docs/` | Desenho (`fase-0/`), contratos entre módulos (`CONTRATOS.md`), guia de implantação, relatórios das Fases 1 a 4, registro de alterações |
+| `scripts/` | `push-gas.js` (envio com clasp), `gen-schema.js` (gera `src/Schema.js` dos dicionários de dados), `ui-check.js`, `medir-trava.js` (tempo dos comandos da base de demonstração no Node), `medir-desempenho.js` e `medir-painel.js` (tempo das consultas numa base sintética de 5 anos, no Node) |
+| `docs/` | Desenho (`fase-0/`), contratos entre módulos (`CONTRATOS.md`), guias de implantação e do usuário, relatórios das Fases 1 a 5, registro de alterações |
 
 ## Como rodar os testes
 
@@ -114,11 +131,11 @@ npm run gen:schema -- --check   # confere se src/Schema.js está em dia com os d
 `npm run ui:check` precisa do Playwright com o Chromium instalados no ambiente (não são dependências declaradas do
 projeto; aqui foi usado o Playwright 1.63.0). Sem eles, `npm run ui:check -- --so-estatica` faz só a parte estática.
 
-Última execução (28 e 29/11/2026, Node 22.23.4): `npm test` com 1.090 testes, 1.090 aprovados, 0 falhas (cerca de 19 a 25
-minutos neste ambiente); `npm run ui:check` com 258 testes de navegador, 258 aprovados, 0 falhas (cerca de 10 minutos), a
-página inicial com 370 KB de 450 KB e as telas sob demanda com Financial 84 KB, Events 31 KB, Settings 41 KB, Import 48 KB,
-Weights 64 KB, Health 24 KB e Reproduction 67 KB, de 150 KB cada. Contagem por arquivo em
-[`docs/RELATORIO_FASE4.md`](docs/RELATORIO_FASE4.md).
+Última execução (16/12/2026, Node 22.23.5): `npm test` com @@NPM_TOTAL@@ testes, @@NPM_PASS@@ aprovados, @@NPM_FAIL@@ falhas
+(@@NPM_DUR@@ neste ambiente); `npm run ui:check` com @@UI_TOTAL@@ testes de navegador, @@UI_PASS@@ aprovados, @@UI_FAIL@@ falhas
+(@@UI_DUR@@), a página inicial com 395 KB de 450 KB e as telas sob demanda com Financial 89 KB, Reproduction 67 KB, Weights
+64 KB, Import 48 KB, Settings 41 KB, Events 31 KB, Health 24 KB e Reports 21 KB, de 150 KB cada. Contagem por arquivo em
+[`docs/RELATORIO_FASE5.md`](docs/RELATORIO_FASE5.md).
 
 ## Como implantar (resumo)
 
@@ -127,7 +144,7 @@ O passo a passo completo, para quem não é especialista em Apps Script, está e
 
 1. Criar um projeto vazio em script.google.com e ativar a Google Apps Script API nas configurações do usuário.
 2. Enviar o código: `npm run gas:push -- <ID do script>` (clasp em versão fixa, pelo Cloud Shell ou por um terminal
-   com Node 22+), ou copiar os 47 arquivos à mão.
+   com Node 22+), ou copiar os 56 arquivos à mão.
 3. No editor: executar `setup`, autorizar, depois `runDiagnostics` e `runAcceptanceTests`, e guardar os relatórios.
 4. Abrir o app pela URL de desenvolvimento (`/dev`) ou pela publicada (`/exec`), cadastrar propriedade e pastos,
    informar a data do marco zero e importar o rebanho.
@@ -141,8 +158,8 @@ navegador (o envio substitui tudo); a planilha-banco não é editada à mão (o 
 ## Documentos
 
 - [`docs/GUIA_DO_USUARIO.md`](docs/GUIA_DO_USUARIO.md) — para quem usa o app: o passo a passo de cada tarefa (nascimento, morte, transferência, compra, venda, curral, vacinação, reprodução, rotina do mês, painel, relatórios e exportação, alertas, correção e estorno, importação, backup), o que quer dizer cada sinal da tela e o que fazer com cada mensagem de erro.
-- [`docs/GUIA_DE_IMPLANTACAO.md`](docs/GUIA_DE_IMPLANTACAO.md) — implantação, atualização para as Fases 2 a 4 (com o roteiro do modo curral e o do fechamento do mês), diagnóstico, aceitação, rotina de backup e restauração.
-- [`docs/RELATORIO_FASE1.md`](docs/RELATORIO_FASE1.md), [`docs/RELATORIO_FASE2.md`](docs/RELATORIO_FASE2.md), [`docs/RELATORIO_FASE3.md`](docs/RELATORIO_FASE3.md) e [`docs/RELATORIO_FASE4.md`](docs/RELATORIO_FASE4.md) — o que foi entregue, resultados dos testes, pendências, decisões, limitações e (nas Fases 2 a 4) a revisão adversarial e o teste aleatório.
+- [`docs/GUIA_DE_IMPLANTACAO.md`](docs/GUIA_DE_IMPLANTACAO.md) — implantação, atualização para as fases seguintes (com o roteiro do modo curral e o do fechamento do mês), diagnóstico, aceitação, rotina de backup e restauração.
+- [`docs/RELATORIO_FASE1.md`](docs/RELATORIO_FASE1.md), [`docs/RELATORIO_FASE2.md`](docs/RELATORIO_FASE2.md), [`docs/RELATORIO_FASE3.md`](docs/RELATORIO_FASE3.md), [`docs/RELATORIO_FASE4.md`](docs/RELATORIO_FASE4.md) e [`docs/RELATORIO_FASE5.md`](docs/RELATORIO_FASE5.md) — o que foi entregue, resultados dos testes, pendências, decisões, limitações e (nas Fases 2 a 5) a revisão adversarial e o teste aleatório.
 - [`docs/CONTRATOS.md`](docs/CONTRATOS.md) — interfaces de cada módulo de `src/`.
 - [`docs/CHANGELOG.md`](docs/CHANGELOG.md) — registro de alterações.
 - [`docs/ESPECIFICACAO_MESTRE.md`](docs/ESPECIFICACAO_MESTRE.md) — a especificação original.
