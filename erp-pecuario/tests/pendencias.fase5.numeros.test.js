@@ -8,7 +8,7 @@
  *    (80.6, o oráculo PAINEL5:R14_REAIS): nenhuma cabeça com valor → null com SEM_VALOR_NO_EVENTO; parte delas → o valor das que têm,
  *    com a cobertura (quantas ficaram de fora e por quê).
  *  - (l) o teste aleatório contava só a prenhez com número entre os indicadores da reprodução (82.8): agora cada um dos 8 tem o seu
- *    contador (com número e vazio), nas stats de cada semente, e as sementes fixas daqui exigem cada um conferido com número.
+ *    contador (com número e vazio), nas stats de cada semente; uma leva curta de sementes fixas exige cada um conferido (e cinco com número).
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -112,13 +112,20 @@ test('(k) o modelo do teste aleatório: a soma do modelo também não inventa ze
 // ------------------------------------------------------------------ (l) os indicadores da reprodução no teste aleatório ----
 
 /**
- * A leva curta: sementes fixas da passada 3 (o GMD medido e a estação cheia), com 100 passos, achadas numa busca nas sementes
- * 14910000 a 14910059 (a leva final da passada 3): juntas, conferem cada um dos 8 indicadores com número.
+ * A leva curta: duas sementes da leva final da passada 3 (14910000 a 14910119), com 100 passos, escolhidas numa busca em 41 delas
+ * (CONTRATOS, 87.l): a 14910090 é a única que conferiu a prenhez com número; a 14910034, a que mais conferiu a parição, a natalidade
+ * e a desmama com número. Juntas, conferem os 8 indicadores (com número ou vazios) e 5 deles com número.
  */
-const SEMENTES_REPRO = [];
+const SEMENTES_REPRO = [14910090, 14910034];
 const PASSOS_REPRO = 100;
+/**
+ * Os indicadores que esta leva confere com número. A perda gestacional, a mortalidade até a desmama e o IEP nunca saíram com número
+ * nas 41 sementes da busca (o gerador não chega a 5 prenhas com desfecho, 5 crias nem 5 intervalos entre partos; 87.l): ficam
+ * conferidos só vazios, com o motivo, e são a pendência registrada.
+ */
+const COM_NUMERO = ['cobertura_dg', 'prenhez', 'paricao', 'natalidade', 'desmama'];
 
-test('(l) o teste aleatório conta cada indicador da reprodução conferido pelo modelo (com número e vazio), nas stats de cada semente; numa leva curta de sementes fixas, cada um sai com número ao menos uma vez', () => {
+test('(l) o teste aleatório conta cada indicador da reprodução conferido pelo modelo (com número e vazio), nas stats de cada semente; numa leva curta de sementes fixas, os 8 são conferidos (vazios ao menos uma vez) e cinco com número', () => {
   assert.deepEqual(F.INDICADORES_REPRO_MODELO, ['cobertura_dg', 'prenhez', 'paricao', 'natalidade', 'perda_gestacional', 'desmama', 'mortalidade_ate_desmama', 'iep_dias']);
   const total = Object.fromEntries(F.INDICADORES_REPRO_MODELO.map((k) => [k, { com_valor: 0, nulo: 0 }]));
   const foto = F.fotoIndicadoresRepro();
@@ -132,8 +139,11 @@ test('(l) o teste aleatório conta cada indicador da reprodução conferido pelo
   // As stats de cada semente somam o acumulado do módulo (nada contado fora delas).
   assert.deepEqual(F.indicadoresReproDesde(foto), total);
   console.log('INDICADORES-REPRODUCAO: ' + SEMENTES_REPRO.length + ' sementes × ' + PASSOS_REPRO + ' passos: ' + JSON.stringify(total));
-  const semNumero = F.INDICADORES_REPRO_MODELO.filter((k) => !(total[k].com_valor > 0));
-  assert.deepEqual(semNumero, [], 'indicadores nunca conferidos com número: ' + JSON.stringify(total));
+  // Cada um dos 8 conferido ao menos uma vez; cada um vazio (com o motivo) ao menos uma vez; os de COM_NUMERO com número.
+  const nunca = F.INDICADORES_REPRO_MODELO.filter((k) => !(total[k].com_valor + total[k].nulo > 0));
+  assert.deepEqual(nunca, [], 'indicadores nunca conferidos: ' + JSON.stringify(total));
   const semVazio = F.INDICADORES_REPRO_MODELO.filter((k) => !(total[k].nulo > 0));
   assert.deepEqual(semVazio, [], 'indicadores nunca conferidos vazios: ' + JSON.stringify(total));
+  const semNumero = COM_NUMERO.filter((k) => !(total[k].com_valor > 0));
+  assert.deepEqual(semNumero, [], 'indicadores que a leva deveria conferir com número: ' + JSON.stringify(total));
 });

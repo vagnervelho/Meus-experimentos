@@ -248,6 +248,16 @@ Exemplo (CT-13): R$ 100,00 entre 3 cabeças. V = 10.000, B = 3: quotas de 3.333,
 
 Exemplo, o F5 do caso (arrendamento do Pasto 2, R$ 600,00, 01/06 a 30/06/2027): A1 ficou o mês inteiro (30 dias); A2 entrou em 11/06 (20 dias); A3 morreu em 16/06 (15 dias). Base de 65 dias; quotas exatas de 27.692,31, 18.461,54 e 13.846,15 centavos. Os pisos somam 59.999 e o centavo restante vai para A2, o maior resto (35/65): R$ 276,92, 184,62 e 138,46. Custo por animal-dia: 600,00 ÷ 65 = R$ 9,23.
 
+**Na implementação (Fase 5): a parte de cada passagem.** O maior resto da 3.2 vale entre os animais: a linha de ALOCACOES_FINANCEIRAS de cada um não muda. Quando os dias da parte de um animal caem em mais de uma passagem dele pela fazenda (saiu e voltou: 03a, 4.3.3), ou em dias fora de toda passagem (a saída lançada depois do rateio, a volta estornada), a parte dele se reparte pelo **acumulado na ordem das passagens**, não pelo maior resto:
+
+1. V = a parte do animal em centavos; T = os dias dela (a base gravada); Cₖ = os dias das passagens 1 a k, na ordem das passagens.
+2. Acumulado Aₖ = |V| × Cₖ ÷ T, arredondado meio centavo para cima (a regra de arredondamento única, feita em inteiros), e A₀ = 0.
+3. A passagem k fica com Aₖ − Aₖ₋₁. Os dias sem passagem vêm por último e ficam com o resto, |V| − Aₙ: custeio não alocado em D, nunca numa passagem encerrada antes do dia deles. Com V negativo, a mesma conta sobre |V|, com o sinal.
+
+Assim, a parte de uma passagem só depende dos dias dela, dos dias das passagens anteriores e de T. Um fato posterior à saída (a volta, a morte ou a venda de depois) muda as passagens seguintes e a parte sem passagem, nunca a passagem encerrada (regra de tempo). Com o maior resto entre as partes, o centavo da sobra ia para o maior resto, e os dias depois da saída mudavam os restos. É a ideia da parte do mês até o dia D (2.1, "Na implementação"): os centavos que sobram vão para os primeiros. Os dias de cada passagem são os da composição gravada no rateio, cada dia na passagem que o tem em D.
+
+Exemplo: R$ 45,25 rateados por dias de 12/01 a 11/09/2027 só para A1 (243 dias), e A1 vendido em 21/04 (a venda lançada depois do rateio). A passagem vendida tem 99 dias: 4.525 × 99 ÷ 243 = 1.843,52, A₁ = 1.844 (R$ 18,44). Os 144 dias depois da venda ficam sem passagem, com R$ 26,81. A1 volta em 22/04: a volta tem 143 dias, A₂ = 4.525 × 242 ÷ 243 = 4.506,38 → 4.506, e fica com 4.506 − 1.844 = R$ 26,62. O dia 21/04 continua sem passagem, com 4.525 − 4.506 = R$ 0,19. A passagem vendida segue com R$ 18,44.
+
 ### 3.4 `data_base`, base zero e re-rateio
 
 - `data_base` (CABECAS e PESO_VIVO) fixa o dia em que se conta quem está no escopo e qual peso vale; sem ela, o rateio mudaria depois de uma transferência.
@@ -441,6 +451,12 @@ Df anterior a D0 devolve `null` em todos; período que começa antes de D0 conta
 | G9 Valor estimado do rebanho (Pm) | item 11 no fim de cada mês, por replay × preço vigente na data | todos (mês sem preço vigente: SEM_VALOR_DE_REFERENCIA) |
 
 Nos fluxos, zero é informação; ausência de dado é `null`. Histórico e projeção nunca dividem a mesma série.
+
+**Na implementação (Fase 5): o lugar da aplicação sanitária e o da pesagem.** As duas regras olham o pasto do animal no dia do fato e nunca o tiram do pasto pela saída desse dia (o de antes da saída). Elas diferem na transferência do mesmo dia:
+
+- **Aplicação sanitária** (e os demais fatos sem saída: reprodução, castração, ocorrência): o lugar do animal na posição do fato na ordem do dia (`Timeline.lugarDoFato`). A ordem é a canônica: as entradas, depois os movimentos e os fatos pela ordem de registro, e as saídas por último. A correção ocupa a posição do original. A transferência do mesmo dia registrada antes do fato o leva junto; a registrada depois, não. Esse lugar decide o pasto e a propriedade do relatório 11 e a propriedade do evento e do lançamento de custo do fato (o custo do consumo do insumo): o lançamento fica na propriedade do pasto dos animais no dia do fato (CONTRATOS, 84.1 e 85.7). Depois do registro, uma mudança nesse lugar (a transferência lançada com data de antes, o estorno da transferência) pede confirmação (aviso `LUGAR_DO_FATO_MUDOU`). Se for confirmada, a verificação de integridade acusa o fato até a correção dele com a propriedade em branco. A aplicação não grava o pasto (CONTRATOS, 84.8).
+- **Pesagem**: o pasto do animal depois de todas as entradas e movimentos do dia, antes das saídas (`Timeline.pastoAntesDaSaida`). A transferência do mesmo dia leva a pesagem para o pasto de destino, registrada antes ou depois dela. Vale para o relatório 8, o G5 e o desempenho de peso.
+- **O tratamento A do painel** (o filtro Pa nos itens 12 a 14 e no G8) atribui cada alocação pelo pasto do animal na data de competência pela regra da pesagem, também no lançamento de custo de uma aplicação. Com a transferência do mesmo dia registrada depois da aplicação, o relatório 11 e a propriedade do lançamento ficam no pasto de origem, e o painel com Pa põe o custo no pasto de destino. Qual das duas vale para o custo da aplicação no painel fica para decisão do dono (CONTRATOS, 87.b2).
 
 ## 10. Relatórios (§13)
 

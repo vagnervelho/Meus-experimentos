@@ -4215,3 +4215,36 @@ sessão principal feito durante ela, só com documentos).
   propósito, mais estrita: `tests/volumetria.test.js` e `tests/maintenance.test.js` (os campos novos do resumo e do estado).
 - Verificado em Node: os 5 testes novos e os arquivos afetados (volumetria, manutenção, integridade, alertas consolidados, revisão 4,
   api, inventário). O `npm test` completo fica com a última etapa da leva.
+
+## 16/12/2026 — Pendências pós-entrega da Fase 5: números e testes aleatórios (CONTRATOS 87.k e 87.l)
+
+- **Por quê**: a soma do valor em reais dos fluxos ainda lia a cabeça sem valor como zero (80.8, R-14), e o teste aleatório não
+  dizia quais indicadores da reprodução conferia com número (82.8).
+- **`InventoryService.somarFluxos_`** (87.k): na compra e na venda, a cabeça sem valor no lançamento principal fica de fora da soma,
+  com `sem_valor` e `motivo_valor`. Nenhuma com valor: `null` com SEM_VALOR_NO_EVENTO. A alocação com a célula do valor vazia também
+  conta como sem valor (`valoresDoPrincipal_`). **Painel** (`DashboardService`, `Dashboard.html`): os itens 5 e 6 levam
+  `reais.cobertura` quando falta valor, e o G7 leva a contagem e o motivo por mês. A tela diz quantas cabeças ficaram fora do valor e
+  por quê, ou mostra o "—" com o motivo, nunca R$ 0,00. Sem efeito na base que os comandos produzem: só a planilha mexida à mão chega
+  a esse caso.
+- **Teste aleatório** (87.l): o contador de cada um dos 8 indicadores da reprodução (com número e vazio) fica em
+  `stats.indicadoresReproducao` de cada semente. A busca em 41 sementes da passada 3 mostrou que a perda gestacional, a mortalidade até
+  a desmama e o IEP nunca saem com número. Fica registrado como pendência do gerador.
+- **Testes novos**: `tests/pendencias.fase5.numeros.test.js` (5; o "(l)" roda as sementes fixas 14910090 e 14910034, cerca de 2 min)
+  e `tests/ui/pendencias.fase5.numeros.test.js` (1). Os de comportamento (painel e tela) foram conferidos falhando no código de
+  antes. Expectativa mudada de propósito: o modelo `somarFluxosModelo` do teste aleatório (nenhuma cabeça com valor → null).
+- Verificado em Node: os 6 testes novos; `dashboard`, `lotacao`, `inventory`, `revisao1.financeiro`, `financeiro.rateio`,
+  `cliente.naocalcula`, `static` e `graficos` (84 testes); `fase5.fuzz.regressoes`, `jornada.fase5`, `compra`, `regras.fase5`, `api` e
+  `acceptance` (67 testes); `fase2.fuzz` (46 sementes × 60 passos, 0 falhas); `tests/ui/painel.test.js` (4) e a parte estática do
+  `ui:check`. O `npm test` e o `ui:check` completos ficam com a última etapa da leva.
+
+## 16/12/2026 — Pendências pós-entrega da Fase 5: o 07 com as regras que o código já segue (CONTRATOS 87.b e 87.b2)
+
+- **Por quê**: o 07 não dizia a parte de cada passagem no rateio por dias (80.8) nem o lugar da aplicação sanitária e o da pesagem
+  (81.6, 84.8). Ficou para a primeira entrega que alterasse o `docs/fase-0`.
+- **`docs/fase-0/07-financeiro-e-indicadores.md`**, seção 3.3 (87.b): o acumulado na ordem das passagens (`Conciliacao.repartir_`),
+  com o exemplo de `tests/fase5.fuzz.passagem.test.js`. Seção 9 (87.b2): a aplicação pelo lugar do fato na ordem do dia
+  (`Timeline.lugarDoFato`: relatório 11 e propriedade do lançamento), a pesagem pelo pasto antes da saída do dia
+  (`Timeline.pastoAntesDaSaida`: relatório 8, G5 e desempenho), e o tratamento A do painel pela regra da pesagem.
+- **Decisão do dono** (87.b2): com a transferência do mesmo dia registrada depois da aplicação, o relatório 11 põe o custo no pasto
+  de origem, e o painel com o filtro Pasto põe no de destino. As duas leituras estão em CONTRATOS 87.b2. Nada foi escolhido.
+- Sem mudança de código nem de teste.

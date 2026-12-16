@@ -10363,7 +10363,7 @@ arquivos fora do repositório.
   do rótulo); o resumo do filtro aplicado usa o rótulo. Unificar a lista com o rótulo fica para a revisão das telas.
 - As pendências do 85.13 seguem sem mudança.
 
-## 87. Pendências pós-entrega da Fase 5 — `FileService` (`projeto`, `PROP_PROJETO`, a raiz em `garantirPastas`), `Maintenance` (`copiar_`, `listarBackups`, `restaurar`); `tests/harness.js` (`scriptId`, `projetos.trocar`); `tests/pendencias.fase5.backups.test.js` (novo); `AlertService` (o tipo VOLUMETRIA), `AuditService` (`avisosVolumetria`; o resumo guardado com o limiar e as células), `Maintenance` (`estado`: a volumetria com o limiar e as células; `concluirRestauracao_`, `limparPedidosRestauracao`, a etapa `restauracoes` da rotina diária); `tests/pendencias.fase5.alertas.test.js` (novo) e os testes com a expectativa mudada de propósito (87.a)
+## 87. Pendências pós-entrega da Fase 5 — `FileService` (`projeto`, `PROP_PROJETO`, a raiz em `garantirPastas`), `Maintenance` (`copiar_`, `listarBackups`, `restaurar`); `tests/harness.js` (`scriptId`, `projetos.trocar`); `tests/pendencias.fase5.backups.test.js` (novo); `AlertService` (o tipo VOLUMETRIA), `AuditService` (`avisosVolumetria`; o resumo guardado com o limiar e as células), `Maintenance` (`estado`: a volumetria com o limiar e as células; `concluirRestauracao_`, `limparPedidosRestauracao`, a etapa `restauracoes` da rotina diária); `tests/pendencias.fase5.alertas.test.js` (novo) e os testes com a expectativa mudada de propósito (87.a); `InventoryService` (`somarFluxos_`, `valoresDoPrincipal_`), `DashboardService` (os itens 5 e 6 e o G7), `Dashboard.html` e `JavaScript.html` (o rótulo SEM_VALOR_NO_EVENTO); `tests/apoio-fuzz.js` (`somarFluxosModelo`; o contador dos indicadores da reprodução), `tests/pendencias.fase5.numeros.test.js` e `tests/ui/pendencias.fase5.numeros.test.js` (novos) (87.k e 87.l); `docs/fase-0/07-financeiro-e-indicadores.md` (seções 3.3 e 9; só texto) (87.b e 87.b2)
 
 Um item por pendência; os grupos foram feitos em paralelo e cada um acrescenta os seus itens.
 
@@ -10479,3 +10479,118 @@ Um item por pendência; os grupos foram feitos em paralelo e cada um acrescenta 
   confere o registro sem conclusão e o ilegível mantidos aos 30 dias.
 - Os cinco testes novos foram conferidos falhando no código de antes, cada um pela causa: o tipo fora do catálogo, o não avaliado
   ausente, a função ausente, o registro sem `concluida_em` e a etapa ausente na rotina diária.
+
+### 87.k O valor em reais da compra e da venda sem zero inventado (`InventoryService.somarFluxos_`)
+
+- **O problema** (80.8, 86.9): `somarFluxos_` somava `valor || 0`. A cabeça da compra ou da venda sem valor no lançamento principal
+  entrava como R$ 0,00 no item 5 e no item 6 do painel (`reais.valor`) e no G7 (`valor_compras`, `valor_vendas`), sem motivo. Hoje
+  nenhum comando leva a isso (80.6: o RATEIO recusa deixar uma cabeça de fora, e o lançamento principal só é cancelado com o estorno
+  do evento). Chega a planilha mexida à mão: a linha da alocação apagada, ou a célula `valor_alocado` vazia, que
+  `valoresDoPrincipal_` também lia como zero (`valor_alocado || 0`).
+- **Os consumidores**: só o painel (`DashboardService`: os itens 5 e 6 em `movimento_` e o G7 em `series`) e a tela Início
+  (`Dashboard.html`: os cartões de Compras e Vendas e as notas do G7). Os relatórios 6 e 7 não usam essa soma: o valor deles vem da
+  compra e da venda gravadas. A ficha do animal já mostra a célula vazia com SEM_VALOR_NO_EVENTO.
+- **O conserto**, pela regra que o contrato já tinha para esta soma (80.6, o oráculo `PAINEL5:R14_REAIS`):
+  - `InventoryService.valoresDoPrincipal_`: a alocação sem `valor_alocado` numérico deixa o animal com `null`, não com zero.
+  - `InventoryService.somarFluxos_`: na compra e na venda, a cabeça sem valor fica de fora da soma. O item ganha `sem_valor` (as
+    cabeças sem valor) e `motivo_valor`. Nenhuma cabeça com valor: `valor` null com SEM_VALOR_NO_EVENTO. Parte delas: o valor das
+    que têm, com `sem_valor` e o motivo. Sem cabeça no período, zero continua sendo informação (`valor` 0). O período sem dado segue
+    vazio com o motivo dele.
+  - `DashboardService` (itens 5 e 6): `reais` = `{valor, motivo}`, como antes, quando todas as cabeças têm valor. Com cabeça sem
+    valor, `reais.cobertura` = `{cabecas, com_valor, sem_valor, motivo: 'SEM_VALOR_NO_EVENTO'}`. Sem nenhuma, `reais.valor` null e
+    `reais.motivo` SEM_VALOR_NO_EVENTO.
+  - G7: cada ponto ganha `sem_valor_compras`, `motivo_valor_compras`, `sem_valor_vendas` e `motivo_valor_vendas` (0 e null no mês
+    com tudo alocado; null e o motivo do mês antes do marco zero).
+  - `Dashboard.html`: o cartão com cabeça fora do valor ganha a nota "N cabeça(s) fora do valor: sem valor do animal no
+    lançamento". Sem nenhuma, a nota é "Valor: sem valor do animal no lançamento (N cabeças)" ao lado do "—". No G7 ("Ver tabela" e a
+    dica), o valor do mês leva "(N cabeça(s) sem valor)", ou o motivo no lugar do valor. O rótulo SEM_VALOR_NO_EVENTO entrou no
+    domínio MOTIVO do cliente (`JavaScript.html`).
+- **O efeito nos números já exibidos**: nenhum na base que os comandos produzem (todas as cabeças têm alocação). Só muda o painel de
+  uma planilha mexida à mão: onde aparecia R$ 0,00 (ou a soma sem a cabeça, calada), aparece o "—" com o motivo ou o valor com quantas
+  cabeças ficaram de fora. Não há número para o dono decidir.
+- **Expectativa mudada de propósito**: o modelo do teste aleatório (`somarFluxosModelo`, `tests/apoio-fuzz.js`, agora exportado)
+  segue a mesma regra: nenhuma cabeça com valor, a soma é null (antes, 0). O oráculo `ITEM4_7` compara o item com ele, e o
+  `PAINEL5:R14_REAIS` continua como a guarda. Nenhum teste existente mudou.
+- **Testes**: `tests/pendencias.fase5.numeros.test.js`, os quatro testes "(k)": a soma pura, o painel com a alocação de uma e das
+  duas cabeças da compra apagada (itens 5 e G7; a venda intacta), a célula do valor da venda vazia e o modelo do teste aleatório. E
+  `tests/ui/pendencias.fase5.numeros.test.js` (Playwright): o cartão de Compras e a tabela do G7 com uma cabeça fora e com nenhuma
+  com valor, nunca R$ 0,00. Os três testes do painel e o de interface foram conferidos falhando no código de antes (numa cópia fora
+  do repositório, com `src/` da versão anterior), pela causa: `reais` sem a cobertura e o G7 sem a contagem.
+
+### 87.l Os indicadores da reprodução contados no teste aleatório
+
+- **O problema** (82.8, 86.9): dos oito indicadores do relatório de reprodução (relatório 12), só a prenhez tinha uma contagem de
+  quantas vezes saiu com número (o trecho "(prenhez com número)" na chave da cobertura). Não se sabia quais o oráculo conferia com
+  número e quais só vazios.
+- **O contador** (`tests/apoio-fuzz.js`): `INDICADORES_REPRO_CONFERIDOS` (exportado, com `INDICADORES_REPRO_MODELO`,
+  `fotoIndicadoresRepro` e `indicadoresReproDesde`) guarda `{com_valor, nulo}` de cada indicador: `cobertura_dg`, `prenhez`,
+  `paricao`, `natalidade`, `perda_gestacional`, `desmama`, `mortalidade_ate_desmama` e `iep_dias`. Conta só o que o modelo conferiu
+  de fato. Entram os totais iguais ao modelo, os subtotais de cada estação iguais ao modelo (quando há mais de uma) e o "sem
+  estação" com SEM_ESTACAO, pelo relatório com filtros e pelo oráculo dirigido. `rodar` devolve a parte de cada semente em
+  `stats.indicadoresReproducao`, também quando a semente falha.
+- **A busca** (41 sementes da leva final da passada 3, entre 14910000 e 14910107, com 100 passos): `cobertura_dg` 140 com número / 562
+  vazios; `prenhez` 1 / 701; `paricao`, `natalidade` e `desmama` 9 / 693 cada; `perda_gestacional`, `mortalidade_ate_desmama` e
+  `iep_dias` 0 / 702 cada. A prenhez com número saiu numa semente só (14910090).
+- **O teste**: `tests/pendencias.fase5.numeros.test.js`, o teste "(l)", com a leva curta das sementes 14910090 e 14910034 (100
+  passos; cerca de 2 min). Ele exige, nas stats das duas: cada um dos 8 indicadores conferido ao menos uma vez, cada um vazio ao menos
+  uma vez, e com número a cobertura do diagnóstico, a prenhez, a parição, a natalidade e a desmama. Os números da leva: `cobertura_dg`
+  13 / 27; `prenhez` 1 / 39; `paricao`, `natalidade` e `desmama` 5 / 35 cada; `perda_gestacional`, `mortalidade_ate_desmama` e
+  `iep_dias` 0 / 40 cada. O teste confere também que as stats das sementes somam o contador do módulo.
+- **Pendência que fica**: a perda gestacional, a mortalidade até a desmama e o IEP **nunca** são conferidos com número pelo teste
+  aleatório. O gerador não chega a 5 prenhas com desfecho, nem a 5 crias, nem a 5 intervalos entre partos da mesma matriz (o
+  `indicador_n_minimo` padrão; o sorteio do parâmetro em 1 ou 2 é raro). Esses três têm só os testes dirigidos
+  (`tests/reproducao.indicadores.test.js`, `tests/relatorios.10a17.test.js`, `tests/jornada.fase3.test.js` e `tests/revisao.final.fase3.test.js`). Fechar a pendência pede um
+  preparo dirigido no gerador (a estação com várias matrizes que parem duas vezes, crias mortas antes da desmama), num gerador à
+  parte para as sementes de antes não mudarem.
+
+### 87.b O 07 diz a parte de cada passagem no rateio por dias (07, 3.3)
+
+- **A pendência** (80.7, 80.8, 81.6): o 07 manda o maior resto entre os animais (3.2) e o custo dos dias presentes ao animal
+  baixado (3.3). Ele não dizia como a parte de um animal se reparte entre as passagens dele. O código usa o acumulado na ordem das
+  passagens desde a passada 1 do teste aleatório da Fase 5 (`Conciliacao.repartir_`, chamada por `partesPorDias`).
+- **Lido no código e nos testes antes de escrever**: `repartir_` põe as passagens na ordem e a parte sem passagem por último. Com T
+  dias ao todo e C dias nas passagens até a k-ésima, o acumulado é |V| × C ÷ T em centavos, arredondado meio para cima em inteiros
+  (`Math.floor((2·|V|·C + T) ÷ (2·T))`). A parte da k-ésima é o acumulado até ela menos o até a anterior, e a parte sem passagem
+  fica com o resto. Com V negativo, a conta vale para |V| e o sinal volta no fim. Com um balde só com dias, ele leva a alocação
+  inteira. `tests/fase5.fuzz.passagem.test.js` fixa os números: R$ 45,25 em 243 dias; a passagem vendida com 99 dias fica com
+  1.844 com ou sem a volta, com a volta em 22/04 ou em 10/06, e depois de a volta ser corrigida e estornada. A volta fica com 2.662
+  (ou 1.750) e a parte sem passagem com 19 (ou 931, ou 2.681 sem a volta).
+- **O que mudou**: só o texto do 07. A seção 3.3 ganhou o parágrafo "Na implementação (Fase 5): a parte de cada passagem", com a
+  regra em três passos, o porquê (a regra de tempo: a passagem encerrada não muda com um fato posterior à saída dela) e o exemplo
+  dos testes. A regra entre os animais (3.2, RN-078) não muda. O código e os testes ficaram como estavam: o texto descreve o que eles
+  já fazem, sem divergência.
+
+### 87.b2 O 07 diz o lugar da aplicação sanitária e o da pesagem (07, seção 9)
+
+- **A pendência** (81.4, 81.6, 84.1, 84.8): o 07, seção 9, fala do pasto do animal nos fluxos ("a data do evento"), sem dizer qual
+  pasto e qual propriedade valem para o custo de uma aplicação sanitária, nem por que ela difere da pesagem.
+- **Lido no código antes de escrever**:
+  - `Timeline.lugarDoFato` (a aplicação e os demais fatos sem saída) dá o estado depois das linhas que vêm antes do fato na ordem
+    canônica do dia. A transferência do mesmo dia registrada depois do fato não o leva junto, e a saída do dia nunca o tira do pasto.
+    Usam essa função o relatório 11 (`HealthService.aplicacoesNoPeriodo`, pasto e propriedade), a propriedade do evento e do
+    lançamento (`EventService.donasDoFato_` e `propriedadeDoFato_`), a verificação `PROPRIEDADE_DO_NEGOCIO` (`AuditService`) e o
+    aviso `LUGAR_DO_FATO_MUDOU` (84.1, 85.7).
+  - `Timeline.pastoAntesDaSaida` (a pesagem) dá o estado depois de todas as entradas e movimentos do dia, antes das saídas. Usam essa
+    função o relatório 8 (`ReportSources`), o G5 e o desempenho (`WeightService`; 81.4).
+  - O tratamento A do painel (`DashboardService.filtroFinanceiro_`: o filtro Pa nos itens 12 a 14 e no G8) atribui cada alocação
+    pelo pasto do animal na data de competência com `pastoAntesDaSaida`. Isso vale para qualquer lançamento, inclusive o do custo da
+    aplicação.
+- **A sonda** (um arquivo de teste fora do repositório, na base `massa1017` de `tests/revisao3.fase5.test.js`): a vacinação do 101
+  no Pasto A em 20/10/2026 (R$ 300,00), e depois a transferência dele do Pasto A para o Pasto C no mesmo dia. O relatório 11 de
+  outubro com o filtro Pasto A dá R$ 300,00, e com o Pasto C dá R$ 0,00. O item 13 do painel com Pa = Pasto A dá R$ 0,00, e com
+  Pa = Pasto C dá R$ 300,00. A propriedade do lançamento é a do Pasto A (o teste do achado 8 de 85.7 já confere o relatório 11 e o
+  item 13 com o filtro de propriedade, ambos em R$ 300,00). Uma pesagem registrada antes da mesma transferência sai no relatório 8
+  com o filtro Pasto C, e não com o Pasto A.
+- **O que mudou**: só o texto do 07. A seção 9 ganhou o parágrafo "Na implementação (Fase 5): o lugar da aplicação sanitária e o
+  da pesagem", com as duas regras, o que cada uma decide, e o caso em que diferem (a transferência do mesmo dia registrada depois do
+  fato). O 81.4 dizia que as duas só diferem quando o animal sai e volta no mesmo dia. Isso era antes da ordem do dia de 85.7: agora
+  diferem também nesse caso. O código e os testes ficaram como estavam.
+- **Decisão do dono** (não escolhida aqui): o custo da aplicação no painel com o filtro Pa, quando há transferência no mesmo dia
+  registrada depois da aplicação. Há duas leituras:
+  1. **O lugar do fato** (`lugarDoFato`): o custo da aplicação fica no pasto em que ela foi feita, o mesmo do relatório 11 e da
+     propriedade do lançamento (fonte única por pasto). O painel passaria a tratar o lançamento de um fato sem saída de um jeito
+     diferente dos demais lançamentos (o arrendamento, o avulso rateado). Ele precisaria da posição do fato na ordem do dia
+     (`Timeline.ordemDoEvento`). E o oráculo do painel no teste aleatório (`lugarNoDiaModelo`) mudaria junto.
+  2. **O pasto da data de competência** (`pastoAntesDaSaida`, como hoje): uma regra só para todas as alocações do painel, a mesma da
+     pesagem. O relatório 11 e o painel com Pa seguem diferentes nesse caso, e o 07 diz por quê.
+  A gravação do pasto na própria aplicação (84.8) também é decisão do dono e resolveria os dois casos de uma vez.

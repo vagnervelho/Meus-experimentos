@@ -222,6 +222,23 @@ mostra as levas registradas no CONTRATOS.
   6 de 6 sementes. As exceções estão na seção 8.
 - **As sementes fixas do `npm test`**: as 46 de `tests/fase2.fuzz.test.js` com 60 passos (seção 2.1) e as bases fixas de
   `tests/fase5.fuzz.regressoes.test.js`, com as sequências mínimas de cada falha desta fase.
+- **Os indicadores da reprodução conferidos** (pendências pós-entrega, CONTRATOS 87.l; medido em 16/12/2026): cada semente
+  devolve em `stats.indicadoresReproducao` quantas vezes o modelo conferiu cada indicador do relatório 12, com número e vazio. Em 41
+  sementes da leva final da passada 3 (entre 14910000 e 14910107, 100 passos), com número / vazio:
+
+  | Indicador | 41 sementes da passada 3 | Leva curta do `npm test` (14910090 e 14910034) |
+  |---|---|---|
+  | Cobertura do diagnóstico | 140 / 562 | 13 / 27 |
+  | Prenhez | 1 / 701 | 1 / 39 |
+  | Parição | 9 / 693 | 5 / 35 |
+  | Natalidade | 9 / 693 | 5 / 35 |
+  | Perda gestacional | 0 / 702 | 0 / 40 |
+  | Desmama | 9 / 693 | 5 / 35 |
+  | Mortalidade até a desmama | 0 / 702 | 0 / 40 |
+  | IEP | 0 / 702 | 0 / 40 |
+
+  O teste `tests/pendencias.fase5.numeros.test.js` exige os 8 conferidos e os 5 primeiros com número. A perda gestacional, a
+  mortalidade até a desmama e o IEP só são conferidos vazios: o gerador não chega ao n mínimo deles (pendência em 87.l).
 - Uma leva limpa mostra que os oráculos não acham defeito no código; não mostra que não haja defeito que eles não enxerguem.
 
 ## 4. Desempenho medido
