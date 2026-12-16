@@ -6601,7 +6601,7 @@ Sheets API). `medir(fn)` devolve `{leituras, gravacoes, drive: {leituras, gravac
 tabela abaixo com folga ZERO: subir falha (requisição a mais contra o limite de 60), descer também falha (o ganho fica travado e o
 número é abaixado junto). Mudou de propósito? Atualize o teste e esta tabela, com o porquê. Leituras da Sheets API, antes × depois
 (gravações iguais nas duas medições; o Drive, 7 leituras no `setup`, no `sistema.bootstrap`, no `alerta.listar` e no `sistema.estado`,
-não mudou):
+não mudou; o `setup` passou a 8 leituras do Drive em 87.h e 87.n, a busca da raiz marcada com o ID do script):
 
 | Passo | Leituras antes | Leituras depois | Gravações |
 |---|---|---|---|
@@ -10363,7 +10363,7 @@ arquivos fora do repositório.
   do rótulo); o resumo do filtro aplicado usa o rótulo. Unificar a lista com o rótulo fica para a revisão das telas.
 - As pendências do 85.13 seguem sem mudança.
 
-## 87. Pendências pós-entrega da Fase 5 — `FileService` (`projeto`, `PROP_PROJETO`, a raiz em `garantirPastas`), `Maintenance` (`copiar_`, `listarBackups`, `restaurar`); `tests/harness.js` (`scriptId`, `projetos.trocar`); `tests/pendencias.fase5.backups.test.js` (novo); `AlertService` (o tipo VOLUMETRIA), `AuditService` (`avisosVolumetria`; o resumo guardado com o limiar e as células), `Maintenance` (`estado`: a volumetria com o limiar e as células; `concluirRestauracao_`, `limparPedidosRestauracao`, a etapa `restauracoes` da rotina diária); `tests/pendencias.fase5.alertas.test.js` (novo) e os testes com a expectativa mudada de propósito (87.a); `InventoryService` (`somarFluxos_`, `valoresDoPrincipal_`), `DashboardService` (os itens 5 e 6 e o G7), `Dashboard.html` e `JavaScript.html` (o rótulo SEM_VALOR_NO_EVENTO); `tests/apoio-fuzz.js` (`somarFluxosModelo`; o contador dos indicadores da reprodução), `tests/pendencias.fase5.numeros.test.js` e `tests/ui/pendencias.fase5.numeros.test.js` (novos) (87.k e 87.l); `docs/fase-0/07-financeiro-e-indicadores.md` (seções 3.3 e 9; só texto) (87.b e 87.b2)
+## 87. Pendências pós-entrega da Fase 5 — `FileService` (`projeto`, `PROP_PROJETO`, a raiz em `garantirPastas`), `Maintenance` (`copiar_`, `listarBackups`, `restaurar`); `tests/harness.js` (`scriptId`, `projetos.trocar`); `tests/pendencias.fase5.backups.test.js` (novo); `AlertService` (o tipo VOLUMETRIA), `AuditService` (`avisosVolumetria`; o resumo guardado com o limiar e as células), `Maintenance` (`estado`: a volumetria com o limiar e as células; `concluirRestauracao_`, `limparPedidosRestauracao`, a etapa `restauracoes` da rotina diária); `tests/pendencias.fase5.alertas.test.js` (novo) e os testes com a expectativa mudada de propósito (87.a); `InventoryService` (`somarFluxos_`, `valoresDoPrincipal_`), `DashboardService` (os itens 5 e 6 e o G7), `Dashboard.html` e `JavaScript.html` (o rótulo SEM_VALOR_NO_EVENTO); `tests/apoio-fuzz.js` (`somarFluxosModelo`; o contador dos indicadores da reprodução), `tests/pendencias.fase5.numeros.test.js` e `tests/ui/pendencias.fase5.numeros.test.js` (novos) (87.k e 87.l); `docs/fase-0/07-financeiro-e-indicadores.md` (seções 3.3 e 9; só texto) (87.b e 87.b2); `Dashboard.html` (`cabecas`; o código da 87.k enxugado), `tests/telas.sobdemanda.test.js` e `tests/cota.orcamento.test.js` (expectativas mudadas de propósito) (87.n)
 
 Um item por pendência; os grupos foram feitos em paralelo e cada um acrescenta os seus itens.
 
@@ -10594,3 +10594,24 @@ Um item por pendência; os grupos foram feitos em paralelo e cada um acrescenta 
   2. **O pasto da data de competência** (`pastoAntesDaSaida`, como hoje): uma regra só para todas as alocações do painel, a mesma da
      pesagem. O relatório 11 e o painel com Pa seguem diferentes nesse caso, e o 07 diz por quê.
   A gravação do pasto na própria aplicação (84.8) também é decisão do dono e resolveria os dois casos de uma vez.
+
+### 87.n O `npm test` completo da leva: duas expectativas mudadas de propósito
+
+O `npm test` completo depois dos grupos desta seção deu 1.383 de 1.385 testes. As duas falhas vinham dos grupos anteriores, não de
+defeito de comportamento: dois orçamentos com folga zero que os grupos não rodaram.
+
+- **`tests/cota.orcamento.test.js`, o `setup`**: as leituras do Drive subiram de 7 para 8. A causa é a regra de 87.h. Sem nada em
+  `DRIVE_FOLDERS` (o caso do `setup` numa conta nova), `garantirPastas` procura a raiz marcada com o ID do script
+  (`acharRaizDoProjeto_`, 1 `files.list`). Depois procura a "ERP Pecuário" sem marca de outro projeto em Meu Drive (`acharPasta_`,
+  outro `files.list`). Antes, só a segunda. As duas buscas são a regra: a primeira acha a raiz movida ou renomeada, a segunda a de
+  uma versão anterior. Juntá-las numa consulta com `or` pediria mudar o fake do Drive (`tests/fakes/drive.js` só entende `and`) e o
+  código de outro grupo, por 1 leitura do Drive uma vez por instalação. A cota que o orçamento protege é a da Sheets API (60 por
+  minuto). O orçamento do `setup` passa a `[19, 10, 8, 12]`, e a tabela da seção 69 diz isso. Os outros passos não mudaram: com
+  `DRIVE_FOLDERS` guardado, a raiz sai do ID guardado, sem busca.
+- **`tests/telas.sobdemanda.test.js`, a meta da página inicial**: 405.234 bytes, acima da meta de 395 KB (404.480). A página estava
+  com 404.476 bytes antes das pendências, 4 bytes abaixo da meta. A nota da cabeça sem valor nos cartões de Compras e Vendas e no
+  G7 (87.k, R-14) somava 863 bytes. O código novo foi enxugado sem mudar o que a tela mostra: uma função `cabecas(n)` para o
+  "N cabeça(s)" e `reaisMes` numa linha. Isso tirou 105 bytes. O resto é o próprio texto da nota. Tirar mais exigiria reescrever
+  código antigo do Início. A meta passa a 396 KB (405.504 bytes), e o orçamento da página (450 KB, `scripts/ui-check.js`) não muda.
+- **Conferido**: os dois arquivos passam (8 testes). O `npm run ui:check` completo, depois disso, confere a tela de 87.k
+  (`tests/ui/pendencias.fase5.numeros.test.js`) e o painel com o código enxugado.

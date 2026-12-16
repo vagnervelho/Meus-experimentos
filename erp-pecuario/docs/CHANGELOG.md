@@ -4247,4 +4247,9 @@ sessão principal feito durante ela, só com documentos).
   (`Timeline.pastoAntesDaSaida`: relatório 8, G5 e desempenho), e o tratamento A do painel pela regra da pesagem.
 - **Decisão do dono** (87.b2): com a transferência do mesmo dia registrada depois da aplicação, o relatório 11 põe o custo no pasto
   de origem, e o painel com o filtro Pasto põe no de destino. As duas leituras estão em CONTRATOS 87.b2. Nada foi escolhido.
-- Sem mudança de código nem de teste.
+- Sem mudança de código nem de teste por 87.b e 87.b2.
+- **O `npm test` completo da leva** (87.n): 1.383 de 1.385. As duas falhas eram orçamentos com folga zero que os grupos anteriores
+  não rodaram. O `setup` faz 1 leitura do Drive a mais (a busca da raiz pela marca do projeto, 87.h), e o orçamento passa a 8. A
+  nota da cabeça sem valor (87.k) passou a página inicial da meta de 395 KB. O código dela foi enxugado em `Dashboard.html`
+  (`cabecas`; 105 bytes a menos, a mesma tela), e a meta passa a 396 KB. As duas são expectativas mudadas de propósito, registradas
+  em CONTRATOS 87.n.

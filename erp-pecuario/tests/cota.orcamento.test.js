@@ -18,7 +18,7 @@ const js = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 // [leituras Sheets, gravações Sheets, leituras Drive, gravações Drive] — antes da otimização, em comentário.
 const ORCAMENTO = {
-  'setup': [19, 10, 7, 12], // antes 27 leituras
+  'setup': [19, 10, 8, 12], // antes 27 leituras; Drive 7 → 8: a busca da raiz marcada com o ID do script antes da busca pelo nome (CONTRATOS, 87.h e 87.n)
   'consulta sistema.bootstrap (fria)': [2, 0, 7, 0],
   'comando propriedade.salvar': [3, 6, 0, 0], // antes 11
   'comando parceiro.salvar': [3, 5, 0, 0], // antes 10
