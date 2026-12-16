@@ -4122,3 +4122,22 @@ nova; nenhum número mudou.
   (página inicial montada com 395 KB de 450 KB) e 331 testes de navegador, 331 aprovados, 0 falhas (eram 325). O teste aleatório: as
   300 sementes 19350000 a 19350299 com 100 passos, 0 falhas na leva final (21.194 comandos aceitos e 7.087 recusados), depois de duas
   levas paradas pela semente 19350166 (85.12).
+
+## 15/12/2026 — Revisão da Fase 5, rodada 4: o conserto dos 6 achados
+
+- **O início no marco zero** (achado 1; CONTRATOS, 86.1): com o período começando no marco zero, o relatório 9 conta o início pelo
+  saldo inicial no lugar da entrada (`InventoryService.rebanhoInicial`), a mesma fonte do 13: quem morre, é vendido ou muda de pasto
+  no próprio marco zero estava no início.
+- **A restauração não se repete** (achado 2; 86.2): a janela de restauração manda um `pedido_id`; a nova tentativa pela QUOTA (ou o
+  toque de novo na mesma janela) termina a restauração já feita, sem outra cópia do backup e com o banco anterior certo.
+- **As classes do PDF da base de teste** (achado 3; 86.3): a marca não desloca mais as classes dos filtros, do "Dados de" e dos avisos.
+- **Desfazer a importação pede o aviso do lugar do fato** (achado 4; 86.4): desfazer a importação de transferências que leva um fato
+  com lançamento para outra propriedade pede `LUGAR_DO_FATO_MUDOU`, como o estorno.
+- **O pasto homônimo com a propriedade** (achados 5 e 6; 86.5): o rótulo único (`PastureService.rotulo`) no G4, no item 15 e no
+  resumo do filtro do painel, nos relatórios 1, 3, 4, 13, 14, 15 e 17, no Financeiro e nas listas de filtro; o relatório 10 fica com
+  o nome (tem a coluna Propriedade).
+- **Testes**: `tests/revisao4.fase5.test.js` (11) e `tests/ui/revisao4.fase5.test.js` (4), vermelhos antes do conserto (salvo os 3
+  controles); o teste aleatório ganhou os geradores `fatoNoMarcoZero`, `desfazerTransferencia` e `pastoHomonimo` (num sorteio à parte,
+  a partir da semente 19450000), os oráculos do início no marco zero (`UMA_FONTE_INICIO`) e do rótulo do pasto (`ROTULO_PASTO`) e o
+  `LUGAR_SEM_AVISO` no desfazer da importação.
+- **Verificado em Node**: PREENCHER_VERIFICADO

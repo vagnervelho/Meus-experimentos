@@ -10189,3 +10189,140 @@ salvo onde dito.
   AVISA, como os outros avisos de consequência fora da lista.
 - **A base estimada do rateio da venda** (84.8) segue com `arredondar`, pelo mesmo motivo de lá.
 - **O marco zero misto e a correção que mantém a propriedade** (84.8): sem mudança nesta rodada.
+
+## 86. Revisão da Fase 5, rodada 4 (conserto) — `InventoryService` (`rebanhoInicial`; `mortalidade` pela mesma fonte), `ReportSources` (`composicoes_` do início no marco zero; `nomePasto_` pelo rótulo único), `Maintenance` (`restaurar` com o `pedido_id`; `concluirRestauracao_`), `ReportExport` (`papeis` do cabeçalho do PDF), `EventService` (`avisosLugarDoFatoSem`), `ImportService` (`avisosDoDesfazer_` no `importacao.desfazer`), `PastureService` (`rotulo`, e o `rotulo` nos itens de `pasto.listar`), `ReportService` (`rotuloPasto_` e o relatório 1 pelo `rotulo`), `DashboardService` (o `rotulo` do G4 e do item 15), `Custos` (o relatório 14, o Financeiro e a lista de pastos dos custos), `ReportSources2` (o relatório 15), `Patrimonio` (o relatório 17 e o patrimônio do Financeiro por pasto), `Settings`, `Dashboard`, `Reports` e `Financial` (telas); `docs/GUIA_DO_USUARIO.md`; `tests/revisao4.fase5.test.js` e `tests/ui/revisao4.fase5.test.js` (novos), `tests/apoio-fuzz.js`
+
+A quarta rodada da revisão da Fase 5 trouxe 6 achados confirmados. Cada um foi reproduzido por um teste escrito antes do conserto e
+conferido falhando pela causa do achado no código de antes (os 11 de `tests/revisao4.fase5.test.js`: 8 vermelhos e 3 controles
+verdes; os 4 de `tests/ui/revisao4.fase5.test.js`, todos vermelhos), numa cópia do commit de antes fora do repositório com os mesmos
+arquivos de teste, e consertado na causa, em todos os caminhos que a mesma causa alcançava. Nenhum foi refutado nem adiado.
+
+### 86.1 O início no marco zero é o saldo inicial (achado 1)
+
+- **O defeito**: com o período começando no marco zero, o relatório 9 (desempenho) contava o início pela posição ao FIM do marco
+  zero, filtrada pelos animais da `ENTRADA_INICIAL` (85.1). Quem morreu, foi vendido ou mudou de pasto no próprio marco zero sumia do
+  início (ou aparecia no pasto de destino), e o 13 (mortalidade), que conta o saldo inicial no lugar da entrada, dava outro início para
+  o mesmo recorte: a morte de uma vaca do saldo inicial em D0 dava 3 cabeças no início do 9 e 4 no do 13.
+- **A regra** (`InventoryService.rebanhoInicial`, a fonte única do início no marco zero): os animais da `ENTRADA_INICIAL` do marco
+  zero no lugar logo depois dela (`Timeline.passos`: o estado depois do passo da entrada, antes de qualquer outro fato do dia), com a
+  forma de `presentes`. O relatório 9 (`ReportSources.composicoes_` com `soInicial`) e o 13 (`InventoryService.mortalidade`, quando a
+  véspera é anterior ao marco zero) usam a mesma função; quem chega a um pasto no marco zero (a transferência do dia) é entrada do
+  período nesse pasto. Fora do marco zero nada muda (o início na véspera, 85.1).
+- **O teste**: a morte de uma vaca do saldo inicial em D0, período de D0 a 31/03: início 4 cabeças e 402,5 kg (a vaca de 401 kg
+  conta), fim 3, igual ao 13; a transferência de D0 do Pasto A para o B: o A começa com 4 (402,5 kg), o B com 0 e termina com 1, como
+  o 13 com o mesmo filtro; o controle (a morte em 02/01) não muda nada, e o período de 03/01 começa com 3.
+
+### 86.2 A restauração não se repete pela QUOTA (achado 2)
+
+- **O defeito**: `sistema.restaurarBackup` copia o backup, troca o banco em uso e só depois lê o banco novo (`recoverAll`, a
+  auditoria, a verificação). A QUOTA de uma dessas leituras voltava ao aparelho, que repete a mesma chamada em 10, 20 e 30 s
+  (`Cliente.consulta`): a repetição copiava o backup DE NOVO (duas cópias no Drive) e registrava como banco anterior a primeira cópia,
+  não o banco de antes da restauração. O mesmo com a pessoa tocando de novo em "Restaurar" depois do erro.
+- **A regra**: a janela de restauração (`Settings`) gera um `pedido_id` por janela aberta (`'rst-' + Util.uuid()`), o mesmo nas
+  novas tentativas. O servidor (`Maintenance.restaurar`) registra o pedido nas propriedades do script
+  (`RESTAURACAO_PEDIDO:<pedido_id>` = `{backup, banco_anterior, banco, em}`) ANTES de trocar o banco; a chamada que acha o registro
+  não copia nada: roda o `recoverAll` do banco que o pedido criou e termina a auditoria (idempotente pela chave `restauracao:<banco>`)
+  e a verificação (`concluirRestauracao_`), com o banco anterior do registro, e responde `repetida: true`. O mesmo `pedido_id` com
+  outro backup é recusado (`VALIDATION`, `PEDIDO_REPETIDO`); um `pedido_id` que não é texto de até 64 caracteres também
+  (`FORMATO_INVALIDO`). Sem `pedido_id` (a chamada de fora da tela), a restauração é como era. Uma janela nova é outro pedido: restaura
+  de novo, como antes.
+- **Os testes**: a cota de 60 leituras ligada, com 55 ocupadas por outra aba; a 1ª chamada esbarra na QUOTA depois da troca, as
+  tentativas de 10, 20 e 30 s com o mesmo `pedido_id`: uma cópia só, `banco_anterior` = o banco original, uma linha de auditoria que
+  o cita; o toque de novo na mesma janela não copia; outro `pedido_id` restaura de novo. Na tela, o mesmo roteiro pelo relógio da
+  página (5 pedidos com o mesmo `pedido_id`, uma cópia).
+
+### 86.3 As classes do cabeçalho do PDF (achado 3)
+
+- **O defeito**: o HTML do PDF (`ReportExport.html`) dava a classe de cada linha do cabeçalho pela posição (0 = filtros, 1 = "Dados
+  de", o resto aviso). A marca da base de teste (85.4), posta antes de tudo, empurrava tudo uma posição: a marca saía com a classe dos
+  filtros, os filtros com a do "Dados de" e o "Dados de" com a do aviso (em vermelho).
+- **A regra**: o documento (`ReportExport.documento`) leva `papeis`, a classe de cada linha ao lado do texto (`marca`, `filtros`,
+  `dados-de`, `aviso`), e o HTML usa o papel; o documento sem `papeis` (o de antes) cai na regra da posição.
+- **O teste**: o PDF da base DEMO lido em bytes: `<p class>` na ordem marca, filtros, dados-de e aviso; na base real, filtros e
+  dados-de, sem marca.
+
+### 86.4 Desfazer a importação pede o aviso do lugar do fato (achado 4)
+
+- **O defeito**: o estorno de uma transferência que leva um fato com lançamento para pastos de outra propriedade pede
+  `LUGAR_DO_FATO_MUDOU` (85.7), mas desfazer a importação de `TRANSFERENCIAS` (que tira todos os eventos dela de uma vez) gravava
+  calado, e o relatório 11 e o painel divergiam sem a pessoa saber.
+- **A regra**: o `importacao.desfazer` de uma importação concluída, depois dos dependentes, calcula o aviso pela mesma função do
+  estorno (`EventService.avisosLugarDoFatoSem(tx, eventos, animais)`, o motor sem os eventos vigentes da importação e o
+  `avisoLugarDoFato_` dos animais que ela só tocou; os que ela criou saem do rebanho com ela e já são cobertos pelos dependentes).
+  Sem confirmação → `NEEDS_CONFIRMATION` com o aviso; confirmado, grava, e a verificação acusa o fato (`PROPRIEDADE_DO_NEGOCIO`), como
+  no estorno.
+- **O teste**: a massa de 1.017 animais, a importação da transferência de 12/10 do 102 do Pasto A (Fazenda Boa Vista) para o Pasto C
+  (Sítio Novo) e a vacinação paga de 25/10, lançada no Sítio Novo: desfazer pede o aviso ("a vacinação de 25/10/2026 passa a ter os
+  animais em Pasto A (Fazenda Boa Vista) … o lançamento segue na propriedade Sítio Novo") sem gravar nada; aceito, a verificação acusa
+  só a vacinação. O controle (a vacinação de 05/10, antes da transferência) desfaz sem aviso.
+
+### 86.5 O pasto homônimo com a propriedade em todas as telas e relatórios (achados 5 e 6)
+
+- **O defeito**: o 85.9 deu a propriedade entre parênteses ao pasto homônimo só na lista do filtro dos Relatórios e no texto do
+  filtro aplicado. O painel juntava os dois "Pasto A" numa barra só no G4 (a distribuição por pasto) e o resumo do filtro aplicado no
+  Início dizia "Pasto A"; os relatórios 1, 3, 4, 13, 14, 15 e 17, a coluna do pasto dos custos e do patrimônio no Financeiro e os
+  filtros de pasto do Financeiro mostravam o nome cru.
+- **A regra** (`PastureService.rotulo(repo, pasto)`, a fonte única do texto do pasto): o nome, com " (Propriedade)" quando outro pasto
+  cadastrado (ativo ou não) tem o mesmo nome normalizado. `pasto.listar` (os cartões) leva o `rotulo` de cada pasto; o painel o manda
+  no G4 e no item 15 (`DashboardService.porPasto_`); as telas o usam sem calcular (o G4, as estimadas e o resumo do filtro do Início;
+  a lista do filtro Pasto dos Relatórios, que deixou de calcular os homônimos no aparelho; os três filtros, o link dos custos por
+  pasto e os lançamentos do Financeiro). Nos relatórios: o 1 (a coluna Pasto), o 3 e o 4 (`ReportSources.nomePasto_`: origem,
+  destino e o pasto do histórico), o 13 (a coluna Pasto), o 14 e os custos do Financeiro (`Custos`), o 15 (`ReportSources2`) e o 17
+  e o patrimônio do Financeiro (`Patrimonio.porPasto_`); o texto do filtro aplicado (`ReportService.rotuloPasto_`, 85.9) passou a
+  delegar à mesma função. O relatório 10 fica com o nome cru: ele tem a coluna Propriedade ao lado.
+- **Os testes**: dois "Pasto A" (Fazenda Boa Vista e Retiro) e o Pasto B: o G4 dá [Pasto A (Fazenda Boa Vista), 2], [Pasto A
+  (Retiro), 1], [Pasto B, 1], com a soma igual ao cartão Cabeças; os relatórios 1, 3, 4, 14, 15 e 17 com os rótulos, o 10 sem
+  parênteses; sem homônimo, o nome como está. Na tela, o G4 a 1280 e a 360 px (uma barra por pasto, a soma igual ao cartão) e o
+  resumo do filtro "· Pasto A (Retiro)".
+
+### 86.6 Expectativas mudadas de propósito
+
+- `tests/fase5.fuzz.regressoes.test.js` ("a mortalidade sem o filtro de sexo é pega pelo modelo dos fluxos no relatório 13"): o
+  remendo (a mortalidade que ignora o sexo) agora é pego primeiro pela conferência nova `RELATORIO5:UMA_FONTE_INICIO` (86.7: o início
+  do 13 sem o sexo × o do 9 com ele, desde o marco zero), antes dos oráculos que o pegavam. A lista de assinaturas aceitas ganhou
+  `UMA_FONTE_INICIO`; o teste segue exigindo que o remendo seja pego, e por um oráculo do relatório 13. A primeira rodada do
+  `npm test` com o conserto pegou essa expectativa velha (1.368 de 1.369).
+- Nenhuma outra expectativa mudou. Os números do início do relatório 9 fora do marco zero e os do 13 não mudam; o rótulo só muda o
+  texto do pasto com homônimo, e nenhum teste de antes conferia esse texto nos lugares que mudaram (o filtro dos Relatórios e o
+  texto do filtro aplicado, 85.9, dão o mesmo rótulo de antes). A página inicial
+  ficou dentro da meta de 395 KB (`tests/telas.sobdemanda.test.js`).
+
+### 86.7 O teste aleatório
+
+- **Os geradores** (`tests/apoio-fuzz.js`, `escolherRodada4F5`, num sorteio à parte, `r10`, das sementes a partir de 19450000; as
+  sequências das sementes de antes não mudam):
+  - `fatoNoMarcoZero` (achado 1): a morte ou a transferência de um animal do saldo inicial no próprio marco zero; o preparo
+    lança uma `ENTRADA_INICIAL` quando não há animal do saldo inicial sem outro fato;
+  - `desfazerTransferencia` (achado 4, com duas propriedades): desfazer a importação de `TRANSFERENCIAS` entre propriedades com um
+    fato com lançamento de um dos animais depois dela; o preparo importa a transferência (CSV com os pastos de nome único) ou lança a
+    vacinação paga depois dela;
+  - `pastoHomonimo` (achados 5 e 6, com duas propriedades): a transferência de animais para um pasto homônimo; o preparo cadastra
+    um pasto com o nome de um de outra propriedade.
+- **Os oráculos**:
+  - o modelo do início do desempenho no marco zero (`rebanhoInicialModelo`: as `ENTRADA_INICIAL` do marco zero no lugar delas) e a
+    conferência nova `UMA_FONTE_INICIO`: o início do 9 = o do 13 (o aviso de expostos) desde o marco zero; os casos dirigidos do
+    desempenho (`casosDirigidosF5`) desde o marco zero com fato nele (sem filtro, o pasto de antes e o pasto de depois);
+  - o rótulo do pasto pelo modelo (`rotuloPastoModelo`): `PAINEL5:ROTULO_PASTO` na lista de pastos, no G4 e no item 15; o mesmo
+    `ROTULO_PASTO` nos grupos por pasto do patrimônio e no `INVENTARIO_REPLAY`;
+  - `PR_NEGOCIO:LUGAR_SEM_AVISO` (85.11) passou a olhar também o `importacao.desfazer`.
+- **Os oráculos pegam o código de antes**: na cópia do commit de antes com o `tests/apoio-fuzz.js` novo, as sementes 19460004 a
+  19460009 (fora da faixa da leva) deram 6 falhas: 5 `PAINEL5:ROTULO_PASTO` (o painel sem o rótulo) e 1
+  `DIRIGIDO5:DESEMPENHO_MODELO` (o início no marco zero com fato nele, o pasto de antes). No código final, as sementes 19460000 a
+  19460007 passam limpas.
+
+### 86.8 Os números
+
+PREENCHER_NUMEROS
+
+### 86.9 Pendências
+
+- **Dois pastos de mesmo nome na mesma propriedade**: o cadastro aceita, e os dois ganham o mesmo rótulo (o nome e a propriedade).
+  Recusar o nome repetido na propriedade (ou numerar) é decisão do dono; a lista do filtro e os relatórios seguem com o mesmo texto.
+- **Os registros dos pedidos de restauração** (`RESTAURACAO_PEDIDO:` nas propriedades do script) se acumulam, um por restauração
+  feita pela tela; são poucos (a restauração é rara) e não têm limpeza. Uma limpeza junto da diária fica para quando houver motivo.
+- **O pedido repetido depois de outra restauração**: a nova tentativa de um pedido cujo banco já foi trocado por outra restauração
+  (outra janela) termina a auditoria do banco que ele criou e devolve esse banco, sem trocar o banco em uso de volta; a tela já mostra
+  o resultado da outra. Não é um caminho da tela (a janela fecha depois do sucesso).
+- **A lista de pastos do filtro do painel** mostra a propriedade quando há mais de uma propriedade (a regra de antes, mais larga que a
+  do rótulo); o resumo do filtro aplicado usa o rótulo. Unificar a lista com o rótulo fica para a revisão das telas.
+- As pendências do 85.13 seguem sem mudança.

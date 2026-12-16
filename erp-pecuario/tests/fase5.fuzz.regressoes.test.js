@@ -110,7 +110,8 @@ test('fuzz F5, passada 1: a mortalidade sem o filtro de sexo é pega pelo modelo
     return () => { G.InventoryService.mortalidade = o; };
   }, F.oraculoRelatoriosFiltrados);
   assert.ok(f, 'nenhum sorteio pegou a mortalidade sem o sexo');
-  assert.match(f.assinatura, /^RELATORIO5:(MORTALIDADE_MODELO|UMA_FONTE_MORTALIDADE|TOTAIS)$/);
+  // UMA_FONTE_INICIO (revisão da Fase 5, rodada 4; CONTRATOS, 86.6): o início do 13 sem o sexo × o do 9 com ele, desde o marco zero.
+  assert.match(f.assinatura, /^RELATORIO5:(MORTALIDADE_MODELO|UMA_FONTE_MORTALIDADE|UMA_FONTE_INICIO|TOTAIS)$/);
 });
 
 test('fuzz F5, passada 1: a carência sem um dos animais (o alerta e a agenda pela mesma conta) é pega pelo modelo da agenda', () => {
