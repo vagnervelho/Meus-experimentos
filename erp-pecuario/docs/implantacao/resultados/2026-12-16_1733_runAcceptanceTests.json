@@ -1,0 +1,1387 @@
+{
+  "_implantacao": {
+    "funcao": "runAcceptanceTests",
+    "commit": "52b4312",
+    "executadoEm": "2026-12-16T17:33:19Z",
+    "via": "clasp 3.4.1 --json run runAcceptanceTests (devMode, Apps Script API)",
+    "observacao": "E-mails, IDs de arquivo/pasta/planilha/script/implantação, URLs com ID e tokens foram trocados por <omitido>."
+  },
+  "response": {
+    "arquivo": {
+      "id": "<omitido>",
+      "nome": "ERP Pecuário — relatório de aceitação 2026-12-16T17:33:31.681Z.json"
+    },
+    "demonstracao": null,
+    "resumo": {
+      "passos": {
+        "PENDENTE_NA_CONTA_DO_DONO": 1,
+        "FALHOU": 0,
+        "PASSOU": 175,
+        "NAO_SE_APLICA": 2
+      },
+      "cenarios": {
+        "FALHOU": 0,
+        "PASSOU": 29
+      }
+    },
+    "cenarios": [
+      {
+        "passos": [
+          {
+            "situacao": "PASSOU",
+            "detalhe": "base real registrada",
+            "passo": "1",
+            "titulo": "Retrato da base real (para conferir no fim que nada mudou)"
+          },
+          {
+            "titulo": "Base de teste anterior para a lixeira; propriedades dela apagadas",
+            "situacao": "PASSOU",
+            "detalhe": "não havia base de teste",
+            "passo": "2"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "3",
+            "detalhe": "forma de gravação: SHEETS_TYPED",
+            "titulo": "setup na base de teste (CT-11, passo 1: banco vazio)"
+          },
+          {
+            "passo": "4",
+            "situacao": "PASSOU",
+            "titulo": "Propriedade, pastos A, B (P-B) e C (inativo), marco zero",
+            "detalhe": "marco zero 2025-12-16"
+          }
+        ],
+        "falha": null,
+        "id": "PREPARO",
+        "ms": 90767,
+        "titulo": "Base de teste nova pelo setup (Drive API) e cadastro mínimo pela Api",
+        "situacao": "PASSOU"
+      },
+      {
+        "falha": null,
+        "ms": 119218,
+        "titulo": "Integridade: o servidor recusa direto pela api() (saídas, brinco, mãe, pasto, data e reentrada)",
+        "situacao": "PASSOU",
+        "passos": [
+          {
+            "situacao": "PASSOU",
+            "passo": "massa",
+            "detalhe": null,
+            "titulo": "0901 vendido em D0+30, 0902 morto em D0+20, 0903 fêmea jovem, 0904 macho, 0905 → 0906 → 0907 (mãe de)"
+          },
+          {
+            "detalhe": "FORA_DO_REBANHO",
+            "passo": "1",
+            "situacao": "PASSOU",
+            "titulo": "VENDA de 0901 (vendido em D0+30) em D0+40"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "2",
+            "titulo": "TRANSFERENCIA de 0902 (morto em D0+20) em D0+40",
+            "detalhe": "APOS_MORTE"
+          },
+          {
+            "situacao": "PASSOU",
+            "titulo": "Novo animal com o brinco \" 0901 \" (do vendido: o número continua dele)",
+            "detalhe": "BRINCO_DUPLICADO",
+            "passo": "3a"
+          },
+          {
+            "detalhe": "BRINCO_DUPLICADO",
+            "titulo": "Novo animal com o brinco \"901\" (o mesmo sem zeros à esquerda)",
+            "situacao": "PASSOU",
+            "passo": "3b"
+          },
+          {
+            "detalhe": "BRINCO_DUPLICADO",
+            "titulo": "Troca do brinco do 0903 pelo número do vendido (identificação)",
+            "situacao": "PASSOU",
+            "passo": "3c"
+          },
+          {
+            "titulo": "Identificação do 0902 depois da morte",
+            "detalhe": "APOS_MORTE",
+            "situacao": "PASSOU",
+            "passo": "3d"
+          },
+          {
+            "passo": "4",
+            "titulo": "Mãe = 0904 (macho)",
+            "detalhe": "SEXO_DO_PROGENITOR",
+            "situacao": "PASSOU"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "5",
+            "titulo": "Mãe 0903 para bezerro nascido antes dela",
+            "detalhe": "NASCIMENTO_DO_PROGENITOR"
+          },
+          {
+            "detalhe": "PROPRIO_PROGENITOR",
+            "titulo": "0905 como mãe de si mesma",
+            "situacao": "PASSOU",
+            "passo": "6"
+          },
+          {
+            "detalhe": "CICLO_GENEALOGICO",
+            "situacao": "PASSOU",
+            "passo": "7",
+            "titulo": "0907 como mãe de 0905 (ciclo; a resposta traz o caminho)"
+          },
+          {
+            "detalhe": "NAO_ENCONTRADO",
+            "titulo": "Pasto de destino inexistente",
+            "situacao": "PASSOU",
+            "passo": "8a"
+          },
+          {
+            "detalhe": "PASTO_INATIVO",
+            "titulo": "Pasto de destino inativo",
+            "passo": "8b",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": "DATA_FUTURA",
+            "titulo": "Evento datado de amanhã",
+            "passo": "9",
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "COMPRA de 0901 em D0+29 (antes da venda) é recusada; a mesma compra em D0+45 é reentrada com o mesmo animal_id",
+            "detalhe": "recusada em D0+29 (ENTRADA_JA_DENTRO); aceita em D0+45 com o mesmo animal_id",
+            "passo": "10",
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "Projeção = reconstrução e financeiro sem divergência",
+            "situacao": "PASSOU",
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "passo": "fim"
+          }
+        ],
+        "id": "CT-09"
+      },
+      {
+        "situacao": "PASSOU",
+        "id": "CT-01",
+        "titulo": "Nascimento: o parto cria a cria no pasto da mãe e atualiza a matriz",
+        "falha": null,
+        "passos": [
+          {
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "titulo": "Matriz 0102 (nascida 1.753 dias antes do marco zero, sem parto) no Pasto 1 e a vaca 0103 (dois partos) no Pasto 2",
+            "passo": "massa"
+          },
+          {
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "titulo": "Parto em D0+254: cria macho de 32,0 kg, sem brinco; tabelas, inventário nas datas, cria e matriz",
+            "passo": "1"
+          },
+          {
+            "titulo": "Nome da matriz pelo cadastro (AUDITORIA) e sexo da cria por correção (AJUSTES); o valor de criação segue M",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "passo": "2"
+          },
+          {
+            "titulo": "Variante: um vivo e um natimorto → +1 cabeça; uma linha de parto com 1 vivo e 1 natimorto",
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "passo": "3"
+          },
+          {
+            "titulo": "Projeção = reconstrução e financeiro sem divergência",
+            "situacao": "PASSOU",
+            "passo": "fim",
+            "detalhe": "integridade sem erro (projeção = reconstrução)"
+          }
+        ],
+        "ms": 73216
+      },
+      {
+        "falha": null,
+        "passos": [
+          {
+            "passo": "massa",
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "titulo": "0201 a 0210 no Pasto 1 e 0211 no Pasto 2 em D0"
+          },
+          {
+            "passo": "1",
+            "situacao": "PASSOU",
+            "titulo": "Transferência em D0+59 do Pasto 1 para o Pasto 2 com 0211 por engano: VALIDATION com um detalhe; nada gravado, nem em OPERACOES",
+            "detalhe": null
+          },
+          {
+            "passo": "2",
+            "situacao": "PASSOU",
+            "titulo": "Reenvio sem o 0211 com a mesma chave: grava; hoje Pasto 1 = 0 e Pasto 2 = 11; em D0+58, 10 e 1; 10 linhas de efeito 0",
+            "detalhe": null
+          },
+          {
+            "titulo": "Histórico do 0201: entrada em D0 e transferência em D0+59; 59 dias no Pasto 1 (o dia da saída não conta)",
+            "situacao": "PASSOU",
+            "passo": "3",
+            "detalhe": null
+          },
+          {
+            "passo": "fim",
+            "situacao": "PASSOU",
+            "titulo": "Projeção = reconstrução",
+            "detalhe": "integridade sem erro (projeção = reconstrução)"
+          }
+        ],
+        "id": "CT-02",
+        "ms": 13644,
+        "situacao": "PASSOU",
+        "titulo": "Transferência coletiva: tudo ou nada, reenvio com a mesma chave, inventário nas datas"
+      },
+      {
+        "passos": [
+          {
+            "detalhe": null,
+            "titulo": "Parcelas de 25.000,00 e 24.000,00 para 50.000,00: VALIDATION, nada gravado",
+            "passo": "1",
+            "situacao": "PASSOU"
+          },
+          {
+            "passo": "2",
+            "detalhe": null,
+            "titulo": "Compra certa (mesma chave): 20 animais COMPRADO no Pasto 2, custo 2.560,00; 2 lançamentos, 3 parcelas, 40 alocações (100%); a pagar +51.200,00",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "titulo": "Inventário do Pasto 2: 0 em D0+34 e 20 em D0+35",
+            "passo": "3",
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "Resultado gerencial do mês da compra: a compra soma 0,00 (compra não é custeio); os R$ 51.200,00 ficam fora do resultado, como aquisição de animais, e o resultado do mês fecha com a ponte",
+            "passo": "4",
+            "detalhe": null,
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "Projeção = reconstrução e financeiro sem divergência",
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "passo": "fim",
+            "situacao": "PASSOU"
+          }
+        ],
+        "id": "CT-03",
+        "ms": 60243,
+        "falha": null,
+        "titulo": "Compra: cadastro individual e o financeiro completo do evento (lançamentos, parcelas, alocações)",
+        "situacao": "PASSOU"
+      },
+      {
+        "falha": null,
+        "situacao": "PASSOU",
+        "titulo": "Venda por kg vivo: baixa, receita e comissão rateadas pelo peso, histórico preservado",
+        "ms": 59716,
+        "passos": [
+          {
+            "situacao": "PASSOU",
+            "passo": "massa",
+            "titulo": "0401 a 0405 no Pasto 1 em D0, sem valor de abertura",
+            "detalhe": null
+          },
+          {
+            "passo": "1",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "titulo": "Venda em D0+231 a R$ 10,00/kg (2.276,0 kg), comissão de 455,20, recebimento em D0+261: revisão pelo servidor e gravação"
+          },
+          {
+            "passo": "2",
+            "situacao": "PASSOU",
+            "titulo": "Ficha do 0401: a entrada e a venda continuam no histórico",
+            "detalhe": null
+          },
+          {
+            "passo": "fim",
+            "situacao": "PASSOU",
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "titulo": "Projeção = reconstrução e financeiro sem divergência"
+          }
+        ],
+        "id": "CT-04"
+      },
+      {
+        "id": "CT-05",
+        "titulo": "Pesagem: as pesagens se acumulam; ganho, GMD e variação calculados na leitura; peso 0 recusado e variação brusca com aviso",
+        "situacao": "PASSOU",
+        "passos": [
+          {
+            "titulo": "0501 no Pasto 1 em D0",
+            "passo": "massa",
+            "detalhe": null,
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "Pesagens de 300,0 kg (D0+68), 372,8 kg (D0+159) e 380,0 kg (D0+169), na balança; a resposta traz o ganho contra a anterior",
+            "detalhe": null,
+            "passo": "1-3",
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "Ficha: 91 dias, ganho 72,8 kg, GMD 0,800 kg/dia, variação 24,27%; intervalo de 10 dias com GMD vazio (DADOS_INSUFICIENTES); 3 linhas, as anteriores intactas, sem coluna de GMD; peso atual 380,0",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "passo": "verificacoes"
+          },
+          {
+            "detalhe": null,
+            "titulo": "Peso 0: VALIDATION; 450,0 kg em D0+179 (7,0 kg/dia): aviso PESO_IMPLAUSIVEL, gravado só com o aceite",
+            "situacao": "PASSOU",
+            "passo": "4"
+          },
+          {
+            "passo": "fim",
+            "situacao": "PASSOU",
+            "titulo": "Projeção = reconstrução e financeiro sem divergência",
+            "detalhe": "integridade sem erro (projeção = reconstrução)"
+          }
+        ],
+        "falha": null,
+        "ms": 17755
+      },
+      {
+        "ms": 59819,
+        "passos": [
+          {
+            "situacao": "PASSOU",
+            "titulo": "0601 a 0630 no Pasto 1; \"Vacina X\" (R$ 3,00 por dose, estoque controlado); entrada de 100 doses; protocolo a cada 180 dias",
+            "detalhe": null,
+            "passo": "massa"
+          },
+          {
+            "detalhe": null,
+            "titulo": "Aplicação com dose 0: VALIDATION, nada gravado",
+            "situacao": "PASSOU",
+            "passo": "1"
+          },
+          {
+            "passo": "2",
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "titulo": "Vacinação de 30 animais, por cabeça, 1 dose, 30 consumidas, vinculada ao protocolo"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "verificacoes",
+            "detalhe": null,
+            "titulo": "SANIDADE: 30 linhas do mesmo evento, R$ 3,00 cada; 1 saída de 30 (100 → 70); 1 CUSTEIO de R$ 90,00 sem parcela; 30 alocações de R$ 3,00; caixa inalterado; próxima aplicação = D0+94 + 180 dias nas 30 linhas"
+          },
+          {
+            "passo": "3",
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "titulo": "sanidade.agenda 12 dias antes do vencimento: 30 próximas; 42 dias depois: 30 vencidas"
+          },
+          {
+            "passo": "fim",
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "situacao": "PASSOU",
+            "titulo": "Projeção = reconstrução e financeiro sem divergência"
+          }
+        ],
+        "falha": null,
+        "situacao": "PASSOU",
+        "titulo": "Vacinação coletiva: um registro por animal, consumo do estoque e custo; a agenda pelo protocolo (próximas e vencidas)",
+        "id": "CT-06"
+      },
+      {
+        "falha": null,
+        "passos": [
+          {
+            "passo": "base-nova",
+            "titulo": "Base de teste nova: a execução anterior parou no meio deste cenário (cota do Google ou limite de tempo), e ele roda de novo do começo, sem o que a tentativa interrompida gravou",
+            "detalhe": "base anterior descartada; forma de gravação: SHEETS_TYPED; marco zero 2025-12-16",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "titulo": "Três bois e uma vaca no Pasto S, com a bezerra dela nascida em D0+40; produto com 20 doses no estoque; frigorífico",
+            "situacao": "PASSOU",
+            "passo": "massa"
+          },
+          {
+            "titulo": "Lote vencido antes da aplicação (PRODUTO_VENCIDO) e consumo de 30 com saldo de 20 (ESTOQUE_INSUFICIENTE): avisos com aceite",
+            "detalhe": null,
+            "passo": "056-057",
+            "situacao": "PASSOU"
+          },
+          {
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "passo": "072",
+            "titulo": "Vermífugo em D0+100 com 35 dias (05, seção 4.8): carência até D0+135 na aplicação e na agenda (no dia, no último dia e livre no seguinte); abate em D0+120 e no último dia bloqueado, em D0+136 livre; a recria dentro do prazo pede o aceite e, aceita, grava com ele"
+          },
+          {
+            "passo": "058-4.7",
+            "situacao": "PASSOU",
+            "titulo": "O exemplo de 05, seção 4.7 (protocolo de aplicação única para fêmeas de 3 a 8 meses), com as datas contadas do nascimento da bezerra (D0+40): antes dos 3 meses fora; dos 3 meses em diante elegível e em dia; 10 dias antes dos 8 meses, próxima com o vencimento nos 8 meses; aplicada dentro da faixa, cumprida",
+            "detalhe": null
+          },
+          {
+            "passo": "058-059",
+            "detalhe": null,
+            "titulo": "Protocolo de aplicação única para machos a partir de 24 meses, praticado desde D0+50 (a primeira aplicação com ele, no S1): a agenda e os alertas mostram a pendência vencida do S3 desde que o protocolo vale; aplicada, cumprida",
+            "situacao": "PASSOU"
+          },
+          {
+            "passo": "fim",
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "titulo": "Projeção = reconstrução e financeiro sem divergência",
+            "situacao": "PASSOU"
+          }
+        ],
+        "ms": 211674,
+        "situacao": "PASSOU",
+        "id": "SANIDADE",
+        "titulo": "Casos de regra da sanidade (09, seção 4.1): lote vencido, estoque insuficiente, carência na agenda e na venda para abate antes, dentro e depois do prazo (05, seção 4.8), o exemplo de 05, seção 4.7 (bezerra de 3 a 8 meses), agenda de aplicação única"
+      },
+      {
+        "situacao": "PASSOU",
+        "titulo": "Estoque de insumos pelo exemplo de 03a, seção 4.7: entrada por embalagem, saída na vacinação, perda, contagem e estorno da aplicação; o saldo é a soma dos movimentos e o consumo vira custo sem caixa",
+        "falha": null,
+        "id": "ESTOQUE",
+        "passos": [
+          {
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "titulo": "30 bezerros no Pasto E; \"Vacina X (estoque)\" em frascos de 50 doses, R$ 1,80 por dose, com o estoque controlado",
+            "passo": "massa"
+          },
+          {
+            "detalhe": null,
+            "titulo": "Entrada de 2 frascos (R$ 180,00): 100 doses; a compra de insumo vai para o caixa (parcela) e não é custo dos animais",
+            "passo": "entrada",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "passo": "saida-perda",
+            "situacao": "PASSOU",
+            "titulo": "Vacinação dos 30 (30 doses: R$ 54,00 sem caixa, R$ 1,80 por animal) e a perda de 5 doses por frasco quebrado: 100 − 30 − 5 = 65"
+          },
+          {
+            "detalhe": null,
+            "titulo": "Contagem em D0+90 achou 60 doses: o acerto lança a diferença (−5); saldo 60",
+            "passo": "contagem",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "passo": "estorno",
+            "situacao": "PASSOU",
+            "titulo": "Estorno da vacinação de D0+70, anterior à contagem de D0+90: recusado (a contagem já acertou o saldo daquele dia); estornada a contagem, a vacinação sai: as 30 doses voltam (95), o consumo fica cancelado e o saldo continua igual à soma dos movimentos vigentes"
+          },
+          {
+            "passo": "fim",
+            "titulo": "Projeção = reconstrução e financeiro sem divergência",
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "situacao": "PASSOU"
+          }
+        ],
+        "ms": 70087
+      },
+      {
+        "passos": [
+          {
+            "situacao": "PASSOU",
+            "passo": "massa",
+            "titulo": "40 vacas, uma novilha de 20 meses, o touro e um garrote no Pasto R; a estação de monta de D0+10 a D0+100",
+            "detalhe": null
+          },
+          {
+            "passo": "060",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "titulo": "O touro como sujeito de um diagnóstico de gestação: VALIDATION (o registro reprodutivo é de uma fêmea)"
+          },
+          {
+            "detalhe": null,
+            "titulo": "Parto da novilha de 20 meses: aviso IDADE_REPRODUTIVA, nada gravado sem o aceite",
+            "situacao": "PASSOU",
+            "passo": "061"
+          },
+          {
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "titulo": "Segundo parto da R39 200 dias depois do primeiro: aviso INTERVALO_PARTO_CURTO",
+            "passo": "064"
+          },
+          {
+            "detalhe": null,
+            "titulo": "Estação com 40 expostas, 38 diagnosticadas, 32 prenhas, 30 paridas e 31 nascidos vivos (um gemelar): prenhez 80,0%, parição 75,0%, natalidade 77,5%; uma estação com 4 expostas: null (DADOS_INSUFICIENTES)",
+            "situacao": "PASSOU",
+            "passo": "066"
+          },
+          {
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "titulo": "Desmama da cria da R01 (a mãe perde a cria ao pé), castração do garrote (castrado) e uma ocorrência no touro",
+            "passo": "manejo"
+          },
+          {
+            "titulo": "Os desfechos da estação (07, seção 8.3): aborto de uma das duas prenhas sem parto, morte de uma cria e a desmama das outras 29 → desmama 30 ÷ 40 = 75,0%, mortalidade até a desmama 1 ÷ 31 = 3,2%, perda gestacional 1 ÷ 32 = 3,1% (parcial: a outra prenha ainda na janela)",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "passo": "desfechos"
+          },
+          {
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "passo": "fim",
+            "titulo": "Projeção = reconstrução e financeiro sem divergência",
+            "situacao": "PASSOU"
+          }
+        ],
+        "falha": null,
+        "id": "REPRODUCAO",
+        "situacao": "PASSOU",
+        "ms": 236296,
+        "titulo": "Casos de regra da reprodução (09, seção 4.1): macho como sujeito de diagnóstico, parto de fêmea de 20 meses, segundo parto 200 dias depois; a estação de RN-066 (40 expostas: prenhez 80,0%, parição 75,0%, natalidade 77,5%; com 4 expostas, null); desmama, castração e ocorrência; os desfechos (desmama 75,0%, mortalidade até a desmama 3,2%, perda gestacional 3,1%)"
+      },
+      {
+        "titulo": "Estorno anula sem apagar: original preservado, auditoria, bloqueios e anulação do animal",
+        "id": "CT-07",
+        "situacao": "PASSOU",
+        "falha": null,
+        "ms": 70938,
+        "passos": [
+          {
+            "situacao": "PASSOU",
+            "titulo": "0701 a 0703 no Pasto 1 em D0; transferência E1 para a Baixada em D0+99",
+            "passo": "massa",
+            "detalhe": null
+          },
+          {
+            "passo": "1",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "titulo": "Estorno de E1 (\"pasto errado\"): os 3 voltam ao Pasto 1, também na posição de D0+104"
+          },
+          {
+            "passo": "2",
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "titulo": "E1 e as 3 linhas dele idênticos, salvo os caches status e reversed_by_event_id; E2 aponta E1, datado de hoje, sem linha filha"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "3",
+            "titulo": "auditoria.listar mostra o estorno com quem, quando e o motivo",
+            "detalhe": null
+          },
+          {
+            "passo": "4",
+            "detalhe": null,
+            "titulo": "Estornar E1 de novo e estornar o estorno: VALIDATION",
+            "situacao": "PASSOU"
+          },
+          {
+            "passo": "5",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "titulo": "Com transferência posterior do 0701: o estorno é CONFLICT e cita a posterior"
+          },
+          {
+            "passo": "6",
+            "detalhe": null,
+            "titulo": "Estorno da entrada de um animal sem outros eventos: ANULADO, com o brinco liberado",
+            "situacao": "PASSOU"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "fim",
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "titulo": "Projeção = reconstrução"
+          }
+        ]
+      },
+      {
+        "ms": 82115,
+        "passos": [
+          {
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "titulo": "D0 com 100 (60 no Pasto 1, 40 no Pasto 2); D0+14 dois partos no Pasto 1; D0+31 dez para o Pasto 2; D0+50 venda de 5 do Pasto 2; D0+68 uma morte no Pasto 1",
+            "passo": "massa"
+          },
+          {
+            "detalhe": null,
+            "passo": "1",
+            "situacao": "PASSOU",
+            "titulo": "Véspera do marco zero: sem número, com o motivo ANTERIOR_AO_MARCO_ZERO"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "2",
+            "titulo": "D0+30: 102 (62 e 40); D0+45: 102 (52 e 50); D0+89: 96 (51 e 45)",
+            "detalhe": null
+          },
+          {
+            "passo": "3",
+            "situacao": "PASSOU",
+            "detalhe": "estorno gravado",
+            "titulo": "Estornada a venda, D0+89 passa a 101 (51 e 50); o resto do passado não muda"
+          },
+          {
+            "situacao": "PASSOU",
+            "titulo": "A reconstrução total produz ANIMAIS idêntico ao gravado",
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "passo": "fim"
+          }
+        ],
+        "titulo": "Inventário em qualquer data pelo replay; estorno recalcula o passado",
+        "situacao": "PASSOU",
+        "falha": null,
+        "id": "CT-08"
+      },
+      {
+        "situacao": "PASSOU",
+        "titulo": "Rateio com centavos: maior resto, desempate pelo código, mesma saída com a entrada embaralhada; dias de permanência, base zero, valor digitado e re-rateio (evento RATEIO)",
+        "ms": 103749,
+        "id": "CT-13",
+        "falha": null,
+        "passos": [
+          {
+            "titulo": "R$ 100,00 de frete por CABECAS entre 3: 33,34; 33,33; 33,33 (o centavo para o menor código interno)",
+            "detalhe": null,
+            "passo": "a",
+            "situacao": "PASSOU"
+          },
+          {
+            "passo": "b",
+            "situacao": "PASSOU",
+            "titulo": "R$ 1.500,00 de frete por PESO_VIVO com 200,0, 250,0 e 310,0 kg: 394,74; 493,42; 611,84",
+            "detalhe": null
+          },
+          {
+            "titulo": "A mesma compra com os animais em outra ordem (revisão pelo servidor) dá a cada peso o mesmo valor",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "passo": "emb"
+          },
+          {
+            "titulo": "R$ 900,00 por DIAS_PERMANENCIA no pasto do rateio (31, 16 e 10 dias): 489,47; 252,63; 157,90; base 57",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "passo": "c"
+          },
+          {
+            "titulo": "Base zero (nenhum animal no pasto): pede o aceite; aceito, nada alocado e o motivo gravado",
+            "situacao": "PASSOU",
+            "detalhe": "Base zero: nenhum animal no pasto Vazio (CT-13) em 28/03/2026.",
+            "passo": "d"
+          },
+          {
+            "passo": "e",
+            "detalhe": null,
+            "titulo": "MANUAL somando 99,99 de 100,00 → VALIDATION (RATEIO_NAO_FECHA), sem gravar",
+            "situacao": "PASSOU"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "f",
+            "detalhe": null,
+            "titulo": "Re-rateio de (a): novo evento RATEIO, que passa a valer; as linhas antigas ficam intactas"
+          },
+          {
+            "titulo": "1.000 sorteios com semente fixa (09, CT-13): a soma fecha ao centavo e a entrada em outra ordem dá a cada animal o mesmo valor (a conta do servidor, FinancialService.ratear)",
+            "detalhe": "1.000 sorteios",
+            "situacao": "PASSOU",
+            "passo": "sorteios"
+          },
+          {
+            "passo": "fim",
+            "situacao": "PASSOU",
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "titulo": "Projeção = reconstrução e financeiro sem divergência"
+          }
+        ]
+      },
+      {
+        "ms": 33509,
+        "passos": [
+          {
+            "titulo": "Bois 1401 a 1404 no pasto em D0",
+            "situacao": "PASSOU",
+            "passo": "massa",
+            "detalhe": null
+          },
+          {
+            "detalhe": null,
+            "passo": "c",
+            "situacao": "PASSOU",
+            "titulo": "ARROBA sem base de peso: VALIDATION no campo base_peso, nada gravado"
+          },
+          {
+            "titulo": "Carcaça apurada (285,0 e 270,0 kg) a R$ 320,00/@: 37,00 @, bruto 11.840,00 por PESO_CARCACA, retenção 177,60, depósito 11.662,40, rendimento 52,4 apurado; pesagens só do peso vivo",
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "passo": "a"
+          },
+          {
+            "titulo": "Rendimento estimado de 52% (540,0 e 510,0 kg vivos) a R$ 310,00/@: 36,40 @ estimadas, bruto 11.284,00 (5.803,20 e 5.480,80)",
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "passo": "b"
+          },
+          {
+            "situacao": "PASSOU",
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "titulo": "Projeção = reconstrução e financeiro sem divergência",
+            "passo": "fim"
+          }
+        ],
+        "titulo": "Venda por arroba: peso vivo e carcaça não se confundem",
+        "falha": null,
+        "situacao": "PASSOU",
+        "id": "CT-14"
+      },
+      {
+        "situacao": "PASSOU",
+        "titulo": "Retroativo e mesmo dia: data passada não quebra a cadeia gravada (a pesagem e a identificação como fatos do dia da venda)",
+        "falha": null,
+        "id": "CT-17",
+        "ms": 61886,
+        "passos": [
+          {
+            "titulo": "0457, 1701 e 1702 no Pasto 1 em D0; 0457 vai para a Baixada em D0+68",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "passo": "massa"
+          },
+          {
+            "situacao": "PASSOU",
+            "titulo": "Transferência do 0457 do Pasto 1 para o Pasto 2 em D0+59: CONFLICT citando a de D0+68",
+            "passo": "a",
+            "detalhe": null
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "a2",
+            "detalhe": null,
+            "titulo": "Mesmo dia: dois movimentos do 1701 em D0+80 valem na ordem de registro (o segundo pede confirmação de duplicidade)"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "b",
+            "detalhe": null,
+            "titulo": "Lote vendido em D0+170: identificação do dia aceita, a do dia seguinte VALIDATION, transferência do dia CONFLICT com a venda"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "fim",
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "titulo": "Projeção = reconstrução e financeiro sem divergência"
+          }
+        ]
+      },
+      {
+        "falha": null,
+        "ms": 89445,
+        "titulo": "Substituição de evento que cria animais: compra com identificação e transferência (Fase 2) e entrada inicial com correção de localização (Fase 1)",
+        "situacao": "PASSOU",
+        "passos": [
+          {
+            "passo": "massa",
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "titulo": "Compra de 0801 a 0803 por 9.000,00 em 2 parcelas e frete de 30,00 (D0+35); pesagem dos 3 e identificação SISBOV em D0+42; transferência para o Pasto 2 em D0+59"
+          },
+          {
+            "detalhe": null,
+            "titulo": "Corrigir trocando o brinco 0802 por 0812: um commit; mesmos animal_id e codigo_interno; origem no substituto; posteriores válidos; lançamentos antigos cancelados",
+            "passo": "1",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "passo": "1b",
+            "titulo": "A unicidade do brinco é conferida no estado final: trocar 0812 pelo número de outro animal do rebanho é recusado",
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "Corrigir retirando o 0803 (com pesagem, identificação e transferência posteriores): CONFLICT com os três",
+            "detalhe": null,
+            "passo": "2",
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "1801, 1802 e 1803 em D0 no Pasto A; correção de localização dos 3 para o Pasto B em D0+30",
+            "detalhe": null,
+            "passo": "E-massa",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "titulo": "Corrigir a entrada trocando o brinco 1802 por 1812: mesmos animal_id e codigo_interno; original ESTORNADO",
+            "passo": "E1",
+            "situacao": "PASSOU"
+          },
+          {
+            "situacao": "PASSOU",
+            "titulo": "Corrigir a entrada retirando 1803 (que tem evento posterior): CONFLICT",
+            "passo": "E2",
+            "detalhe": null
+          },
+          {
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "passo": "fim",
+            "titulo": "Projeção = reconstrução e financeiro sem divergência",
+            "situacao": "PASSOU"
+          }
+        ],
+        "id": "CT-18"
+      },
+      {
+        "id": "CT-15",
+        "titulo": "Estorno × parcela liquidada: a baixa não se perde nem é atropelada (o valor pago que não fecha, a baixa, o estorno recusado, a correção que transporta a baixa, a parcela paga que não muda, o desfazer antes do estorno)",
+        "falha": null,
+        "passos": [
+          {
+            "passo": "massa",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "titulo": "Compra de 1501 a 1503 por R$ 9.000,00 em 2 parcelas de R$ 4.500,00 e o frete lançado como R$ 30,00: custo de aquisição de R$ 3.010,00 por animal"
+          },
+          {
+            "passo": "1",
+            "titulo": "Baixar a parcela 2 com R$ 45,00 de juros e valor pago de R$ 4.500,00: VALIDATION (exige R$ 4.545,00), nada gravado",
+            "detalhe": null,
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "passo": "2",
+            "titulo": "parcela.baixar da parcela 1: LIQUIDADA, com o valor pago e a data",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "passo": "3",
+            "titulo": "evento.estornar da compra com a parcela paga: CONFLICT, nada gravado",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "passo": "4",
+            "titulo": "evento.corrigir com o frete de R$ 300,00: aceito; a baixa é transportada e o custo vai de R$ 3.010,00 a R$ 3.100,00 por animal",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "passo": "5",
+            "titulo": "evento.corrigir com a parcela 1 (a paga) em R$ 5.000,00: CONFLICT (PARCELA_LIQUIDADA), nada gravado",
+            "situacao": "PASSOU"
+          },
+          {
+            "situacao": "PASSOU",
+            "titulo": "parcela.desfazerBaixa e o estorno: aceitos; os animais ficam ANULADO e nenhum título do fornecedor fica em aberto",
+            "detalhe": null,
+            "passo": "6"
+          },
+          {
+            "titulo": "Projeção = reconstrução e financeiro sem divergência",
+            "situacao": "PASSOU",
+            "passo": "fim",
+            "detalhe": "integridade sem erro (projeção = reconstrução)"
+          }
+        ],
+        "situacao": "PASSOU",
+        "ms": 81171
+      },
+      {
+        "titulo": "Conciliação caixa × resultado (07, seção 2.2): compra, vacina em estoque, arrendamento rateado pelos dias, morte, venda por arroba com a taxa retida; o resultado mês a mês, por animal e a identidade nas três datas, também depois de estornar a venda",
+        "ms": 130904,
+        "falha": null,
+        "id": "CT-19",
+        "situacao": "PASSOU",
+        "passos": [
+          {
+            "situacao": "PASSOU",
+            "detalhe": "meses de 01/01/2026 a 31/10/2026",
+            "titulo": "O caso do 07, seção 2.2, mês a mês: compra de A1, A2 e A3 (1901 a 1903) no dia 10 de M0 com o frete por cabeça, frasco e vacina, as parcelas (a 2ª com R$ 45,00 de juros), a ida para o Pasto 2 arrendado, o arrendamento de R$ 600,00 rateado pelos dias, a morte de A3, a contabilidade, a venda de A1 e A2 por arroba de carcaça com a taxa retida e o recebimento",
+            "passo": "massa"
+          },
+          {
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "titulo": "Resultado gerencial mês a mês: M0 0,00 (compra não é custeio), M0+1 −9,00, M0+2 −45,00, M0+3 −3.733,33, M0+8 +5.495,73, M0+9 0,00; o caixa ao lado: −100,00, −4.530,00, −4.545,00, −800,00 e +11.662,40",
+            "passo": "mes"
+          },
+          {
+            "passo": "animal",
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "titulo": "Por animal (visão 3): 2.675,54; 2.352,65; −3.074,79 (Σ 1.953,40 = 1.708,40 + 200,00 de custeio não alocado + 45,00 de juros)"
+          },
+          {
+            "passo": "ident",
+            "situacao": "PASSOU",
+            "titulo": "A identidade das três visões fecha ao centavo no fim de M0+3, M0+8 e M0+9: resultado acumulado de −3.787,33, 1.708,40 e 1.708,40 = caixa + a receber − a pagar + custo do rebanho ativo + insumos em estoque",
+            "detalhe": null
+          },
+          {
+            "situacao": "PASSOU",
+            "titulo": "Estornada a venda (antes, desfeita a baixa do recebimento): o resultado de M0+8 some; a identidade continua fechando (−3.787,33 nas três datas); A1 e A2 voltam ao rebanho sem resultado; A3 segue −3.074,79",
+            "passo": "estorno",
+            "detalhe": null
+          },
+          {
+            "passo": "fim",
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "titulo": "Projeção = reconstrução e financeiro sem divergência",
+            "situacao": "PASSOU"
+          }
+        ]
+      },
+      {
+        "passos": [
+          {
+            "detalhe": null,
+            "passo": "lancar",
+            "titulo": "Energia (R$ 450,00, vence no dia 15 de X), combustível (R$ 1.000,00 no posto, vence no dia 25) e a venda de esterco à cooperativa (R$ 300,00 a receber no dia 20), e o aporte do dono (R$ 5.000,00, não operacional) já recebido",
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "RN-081: a baixa com data futura, antes da data do lançamento, já paga e com o desconto do tamanho da parcela é recusada, nada gravado",
+            "detalhe": null,
+            "passo": "081",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "titulo": "RN-082 (09, seção 4.1): com o mês X fechado, a baixa no dia 15 pede PERIODO_BLOQUEADO (sem gravar); sem a justificativa, recusada; com o aceite e a justificativa, gravada; reabrir volta a nenhum mês fechado",
+            "passo": "082",
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "O combustível pago em parte (R$ 400,00 no dia 25), o resto dividido em duas (R$ 300,00 nos dias 25 de X+1 e X+2), a primeira com R$ 15,00 de juros e a segunda com R$ 10,00 de desconto; a receita recebida, desfeita e recebida de novo",
+            "detalhe": null,
+            "passo": "baixas",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "titulo": "RN-083: o resultado de X a X+2 muda só pelo custeio, pela outra receita e pelos juros e descontos (−450,00 − 1.000,00 + 300,00 em X; −15,00 em X+1; +10,00 em X+2); o aporte entra no caixa e fica fora do resultado (não operacional +5.000,00)",
+            "situacao": "PASSOU",
+            "passo": "083"
+          },
+          {
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "titulo": "Projeção = reconstrução, financeiro sem divergência e a conciliação fechando",
+            "passo": "fim",
+            "situacao": "PASSOU"
+          }
+        ],
+        "situacao": "PASSOU",
+        "ms": 137772,
+        "falha": null,
+        "id": "FINANCEIRO",
+        "titulo": "Casos de regra do financeiro (09, seção 4.1, e RN-081 a RN-083): a baixa com data futura, antes da competência, repetida e com desconto que não cabe; a baixa em parte, o desdobramento, os juros e o desconto, o desfazer e a nova baixa; o período fechado (RN-082: a baixa no dia 15 com o mês fechado pede PERIODO_BLOQUEADO com justificativa); a natureza decide o resultado (o aporte fica fora); o fluxo de caixa e os títulos"
+      },
+      {
+        "id": "PATRIMONIO",
+        "passos": [
+          {
+            "detalhe": null,
+            "passo": "massa",
+            "titulo": "Compra em D0+20 de 8501 e 8502 (bois de 500,0 e 450,0 kg), 8503 (vaca de 420,0 kg) e 8504 (boi de 480,0 kg), por cabeça; o preço do boi por kg vivo (R$ 10,00) e o valor manual de 8502 (R$ 6.000,00), desde D0+20; 8504 vendido em D0+150 por R$ 5.000,00",
+            "situacao": "PASSOU"
+          },
+          {
+            "situacao": "PASSOU",
+            "titulo": "RN-085 em D0+120: 8502 pelo valor manual (R$ 6.000,00); 8501 e 8504 pelo preço da categoria × a pesagem recente (R$ 5.000,00 e R$ 4.800,00); a vaca sem referência fica fora da soma (null) e é contada: R$ 15.800,00, \"3 de 4 cabeças valoradas (75,0%)\"",
+            "detalhe": null,
+            "passo": "085"
+          },
+          {
+            "passo": "086",
+            "detalhe": null,
+            "titulo": "RN-085 e RN-086 em D0+220: o valor manual de 8502 venceu (200 dias) e cai para o preço da categoria; as pesagens de 200 dias valem como peso estimado: R$ 9.500,00, 2 com peso estimado, 1 com o valor manual vencido",
+            "situacao": "PASSOU"
+          },
+          {
+            "passo": "087",
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "titulo": "RN-087: o estimado, o custo (o custo de aquisição do rebanho ativo) e o negociado (as vendas do período) com rótulos distintos, nunca somados"
+          },
+          {
+            "titulo": "O preço geral (R$ 3.000,00 por cabeça) gravado agora com início em D0+20 vale para as datas em que já valia: a vaca passa a ser valorada nas duas datas (o fato retroativo muda o que alcança)",
+            "passo": "geral",
+            "situacao": "PASSOU",
+            "detalhe": null
+          },
+          {
+            "titulo": "Projeção = reconstrução e financeiro sem divergência",
+            "situacao": "PASSOU",
+            "passo": "fim",
+            "detalhe": "integridade sem erro (projeção = reconstrução)"
+          }
+        ],
+        "falha": null,
+        "situacao": "PASSOU",
+        "ms": 51996,
+        "titulo": "Casos de regra do patrimônio (09, seção 4.1; RN-085 a RN-087): o valor manual com mais de 180 dias cai para o preço da categoria; sem referência, fica fora da soma e é contado; a pesagem vencida vale como peso estimado; o total com a cobertura; o estimado, o custo e o negociado separados; o preço geral que entra depois vale para a data em que já valia"
+      },
+      {
+        "falha": null,
+        "ms": 23084,
+        "passos": [
+          {
+            "passo": "massa",
+            "titulo": "Cinco animais no pasto do cenário (D0+55): a fêmea \"=SOMA(A1)\" de brinco \"0012\", \"+55 Mimosa\", \"@Touro\" e \"-5\" (número escrito: não se neutraliza); em D0+60, dois pesos de balança e, em D0+61, um por estimativa; dois sem peso",
+            "situacao": "PASSOU",
+            "detalhe": null
+          },
+          {
+            "situacao": "PASSOU",
+            "titulo": "relatorio.obter: as 5 linhas do pasto, com \"=SOMA(A1)\" e \"0012\" como estão no banco",
+            "passo": "1",
+            "detalhe": "5 linhas e 3 totais; dados de 16/12/2026 13:27"
+          },
+          {
+            "detalhe": "<omitido>.xlsx (6352 bytes) em ERP Pecuário/Exportações; 5 linhas e 3 totais conferidos; temporária na lixeira",
+            "passo": "2",
+            "titulo": "XLSX: o arquivo em ERP Pecuário/Exportações (nome, tipo, marcas do app e link) e a planilha temporária na lixeira; lido de volta, o título, os filtros, \"Dados de\", as colunas, as 5 linhas e os totais de relatorio.obter: \"0012\" texto, \"=SOMA(A1)\" texto neutralizado (nenhuma fórmula), a data como data, o peso como número, o vazio vazio",
+            "situacao": "PASSOU"
+          },
+          {
+            "passo": "3",
+            "titulo": "PDF: o arquivo em ERP Pecuário/Exportações (nome, tipo, marcas do app e link), sem planilha temporária, começando por %PDF, com as linhas de relatorio.obter",
+            "detalhe": "<omitido>.pdf (50696 bytes, PDF 1.5) em ERP Pecuário/Exportações",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": "1 caixa(s) de página; a primeira com 842 × 595 pt",
+            "titulo": "O PDF em paisagem (A4 deitado: a página mais larga que alta)",
+            "passo": "4",
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "O conteúdo do PDF (o texto lido de volta: o inflate das páginas e o mapa ToUnicode das fontes, LeitorPdf): o título, os filtros, \"Dados de\", as colunas, as 5 linhas como a tela as mostra (\"=SOMA(A1)\" e \"0012\" como estão no banco) e os totais de relatorio.obter, na ordem",
+            "passo": "5",
+            "detalhe": "1 página(s); 88 trechos conferidos na ordem",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "situacao": "PASSOU",
+            "titulo": "O banco intacto: a exportação não grava na planilha-banco (a versão dos dados não muda) e \"=SOMA(A1)\" segue como foi digitado; a integridade sem erro",
+            "passo": "fim"
+          }
+        ],
+        "situacao": "PASSOU",
+        "id": "CT-16",
+        "titulo": "Exportação XLSX e PDF (nível 2; 09, CT-16 e SP-07): o Inventário atual do pasto do cenário vira arquivo na pasta ERP Pecuário/Exportações do Drive, com as linhas, as colunas e os totais de relatorio.obter; \"0012\" segue texto; \"=SOMA(A1)\" sai neutralizado no arquivo e intacto no banco; a planilha temporária vai para a lixeira; o PDF em paisagem e com o texto do relatório, lido de volta"
+      },
+      {
+        "ms": 68548,
+        "titulo": "Indicadores sem dado (R-14; 07, seção 8; 08, seções 11 e 13): null com o motivo, nunca zero inventado — o período antes do marco zero (ANTERIOR_AO_MARCO_ZERO), o animal sem preço de referência (SEM_VALOR_DE_REFERENCIA), o mês com menos pesagens que o mínimo (DADOS_INSUFICIENTES com n e o mínimo), o fluxo sem o saldo inicial do caixa (SEM_SALDO_INICIAL; o alerta de saldo projetado \"não avaliado\") e o filtro que não se aplica (FILTRO_NAO_APLICAVEL); nos fluxos, zero é informação",
+        "situacao": "PASSOU",
+        "falha": null,
+        "passos": [
+          {
+            "passo": "massa",
+            "detalhe": "6 animais (9301, 9302, 9303, 9304, 9305, 9306); 3 pesagens em 2026-01-25",
+            "situacao": "PASSOU",
+            "titulo": "Seis animais no pasto do cenário em D0+3 (quatro fêmeas e dois machos, sem peso na entrada e sem preço de referência); em D0+40, só três pesados (menos que o mínimo de pesagens do mês)"
+          },
+          {
+            "detalhe": "16 itens e 4 meses null com o motivo; inventário e movimentações sem linhas",
+            "passo": "antes",
+            "titulo": "Df antes do marco zero: o painel inteiro null com ANTERIOR_AO_MARCO_ZERO (os 16 itens, as séries mês a mês) e a mensagem; o Inventário atual na véspera e as Movimentações do trimestre anterior sem linhas, com os totais null com o motivo e o aviso — nenhum zero",
+            "situacao": "PASSOU"
+          },
+          {
+            "situacao": "PASSOU",
+            "titulo": "Sem preço de referência em D0+10 (nenhum preço vale antes de D0+20): no painel com o pasto do cenário, as cabeças contadas (6) e o valor estimado null com SEM_VALOR_DE_REFERENCIA (nunca R$ 0,00); o peso vivo, o peso médio e a UA null (sem pesagem), não zero; o Patrimônio pecuário com o vazio por falta do preço (SEM_PRECO_DE_REFERENCIA, \"sem preço de referência na data\"), financeiro.patrimonio com o mesmo vazio do painel e a cobertura de 0 de 6",
+            "detalhe": "valor estimado vazio (SEM_VALOR_DE_REFERENCIA); 0 de 6 cabeças valoradas (0,0%); 6 sem valor de referência.",
+            "passo": "preco"
+          },
+          {
+            "titulo": "O mês de D0+40 com 3 pesagens: o ponto do G5 (peso médio do mês) null com DADOS_INSUFICIENTES, n = 3 e a explicação com o mínimo do parâmetro; os meses sem pesagem null com \"Nenhuma pesagem individual no mês.\"; nos fluxos do mesmo painel, zero é informação (nascimentos, compras, vendas e mortes 0, sem motivo)",
+            "detalhe": "G5 de 2026-01: Só 3 pesagens no mês (mínimo 5).",
+            "passo": "minimo",
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "Sem o saldo inicial do caixa nas configurações e com uma despesa a vencer (R$ 500,00 daqui a 20 dias): o Fluxo financeiro com o saldo null (SEM_SALDO_INICIAL) no total e em cada mês, o movimento com os números e o aviso; financeiro.fluxoCaixa sem saldo; o alerta \"Caixa no vermelho\" não avaliado (DADOS_INSUFICIENTES), nunca calculado a partir de um saldo zero",
+            "situacao": "PASSOU",
+            "passo": "saldo",
+            "detalhe": "3 meses sem saldo; Sem o saldo inicial do caixa informado (o valor e a data, nas configurações), o saldo projetado não é calculado."
+          },
+          {
+            "detalhe": "O filtro pasto não vale para o relatório Fluxo financeiro e ficou de fora. O filtro sexo não vale para o relatório Fluxo financeiro e ficou de fora.",
+            "titulo": "O filtro que não se aplica: no painel com o pasto do cenário, o caixa líquido do item 14 null com FILTRO_NAO_APLICAVEL (o caixa não se divide por pasto), sem filtro um número; relatorio.obter do Fluxo financeiro com pasto e sexo avisa FILTRO_NAO_APLICAVEL para cada um, deixa os dois de fora e responde o mesmo que sem eles",
+            "passo": "filtro",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": "integridade sem erro (projeção = reconstrução)",
+            "titulo": "A integridade sem erro",
+            "passo": "fim",
+            "situacao": "PASSOU"
+          }
+        ],
+        "id": "INDICADORES"
+      },
+      {
+        "titulo": "Reenvio não duplica; gravações não se intercalam (OUTRA_ENTRADA nos passos 1, 2, 4 e 5; a pesagem no passo 3)",
+        "id": "CT-10",
+        "situacao": "PASSOU",
+        "ms": 12288,
+        "passos": [
+          {
+            "titulo": "Duas vezes com a chave K1: a segunda é duplicado com o mesmo evento",
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "passo": "1"
+          },
+          {
+            "titulo": "K1 com outro conteúdo: IDEMPOTENCY_MISMATCH",
+            "detalhe": null,
+            "passo": "2",
+            "situacao": "PASSOU"
+          },
+          {
+            "detalhe": null,
+            "titulo": "Mesma pesagem com chave nova: aviso POSSIVEL_DUPLICIDADE; com o aceite, grava",
+            "passo": "3",
+            "situacao": "PASSOU"
+          },
+          {
+            "passo": "4",
+            "detalhe": null,
+            "titulo": "Resposta perdida: operacao.status(K1) devolve CONFIRMADA",
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "Lock tomado por outra execução",
+            "detalhe": "Uma execução não disputa o lock consigo mesma; coberto no nível 1 e pela página de concorrência (passo 6).",
+            "passo": "5",
+            "situacao": "NAO_SE_APLICA"
+          },
+          {
+            "detalhe": "Abra o app com ?pagina=concorrencia (usa a base de teste) e envie o resultado.",
+            "titulo": "5 comandos paralelos com chaves diferentes + 2 com a mesma chave",
+            "passo": "6",
+            "situacao": "PENDENTE_NA_CONTA_DO_DONO"
+          }
+        ],
+        "falha": null
+      },
+      {
+        "id": "CT-12",
+        "titulo": "Importação: nada entra em silêncio nem pela metade; a reconciliação com o histórico lista sem bloquear",
+        "falha": null,
+        "passos": [
+          {
+            "situacao": "PASSOU",
+            "passo": "massa",
+            "titulo": "Brinco 1231 já no rebanho; importação em lotes de 5 linhas",
+            "detalhe": null
+          },
+          {
+            "detalhe": null,
+            "titulo": "Validar: 7 válidas, 3 com erro e 2 duplicadas",
+            "situacao": "PASSOU",
+            "passo": "1"
+          },
+          {
+            "detalhe": null,
+            "passo": "2",
+            "situacao": "PASSOU",
+            "titulo": "Modo TOTAL é recusado"
+          },
+          {
+            "detalhe": "queda depois do commit do lote 1: coberta no nível 1 (tests/import.test.js)",
+            "titulo": "PARCIAL_APROVADO, lote 1: IMPORTANDO e nenhum dos 5 animais visível",
+            "situacao": "PASSOU",
+            "passo": "3"
+          },
+          {
+            "detalhe": null,
+            "passo": "4",
+            "titulo": "Outro lançamento é recusado (CONFLICT)",
+            "situacao": "PASSOU"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "5",
+            "detalhe": null,
+            "titulo": "Retomar: lote 1 de novo é duplicado; lote 2; concluir com backup antes; 7 animais ATIVOS em D0"
+          },
+          {
+            "titulo": "Reconciliação (RN-095): transferência histórica do 1210 (antes do marco zero) diverge da fotografia e um brinco sem animal; a importação conclui e a lista aparece no relatório e na rota",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "passo": "5r"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "6",
+            "detalhe": null,
+            "titulo": "Desfazer: CANCELADO, nenhum animal da importação vale, linhas preservadas"
+          }
+        ],
+        "ms": 83282,
+        "situacao": "PASSOU"
+      },
+      {
+        "falha": null,
+        "situacao": "PASSOU",
+        "id": "RESTAURACAO",
+        "titulo": "Ensaio de restauração: backup, 3 eventos, restaurar (09, seção 8)",
+        "passos": [
+          {
+            "detalhe": "243 cabeças no backup",
+            "titulo": "sistema.backup e posição do inventário",
+            "situacao": "PASSOU",
+            "passo": "1"
+          },
+          {
+            "situacao": "PASSOU",
+            "titulo": "Três eventos depois do backup",
+            "detalhe": null,
+            "passo": "2"
+          },
+          {
+            "passo": "3",
+            "situacao": "PASSOU",
+            "titulo": "sistema.restaurarBackup: banco trocado, eventos ausentes, inventário do backup, integridade sem erro, versão acima",
+            "detalhe": null
+          }
+        ],
+        "ms": 53727
+      },
+      {
+        "ms": 52771,
+        "passos": [
+          {
+            "titulo": "Os valores do corpus voltam idênticos nas formas de gravação",
+            "detalhe": "SHEETS_TYPED: idêntico; SHEETS_RAW: idêntico; SPREADSHEET_APP: 4 divergência(s)",
+            "situacao": "PASSOU",
+            "passo": "1"
+          },
+          {
+            "detalhe": "Prova sobre o fake: nível 1 (tests/database.test.js).",
+            "titulo": "Adaptador que omite o tipo faz o teste falhar",
+            "passo": "2",
+            "situacao": "NAO_SE_APLICA"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "3",
+            "detalhe": null,
+            "titulo": "Edição à mão: número em coluna de texto, pasto apagado de um ATIVO, chave repetida"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "4",
+            "titulo": "sistema.integridade relata texto que virou número, ativo sem pasto, chave repetida e projeção × reconstrução, sem corrigir",
+            "detalhe": null
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "5",
+            "titulo": "Desfeita a edição e oferecido o reparo, a integridade volta sem erro",
+            "detalhe": null
+          }
+        ],
+        "falha": null,
+        "titulo": "Corpus de tipos e edição manual detectada",
+        "situacao": "PASSOU",
+        "id": "CT-20"
+      },
+      {
+        "ms": 75065,
+        "titulo": "setup repetido só acrescenta",
+        "situacao": "PASSOU",
+        "falha": null,
+        "id": "CT-11",
+        "passos": [
+          {
+            "situacao": "PASSOU",
+            "detalhe": null,
+            "titulo": "Banco vazio: 34 abas com os cabeçalhos do esquema, 29 contas, 2 gatilhos",
+            "passo": "1"
+          },
+          {
+            "situacao": "PASSOU",
+            "passo": "2",
+            "titulo": "Dono muda ua_peso_kg para 400 e desativa a categoria Garrote",
+            "detalhe": null
+          },
+          {
+            "titulo": "setup de novo: mesmas abas, linhas e gatilhos; 400 mantido; Garrote não recriada; backup antes",
+            "detalhe": null,
+            "passo": "3",
+            "situacao": "PASSOU"
+          },
+          {
+            "titulo": "setup com o esquema da fase seguinte: coluna nova no fim, dados intactos",
+            "detalhe": null,
+            "situacao": "PASSOU",
+            "passo": "4"
+          }
+        ]
+      },
+      {
+        "titulo": "A base real não mudou durante a aceitação",
+        "ms": 51,
+        "situacao": "PASSOU",
+        "id": "ISOLAMENTO",
+        "falha": null,
+        "passos": [
+          {
+            "passo": "1",
+            "titulo": "SPREADSHEET_ID, versão, marcador e forma de gravação da base real como no início",
+            "detalhe": null,
+            "situacao": "PASSOU"
+          }
+        ]
+      }
+    ],
+    "limpeza": {
+      "backups": 5,
+      "exportacoes": 0,
+      "bancos": 2
+    },
+    "terminado_em": "2026-12-16T17:33:31.681Z",
+    "plano": "ACEITACAO",
+    "iniciado_em": "2026-12-16T16:52:08.850Z",
+    "completo": true,
+    "ok": true,
+    "corpus": [
+      {
+        "divergencias": 0,
+        "primitiva": "SHEETS_TYPED",
+        "ok": true
+      },
+      {
+        "primitiva": "SHEETS_RAW",
+        "divergencias": 0,
+        "ok": true
+      },
+      {
+        "ok": false,
+        "primitiva": "SPREADSHEET_APP",
+        "divergencias": 4
+      }
+    ],
+    "app_version": "0.1.0"
+  }
+}
