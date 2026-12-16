@@ -4345,3 +4345,25 @@ Os testes do modo visitante falharam no código de antes, cada um pela causa.
 - `npm run ui:check`: 338/338 em 10 min 51 s. A página inicial montada tem 397 KB de 450 KB.
 - O `npm test` completo fica para a sessão principal.
 - A verificar na conta do dono: os três pontos de 88.4 (guia, seção 10).
+
+## 16/12/2026 — Visitante: revisão da implementação (CONTRATOS 88.13)
+
+Seis achados, cada um com teste escrito antes que falhou pela causa (`tests/visitante.test.js`, seção 9: 9 testes novos).
+
+- **Sem `MODO`, o projeto do visitante aceitava qualquer conta como dono.** `Api.assertOwner`: `VISITANTES` posta sem
+  `MODO = VISITANTE` → `DENIED` "Configuração incompleta" para todos (página, `api`, funções do editor). Sem `VISITANTES` e sem
+  `MODO`, a guarda é a de hoje. `DEMO_SPREADSHEET_ID` não serve de marca (o principal também a tem).
+- **O `gas:push:visitante` apagava a pasta antes de perguntar.** Agora valida sem escrever (`planejarPasta`), recusa pasta que já
+  existe e não foi montada por ele para este projeto, pergunta e só então monta. A primeira implantação só com `--publicar`, depois
+  de o dono pôr as propriedades.
+- **Guia** (`docs/implantacao/GUIA_VISITANTE.md`): ordem envio → propriedades → `--publicar`; `OWNER_EMAIL` sempre; janela anônima
+  (várias contas Google no navegador); o passo 5 com o sintoma real da publicação "como eu" com Gmail; o passo 6 com a conferência
+  por outra conta; seção 11 nova, solução de problemas.
+- **Erro de abrir a DEMO no visitante**: mensagens próprias (escopo, não compartilhada ou apagada, sem resposta), com a "Resposta do
+  Google" na tela. No principal, nada muda. A conta negada vai para o log de execuções (`console.warn`), não para a página.
+- **CSS**: a regra que esconde os controles de gravação sem `:is()` (navegador antigo).
+- **Mudanças deliberadas de teste** (CONTRATOS 88.13, itens 1 e 2): o teste 1 confere a recusa de `VISITANTES` sem `MODO` e, depois
+  de apagá-la, as asserções de antes; o teste 14 monta a pasta antes de pôr o arquivo velho. Nada afrouxado.
+- `src/appsscript.json` e `scripts/push-gas.js` não mudaram.
+- Verificado, uma suíte depois da outra: `npm test` 1.416/1.416, 0 falhas (19 min 4 s); `npm run ui:check` 338/338 (11 min 8 s;
+  página inicial com 397 KB de 450 KB).

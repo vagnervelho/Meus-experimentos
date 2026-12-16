@@ -40,21 +40,29 @@ npm run gas:push:visitante -- <ID do script do visitante>
 
 O script faz o seguinte:
 
-1. Monta a pasta de implantação **fora do repositório**. O padrão é `erp-pecuario-visitante`, ao lado da pasta do repositório; para
-   escolher outra, use `--pasta <dir>`.
-2. Copia `src/*.js` e `src/*.html` para essa pasta.
-3. Grava nela o manifesto do visitante e um `.clasp.json` próprio.
-4. Mostra a conta do clasp e pede confirmação.
-5. Roda `clasp push --force` e `clasp create-deployment`, com a descrição "ERP Pecuário — visitante <commit> <data>".
+1. Confere o ID e a pasta, sem escrever nada. A pasta de implantação fica **fora do repositório**. O padrão é
+   `erp-pecuario-visitante`, ao lado da pasta do repositório; para escolher outra, use `--pasta <dir>` com uma pasta **nova ou
+   vazia**.
+2. Mostra a conta do clasp e pede confirmação. Se você responder N, nada é escrito nem enviado.
+3. Só depois do "s": copia `src/*.js` e `src/*.html` para a pasta e grava nela o manifesto do visitante e um `.clasp.json` próprio.
+4. Roda `clasp push --force`.
+5. **Na primeira vez, não publica.** Enquanto o projeto não tem a implantação do visitante, o script para aqui e pede que você ponha
+   as propriedades (passo 3) e rode de novo com `--publicar`. Assim o link aberto a qualquer conta Google só passa a existir quando o
+   projeto já sabe que é o do visitante e quem pode entrar.
+6. Nas vezes seguintes, atualiza a implantação "ERP Pecuário — visitante" que já existe (`clasp create-deployment --deploymentId`),
+   com a descrição "ERP Pecuário — visitante <commit> <data>". O link não muda.
 
-O script **recusa** duas coisas:
+O script **recusa** três coisas:
 
 - o ID do projeto principal;
-- uma pasta dentro do repositório.
+- uma pasta dentro do repositório;
+- uma pasta que já existe e não foi montada por ele para este projeto (por exemplo, uma pasta sua de outro projeto do clasp). O
+  envio apagaria os `.js`/`.html` dela e trocaria o `.clasp.json`; a recusa vem antes de qualquer pergunta.
 
 O script não mexe nas propriedades do projeto. Opções:
 
-- `--no-deploy`: só envia o código, sem criar a implantação;
+- `--publicar`: cria a primeira implantação (só depois do passo 3);
+- `--no-deploy`: só envia o código, sem criar nem atualizar a implantação;
 - `--yes`: não pede confirmação.
 
 **Sem o script**, faça à mão:
@@ -63,7 +71,8 @@ O script não mexe nas propriedades do projeto. Opções:
 2. Gere o manifesto e grave-o na pasta como `appsscript.json`:
    `node -e "const m=require('./scripts/manifesto-visitante.js');console.log(JSON.stringify(m.manifestoVisitante(require('./src/appsscript.json')),null,2))"`
 3. Crie o `.clasp.json` com `{"scriptId": "<ID do script do visitante>", "rootDir": "."}`.
-4. Rode `npx @google/clasp@3.4.1 push --force` e depois `npx @google/clasp@3.4.1 create-deployment --description "ERP Pecuário — visitante"`.
+4. Rode `npx @google/clasp@3.4.1 push --force`.
+5. Só depois do passo 3 (as propriedades postas), rode `npx @google/clasp@3.4.1 create-deployment --description "ERP Pecuário — visitante"`.
 
 **Atualizar o código.** O projeto do visitante só muda quando você roda o `gas:push:visitante` de novo. Faça isso sempre que
 enviar uma versão nova ao principal, principalmente se ela criar colunas ou abas na DEMO.
@@ -77,7 +86,20 @@ No editor do projeto do visitante, abra **Configurações do projeto → Proprie
 | `MODO` | `VISITANTE` |
 | `VISITANTES` | `<e-mail do visitante>` (para mais de um convidado, separe por vírgula) |
 | `DEMO_SPREADSHEET_ID` | o mesmo valor da propriedade de mesmo nome no projeto **principal** |
-| `OWNER_EMAIL` | o seu e-mail. É opcional: serve para você conferir o app com a sua conta |
+| `OWNER_EMAIL` | o seu e-mail. Ponha sempre: é com ela que você confere o app (passo 6) |
+
+Confira o nome de cada propriedade letra por letra, sem espaço no fim: `MODO`, não `Modo`. Com `VISITANTES` posta e sem `MODO`
+(esquecida ou com o nome errado), o app nega todo mundo, você também, com "Configuração incompleta: a propriedade VISITANTES só vale
+no projeto do visitante, com MODO = VISITANTE". Sem essa recusa, o projeto do visitante, que roda como quem abre a página, aceitaria
+qualquer conta Google como dona.
+
+Com as propriedades postas, publique:
+
+```
+npm run gas:push:visitante -- <ID do script do visitante> --publicar
+```
+
+O script mostra o link `/exec`. Guarde-o: é o que você manda ao visitante depois do passo 6.
 
 **Não ponha** `SPREADSHEET_ID` nem `TEST_SPREADSHEET_ID`. Com qualquer uma delas, o app responde "O projeto do visitante não pode
 apontar para a base real nem para a de teste". Estas propriedades não têm efeito no projeto do visitante: `ALLOW_EMPTY_ACTIVE_USER`,
@@ -106,12 +128,17 @@ No editor do projeto do visitante, abra **Implantar → Gerenciar implantações
 - "Executar como": **usuário que acessa o app da Web**;
 - "Quem pode acessar": **qualquer pessoa com Conta do Google**.
 
-Se aparecer "Executar como: eu", o app nega todo mundo com "Este projeto do visitante foi publicado para rodar como o dono". Envie de
-novo pelo passo 2.
+Se aparecer "Executar como: eu", a implantação está errada: o app rodaria com as suas permissões. **Este é o único lugar onde dá para
+ver isso.** Com o visitante de Gmail, o Google não informa ao app a conta de quem abre, e ele vê
+"Não foi possível identificar a sua conta Google. Entre com a conta que o dono convidou.", como se tivesse escolhido a conta errada. Você, ao contrário, entra normalmente,
+porque a sua conta é a mesma da implantação. (A mensagem "Este projeto do visitante foi publicado para rodar como o dono" só aparece
+com contas do mesmo Google Workspace.) Arquive essa implantação e publique de novo pelo passo 3 (`--publicar`).
 
 ## 6. Conferir com a sua conta (antes de mandar o link)
 
-Para este passo, `OWNER_EMAIL` precisa estar posta.
+Para este passo, `OWNER_EMAIL` precisa estar posta. Abra o link sempre numa **janela anônima**, entrando só com a conta que vai
+testar: com mais de uma conta Google conectada no navegador, as chamadas do app saem pela conta padrão, e não pela que você escolheu
+(seção 11).
 
 1. Abra o link `/exec` da implantação, sem `?ambiente=`.
 2. Confira a tela:
@@ -125,10 +152,15 @@ Para este passo, `OWNER_EMAIL` precisa estar posta.
    - `google.script.run.withFailureHandler(console.log).setup()` deve falhar com "Este é o projeto do visitante (somente leitura):
      rode esta função no projeto principal.".
 4. Em **Execuções** do projeto do visitante, devem aparecer só `doGet` e `api`.
+5. Numa nova janela anônima, abra o link com **outra conta sua**, que não está em `VISITANTES`. Deve aparecer
+   "Acesso negado: esta demonstração é só para quem o dono convidou". Se aparecer "Não foi possível identificar a sua conta Google", a implantação roda
+   como você: volte ao passo 5.
 
 ## 7. A primeira vez do visitante
 
-Mande o link `/exec` ao visitante. Na primeira vez, ele:
+Mande o link `/exec` ao visitante, com este pedido: **abrir o link numa janela anônima** (no celular, numa aba anônima) e entrar
+só com a conta convidada. Se ele usa o navegador com mais de uma conta Google conectada, o app pode abrir e depois negar ou dar erro,
+porque as chamadas saem pela conta padrão do navegador (seção 11). Na primeira vez, ele:
 
 1. escolhe a conta Google (a de `<e-mail do visitante>`);
 2. vê "O Google não verificou este app" e clica em **Avançado → Acessar ERP Pecuário — visitante (não seguro)**;
@@ -173,10 +205,23 @@ Esta sessão não tem como rodar o Apps Script de verdade. Os testes provam o c�
 `docs/implantacao/resultados/`.
 
 1. **A leitura pelo serviço avançado Sheets com o escopo só de leitura.** A documentação da Sheets API aceita
-   `spreadsheets.readonly` em `spreadsheets.get` e `values.batchGet`. Se o app abrir com erro de permissão (`INTERNAL` ou
-   "insufficient authentication scopes"), a saída é trocar, no manifesto da pasta de implantação, `spreadsheets.readonly` por
+   `spreadsheets.readonly` em `spreadsheets.get` e `values.batchGet`. Se o escopo não bastar, a tela do visitante mostra "A publicação
+   do visitante não tem a permissão de leitura que o Google pediu", seguida de "(Resposta do Google: … insufficient authentication
+   scopes …)". O texto completo também fica em **Execuções** do projeto do visitante. A saída é trocar, no manifesto da pasta de implantação, `spreadsheets.readonly` por
    `spreadsheets` e enviar de novo. As duas outras travas continuam valendo (Leitor e lista branca). Registre se precisar.
 2. **O endereço do app** (`ScriptApp.getService().getUrl()`) sem o escopo de gatilhos. Ele já está protegido: se faltar, o botão
    "Recarregar" recarrega o próprio quadro. Nada a fazer, só anotar.
 3. **A tela de consentimento** do app não verificado no projeto padrão do Cloud. Veja o passo 7: o aviso "não verificado" é
    esperado, e a ligação ao Cloud do principal é a saída se a autorização vencer.
+
+## 11. Solução de problemas
+
+| O que aparece | Causa provável | O que fazer |
+|---|---|---|
+| A página e a faixa abrem, mas o quadro dá erro, fica carregando ou diz "Acesso negado: esta demonstração é só para quem o dono convidou" com a conta certa | O navegador tem **mais de uma conta Google** conectada e a convidada não é a padrão. O app (que roda como quem acessa) abre com a conta escolhida, mas as chamadas `google.script.run` do quadro saem pela conta padrão do navegador | Abrir o link numa janela anônima e entrar só com a conta convidada (ou sair das outras contas) |
+| "Não foi possível identificar a sua conta Google. Entre com a conta que o dono convidou." | A implantação roda como o dono ("Executar como: eu"), ou a conta não informou o e-mail | Passo 5. Se a implantação estiver certa, janela anônima com a conta convidada |
+| "Acesso negado: esta demonstração é só para quem o dono convidou." com a conta que parece a certa | O e-mail em `VISITANTES` é diferente do que o Google informa (um ponto a mais ou a menos, um apelido, uma conta Google com e-mail que não é do Gmail) | A página não mostra e-mails. Em **Execuções** do projeto do visitante, abra a execução negada: o log traz "Modo visitante: acesso negado à conta …", com a conta que chegou. Se o log não aparecer para você, pergunte ao visitante qual conta aparece no canto da tela do Google. Corrija `VISITANTES` |
+| "Configuração incompleta: a propriedade VISITANTES só vale no projeto do visitante, com MODO = VISITANTE" | `MODO` faltando ou com o nome errado no projeto do visitante (ou `VISITANTES` posta no principal) | Passo 3 |
+| "Não foi possível abrir a base de demonstração com a sua conta: ela não está compartilhada com você (como Leitor), perdeu a permissão ou foi apagada" | Falta o passo 4, ou a DEMO foi recriada e o ID mudou | Passo 4 (e `DEMO_SPREADSHEET_ID`) |
+| "A publicação do visitante não tem a permissão de leitura que o Google pediu" | O escopo `spreadsheets.readonly` não bastou | Seção 10, ponto 1 |
+| "Não foi possível abrir a base de demonstração agora: o Google não respondeu" | Falha passageira do Google | Tentar de novo; se continuar, ver a "Resposta do Google" na tela e em Execuções |

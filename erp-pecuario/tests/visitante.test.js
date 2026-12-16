@@ -23,6 +23,7 @@ const CONVIDADO = 'convidado@example.com';
 const OUTRO = 'outra.pessoa@example.com';
 const DONO_EX = 'dono@example.com';
 const ID_VISITANTE = 'VISITANTE_SCRIPT_ID';
+const MSG_VISITANTES_SEM_MODO = 'Configuração incompleta: a propriedade VISITANTES só vale no projeto do visitante, com MODO = VISITANTE. No projeto do visitante, ponha MODO = VISITANTE; no principal, apague VISITANTES.';
 const MSG_SO_LEITURA = 'Modo visitante: somente leitura. Esta função grava ou mexe no sistema e não está disponível na demonstração.';
 
 const js = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -84,8 +85,15 @@ const erro = (r) => (r.ok ? null : [r.error.code, r.error.message]);
 test('sem MODO: a guarda é a de hoje (VISITANTES ignorada, ALLOW_EMPTY_ACTIVE_USER funcionando), comandos e ambientes como antes', () => {
   const b = montarDemo();
   const { gas, G, api } = b;
-  // VISITANTES no projeto principal, sem MODO: o convidado continua negado.
+  // VISITANTES no projeto principal, sem MODO: o convidado continua negado. Mudança deliberada de 16/12/2026 (CONTRATOS 88.13, achado 1):
+  // VISITANTES posta sem MODO = VISITANTE é configuração incompleta e nega todo mundo, o dono também; sem VISITANTES, a guarda de hoje.
   gas.props.script.setProperty('VISITANTES', CONVIDADO);
+  gas.session.activeEmail = CONVIDADO;
+  gas.session.effectiveEmail = CONVIDADO;
+  assert.deepEqual(erro(api({ rota: 'animal.listar', dados: {} })), ['DENIED', MSG_VISITANTES_SEM_MODO]);
+  gas.session.activeEmail = gas.session.effectiveEmail = S.USUARIO;
+  assert.deepEqual(erro(api({ rota: 'animal.listar', dados: {} })), ['DENIED', MSG_VISITANTES_SEM_MODO]);
+  gas.props.script.deleteProperty('VISITANTES');
   gas.session.activeEmail = CONVIDADO;
   gas.session.effectiveEmail = CONVIDADO;
   const r = api({ rota: 'animal.listar', dados: {} });
@@ -455,6 +463,9 @@ test('envio do visitante: monta a pasta fora do repositório (código de src/, m
   const PRINCIPAL = '1' + 'b'.repeat(56);
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-visitante-'));
   try {
+    // A pasta vazia é montada; um arquivo velho numa pasta já montada pelo script sai no envio seguinte. (Mudança deliberada de
+    // 16/12/2026, CONTRATOS 88.13, achado 2: antes o arquivo velho era posto numa pasta não montada, que agora é recusada.)
+    MV.montarPasta({ pasta, scriptId: ID, idPrincipal: PRINCIPAL });
     fs.writeFileSync(path.join(pasta, 'Velho.js'), 'var velho = 1;');
     const m = MV.montarPasta({ pasta, scriptId: 'https://script.google.com/d/' + ID + '/edit', idPrincipal: PRINCIPAL });
     const deSrc = fs.readdirSync(SRC_DIR).filter((f) => /\.(js|html)$/.test(f)).sort();
@@ -507,4 +518,233 @@ test('harness: a conta do visitante (gas.leitor) recusa e conta cada tipo de gra
   assert.equal(gas.leitor.tentativas().length, 9);
   gas.leitor.desligar();
   assert.equal(tenta(() => gas.G.PropertiesService.getScriptProperties().setProperty('A', '1')), 'passou');
+});
+
+// ------------------------------------------------------------------ 9. revisão de 16/12/2026 (CONTRATOS 88.13) ----
+const GUIA = () => fs.readFileSync(path.join(RAIZ, 'docs', 'implantacao', 'GUIA_VISITANTE.md'), 'utf8');
+/** O trecho do guia de um título "## n." até o próximo "## ". */
+function passoDoGuia(n) {
+  const t = GUIA();
+  const i = t.indexOf('\n## ' + n + '.');
+  assert.ok(i >= 0, 'o guia tem o passo ' + n);
+  const j = t.indexOf('\n## ', i + 4);
+  return t.slice(i, j < 0 ? undefined : j);
+}
+
+test('revisão, achado 1: projeto do visitante SEM MODO (esquecida, nome errado) e com VISITANTES → DENIED em tudo, sem cair no usuário efetivo', () => {
+  for (const props of [{ MODO: null }, { MODO: null, Modo: 'VISITANTE' }, { MODO: null, 'MODO ': 'VISITANTE' }]) {
+    const b = visitante({ props, email: 'intruso@example.com' });
+    const { gas, G, api } = b;
+    const nome = JSON.stringify(props);
+    assert.equal(gas.props.script.getProperty('OWNER_EMAIL'), null, 'sem OWNER_EMAIL: a guarda normal cairia no efetivo = quem abre');
+    assert.throws(() => gas.exec(() => G.Api.assertOwner({})), (e) => e.code === 'DENIED' && e.message === MSG_VISITANTES_SEM_MODO, nome);
+    assert.deepEqual(erro(api({ rota: 'evento.registrar', ambiente: 'DEMO', idempotencyKey: 'x', dados: {} })), ['DENIED', MSG_VISITANTES_SEM_MODO], nome);
+    assert.deepEqual(erro(api({ rota: 'rascunho.salvar', dados: { chave: 'x', conteudo: { a: 1 } } })), ['DENIED', MSG_VISITANTES_SEM_MODO], nome);
+    assert.deepEqual(erro(api({ rota: 'animal.listar', dados: {} })), ['DENIED', MSG_VISITANTES_SEM_MODO], nome);
+    const html = gas.exec(() => G.doGet({ parameter: {} })).getContent();
+    assert.match(html, /Acesso negado/, nome);
+    assert.match(html, /Configuração incompleta/, nome);
+    assert.doesNotMatch(html, /<div id="app"/, nome + ': nada da página do app');
+    for (const f of ['setup', 'verifyIntegrity', 'runDiagnostics']) {
+      const r = gas.tentar(() => G[f]());
+      assert.deepEqual(r.ok ? 'rodou' : [r.erro.code, r.erro.message], ['DENIED', MSG_VISITANTES_SEM_MODO], nome + ' ' + f);
+    }
+    // O convidado também é negado: sem MODO o projeto não é o do visitante.
+    gas.session.activeEmail = gas.session.effectiveEmail = CONVIDADO;
+    assert.deepEqual(erro(api({ rota: 'animal.listar', dados: {} })), ['DENIED', MSG_VISITANTES_SEM_MODO], nome);
+    assert.deepEqual(tentativas(b), [], nome);
+    assert.deepEqual(Array.from(gas.props.user._data.keys()), [], nome + ': nenhum rascunho gravado');
+  }
+});
+
+test('revisão, achado 1: o guia põe as propriedades antes de publicar e exige OWNER_EMAIL; o envio só cria a implantação com --publicar', () => {
+  const p2 = passoDoGuia(2);
+  const p3 = passoDoGuia(3);
+  assert.match(p2, /npm run gas:push:visitante -- <ID do script do visitante>\n/);
+  assert.match(p2, /não publica/i);
+  assert.match(p3, /--publicar/);
+  assert.match(p3, /^\| `OWNER_EMAIL` \| o seu e-mail[^|]*\|$/m);
+  assert.doesNotMatch(p3, /OWNER_EMAIL` \| [^\n]*opcional/i);
+  assert.match(p3, /VISITANTES[^\n]*sem `MODO`|sem `MODO`[^\n]*VISITANTES/);
+});
+
+/** Um clasp de mentira para o envio: grava as chamadas e responde por uma tabela. */
+function claspDeMentira(respostas) {
+  const chamadas = [];
+  const fn = (pasta, args) => {
+    chamadas.push({ pasta, args: args.slice() });
+    const r = (respostas || {})[args[0]];
+    return typeof r === 'function' ? r(args) : r || { status: 0, stdout: '' };
+  };
+  return { fn, chamadas, comandos: () => chamadas.map((c) => c.args[0]) };
+}
+const QUEM = { status: 0, stdout: JSON.stringify({ loggedIn: true, email: 'dono@example.com' }) };
+
+test('revisão, achado 2: montarPasta recusa a pasta que já existe e não foi montada pelo script, sem apagar nada; planejarPasta não grava', () => {
+  const ID = '1' + 'c'.repeat(56);
+  const PRINCIPAL = '1' + 'd'.repeat(56);
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-visitante-alheia-'));
+  try {
+    const alheia = path.join(base, 'outro-clasp');
+    fs.mkdirSync(alheia);
+    fs.writeFileSync(path.join(alheia, 'meu-script.js'), 'var meu = 1;');
+    fs.writeFileSync(path.join(alheia, 'pagina.html'), '<p>minha</p>');
+    fs.writeFileSync(path.join(alheia, '.clasp.json'), JSON.stringify({ scriptId: 'OUTRO' }));
+    assert.throws(() => MV.montarPasta({ pasta: alheia, scriptId: ID, idPrincipal: PRINCIPAL }), /não foi montada pelo gas:push:visitante/);
+    assert.throws(() => MV.planejarPasta({ pasta: alheia, scriptId: ID, idPrincipal: PRINCIPAL }), /não foi montada pelo gas:push:visitante/);
+    assert.deepEqual(fs.readdirSync(alheia).sort(), ['.clasp.json', 'meu-script.js', 'pagina.html']);
+    assert.equal(fs.readFileSync(path.join(alheia, '.clasp.json'), 'utf8'), JSON.stringify({ scriptId: 'OUTRO' }));
+    // Uma pasta só com arquivos soltos (sem .clasp.json) também é recusada.
+    const solta = path.join(base, 'solta');
+    fs.mkdirSync(solta);
+    fs.writeFileSync(path.join(solta, 'notas.js'), '1');
+    assert.throws(() => MV.montarPasta({ pasta: solta, scriptId: ID, idPrincipal: PRINCIPAL }), /não foi montada/);
+    assert.ok(fs.existsSync(path.join(solta, 'notas.js')));
+    // A pasta montada para OUTRO projeto do visitante também (o .clasp.json dela é de outro ID).
+    const outra = path.join(base, 'outra-visitante');
+    MV.montarPasta({ pasta: outra, scriptId: '1' + 'e'.repeat(56), idPrincipal: PRINCIPAL });
+    assert.throws(() => MV.montarPasta({ pasta: outra, scriptId: ID, idPrincipal: PRINCIPAL }), /não foi montada/);
+    // planejarPasta valida sem criar a pasta nova.
+    const nova = path.join(base, 'nova');
+    const plano = MV.planejarPasta({ pasta: nova, scriptId: ID, idPrincipal: PRINCIPAL });
+    assert.equal(plano.pasta, nova);
+    assert.equal(fs.existsSync(nova), false);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('revisão, achado 2: o envio pergunta ANTES de montar a pasta (N = nada escrito, nada enviado); primeira publicação só com --publicar', async () => {
+  const ID = '1' + 'f'.repeat(56);
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-visitante-envio-'));
+  const pasta = path.join(base, 'visitante');
+  const saidas = [];
+  const deps = (o) => Object.assign({ isTTY: true, ask: async () => 'n', log: (m) => saidas.push(m), idPrincipal: null }, o);
+  try {
+    // 1) Resposta N: a pasta nem é criada e o clasp só foi chamado para mostrar a conta.
+    const c1 = claspDeMentira({ 'show-authorized-user': QUEM });
+    const r1 = await MV.executar(deps({ argv: [ID, '--pasta', pasta], clasp: c1.fn }));
+    assert.deepEqual([r1.codigo, r1.mensagem], [0, 'Nada foi enviado.']);
+    assert.equal(fs.existsSync(pasta), false, 'nada escrito antes do s');
+    assert.deepEqual(c1.comandos(), ['show-authorized-user']);
+    // 2) Uma pasta alheia é recusada antes de qualquer pergunta ou chamada ao clasp.
+    const alheia = path.join(base, 'alheia');
+    fs.mkdirSync(alheia);
+    fs.writeFileSync(path.join(alheia, 'meu.js'), '1');
+    const c2 = claspDeMentira({ 'show-authorized-user': QUEM });
+    const r2 = await MV.executar(deps({ argv: [ID, '--pasta', alheia], clasp: c2.fn, ask: async () => 's' }));
+    assert.equal(r2.codigo, 1);
+    assert.match(r2.mensagem, /não foi montada/);
+    assert.deepEqual(c2.comandos(), []);
+    assert.deepEqual(fs.readdirSync(alheia), ['meu.js']);
+    // 3) Primeira vez (nenhuma implantação do visitante), resposta s, sem --publicar: envia o código e NÃO publica.
+    const c3 = claspDeMentira({ 'show-authorized-user': QUEM, 'list-deployments': { status: 0, stdout: JSON.stringify([{ deploymentId: 'HEAD', description: '' }]) } });
+    const r3 = await MV.executar(deps({ argv: [ID, '--pasta', pasta], clasp: c3.fn, ask: async () => 's' }));
+    assert.equal(r3.codigo, 0);
+    assert.deepEqual(c3.comandos(), ['show-authorized-user', 'push', 'list-deployments']);
+    assert.match(r3.mensagem, /sem publicar/);
+    assert.match(r3.mensagem, /--publicar/);
+    assert.ok(fs.existsSync(path.join(pasta, '.clasp.json')));
+    // 4) Primeira vez com --publicar: cria a implantação nova.
+    const c4 = claspDeMentira({
+      'show-authorized-user': QUEM, 'list-deployments': { status: 0, stdout: '[]' },
+      'create-deployment': { status: 0, stdout: JSON.stringify({ deploymentId: 'DEP1', versionNumber: 1 }) },
+    });
+    const r4 = await MV.executar(deps({ argv: [ID, '--pasta', pasta, '--publicar', '--yes'], clasp: c4.fn }));
+    assert.equal(r4.codigo, 0, r4.mensagem);
+    assert.deepEqual(c4.comandos(), ['show-authorized-user', 'push', 'list-deployments', 'create-deployment']);
+    assert.equal(c4.chamadas[3].args.indexOf('--deploymentId'), -1);
+    // 5) Com a implantação do visitante já existente: atualiza sem precisar de --publicar.
+    const c5 = claspDeMentira({
+      'show-authorized-user': QUEM,
+      'list-deployments': { status: 0, stdout: JSON.stringify([{ deploymentId: 'DEP1', versionNumber: 1, description: MV.DEPLOY_DESC + ' abc' }]) },
+      'create-deployment': { status: 0, stdout: JSON.stringify({ deploymentId: 'DEP1', versionNumber: 2 }) },
+    });
+    const r5 = await MV.executar(deps({ argv: [ID, '--pasta', pasta, '--yes'], clasp: c5.fn }));
+    assert.equal(r5.codigo, 0, r5.mensagem);
+    const criar = c5.chamadas[3].args;
+    assert.equal(criar[criar.indexOf('--deploymentId') + 1], 'DEP1');
+    // 6) --no-deploy: só o envio.
+    const c6 = claspDeMentira({ 'show-authorized-user': QUEM });
+    const r6 = await MV.executar(deps({ argv: [ID, '--pasta', pasta, '--no-deploy', '--yes'], clasp: c6.fn }));
+    assert.equal(r6.codigo, 0);
+    assert.deepEqual(c6.comandos(), ['show-authorized-user', 'push']);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('revisão, achado 3: o guia manda abrir o link numa janela anônima (ou só com a conta convidada) e traz o sintoma de várias contas', () => {
+  assert.match(passoDoGuia(6), /janela anônima/);
+  assert.match(passoDoGuia(7), /janela anônima/);
+  assert.match(passoDoGuia(7), /só com a conta convidada/);
+  const prob = passoDoGuia(11);
+  assert.match(prob, /mais de uma conta Google/);
+  assert.match(prob, /google\.script\.run/);
+});
+
+test('revisão, achado 4: publicado como o dono com visitante Gmail → o visitante vê "Não foi possível identificar a sua conta" e o dono entra; o guia diz isso e o passo 6 confere com outra conta', () => {
+  const b = visitante({ props: { OWNER_EMAIL: DONO_EX } });
+  const { gas, api } = b;
+  // USER_DEPLOYING: o efetivo é sempre o dono; o Google entrega o ativo vazio para a conta Gmail de outra pessoa.
+  gas.session.activeEmail = '';
+  gas.session.effectiveEmail = DONO_EX;
+  assert.deepEqual(erro(api({ rota: 'animal.listar', dados: {} })), ['DENIED', 'Não foi possível identificar a sua conta Google. Entre com a conta que o dono convidou.']);
+  gas.session.activeEmail = DONO_EX;
+  assert.equal(api({ rota: 'animal.listar', dados: {} }).ok, true, 'o dono entra: a conferência dele não pega a publicação errada');
+  const p5 = passoDoGuia(5);
+  assert.doesNotMatch(p5, /nega todo mundo/);
+  assert.match(p5, /Não foi possível identificar a sua conta Google/);
+  const p6 = passoDoGuia(6);
+  assert.match(p6, /outra conta sua/);
+  assert.match(p6, /Acesso negado: esta demonstração é só para quem o dono convidou/);
+  assert.deepEqual(tentativas(b), []);
+});
+
+test('revisão, achado 5a: no visitante, planilha não compartilhada (403) e escopo insuficiente → CONFIG que manda avisar o dono, com a resposta do Google na tela; o principal não muda', () => {
+  const erroGoogle = (gas, mensagem, codigo) => {
+    const e = gas.run('(function (m) { return new Error(m); })')('GoogleJsonResponseException: API call to sheets.spreadsheets.get failed with error: ' + mensagem);
+    e.details = { code: codigo, message: mensagem };
+    return e;
+  };
+  const b = visitante();
+  const { gas, G, api } = b;
+  const original = G.Sheets.Spreadsheets.get;
+  const com = (e) => { G.Sheets.Spreadsheets.get = () => { throw e; }; try { return api({ rota: 'animal.listar', dados: {} }); } finally { G.Sheets.Spreadsheets.get = original; } };
+  const semPermissao = com(erroGoogle(gas, 'The caller does not have permission', 403));
+  assert.equal(semPermissao.error.code, 'CONFIG');
+  assert.match(semPermissao.error.message, /^Não foi possível abrir a base de demonstração com a sua conta: ela não está compartilhada com você \(como Leitor\), perdeu a permissão ou foi apagada\. Avise o dono\./);
+  assert.match(semPermissao.error.message, /Resposta do Google: The caller does not have permission/);
+  assert.doesNotMatch(semPermissao.error.message, /restaure um backup|lixeira/);
+  const escopo = com(erroGoogle(gas, 'Request had insufficient authentication scopes.', 403));
+  assert.equal(escopo.error.code, 'CONFIG');
+  assert.match(escopo.error.message, /^A publicação do visitante não tem a permissão de leitura que o Google pediu\. Avise o dono/);
+  assert.match(escopo.error.message, /insufficient authentication scopes/);
+  const interno = com(erroGoogle(gas, 'Internal error encountered.', 500));
+  assert.match(interno.error.message, /^Não foi possível abrir a base de demonstração agora: o Google não respondeu\./);
+  assert.match(interno.error.message, /Resposta do Google: Internal error encountered\./);
+  assert.deepEqual(tentativas(b), []);
+  // O guia (10.1) aponta para a "Resposta do Google" na tela e para as Execuções.
+  assert.match(passoDoGuia(10), /Resposta do Google/);
+});
+
+test('revisão, achado 5b: a conta negada no modo visitante vai para o log de execuções (não para a página)', () => {
+  const b = visitante({ email: 'intruso@example.com' });
+  const { gas, G, api } = b;
+  assert.equal(api({ rota: 'animal.listar', dados: {} }).error.code, 'DENIED');
+  assert.ok(gas.logs.some((l) => l[0] === 'warn' && /Modo visitante: acesso negado à conta intruso@example\.com/.test(String(l[1][0]))), 'a conta que chegou está no log');
+  const negada = gas.exec(() => G.doGet({ parameter: {} })).getContent();
+  assert.doesNotMatch(negada, /example\.com/);
+  assert.match(passoDoGuia(11), /acesso negado à conta/);
+});
+
+test('revisão, achado 6: o esconder dos controles de gravação não depende de :is() (navegador antigo)', () => {
+  const css = fs.readFileSync(path.join(SRC_DIR, 'Styles.html'), 'utf8');
+  const regras = css.split('}').filter((r) => /\[data-visitante\]/.test(r) && /display:\s*none/.test(r));
+  assert.ok(regras.length >= 1, 'a regra de esconder existe');
+  for (const r of regras) assert.doesNotMatch(r, /:is\(|:where\(/, r.trim());
+  const sel = regras.map((r) => r.slice(0, r.indexOf('{'))).join(',');
+  for (const alvo of ['[data-grava]', '[data-ciencia]', '[data-atalho-ficha]', '[data-rota^="evento/novo"]', '[data-rota^=config]', '[data-rota^=importar]', '[data-rota$=curral]', '[data-rota$=tronco]']) {
+    assert.ok(sel.includes('[data-visitante] ' + alvo), alvo);
+  }
 });

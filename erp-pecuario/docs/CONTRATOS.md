@@ -10818,7 +10818,8 @@ não muda.
 executável; sem Drive). O `checkManifest` de `push-gas.js` não muda e continua recusando esta variante: um teste novo confere as duas
 coisas.
 
-**O envio** (`npm run gas:push:visitante -- <ID do script do visitante> [--pasta <dir>]`): monta a pasta (padrão: fora do
+**O envio** (`npm run gas:push:visitante -- <ID do script do visitante> [--pasta <dir>]`; a ordem e a primeira publicação mudaram
+em 88.13, achado 2: valida sem escrever, pergunta, só então monta; recusa a pasta alheia; a primeira implantação só com `--publicar`): monta a pasta (padrão: fora do
 repositório, ao lado dele), copia `src/*.js` e `src/*.html`, grava o manifesto gerado e um `.clasp.json` próprio (`rootDir: "."`),
 **recusa** o ID igual ao do `.clasp.json` do principal, mostra a conta do clasp, pede confirmação, roda `clasp push --force` e
 `clasp create-deployment` (mesma versão fixa do clasp de `push-gas.js`) com a descrição "ERP Pecuário — visitante <commit> <data>".
@@ -10841,7 +10842,7 @@ primeira conferência real, no guia:
 | `MODO` | `VISITANTE` (sem diferença de maiúsculas, sem espaços nas pontas) | sim |
 | `VISITANTES` | os e-mails convidados, separados por vírgula (`<e-mail do visitante>`); comparados em minúsculas, sem espaços | sim (vazia = ninguém entra, só o dono se `OWNER_EMAIL` estiver posta) |
 | `DEMO_SPREADSHEET_ID` | o mesmo valor da propriedade de mesmo nome no principal | sim (sem ela: `CONFIG` "A base de demonstração não está configurada neste projeto.") |
-| `OWNER_EMAIL` | o e-mail do dono | não; sem ela só os `VISITANTES` entram |
+| `OWNER_EMAIL` | o e-mail do dono | não para o código (sem ela só os `VISITANTES` entram); o guia manda pôr sempre, para a conferência do passo 6 (88.13) |
 
 Regras de configuração, todas conferidas a cada pedido (um `getProperties`, o mesmo retrato que já se lê):
 - `MODO` com outro valor que não vazio nem `VISITANTE` → `DENIED` em tudo, "Configuração inválida (MODO)". Falha fechada, porque
@@ -10864,7 +10865,8 @@ Regras de configuração, todas conferidas a cada pedido (um `getProperties`, o 
 5. O usuário devolvido é o `ativo`. Ele vai para `info.usuario` e para `bootstrap.usuario`, só para o próprio aparelho.
 
 Sem `MODO = VISITANTE`, `assertOwner` é exatamente o de hoje: `VISITANTES` é ignorada. Um teste prova que um e-mail listado em
-`VISITANTES`, no projeto sem `MODO`, continua negado.
+`VISITANTES`, no projeto sem `MODO`, continua negado. **Alterado em 88.13 (achado 1):** `VISITANTES` posta sem `MODO = VISITANTE`
+nega todo mundo (o dono também) com "Configuração incompleta"; sem `VISITANTES` e sem `MODO`, a guarda é exatamente a de hoje.
 
 ### 88.7 A tela no modo visitante
 
@@ -10921,7 +10923,8 @@ planilha DEMO como "compartilhada como leitor" no fake (novo no harness: toda gr
 2. `npm run gas:push:visitante -- <ID do script do visitante>` (ou o passo a passo com o clasp, na pasta fora do git).
 3. Propriedades do script (88.5): `MODO`, `VISITANTES` = `<e-mail do visitante>`, `DEMO_SPREADSHEET_ID` (copiado do principal) e,
    se quiser conferir com a própria conta, `OWNER_EMAIL`. Não pôr `SPREADSHEET_ID`, `TEST_SPREADSHEET_ID` nem
-   `ALLOW_EMPTY_ACTIVE_USER`.
+   `ALLOW_EMPTY_ACTIVE_USER`. (88.13: `OWNER_EMAIL` sempre; o passo 2 não publica na primeira vez, e a publicação vem depois das
+   propriedades, com `--publicar`; o guia ganhou a janela anônima e a seção 11, solução de problemas.)
 4. No Drive: compartilhar **só o arquivo** da planilha DEMO (não a pasta Testes, que tem as outras bases) com `<e-mail do visitante>`
    como **Leitor**. Opcional: desmarcar "Leitores e comentaristas podem baixar, imprimir e copiar".
 5. Conferir em Implantar → Gerenciar implantações: "Executar como: usuário que acessa o app da Web"; "Quem pode acessar: qualquer
@@ -11027,6 +11030,7 @@ existente obriga.
 4. **Os controles de gravação são desenhados e escondidos pelo CSS**, em vez de as telas deixarem de montá-los (88.7). São 29
    botões em 7 telas, e o orçamento da página inicial tinha 270 bytes de folga. A regra
    `[data-visitante] :is([data-grava], [data-ciencia], [data-atalho-ficha], [data-rota^="evento/novo"], [data-rota^=config], [data-rota^=importar], [data-rota$=curral], [data-rota$=tronco]) { display: none !important }`
+   (reescrita sem `:is()` em 88.13, achado 6: os oito seletores repetidos, cada um com `[data-visitante] `)
    cobre os botões marcados com `grava`, o "Já vi" dos alertas, os atalhos de registro da ficha e todo link para formulário ou tela
    de sistema. Os botões que já dependiam de `App.podeRegistrar()` (Cadastrar animal, Registrar a chegada, Preço novo, aplicar e
    desfazer a abertura, os links de `evento/novo`) nem são montados. Mesmo que alguém mostre um botão pelo inspetor, o envio é
@@ -11072,3 +11076,62 @@ O que ficou provado:
    - a tela de consentimento.
 3. Desligar a cópia provisória de 09/12 (guia, passo 9) e registrar.
 4. A cada versão nova enviada ao principal, rodar também `npm run gas:push:visitante` (risco 8 de 88.10).
+
+### 88.13 A revisão da implementação (16/12/2026)
+
+Seis achados da revisão, cada um com teste escrito antes, que falhou pela causa no código de 88.11 (`tests/visitante.test.js`,
+seção 9, testes 17 a 25). Nenhum e-mail real: os testes usam `@example.com`.
+
+1. **Projeto do visitante sem `MODO` aceitava qualquer conta como dono** (BAIXA). Com `MODO` esquecida, com o nome errado (`Modo`,
+   `MODO ` com espaço) ou antes do passo 3 do guia, valia a guarda do principal: sem `OWNER_EMAIL`, o dono era o usuário efetivo, que
+   em `USER_ACCESSING` é quem abre a página. A página do app, as rotas de gravação (paradas só no escopo e no Leitor), os rascunhos
+   (propriedades do usuário) e as funções do editor (`assertForaDoVisitante` só recusava com `MODO = VISITANTE`) ficavam abertos.
+   **Conserto:**
+   - `Api.assertOwner`: `VISITANTES` posta (não vazia) sem `MODO = VISITANTE` → `DENIED` para todos, o dono também, antes de
+     qualquer outra regra: "Configuração incompleta: a propriedade VISITANTES só vale no projeto do visitante, com MODO =
+     VISITANTE. No projeto do visitante, ponha MODO = VISITANTE; no principal, apague VISITANTES." Vale para a página, a `api` e as
+     funções do editor e gatilhos (todas passam pela guarda). Sem `VISITANTES` e sem `MODO` (o principal), nada muda.
+   - `DEMO_SPREADSHEET_ID` **não** serve de marca (refutada essa parte da sugestão): o principal também tem essa propriedade.
+   - A janela sem propriedade nenhuma (entre o envio e o passo 3) fecha no envio: a primeira implantação só é criada com
+     `--publicar` (item 2), e o guia manda pôr as propriedades antes; `OWNER_EMAIL` passa a ser pedida sempre no guia.
+   - **Mudança deliberada de teste**: o teste 1 ("sem `MODO`, nada muda") punha `VISITANTES` no principal e conferia que o
+     convidado era negado com "uso exclusivo do dono" e, com `VISITANTES` ainda posta, que o dono entrava. Agora confere a recusa
+     de configuração incompleta (para o convidado e para o dono) e, depois de apagar `VISITANTES`, a guarda de hoje, com as
+     mesmas asserções de antes. Nada foi afrouxado.
+2. **O `gas:push:visitante` apagava e sobrescrevia a pasta antes de perguntar** (MEDIA). **Conserto** em
+   `scripts/manifesto-visitante.js`:
+   - `planejarPasta` faz todas as recusas sem escrever, inclusive a nova: pasta que existe, não está vazia e não foi montada pelo
+     script para este projeto (`.clasp.json` exatamente `{scriptId: <o mesmo>, rootDir: "."}` e o `.claspignore` dele) → recusa,
+     sem apagar nada. `montarPasta` = `planejarPasta` + a escrita;
+   - `executar(deps)` (o `main`, com as portas injetáveis para o teste): valida → mostra a conta → pergunta → só depois do "s" monta
+     a pasta → `push` → publica. N = nada escrito, nada enviado;
+   - sem implantação do visitante ainda, o envio não publica sem `--publicar` (fecha a janela do item 1).
+   - **Mudança deliberada de teste**: o teste 14 ("envio do visitante") punha `Velho.js` numa pasta recém-criada e não montada,
+     caso que agora é recusado. Ele monta a pasta primeiro, põe `Velho.js` e confere que o envio seguinte o tira: a mesma
+     asserção.
+3. **O guia não avisava das várias contas Google no navegador** (MEDIA; o comportamento da plataforma não é reproduzível aqui, a
+   omissão sim). `google.script.run` sai pela conta padrão do navegador, não pela escolhida no `doGet`. **Conserto no guia:** passos 6
+   e 7 com janela anônima e só a conta convidada; seção 11 nova (solução de problemas) com o sintoma.
+4. **O passo 5 do guia prometia uma mensagem que não aparece com Gmail** (BAIXA). Confirmado: com `USER_DEPLOYING` e visitante de
+   Gmail, o ativo chega vazio e a guarda para antes, em "Não foi possível identificar a sua conta Google"; o dono entra (ativo =
+   efetivo = dono). O código está certo (a ordem das conferências não muda: com o ativo vazio não há com o que comparar o efetivo);
+   o teste 3, com ativo = convidado e efetivo = dono, continua valendo para contas do mesmo Workspace. **Conserto no guia:** o passo
+   5 diz o sintoma real e que a tela de implantações é o único lugar que mostra o erro; o passo 6 ganha a conferência com outra
+   conta do dono, fora de `VISITANTES`, que deve ver "Acesso negado: esta demonstração é só para quem o dono convidou".
+5. **Erro de escopo ou planilha não compartilhada aparecia como "apagada… restaure um backup", e a conta negada não aparecia em lugar
+   nenhum** (BAIXA). **Conserto:**
+   - `Api.contexto` no modo visitante usa `configVisitante_`: escopo insuficiente → "A publicação do visitante não tem a permissão de
+     leitura que o Google pediu. Avise o dono"; 403/404/permissão → "…não está compartilhada com você (como Leitor), perdeu a
+     permissão ou foi apagada. Avise o dono."; o resto → "o Google não respondeu". As três terminam com "(Resposta do Google: …)",
+     até 200 caracteres, para o dono diagnosticar pela tela. No principal, a mensagem e a classificação são as de antes
+     (`tests/cota.test.js` continua igual);
+   - `assertVisitante_` registra a conta negada em `console.warn` ("Modo visitante: acesso negado à conta …"), só no log de
+     execuções do projeto do visitante. A página negada continua sem e-mail nenhum (teste 3). Não está provado que o dono enxerga,
+     em Execuções, o log de uma execução de outra conta; o guia dá a alternativa (perguntar ao visitante qual conta aparece).
+   - Guia: seção 10.1 aponta a "Resposta do Google" na tela; seção 11 traz os dois casos.
+6. **Os controles de gravação voltavam em navegador sem `:is()`** (BAIXA). **Conserto:** a regra de `Styles.html` repete os oito
+   seletores com `[data-visitante] ` na frente, sem `:is()`. O teste de tela de 88.11 (controles escondidos e existentes) não muda.
+
+**A publicação principal não muda:** `src/appsscript.json` continua `MYSELF` / `USER_DEPLOYING` (teste 2); `scripts/push-gas.js` não
+mudou; sem `MODO` e sem `VISITANTES`, o teste 1 prova a guarda, as rotas, o bootstrap, a página e as funções do editor de hoje.
+

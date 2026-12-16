@@ -242,11 +242,14 @@ var Api = (function () {
    *  - gatilho: `evento.triggerUid` precisa ser de um gatilho instalado do projeto → usuário = dono;
    *  - e-mail ativo igual ao dono (OWNER_EMAIL; na falta, o usuário efetivo, que é quem implantou) → passa;
    *  - e-mail ativo vazio → só com ALLOW_EMPTY_ACTIVE_USER = true (contingência ligada à mão), e o usuário é o dono.
+   * VISITANTES posta sem MODO = VISITANTE (o projeto do visitante com MODO esquecida ou com o nome errado) → DENIED para todos, antes
+   * de tudo: lá o efetivo é quem abre a página e a queda nele faria de qualquer conta o dono (CONTRATOS 88.13, achado 1).
    */
   function assertOwner(opcoes) {
     var o = opcoes || {};
     var props = o.props || Database.props().ler();
     if (modo(props) === MODO_VISITANTE) return assertVisitante_(props, o.evento);
+    if (String(props[PROP_VISITANTES] || '').trim() !== '') throw Validation.erro('DENIED', 'Configuração incompleta: a propriedade VISITANTES só vale no projeto do visitante, com MODO = VISITANTE. No projeto do visitante, ponha MODO = VISITANTE; no principal, apague VISITANTES.');
     var dono = String(props[PROP_DONO] || Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
     var ev = o.evento;
     if (ev && typeof ev === 'object' && !vazio_(ev.triggerUid)) {
@@ -294,6 +297,8 @@ var Api = (function () {
     var convidados = String(props[PROP_VISITANTES] || '').split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(function (x) { return x !== ''; });
     var dono = String(props[PROP_DONO] || '').trim().toLowerCase();
     if (convidados.indexOf(ativo) >= 0 || (dono !== '' && ativo === dono)) return ativo;
+    // Só no log de execuções do projeto do visitante (a página não mostra e-mails): o dono confere qual conta chegou (88.13, achado 5).
+    console.warn('Modo visitante: acesso negado à conta ' + ativo + ' (não está em VISITANTES nem é o OWNER_EMAIL).');
     throw Validation.erro('DENIED', 'Acesso negado: esta demonstração é só para quem o dono convidou.');
   }
   /**
@@ -329,6 +334,7 @@ var Api = (function () {
     } catch (e) {
       if (Database.ehCota(e)) throw comoCota_(e);
       if (Validation.ehAppError(e)) throw e;
+      if (o.visitante) throw configVisitante_(e);
       var sumiu = planilhaSumiu_(e);
       console.error('Api.contexto: planilha-banco inacessível (' + (sumiu ? 'apagada ou sem permissão' : 'sem resposta') + '): ' + texto_(e));
       var qual = 'a planilha-banco' + (ambiente === 'PRODUCAO' ? '' : ' da base de teste');
@@ -340,6 +346,26 @@ var Api = (function () {
     }
     ctx.session = { usuario: o.usuario, ambiente: ambiente, base_de_teste: ambiente !== 'PRODUCAO' };
     return ctx;
+  }
+  /**
+   * A DEMO que não abriu no projeto do visitante (88.13, achado 5): a conta é a do visitante, que não restaura backup. CONFIG com a
+   * causa provável (escopo, compartilhamento/apagada ou o Google sem resposta) e a resposta do Google na tela, para o dono diagnosticar.
+   */
+  function configVisitante_(e) {
+    var d = (e && e.details) || {};
+    var bruto = String(d.message || texto_(e));
+    var i = bruto.indexOf('failed with error: ');
+    var resposta = (i >= 0 ? bruto.slice(i + 19) : bruto).replace(/\s+/g, ' ').trim().slice(0, 200);
+    var escopo = /insufficient authentication scopes|ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficientPermissions/i.test(bruto + ' ' + texto_(e));
+    console.error('Api.contexto (visitante): base de demonstração inacessível: ' + texto_(e));
+    var msg = escopo
+      ? 'A publicação do visitante não tem a permissão de leitura que o Google pediu. Avise o dono (guia do visitante, seção 10).'
+      : planilhaSumiu_(e)
+        ? 'Não foi possível abrir a base de demonstração com a sua conta: ela não está compartilhada com você (como Leitor), perdeu a permissão ou foi apagada. Avise o dono.'
+        : 'Não foi possível abrir a base de demonstração agora: o Google não respondeu. Tente de novo em instantes; se continuar, avise o dono.';
+    var cfg = Validation.erro('CONFIG', msg + ' (Resposta do Google: ' + resposta + ')');
+    cfg.causa = texto_(e);
+    return cfg;
   }
   /** A planilha não existe mais para o dono: 404 (apagada), 403 (sem permissão) ou a mensagem do serviço que diz isso. */
   function planilhaSumiu_(e) {
