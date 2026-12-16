@@ -1,9 +1,10 @@
-f4f82f0
+52b4312
 # Commit a implantar no Apps Script: a Fase 5 (painel do Início, 17 relatórios, exportação XLSX/PDF, alertas) depois da convergência da
 # revisão (4 rodadas, 42 achados consertados, a última sem achado alto) e das pendências pós-entrega (CONTRATOS 87: pastas e backups
 # marcados por projeto, restauração só de backup do próprio sistema, alerta de volumetria, fluxos sem valor com motivo).
-# Verificado de forma independente pela sessão de nuvem em 16/12/2026, numa cópia limpa: npm test 1.391/1.391 (17 min) e
-# npm run ui:check 336/336 (11 min), ambos com saída 0.
+# Inclui o acesso de visitante somente leitura (CONTRATOS 88; docs/implantacao/GUIA_VISITANTE.md): sem a propriedade MODO no projeto,
+# nada muda no principal. Verificado de forma independente pela sessão de nuvem em 16/12/2026, numa cópia limpa: npm test 1.416/1.416
+# (23 min) e npm run ui:check 338/338 (11 min), ambos com saída 0.
 # ORDEM: implantar PRIMEIRO no projeto principal e rodar nele `setup` (idempotente; marca a pasta raiz com o ID do projeto) antes de a cópia
 # de demonstração receber esta versão (CONTRATOS 87.h e 87.r).
-# Versões anteriores: d3aaaf8, 7ef1dee, 48ac987, 955a76e. A sessão de nuvem atualiza esta linha quando houver versão nova verificada.
+# Versões anteriores: f4f82f0, d3aaaf8, 7ef1dee, 48ac987, 955a76e. A sessão de nuvem atualiza esta linha quando houver versão nova verificada.
