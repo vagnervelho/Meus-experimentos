@@ -4274,3 +4274,71 @@ sessão principal feito durante ela, só com documentos).
   causa. O sexto é o controle da QUOTA de 86.2 e já passava.
 - Verificado, cada suíte sozinha: `npm test` 1.391/1.391, 0 falhas (18 min 43 s); `npm run ui:check` 336/336 (10 min 49 s; página
   inicial com 396 KB de 450 KB).
+
+## 16/12/2026 — Acesso de visitante somente leitura (CONTRATOS 88)
+
+O pedido está em `docs/DECISOES_DO_DONO.md`. O desenho e os desvios estão em CONTRATOS 88.1 a 88.12.
+
+**Como funciona**
+
+- É um projeto separado do Apps Script, ligado só pela propriedade `MODO = VISITANTE`.
+- Ele usa o mesmo código de `src/` e um manifesto variante:
+  - `USER_ACCESSING`, `ANYONE` e `executionApi` `MYSELF`;
+  - só os escopos `spreadsheets.readonly` e `userinfo.email`;
+  - só o Sheets v4.
+- O manifesto é gerado por `scripts/manifesto-visitante.js` e enviado por `npm run gas:push:visitante -- <ID>`. O envio monta a
+  pasta fora do repositório e recusa o ID do principal.
+- O visitante lê só a DEMO do principal, compartilhada com ele como Leitor.
+
+**Sem a propriedade, nada muda**
+
+- `src/appsscript.json` continua `MYSELF` / `USER_DEPLOYING`.
+- `scripts/push-gas.js` não mudou.
+- `tests/visitante.test.js` prova que a guarda, as rotas, o bootstrap, a página e as funções do editor são as de hoje.
+
+**No modo visitante**
+
+- **Acesso.** Entra só quem está em `VISITANTES` (sem diferença de maiúsculas, sem espaços) ou em `OWNER_EMAIL`. São negados:
+  - o e-mail vazio, mesmo com `ALLOW_EMPTY_ACTIVE_USER`;
+  - o efetivo diferente do ativo;
+  - o gatilho.
+- **Rotas.**
+  - Uma lista branca explícita de 28 consultas, conferida antes de abrir a planilha.
+  - O ambiente é sempre a DEMO.
+  - `SPREADSHEET_ID` ou `TEST_SPREADSHEET_ID` postas → `CONFIG`.
+- **Nenhuma gravação no caminho de leitura:**
+  - sem lock e sem recuperação;
+  - a operação em aberto → `LOCKED`;
+  - ERROS_LOG só no log;
+  - sem Drive e sem gatilhos;
+  - a primitiva sempre `SHEETS_TYPED`;
+  - sem o atalho do bootstrap;
+  - sem os alertas de SISTEMA.
+- **Funções do editor e gatilhos** → `DENIED`.
+- **A tela:**
+  - a faixa "Visitante — somente leitura (base de demonstração)";
+  - o menu sem Configurações, Importação e Registrar;
+  - os controles de gravação escondidos (`data-grava` e uma regra de CSS);
+  - os anexos sem o arquivo;
+  - os rascunhos desligados;
+  - o `Cliente` recusa no aparelho a rota fora da lista.
+
+**Outras mudanças**
+
+- `tests/harness.js` ganhou `gas.leitor`, a conta só leitura do fake. Ligada, ela recusa com o 403 do Google e conta cada tentativa
+  de gravar.
+- Guia novo: `docs/implantacao/GUIA_VISITANTE.md`. Traz a criação do projeto, o envio, as propriedades, o compartilhamento, as
+  conferências, o desligamento da cópia de 09/12 e os três pontos não provados.
+- A meta da página inicial passou de 396 KB para 398 KB, de propósito (CONTRATOS 88.11, item 6). O orçamento de 450 KB não muda.
+
+**Testes novos**
+
+- `tests/visitante.test.js`: 16 testes.
+- `tests/ui/visitante.test.js`: 2 testes.
+
+Os testes do modo visitante falharam no código de antes, cada um pela causa.
+
+**Verificado**
+
+- Em Node: as suítes afetadas.
+- A verificar na conta do dono: os três pontos de 88.4 (guia, seção 10).

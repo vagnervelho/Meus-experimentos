@@ -245,7 +245,7 @@ var TelaRebanho = (function () {
       Util.limpar(barraSel);
       if (!ids.length) return;
       var ativos = ids.filter(function (id) { var a = Store.animal(id); return a && a.situacao_cadastral !== 'EXTERNO'; });
-      barraSel.appendChild(UI.botao('Registrar evento com ' + ids.length + (ids.length === 1 ? ' selecionado' : ' selecionados'), { tipo: 'primario', aoClicar: function (ev) { registrarSelecionados(ativos.length ? ativos : ids, ev.currentTarget); } }));
+      barraSel.appendChild(UI.botao('Registrar evento com ' + ids.length + (ids.length === 1 ? ' selecionado' : ' selecionados'), { grava: 1, tipo: 'primario', aoClicar: function (ev) { registrarSelecionados(ativos.length ? ativos : ids, ev.currentTarget); } }));
     }
     async function aplicar() {
       if (precisaBaixados(filtros) && !Store.baixados()) {
@@ -406,7 +406,7 @@ var TelaRebanho = (function () {
   function blocoGenealogia(f, aoEditar) {
     var gen = f.genealogia;
     var caixa = h('div');
-    var edit = aoEditar ? UI.botao('Informar mãe ou pai', { aoClicar: aoEditar }) : null;
+    var edit = aoEditar ? UI.botao('Informar mãe ou pai', { grava: 1, aoClicar: aoEditar }) : null;
     if (gen.sem_genealogia) caixa.appendChild(UI.secao('Árvore genealógica', h('div', null, UI.nota('Sem genealogia registrada.', 'info'), edit), { dado: 'arvore' }));
     else {
       var geracoes = [['Pais', [[gen.arvore.mae, 'Mãe'], [gen.arvore.pai, 'Pai']]]];
@@ -597,14 +597,14 @@ var TelaRebanho = (function () {
     var caixa = h('div');
     var itens = (f.anexos && f.anexos.itens) || [];
     var recarregar = function () { delete fichas[f.animal_id]; Roteador.ir('animal/' + f.animal_id + '/anexos', { forcar: true, substituir: true }); };
-    caixa.appendChild(h('div', { class: 'acoes' }, UI.botao('Adicionar foto ou documento', { tipo: 'primario', icone: 'registrar', aoClicar: function (ev) {
+    caixa.appendChild(h('div', { class: 'acoes' }, UI.botao('Adicionar foto ou documento', { grava: 1, tipo: 'primario', icone: 'registrar', aoClicar: function (ev) {
       Anexos.enviar({ titulo: 'Foto ou documento', origem: ev.currentTarget, entidade: 'ANIMAIS', entity_id: f.animal_id, tipoPadrao: 'FOTO', fotoPrincipal: true, aoSalvar: recarregar });
     } })));
     if (!itens.length) { caixa.appendChild(UI.nota('Nenhuma foto ou documento.', 'info')); return caixa; }
     caixa.appendChild(Anexos.lista(itens, {
       podeRemover: true, aoMudar: recarregar, aviso: 'O arquivo sai da ficha e vai para a lixeira do Drive; o registro de que existiu fica na auditoria.',
       detalhe: function (x) { return x.principal ? 'foto principal' : null; },
-      acoes: function (x) { return /^image\//.test(x.mime_type) && !x.principal ? [UI.botao('Usar como foto principal', { aoClicar: function (ev) { definirFoto(f.animal_id, x, ev.currentTarget, recarregar); } })] : []; },
+      acoes: function (x) { return /^image\//.test(x.mime_type) && !x.principal ? [UI.botao('Usar como foto principal', { grava: 1, aoClicar: function (ev) { definirFoto(f.animal_id, x, ev.currentTarget, recarregar); } })] : []; },
     }));
     return caixa;
   }
@@ -635,7 +635,7 @@ var TelaRebanho = (function () {
       sub.textContent = [g.categoria ? g.categoria.nome : Fmt.rotulo('SEXO', g.sexo), Fmt.rotulo('SITUACAO_CADASTRAL', g.situacao_cadastral), g.codigo_interno].join(' · ');
       if (g.foto_anexo_id) { var img = h('img', { class: 'ficha-foto', alt: 'Foto de ' + (g.brinco || g.codigo_interno) }); foto.appendChild(img); Anexos.carregarImagem(img, g.foto_anexo_id, true); }
       var abrirEdicao = g.situacao_cadastral === 'ANULADO' ? null : function (ev) { editar(f, ev && ev.currentTarget); };
-      if (abrirEdicao) acoes.appendChild(UI.botao('Editar cadastro', { icone: 'editar', aoClicar: abrirEdicao }));
+      if (abrirEdicao) acoes.appendChild(UI.botao('Editar cadastro', { grava: 1, icone: 'editar', aoClicar: abrirEdicao }));
       atalhosFicha(linha, id).forEach(function (b) { acoes.appendChild(b); });
       Util.limpar(corpo);
       if (aba === 'resumo') corpo.appendChild(blocoResumo(f, linha));

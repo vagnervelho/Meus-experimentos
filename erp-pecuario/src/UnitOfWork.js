@@ -18,6 +18,9 @@ var UnitOfWork = (function () {
   var ESPERA_ERROS_MS = 2000;
   var TENTATIVAS_LEITURA = 3;
   var MSG_OCUPADO = 'O sistema está ocupado gravando outra operação. Aguarde alguns segundos e tente de novo.';
+  /** Modo visitante (CONTRATOS, 88.3 a): a DEMO com operação em aberto (o dono gravando, ou uma órfã que só o principal recupera). */
+  var MSG_DEMO_OCUPADA = 'A base de demonstração está sendo atualizada pelo dono. Tente de novo em alguns segundos.';
+  var MSG_SO_LEITURA = 'Modo visitante: somente leitura. Esta função grava ou mexe no sistema e não está disponível na demonstração.';
   var MSG_FALHA = 'Não foi possível concluir a gravação e nada foi alterado. Tente de novo.';
   var MSG_INCERTA = 'A gravação foi interrompida depois da confirmação e pode já valer. Atualize a tela e confira antes de lançar de novo; reenviar este mesmo formulário não duplica.';
   var MSG_ORFA = 'Execução interrompida antes da confirmação.';
@@ -43,8 +46,19 @@ var UnitOfWork = (function () {
     if (vazio_(ctx.banco)) throw Validation.erro('CONFIG', 'O sistema ainda não tem planilha configurada. Execute a configuração inicial (setup).');
     if (ctx.unidadeAtiva) throw interno_('A UnitOfWork não é reentrante: tratador não chama run, read, status nem recoverAll.');
   }
-  /** Um ponto de leitura das Script Properties: UM getProperties(), só as chaves deste banco. */
+  /**
+   * Contexto do modo visitante (`somenteLeitura`, Maintenance.contexto): o que grava (comando, estado da operação, recuperação,
+   * tarefa exclusiva) recusa com DENIED antes de qualquer leitura.
+   */
+  function exigirGravavel_(ctx) {
+    if (ctx && ctx.somenteLeitura) throw Validation.erro('DENIED', MSG_SO_LEITURA);
+  }
+  /**
+   * Um ponto de leitura das Script Properties: UM getProperties(), só as chaves deste banco. No modo visitante (88.3 f), a versão e o
+   * marcador da DEMO moram nas propriedades do principal: nada é lido (versão 0, sem marcador).
+   */
   function estadoProps_(ctx) {
+    if (ctx.somenteLeitura) return { versao: 0, marcador: null };
     var p = ctx.props.ler();
     var v = parseInt(p[chaveVersao(ctx.banco)], 10);
     var m = p[chaveMarcador(ctx.banco)];
@@ -93,6 +107,11 @@ var UnitOfWork = (function () {
     var n = fila.length;
     if (!n) return { gravados: 0, descartados: 0, motivo: null };
     var lote = fila.splice(0, n);
+    // Modo visitante (88.3 b, c): sem lock e sem gravar; o registro vai só para o log de execuções.
+    if (ctx.somenteLeitura) {
+      lote.forEach(function (r) { console.warn('ERROS_LOG (somente leitura, não gravado): ' + (r.contexto || '') + ' ' + (r.codigo || '') + ': ' + String(r.mensagem || '').slice(0, 500)); });
+      return { gravados: 0, descartados: n, motivo: 'SOMENTE_LEITURA' };
+    }
     var tinha = null;
     try {
       tinha = ctx.lock.tem();
@@ -139,7 +158,7 @@ var UnitOfWork = (function () {
    */
   function descarregarOuAvisar_(ctx, contexto) {
     var r = descarregarErros(ctx);
-    if (r.descartados) console.error((contexto || 'UnitOfWork') + ': ' + r.descartados + ' registro(s) de ERROS_LOG não foram gravados: ' + r.motivo);
+    if (r.descartados && r.motivo !== 'SOMENTE_LEITURA') console.error((contexto || 'UnitOfWork') + ': ' + r.descartados + ' registro(s) de ERROS_LOG não foram gravados: ' + r.motivo);
     return r;
   }
   /** Solta o lock no fim da unidade. Se a unidade já falhou, o erro dela prevalece sobre o da liberação. */
@@ -721,6 +740,7 @@ var UnitOfWork = (function () {
    * NEEDS_CONFIRMATION, CONFLICT, IDEMPOTENCY_MISMATCH, CONFIG, INTERNAL.
    */
   function run(ctx, comando) {
+    exigirGravavel_(ctx);
     exigirContexto_(ctx);
     var cmd = normalizarComando_(comando);
     if (cmd.modo === 'SIMULAR') {
@@ -795,6 +815,7 @@ var UnitOfWork = (function () {
    * tentativas, LOCKED. Nunca serve dados com marcador presente.
    */
   function lerValidado_(ctx, cmd, tabelas, fn) {
+    if (ctx.somenteLeitura) return lerSoLeitura_(ctx, cmd, tabelas, fn);
     for (var tentativa = 1; tentativa <= TENTATIVAS_LEITURA; tentativa++) {
       ctx.io.esquecer();
       var est = novoEstado_(ctx, cmd);
@@ -832,6 +853,22 @@ var UnitOfWork = (function () {
     throw Validation.erro('LOCKED', MSG_OCUPADO);
   }
   /**
+   * A leitura do modo visitante (CONTRATOS, 88.3 a): nunca recupera nem toma o lock (o visitante não grava, e o lock do projeto dele
+   * não coordena nada com o principal). O marcador e a versão da DEMO não estão à vista (moram no principal): OPERACOES entra
+   * sempre na mesma leitura, e uma operação em aberto (INICIADA, ou CONFIRMADA sem aplicada_em) → LOCKED, sem servir dados.
+   */
+  function lerSoLeitura_(ctx, cmd, tabelas, fn) {
+    ctx.io.esquecer();
+    var est = novoEstado_(ctx, cmd);
+    est.versao = 0;
+    est.repo = Repository.abrir(ctx);
+    est.repo.carregar(tabelas.indexOf('OPERACOES') >= 0 ? tabelas : tabelas.concat(['OPERACOES']));
+    if (est.repo.operacoesOrfas().length) throw Validation.erro('LOCKED', MSG_DEMO_OCUPADA);
+    var dados = fn(est);
+    anotarCoercoes_(est, cmd.rota);
+    return { dados: dados, dataVersion: 0 };
+  }
+  /**
    * Executa uma consulta: {rota, dados, reads, tratador(tx) → dados, acessoCru}. Não toma o lock de escrita e não
    * grava dado de negócio. Devolve {dados, dataVersion}. Erros: LOCKED (retentável), além dos do tratador.
    */
@@ -858,6 +895,7 @@ var UnitOfWork = (function () {
    * gravação em curso; CONFIRMADA se a da chave já está completa); obteve → recupera e responde o estado final.
    */
   function status(ctx, chave) {
+    exigirGravavel_(ctx);
     exigirContexto_(ctx);
     if (vazio_(chave)) throw Validation.erro('VALIDATION', 'Informe a chave da operação a consultar.');
     ctx.io.esquecer();
@@ -892,6 +930,7 @@ var UnitOfWork = (function () {
    * Devolve {recuperou, marcador, falharam, refeitas, dataVersion}. Erro: LOCKED.
    */
   function recoverAll(ctx) {
+    exigirGravavel_(ctx);
     exigirContexto_(ctx);
     if (!ctx.lock.tentar(ESPERA_COMANDO_MS)) throw Validation.erro('LOCKED', MSG_OCUPADO);
     ctx.unidadeAtiva = true;
@@ -910,6 +949,7 @@ var UnitOfWork = (function () {
    * O que a tarefa precisar GRAVAR em dado de negócio vai por `run`, fora daqui. Devolve {dados, dataVersion}.
    */
   function exclusivo(ctx, tarefa) {
+    exigirGravavel_(ctx);
     exigirContexto_(ctx);
     var t = tarefa || {};
     if (typeof t.tratador !== 'function') throw interno_('Tarefa exclusiva sem tratador.');

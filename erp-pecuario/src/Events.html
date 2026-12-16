@@ -179,7 +179,7 @@ var TelaEventos = (function () {
     (det.FINANCEIRO || []).forEach(function (f) { nomeLanc[f.financial_id] = f.descricao || 'lançamento financeiro'; });
     var aceita = ev.vigente && ev.event_type !== 'ESTORNO';
     if (aceita) {
-      caixa.appendChild(h('div', { class: 'acoes' }, UI.botao('Anexar nota fiscal, GTA, laudo ou foto', { tipo: 'primario', icone: 'registrar', aoClicar: function (evt) {
+      caixa.appendChild(h('div', { class: 'acoes' }, UI.botao('Anexar nota fiscal, GTA, laudo ou foto', { grava: 1, tipo: 'primario', icone: 'registrar', aoClicar: function (evt) {
         Anexos.enviar({
           titulo: 'Arquivo do lançamento', origem: evt.currentTarget, entidade: 'EVENTOS', entity_id: ev.event_id, tipoPadrao: Anexos.tipoPadrao(ev.event_type), idBase: 'anx-ev',
           ligacoes: (det.FINANCEIRO || []).map(function (f) { return [f.financial_id, nomeLanc[f.financial_id] + ' (' + Fmt.dinheiro(f.valor) + ')']; }), aoSalvar: recarregar,
@@ -369,14 +369,14 @@ var TelaEventos = (function () {
       })), { dado: 'financeiro' }));
       if (ev.event_type !== 'ESTORNO') corpo.appendChild(UI.secao('Documentos e fotos', blocoAnexos(ev, det, anexos), { dado: 'anexos' }));
       if (ev.vigente && ev.event_type !== 'ESTORNO' && Store.tipoEvento('ESTORNO')) {
-        acoes.appendChild(UI.botao('Estornar', { tipo: 'perigo', aoClicar: function () {
+        acoes.appendChild(UI.botao('Estornar', { grava: 1, tipo: 'perigo', aoClicar: function () {
           var rot = {};
           rot[ev.event_id] = rotuloEvento(ev);
           Registro.abrir('ESTORNO', { campos: { event_id: ev.event_id }, rotulos: rot, origem: 'evento/' + ev.event_id });
         } }));
       }
       if (ev.vigente && corrigivel(ev)) {
-        acoes.appendChild(UI.botao('Corrigir', { icone: 'editar', aoClicar: async function (evt) {
+        acoes.appendChild(UI.botao('Corrigir', { grava: 1, icone: 'editar', aoClicar: async function (evt) {
           var botao = evt && evt.currentTarget;
           var destravar = botao ? UI.travar(botao, 'Abrindo…') : null;
           try {

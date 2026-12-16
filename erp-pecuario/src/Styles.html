@@ -441,4 +441,6 @@ body.tela-cheia .avisos { bottom: 16px; }
 .tabela-relatorio .coluna-fixa { position: sticky; left: 0; z-index: 1; background: var(--superficie); box-shadow: 1px 0 0 var(--borda-suave); }
 .tabela-relatorio thead .coluna-fixa { z-index: 2; background: var(--superficie-2); }
 .tabela-relatorio tbody th { font-weight: 700; text-align: left; }
+/* Modo visitante (CONTRATOS, 88.7): o que grava some da tela; o servidor e o Cliente recusam de todo jeito. */
+[data-visitante] :is([data-grava],[data-ciencia],[data-atalho-ficha],[data-rota^="evento/novo"],[data-rota^=config],[data-rota^=importar],[data-rota$=curral],[data-rota$=tronco]) { display: none !important; }
 </style>

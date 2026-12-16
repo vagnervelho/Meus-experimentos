@@ -80,7 +80,7 @@ var TelaSanidade = (function () {
     caixa.appendChild(h('ul', { class: 'lista-simples', 'aria-label': 'Aplicar por protocolo' }, agrupar(d.pendencias).map(function (g) {
       var txt = g.nome + ': ' + [g.vencidas ? g.vencidas + (g.vencidas === 1 ? ' atrasada' : ' atrasadas') : null, g.proximas ? g.proximas + (g.proximas === 1 ? ' próxima' : ' próximas') : null].filter(Boolean).join(', ');
       return h('li', { class: 'linha-acao', dataset: { grupoAgenda: g.chave } }, h('span', { text: txt }),
-        podeAplicar ? UI.botao('Aplicar em ' + g.animais.length + (g.animais.length === 1 ? ' animal' : ' animais'), { aoClicar: function () { aplicarPendentes(g); } }) : null);
+        podeAplicar ? UI.botao('Aplicar em ' + g.animais.length + (g.animais.length === 1 ? ' animal' : ' animais'), { grava: 1, aoClicar: function () { aplicarPendentes(g); } }) : null);
     })));
     caixa.appendChild(UI.tabela({ id: 'agenda-pendencias', rotulo: 'Doses atrasadas e próximas', linhas: d.pendencias, chave: function (p) { return p.animal_id + '|' + (p.protocol_id || p.produto_id); },
       colunas: [
@@ -277,7 +277,7 @@ var TelaSanidade = (function () {
     var podeEstoque = App.podeRegistrar() && Store.tipoEvento('ESTOQUE');
     function desenhar() {
       Util.limpar(corpo);
-      corpo.appendChild(h('div', { class: 'acoes' }, UI.botao('Novo produto', { tipo: 'primario', aoClicar: function (ev) { editarProduto(null, ev.currentTarget, desenhar); } })));
+      corpo.appendChild(h('div', { class: 'acoes' }, UI.botao('Novo produto', { grava: 1, tipo: 'primario', aoClicar: function (ev) { editarProduto(null, ev.currentTarget, desenhar); } })));
       var lista = Store.produtos({ todos: true });
       if (!lista.length) { corpo.appendChild(UI.nota('Nenhum produto cadastrado. Cadastre vacinas, vermífugos e medicamentos para lançar as aplicações com baixa de estoque e custo.', 'info')); return; }
       var baixos = lista.filter(function (p) { return p.abaixo_do_minimo; });
@@ -290,9 +290,9 @@ var TelaSanidade = (function () {
           { id: 'custo', rotulo: 'Custo por unidade', num: true, valor: function (p) { return p.custo_unitario; }, formatar: function (p) { return typeof p.custo_unitario === 'number' ? 'R$ ' + Fmt.numero(p.custo_unitario, 4) + ' / ' + p.unidade : '—'; } },
           { id: 'acoes', rotulo: 'Ações', ordenavel: false, formatar: function (p) {
             return h('div', { class: 'acoes', style: 'margin-top:0' },
-              UI.botao('Editar', { tipo: 'texto', rotulo: 'Editar ' + p.nome, aoClicar: function (ev) { editarProduto(p, ev.currentTarget, desenhar); } }),
-              podeEstoque && p.ativo !== false ? UI.botao('Entrada', { tipo: 'texto', rotulo: 'Entrada de ' + p.nome + ' no estoque', aoClicar: function () { lancarEstoque('ENTRADA', p); } }) : null,
-              podeEstoque && p.ativo !== false && p.controla_estoque === true ? UI.botao('Acertar', { tipo: 'texto', rotulo: 'Acertar o estoque de ' + p.nome, aoClicar: function () { lancarEstoque('AJUSTE', p); } }) : null);
+              UI.botao('Editar', { grava: 1, tipo: 'texto', rotulo: 'Editar ' + p.nome, aoClicar: function (ev) { editarProduto(p, ev.currentTarget, desenhar); } }),
+              podeEstoque && p.ativo !== false ? UI.botao('Entrada', { grava: 1, tipo: 'texto', rotulo: 'Entrada de ' + p.nome + ' no estoque', aoClicar: function () { lancarEstoque('ENTRADA', p); } }) : null,
+              podeEstoque && p.ativo !== false && p.controla_estoque === true ? UI.botao('Acertar', { grava: 1, tipo: 'texto', rotulo: 'Acertar o estoque de ' + p.nome, aoClicar: function () { lancarEstoque('AJUSTE', p); } }) : null);
           } },
         ] }).el);
     }
@@ -339,7 +339,7 @@ var TelaSanidade = (function () {
     el.appendChild(corpo);
     function desenhar() {
       Util.limpar(corpo);
-      corpo.appendChild(h('div', { class: 'acoes' }, UI.botao('Novo protocolo', { tipo: 'primario', aoClicar: function (ev) { editarProtocolo(null, ev.currentTarget, desenhar); } })));
+      corpo.appendChild(h('div', { class: 'acoes' }, UI.botao('Novo protocolo', { grava: 1, tipo: 'primario', aoClicar: function (ev) { editarProtocolo(null, ev.currentTarget, desenhar); } })));
       var lista = Store.protocolos({ todos: true });
       if (!lista.length) { corpo.appendChild(UI.nota('Nenhum protocolo cadastrado. Com os protocolos (ex.: aftosa em maio e novembro, vermífugo a cada 90 dias), a agenda mostra as doses atrasadas e próximas.', 'info')); return; }
       corpo.appendChild(UI.tabela({ id: 'protocolos', rotulo: 'Protocolos sanitários', linhas: lista, chave: function (p) { return p.protocol_id; },
@@ -348,7 +348,7 @@ var TelaSanidade = (function () {
           { id: 'tipo', rotulo: 'Procedimento', valor: function (p) { return Fmt.rotulo('PROCEDIMENTO', p.tipo_procedimento); } },
           { id: 'para', rotulo: 'Para', valor: function (p) { return Fmt.rotulo('SEXO_APLICAVEL', p.sexo_aplicavel) + (p.idade_min_meses || p.idade_max_meses ? ', ' + (p.idade_min_meses || 0) + (p.idade_max_meses ? ' a ' + p.idade_max_meses : '+') + ' meses' : ''); } },
           { id: 'quando', rotulo: 'Quando', valor: textoRecorrencia },
-          { id: 'acoes', rotulo: 'Ações', ordenavel: false, formatar: function (p) { return UI.botao('Editar', { tipo: 'texto', rotulo: 'Editar ' + p.nome, aoClicar: function (ev) { editarProtocolo(p, ev.currentTarget, desenhar); } }); } },
+          { id: 'acoes', rotulo: 'Ações', ordenavel: false, formatar: function (p) { return UI.botao('Editar', { grava: 1, tipo: 'texto', rotulo: 'Editar ' + p.nome, aoClicar: function (ev) { editarProtocolo(p, ev.currentTarget, desenhar); } }); } },
         ] }).el);
     }
     desenhar();

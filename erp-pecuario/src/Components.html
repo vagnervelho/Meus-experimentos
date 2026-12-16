@@ -29,11 +29,13 @@ var UI = (function () {
     return s('svg', { class: 'icone' + (classe ? ' ' + classe : ''), viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' }, s('path', { d: ICONES[nome] || ICONES.info }));
   }
 
-  /** Botão. o: {tipo: primario|secundario|perigo|texto, icone, aoClicar, rotulo (aria-label), bloco, desabilitado, atributos}. */
+  /** Botão. o: {tipo: primario|secundario|perigo|texto, icone, aoClicar, rotulo (aria-label), bloco, desabilitado, atributos, grava}. */
+  // grava: o botão leva a uma gravação (data-grava); no modo visitante a folha de estilo o esconde (CONTRATOS, 88.7).
   function botao(texto, o) {
     o = o || {};
     var b = h('button', Object.assign({ type: 'button', class: 'botao botao-' + (o.tipo || 'secundario') + (o.bloco ? ' botao-bloco' : '') + (!texto ? ' botao-icone' : ''), 'aria-label': o.rotulo || null, disabled: !!o.desabilitado }, o.atributos || {}),
       o.icone ? icone(o.icone) : null, texto ? h('span', { class: 'botao-texto-rotulo', text: texto }) : null);
+    if (o.grava) b.setAttribute('data-grava', '');
     if (o.aoClicar) b.addEventListener('click', o.aoClicar);
     return b;
   }
@@ -1363,11 +1365,13 @@ var Anexos = (function () {
   function lista(itens, o) {
     var op = o || {};
     var ul = h('ul', { class: 'anexos' });
+    // Modo visitante: o arquivo fica no Drive do dono (anexo.obter não é da lista branca); só o nome, o tipo e a data.
+    var vis = App.visitante();
     itens.forEach(function (x) {
-      var img = ehImagem(x) && x.tem_miniatura ? h('img', { alt: x.descricao || x.nome_arquivo }) : null;
+      var img = !vis && ehImagem(x) && x.tem_miniatura ? h('img', { alt: x.descricao || x.nome_arquivo }) : null;
       if (img) carregarImagem(img, x.anexo_id, true);
-      var acoes = [UI.botao('Abrir', { aoClicar: function (ev) { abrir(x, ev.currentTarget); } })].concat(op.acoes ? op.acoes(x) : []);
-      if (op.podeRemover) acoes.push(UI.botao('Remover', { tipo: 'texto', icone: 'remover', aoClicar: function (ev) { remover(x, ev.currentTarget, { aviso: op.aviso, aoSalvar: op.aoMudar }); } }));
+      var acoes = vis ? [h('div', { class: 'suave', text: 'O arquivo fica só no sistema do dono.' })] : [UI.botao('Abrir', { aoClicar: function (ev) { abrir(x, ev.currentTarget); } })].concat(op.acoes ? op.acoes(x) : []);
+      if (op.podeRemover && !vis) acoes.push(UI.botao('Remover', { tipo: 'texto', icone: 'remover', aoClicar: function (ev) { remover(x, ev.currentTarget, { aviso: op.aviso, aoSalvar: op.aoMudar }); } }));
       var extra = op.detalhe ? op.detalhe(x) : null;
       ul.appendChild(h('li', { class: 'anexo', dataset: { anexo: x.anexo_id } }, img, h('div', { class: 'dado', text: x.nome_arquivo }),
         h('div', { class: 'suave', text: [Fmt.rotulo('TIPO_ANEXO', x.tipo), extra, Fmt.instante(x.created_at)].filter(Boolean).join(' · ') }),

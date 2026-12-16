@@ -93,10 +93,30 @@ var Maintenance = (function () {
       if (chave !== PROP_BANCO) throw Validation.erro('CONFIG', 'A base de teste (' + o.ambiente + ') ainda não existe. Rode runAcceptanceTests no editor do Apps Script para criá-la.');
       throw Validation.erro('CONFIG', 'O sistema ainda não tem planilha configurada. Execute a configuração inicial (setup).');
     }
+    if (o.visitante) return contextoVisitante_(banco, o);
     return Database.contexto({
       banco: banco, primitiva: primitivaDoBanco(p, banco), usuario: o.usuario || Session.getEffectiveUser().getEmail() || 'sistema',
       fuso: o.fuso || Session.getScriptTimeZone(), files: FileService.porta(), projecoes: Timeline.porta(),
     });
+  }
+  /**
+   * Contexto do modo visitante (CONTRATOS, 88.3): a base de demonstração só para ler. A primitiva é sempre SHEETS_TYPED (a leitura é
+   * a mesma Values.batchGet; IO_PRIMITIVE:* é ignorada), sem a porta de arquivos (o Drive não é tocado) e com `somenteLeitura`, que a
+   * UnitOfWork e o estado respeitam (nada de lock, recuperação, ERROS_LOG nem propriedade gravada). As portas de propriedades e de
+   * lock recusam qualquer gravação: um caminho esquecido falha com INTERNAL em vez de tentar gravar.
+   */
+  function contextoVisitante_(banco, o) {
+    var ctx = Database.contexto({
+      banco: banco, primitiva: Database.PRIMITIVAS[0], usuario: o.usuario || 'visitante',
+      fuso: o.fuso || Session.getScriptTimeZone(), files: null, projecoes: Timeline.porta(),
+    });
+    var props = ctx.props;
+    var recusa = function () { throw interno_('Modo visitante: somente leitura (tentativa de gravar ou de tomar o lock).'); };
+    ctx.props = { ler: props.ler, gravar: recusa, remover: recusa };
+    ctx.lock = { tentar: recusa, soltar: function () {}, tem: function () { return false; } };
+    ctx.visitante = true;
+    ctx.somenteLeitura = true;
+    return ctx;
   }
   /** Mesmo contexto (mesmas portas e usuário), apontado para outro banco. */
   function contextoDoBanco_(ctx, banco) {
@@ -720,6 +740,7 @@ var Maintenance = (function () {
 
   /** Estado para a tela de sistema: banco, forma de gravação, backups, último resumo de integridade e gatilhos. */
   function estado(ctx) {
+    if (ctx.visitante) return estadoVisitante_(ctx);
     var p = ctx.props.ler();
     var integridade = null;
     try {
@@ -755,6 +776,18 @@ var Maintenance = (function () {
         } : null,
         ciencia: ciencia,
       },
+    };
+  }
+
+  /**
+   * O estado do modo visitante (CONTRATOS, 88.3 d): sem listar backups (o Drive do visitante não é tocado: listar criaria as pastas
+   * nele) e sem ler gatilhos (o projeto não os tem e o manifesto não tem script.scriptapp). `alertas_estado.visitante` tira os
+   * alertas da categoria SISTEMA; sem ciência guardada (nada visto, sem o aviso de ciência ilegível).
+   */
+  function estadoVisitante_(ctx) {
+    return {
+      banco: ctx.banco, primitiva: null, data_version: 0, backups: [], ultimo_backup: null, integridade: null, gatilhos: [],
+      alertas_estado: { visitante: true, backup: { ultimo_em: null }, integridade: null, volumetria: null },
     };
   }
 

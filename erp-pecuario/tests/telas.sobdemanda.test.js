@@ -113,7 +113,10 @@ test('página inicial: sem as telas sob demanda, com o carregador (Modulos), den
   // é hipótese NV do R-31); o orçamento de 450 KB continua acima.
   // Pendências pós-entrega da Fase 5 (expectativa mudada de propósito; CONTRATOS, 87.n): a nota da cabeça sem valor nos cartões de
   // Compras e Vendas e no G7 (87.k, R-14) leva a página a 405.234 bytes (eram 404.476, 4 bytes abaixo da meta); a meta passa a 396 KB.
-  assert.ok(kb <= 396 * 1024, 'página inicial acima da meta de 396 KB: ' + Math.round(kb / 1024) + ' KB');
+  // Visitante somente leitura (expectativa mudada de propósito; CONTRATOS, 88.11): a lista branca no Cliente, o roteador que não
+  // abre as rotas que gravam, os rascunhos desligados, a faixa, os anexos sem arquivo e a regra que esconde o que grava levam a
+  // página a 406.824 bytes (eram 405.234, 270 bytes abaixo da meta); a meta passa a 398 KB (407.552 bytes). O orçamento de 450 KB não muda.
+  assert.ok(kb <= 398 * 1024, 'página inicial acima da meta de 398 KB: ' + Math.round(kb / 1024) + ' KB');
   assert.doesNotMatch(html, /var TelaEventos =/, 'os eventos não vêm na página inicial');
   assert.doesNotMatch(html, /var TelaConfig =/, 'as configurações não vêm na página inicial');
   assert.doesNotMatch(html, /var TelaFinanceiro =/, 'o financeiro não vem na página inicial');

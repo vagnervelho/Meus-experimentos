@@ -278,8 +278,8 @@ var TelaFinanceiro = (function () {
             { id: 'lancamentos', rotulo: 'Lançamentos', num: true },
             { id: 'em_aberto', rotulo: 'Títulos do mês em aberto', valor: function (m) { return m.em_aberto.n; }, formatar: function (m) { return m.em_aberto.n ? m.em_aberto.n + ' (' + [m.em_aberto.a_pagar ? Fmt.dinheiro(m.em_aberto.a_pagar) + ' a pagar' : null, m.em_aberto.a_receber ? Fmt.dinheiro(m.em_aberto.a_receber) + ' a receber' : null].filter(Boolean).join(', ') + ')' : '—'; } },
             { id: 'acao', rotulo: 'Ação', ordenavel: false, formatar: function (m) {
-              if (m.fechar.pode) return UI.botao('Fechar', { atributos: { 'data-fechar': m.mes }, aoClicar: function (ev) { folhaFechamento(m, 'FECHAR', ev.currentTarget, carregar); } });
-              if (m.reabrir.pode) return UI.botao('Reabrir', { atributos: { 'data-reabrir': m.mes }, aoClicar: function (ev) { folhaFechamento(m, 'REABRIR', ev.currentTarget, carregar); } });
+              if (m.fechar.pode) return UI.botao('Fechar', { grava: 1, atributos: { 'data-fechar': m.mes }, aoClicar: function (ev) { folhaFechamento(m, 'FECHAR', ev.currentTarget, carregar); } });
+              if (m.reabrir.pode) return UI.botao('Reabrir', { grava: 1, atributos: { 'data-reabrir': m.mes }, aoClicar: function (ev) { folhaFechamento(m, 'REABRIR', ev.currentTarget, carregar); } });
               return h('span', { class: 'suave', text: m.situacao === 'EM_ANDAMENTO' ? 'fecha quando terminar' : '—' });
             } },
           ],
@@ -384,11 +384,11 @@ var TelaFinanceiro = (function () {
     var a = x.acoes;
     if (!a || !App.podeRegistrar()) return '—';
     var item = { parcela_id: x.parcela_id, lancamento: nomeLancamento(l), valor: x.valor, data_vencimento: x.data_vencimento, tipo: l.tipo, parcial: a.parcial === true };
-    if (a.desfazer) return UI.botao('Desfazer baixa', { atributos: { 'data-desfazer': x.parcela_id }, aoClicar: function (ev) { Baixa.desfazer(item, ev.currentTarget, recarregar); } });
+    if (a.desfazer) return UI.botao('Desfazer baixa', { grava: 1, atributos: { 'data-desfazer': x.parcela_id }, aoClicar: function (ev) { Baixa.desfazer(item, ev.currentTarget, recarregar); } });
     if (!a.baixar) return a.motivo ? h('span', { class: 'suave', text: a.motivo }) : '—';
     return h('div', { class: 'acoes', style: 'margin-top:0' },
-      UI.botao(l.tipo === 'RECEITA' ? 'Receber' : 'Pagar', { atributos: { 'data-baixar': x.parcela_id }, aoClicar: function (ev) { Baixa.baixar([item], ev.currentTarget, recarregar); } }),
-      a.dividir ? UI.botao('Dividir', { atributos: { 'data-dividir': x.parcela_id }, aoClicar: function (ev) { Baixa.dividir(item, ev.currentTarget, recarregar); } }) : null);
+      UI.botao(l.tipo === 'RECEITA' ? 'Receber' : 'Pagar', { grava: 1, atributos: { 'data-baixar': x.parcela_id }, aoClicar: function (ev) { Baixa.baixar([item], ev.currentTarget, recarregar); } }),
+      a.dividir ? UI.botao('Dividir', { grava: 1, atributos: { 'data-dividir': x.parcela_id }, aoClicar: function (ev) { Baixa.dividir(item, ev.currentTarget, recarregar); } }) : null);
   }
   // ------------------------------------------------------------------ rateio (E4.3) ----
   /**
@@ -401,7 +401,7 @@ var TelaFinanceiro = (function () {
     if (!r || !App.podeRegistrar() || !Store.tipoEvento('RATEIO')) return null;
     if (!r.pode) return r.motivo ? h('p', { class: 'suave', dataset: { naoRateia: '1' }, text: 'Não se rateia: ' + r.motivo }) : null;
     var l = o.lancamento, p = r.padrao;
-    return h('div', { class: 'acoes' }, UI.botao(r.ja_rateado ? 'Ratear de novo' : 'Ratear entre os animais', { icone: 'registrar', atributos: { 'data-ratear': l.financial_id }, aoClicar: function () {
+    return h('div', { class: 'acoes' }, UI.botao(r.ja_rateado ? 'Ratear de novo' : 'Ratear entre os animais', { grava: 1, icone: 'registrar', atributos: { 'data-ratear': l.financial_id }, aoClicar: function () {
       var campos = { financial_id: l.financial_id };
       ['escopo_tipo', 'criterio', 'pasture_id', 'category_id'].forEach(function (k) { if (p[k]) campos[k] = p[k]; });
       var criterios = [];
@@ -575,18 +575,18 @@ var TelaFinanceiro = (function () {
     function acaoTitulo(x) {
       var a = x.acoes || {};
       var item = { parcela_id: x.parcela_id, lancamento: x.lancamento, valor: x.valor, data_vencimento: x.data_vencimento, tipo: x.tipo, deposito: x.deposito_esperado, parcial: a.parcial === true };
-      if (a.desfazer) return UI.botao('Desfazer baixa', { atributos: { 'data-desfazer': x.parcela_id }, aoClicar: function (ev) { Baixa.desfazer(item, ev.currentTarget, carregar); } });
+      if (a.desfazer) return UI.botao('Desfazer baixa', { grava: 1, atributos: { 'data-desfazer': x.parcela_id }, aoClicar: function (ev) { Baixa.desfazer(item, ev.currentTarget, carregar); } });
       // O porquê do servidor só no título sem ação (a dedução retida); com a baixa, os botões que valem (sem "Dividir" onde não vale).
       if (!a.baixar) return a.motivo ? h('span', { class: 'suave', text: a.motivo }) : '—';
       return h('div', { class: 'acoes', style: 'margin-top:0' },
-        UI.botao(x.tipo === 'RECEITA' ? 'Receber' : 'Pagar', { atributos: { 'data-baixar': x.parcela_id }, aoClicar: function (ev) { Baixa.baixar([item], ev.currentTarget, carregar); } }),
-        a.dividir ? UI.botao('Dividir', { atributos: { 'data-dividir': x.parcela_id }, aoClicar: function (ev) { Baixa.dividir(item, ev.currentTarget, carregar); } }) : null);
+        UI.botao(x.tipo === 'RECEITA' ? 'Receber' : 'Pagar', { grava: 1, atributos: { 'data-baixar': x.parcela_id }, aoClicar: function (ev) { Baixa.baixar([item], ev.currentTarget, carregar); } }),
+        a.dividir ? UI.botao('Dividir', { grava: 1, atributos: { 'data-dividir': x.parcela_id }, aoClicar: function (ev) { Baixa.dividir(item, ev.currentTarget, carregar); } }) : null);
     }
     function desenharLote(ids, itens) {
       Util.limpar(acoes);
       var marcados = itens.filter(function (x) { return ids.indexOf(x.parcela_id) >= 0 && x.acoes && x.acoes.baixar; });
       if (!marcados.length) return;
-      acoes.appendChild(UI.botao(marcados.length === 1 ? 'Dar baixa na marcada' : 'Dar baixa nas ' + marcados.length + ' marcadas', { tipo: 'primario', atributos: { 'data-baixa-lote': String(marcados.length) }, aoClicar: function (ev) {
+      acoes.appendChild(UI.botao(marcados.length === 1 ? 'Dar baixa na marcada' : 'Dar baixa nas ' + marcados.length + ' marcadas', { grava: 1, tipo: 'primario', atributos: { 'data-baixa-lote': String(marcados.length) }, aoClicar: function (ev) {
         // As ações de cada parcela são as do servidor também no lote (revisão da Fase 4, rodada 2, achado 12): com uma marcada, a baixa
         // em parte só no título que se divide.
         Baixa.baixar(marcados.map(function (x) { return { parcela_id: x.parcela_id, lancamento: x.lancamento, valor: x.valor, data_vencimento: x.data_vencimento, tipo: x.tipo, deposito: x.deposito_esperado, parcial: !!(x.acoes && x.acoes.parcial === true) }; }), ev.currentTarget, carregar);

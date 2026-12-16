@@ -12,6 +12,7 @@
     "gen:schema": "node scripts/gen-schema.js",
     "ui:check": "node scripts/ui-check.js",
     "gas:push": "node scripts/push-gas.js",
+    "gas:push:visitante": "node scripts/manifesto-visitante.js",
     "trava:medir": "node scripts/medir-trava.js",
     "desempenho:medir": "node scripts/medir-desempenho.js"
   },

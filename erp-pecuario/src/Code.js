@@ -3,7 +3,7 @@
  * fim é chamável do navegador por google.script.run; por isso a lista é fechada nestas nove e cada uma começa pela
  * guarda de dono. A lógica fica nos namespaces (Api, Maintenance, TestRunner...).
  *
- *  - doGet: a página do app (ou a de acesso negado);
+ *  - doGet: a página do app (ou a de acesso negado); no projeto do visitante (MODO = VISITANTE), a página só leitura;
  *  - api: a única porta de negócio (todas as rotas; devolve sempre o envelope, nunca lança);
  *  - setup, runAcceptanceTests, runDiagnostics, runPerformanceCheck, verifyIntegrity: o dono roda no editor do Apps Script
  *    (ou pelo clasp run, RUNBOOK_SESSAO_LOCAL, seção 5);
@@ -14,13 +14,21 @@
  * (editor e gatilhos).
  */
 
-/** Guarda de dono: {usuario} ou, com `semLancar`, {usuario: null, erro} em vez de lançar DENIED. */
+/**
+ * Guarda de dono: {usuario, props} ou, com `semLancar` (a página e a api), {usuario: null, erro, props} em vez de lançar DENIED.
+ * Sem `semLancar` (as funções do editor e os gatilhos), confere antes o modo visitante (CONTRATOS, 88.3 j): no projeto do visitante
+ * elas recusam com DENIED antes de qualquer outra coisa (sem ler gatilhos nem criar arquivo). As propriedades do script são lidas
+ * uma vez só, e a página as reaproveita.
+ */
 function assertOwner_(evento, semLancar) {
+  var props = null;
   try {
-    return { usuario: Api.assertOwner({ evento: evento }), erro: null };
+    props = Database.props().ler();
+    if (!semLancar) Api.assertForaDoVisitante(props);
+    return { usuario: Api.assertOwner({ evento: evento, props: props }), erro: null, props: props };
   } catch (e) {
     if (!semLancar) throw e;
-    return { usuario: null, erro: e };
+    return { usuario: null, erro: e, props: props };
   }
 }
 
@@ -33,7 +41,7 @@ function doGet(e) {
   var guarda = assertOwner_(null, true);
   Database.iniciarExecucao({ perfil: 'WEB' });
   if (guarda.erro) return Api.paginaNegada(guarda.erro);
-  return Api.pagina(e);
+  return Api.pagina(e, guarda.props);
 }
 
 function api(pedido) {

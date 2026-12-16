@@ -296,8 +296,8 @@ var TelaRelatorios = (function () {
     var status = h('div', { 'aria-live': 'polite' });
     var ver = UI.botao('Ver relatório', { tipo: 'primario', aoClicar: function () { pedir(1); } });
     var baixar = UI.botao('Baixar CSV', { desabilitado: true, aoClicar: function () { exportar(); } });
-    var gerarXlsx = UI.botao('Gerar planilha (XLSX)', { desabilitado: true, atributos: { dataset: { exportar: 'XLSX' } }, aoClicar: function () { gerarArquivo('XLSX'); } });
-    var gerarPdf = UI.botao('Gerar PDF', { desabilitado: true, atributos: { dataset: { exportar: 'PDF' } }, aoClicar: function () { gerarArquivo('PDF'); } });
+    var gerarXlsx = UI.botao('Gerar planilha (XLSX)', { grava: 1, desabilitado: true, atributos: { dataset: { exportar: 'XLSX' } }, aoClicar: function () { gerarArquivo('XLSX'); } });
+    var gerarPdf = UI.botao('Gerar PDF', { grava: 1, desabilitado: true, atributos: { dataset: { exportar: 'PDF' } }, aoClicar: function () { gerarArquivo('PDF'); } });
     var gerando = false;
     el.appendChild(h('div', { class: 'tela-cabecalho' }, titulo, link('relatorios', 'Todos os relatórios')));
     el.appendChild(filtrosEl);

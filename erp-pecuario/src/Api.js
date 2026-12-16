@@ -27,6 +27,28 @@ var Api = (function () {
   var FAIXA_TESTE = 'BASE DE TESTE';
   var PROP_DONO = 'OWNER_EMAIL';
   var PROP_SEM_EMAIL = 'ALLOW_EMPTY_ACTIVE_USER';
+  /**
+   * Modo visitante (CONTRATOS, seção 88): liga só com a propriedade do script MODO = VISITANTE, no projeto do Apps Script do
+   * visitante (outro projeto, com o manifesto variante de scripts/manifesto-visitante.js). Sem ela, nada muda.
+   */
+  var PROP_MODO = 'MODO';
+  var PROP_VISITANTES = 'VISITANTES';
+  var MODO_VISITANTE = 'VISITANTE';
+  var FAIXA_VISITANTE = 'Visitante — somente leitura (base de demonstração)';
+  var MSG_SO_LEITURA = 'Modo visitante: somente leitura. Esta função grava ou mexe no sistema e não está disponível na demonstração.';
+  /**
+   * As rotas do visitante: lista branca EXPLÍCITA (88.2), só consultas que não gravam nada. Rota nova fica de fora até ser posta
+   * aqui de propósito, com teste (tests/visitante.test.js confere que toda rota daqui é CONSULTA).
+   */
+  var ROTAS_VISITANTE = Object.freeze([
+    'sistema.bootstrap', 'sistema.tela', 'relatorio.catalogo', 'relatorio.obter', 'dashboard.obter', 'alerta.listar',
+    'animal.listar', 'animal.ficha', 'animal.resolver', 'inventario.posicao', 'inventario.elegiveis', 'pasto.listar', 'pasto.painel',
+    'evento.listar', 'evento.obter', 'peso.desempenho', 'sanidade.agenda', 'reproducao.indicadores', 'reproducao.matrizes',
+    'financeiro.lancamentos', 'financeiro.lancamento', 'financeiro.titulos', 'financeiro.fluxoCaixa', 'financeiro.resultado',
+    'financeiro.custosAnimal', 'financeiro.patrimonio', 'financeiro.conciliacao', 'financeiro.periodos',
+  ]);
+  /** As telas sob demanda que o visitante pode abrir (Configurações e Importação ficam de fora). */
+  var TELAS_VISITANTE = Object.freeze(['Events', 'Weights', 'Health', 'Reproduction', 'Financial', 'Reports']);
   var CHAVE_MAX = 200;
   /** Rascunho no servidor: até 96 KB, em partes de 8 KB (um valor das Properties tem 9 KB); no máximo 40 guardados; vencem em 30 dias. */
   // Um rascunho grande (o lote de 80 animais do 08-ux-ui, seção 9) não cabe num valor das propriedades (9 KB): vai em
@@ -224,6 +246,7 @@ var Api = (function () {
   function assertOwner(opcoes) {
     var o = opcoes || {};
     var props = o.props || Database.props().ler();
+    if (modo(props) === MODO_VISITANTE) return assertVisitante_(props, o.evento);
     var dono = String(props[PROP_DONO] || Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
     var ev = o.evento;
     if (ev && typeof ev === 'object' && !vazio_(ev.triggerUid)) {
@@ -242,6 +265,52 @@ var Api = (function () {
     return ativo;
   }
 
+  // ------------------------------------------------------------------ modo visitante (CONTRATOS, seção 88) ----
+  /**
+   * O modo do projeto pela propriedade MODO: null (o normal: propriedade ausente ou vazia) ou 'VISITANTE' (sem diferença de
+   * maiúsculas, sem espaços nas pontas). Outro valor → DENIED em tudo (falha fechada: quem pôs a propriedade quis algo diferente).
+   */
+  function modo(props) {
+    var bruto = (props || {})[PROP_MODO];
+    var m = vazio_(bruto) ? '' : String(bruto).trim().toUpperCase();
+    if (m === '') return null;
+    if (m === MODO_VISITANTE) return MODO_VISITANTE;
+    throw Validation.erro('DENIED', 'Configuração inválida (MODO): o único valor aceito é VISITANTE, no projeto do visitante. No projeto principal, apague a propriedade.');
+  }
+  function ehVisitante(props) {
+    return modo(props) === MODO_VISITANTE;
+  }
+  /**
+   * A regra de acesso do modo visitante (88.6): gatilho → DENIED (sem ler gatilhos); e-mail ativo vazio → DENIED (a contingência
+   * ALLOW_EMPTY_ACTIVE_USER não vale); efetivo diferente do ativo (publicado para rodar como o dono) → DENIED; passa o ativo que
+   * está em VISITANTES ou é o OWNER_EMAIL. Sem a queda no usuário efetivo. Devolve o e-mail ativo (minúsculas).
+   */
+  function assertVisitante_(props, ev) {
+    if (ev && typeof ev === 'object' && !vazio_(ev.triggerUid)) throw Validation.erro('DENIED', 'O projeto do visitante não tem rotinas automáticas.');
+    var ativo = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+    if (!ativo) throw Validation.erro('DENIED', 'Não foi possível identificar a sua conta Google. Entre com a conta que o dono convidou.');
+    var efetivo = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
+    if (efetivo !== ativo) throw Validation.erro('DENIED', 'Este projeto do visitante foi publicado para rodar como o dono. Refaça a publicação com o manifesto do visitante.');
+    var convidados = String(props[PROP_VISITANTES] || '').split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(function (x) { return x !== ''; });
+    var dono = String(props[PROP_DONO] || '').trim().toLowerCase();
+    if (convidados.indexOf(ativo) >= 0 || (dono !== '' && ativo === dono)) return ativo;
+    throw Validation.erro('DENIED', 'Acesso negado: esta demonstração é só para quem o dono convidou.');
+  }
+  /**
+   * As funções do editor e os gatilhos (Code.js) chamam antes da guarda: no projeto do visitante elas não rodam (são chamáveis do
+   * navegador por google.script.run). MODO inválido → DENIED também.
+   */
+  function assertForaDoVisitante(props) {
+    if (ehVisitante(props || Database.props().ler())) throw Validation.erro('DENIED', 'Este é o projeto do visitante (somente leitura): rode esta função no projeto principal.');
+  }
+  /** As propriedades do projeto do visitante que precisam estar certas a cada pedido (88.5). Erro: CONFIG. */
+  function conferirConfigVisitante_(props) {
+    if (!vazio_(props.SPREADSHEET_ID) || !vazio_(props.TEST_SPREADSHEET_ID)) {
+      throw Validation.erro('CONFIG', 'O projeto do visitante não pode apontar para a base real nem para a de teste. Apague a propriedade ' + (vazio_(props.SPREADSHEET_ID) ? 'TEST_SPREADSHEET_ID' : 'SPREADSHEET_ID') + '.');
+    }
+    if (vazio_(props.DEMO_SPREADSHEET_ID)) throw Validation.erro('CONFIG', 'A base de demonstração não está configurada neste projeto.');
+  }
+
   // ------------------------------------------------------------------ contexto ----
   /**
    * Contexto de execução de um pedido: banco do ambiente (PRODUCAO = SPREADSHEET_ID; TESTE e DEMO = TEST_/DEMO_
@@ -253,8 +322,8 @@ var Api = (function () {
    */
   function contexto(opcoes) {
     var o = opcoes || {};
-    var ambiente = vazio_(o.ambiente) ? 'PRODUCAO' : o.ambiente;
-    var ctx = Maintenance.contexto({ ambiente: ambiente, usuario: o.usuario, props: o.props });
+    var ambiente = o.visitante ? 'DEMO' : vazio_(o.ambiente) ? 'PRODUCAO' : o.ambiente;
+    var ctx = Maintenance.contexto(o.visitante ? { ambiente: ambiente, usuario: o.usuario, props: o.props, visitante: true } : { ambiente: ambiente, usuario: o.usuario, props: o.props });
     try {
       ctx.fuso = ctx.io.fuso();
     } catch (e) {
@@ -291,14 +360,20 @@ var Api = (function () {
    * vai para a mesma pasta Exportações e não pode ser tomado pelo da base real (revisão da Fase 5, rodada 3, achado 5). Na base
    * real, tudo null.
    */
-  function ambienteInfo(ambiente) {
-    var codigo = vazio_(ambiente) ? 'PRODUCAO' : ambiente;
+  function ambienteInfo(ambiente, visitante) {
+    var codigo = visitante ? 'DEMO' : vazio_(ambiente) ? 'PRODUCAO' : ambiente;
     var teste = codigo !== 'PRODUCAO';
-    return {
+    var info = {
       codigo: codigo, base_de_teste: teste, faixa: teste ? FAIXA_TESTE : null,
       marca_arquivo: teste ? FAIXA_TESTE + ' (' + codigo + '): dados de teste, não os da fazenda.' : null,
       prefixo_arquivo: teste ? 'base-de-teste-' : null,
     };
+    // Modo visitante (88.7): a faixa fixa da demonstração; a marca e o prefixo dos arquivos, os da DEMO.
+    if (visitante) {
+      info.visitante = true;
+      info.faixa = FAIXA_VISITANTE;
+    }
+    return info;
   }
   var ambienteInfo_ = ambienteInfo;
 
@@ -324,6 +399,13 @@ var Api = (function () {
     var ambiente = vazio_(b.ambiente) ? 'PRODUCAO' : b.ambiente;
     if (AMBIENTES.indexOf(ambiente) < 0) throw validacao_('Ambiente desconhecido: use PRODUCAO, TESTE ou DEMO.', 'ambiente');
     return { rota: rota, dados: dados, idempotencyKey: chave || null, avisosAceitos: avisos, dataVersionEsperada: dv === undefined || dv === null ? null : dv, ambiente: ambiente };
+  }
+  /** O pedido do visitante sem o campo `ambiente` (88.1: o visitante nunca escolhe ambiente; o valor nem é conferido). */
+  function semAmbiente_(b) {
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return b;
+    var out = {};
+    Object.keys(b).forEach(function (k) { if (k !== 'ambiente') out[k] = b[k]; });
+    return out;
   }
   /** Cópia por JSON: nenhum Date, função ou undefined sai do servidor (P6). */
   function plano_(v) {
@@ -382,14 +464,23 @@ var Api = (function () {
       if (guarda && guarda.erro) throw guarda.erro;
       var props = Database.props().ler();
       var usuario = guarda && guarda.usuario ? guarda.usuario : assertOwner({ props: props });
-      var p = normalizarPedido_(pedidoBruto);
+      var visitante = ehVisitante(props);
+      var p = normalizarPedido_(visitante ? semAmbiente_(pedidoBruto) : pedidoBruto);
       rota = p.rota;
+      // Modo visitante (88.2): a lista branca antes de abrir a planilha; rota desconhecida também é DENIED (sem NOT_FOUND).
+      if (visitante) {
+        if (ROTAS_VISITANTE.indexOf(p.rota) < 0) throw Validation.erro('DENIED', MSG_SO_LEITURA);
+        if (p.rota === 'sistema.tela' && TELAS_VISITANTE.indexOf(p.dados.nome) < 0) throw Validation.erro('DENIED', MSG_SO_LEITURA);
+        conferirConfigVisitante_(props);
+        p.ambiente = 'DEMO';
+      }
       var def = Object.prototype.hasOwnProperty.call(ROTAS, p.rota) ? ROTAS[p.rota] : null;
       if (!def) throw Validation.erro('NOT_FOUND', 'Função desconhecida: "' + p.rota + '". Recarregue a página; se continuar, a versão do app pode estar desatualizada.');
       if (def.chave && vazio_(p.idempotencyKey)) throw validacao_('Pedido de gravação sem chave de idempotência. Recarregue o formulário e tente de novo.', 'idempotencyKey');
       var pedido = { idempotencyKey: p.idempotencyKey, dados: p.dados, avisosAceitos: p.avisosAceitos, dataVersionEsperada: p.dataVersionEsperada };
       var info = { usuario: usuario, ambiente: p.ambiente, props: props };
-      if (def.tipo !== 'RASCUNHO' && !def.semBanco) ctx = contexto({ ambiente: p.ambiente, usuario: usuario, props: props });
+      if (visitante) info.visitante = true;
+      if (def.tipo !== 'RASCUNHO' && !def.semBanco) ctx = contexto(visitante ? { ambiente: p.ambiente, usuario: usuario, props: props, visitante: true } : { ambiente: p.ambiente, usuario: usuario, props: props });
       var r = def.executar(ctx, pedido, info) || {};
       meta.dataVersion = typeof r.dataVersion === 'number' ? r.dataVersion : ctx ? versaoDe_(ctx) : null;
       if (def.tipo === 'COMANDO') {
@@ -440,8 +531,9 @@ var Api = (function () {
     var props = ctx.props.ler();
     var versao = parseInt(props[UnitOfWork.chaveVersao(ctx.banco)], 10) || 0;
     var marcador = props[UnitOfWork.chaveMarcador(ctx.banco)];
-    var ambiente = ambienteInfo_(info.ambiente);
-    if (typeof d.dataVersion === 'number' && d.dataVersion === versao && vazio_(marcador)) {
+    var ambiente = ambienteInfo_(info.ambiente, info.visitante);
+    // Modo visitante (88.3 f): sem o atalho — a versão da DEMO mora nas propriedades do principal; o bootstrap é sempre o completo.
+    if (!info.visitante && typeof d.dataVersion === 'number' && d.dataVersion === versao && vazio_(marcador)) {
       return { dados: { atual: true, dataVersion: versao, appVersion: APP_VERSION, ambiente: ambiente }, dataVersion: versao };
     }
     var estado = Maintenance.estado(ctx);
@@ -482,6 +574,7 @@ var Api = (function () {
     dados.ambiente = ambiente;
     dados.usuario = info.usuario;
     dados.sistema = { primitiva: estado.primitiva, ultimo_backup: estado.ultimo_backup, integridade: estado.integridade, gatilhos: estado.gatilhos.length };
+    if (info.visitante) dados.visitante = { somente_leitura: true, rotas: ROTAS_VISITANTE.slice() };
     return { dados: dados, dataVersion: r.dataVersion };
   }
   /**
@@ -677,8 +770,10 @@ var Api = (function () {
    * doGet: a SPA (`Index.html`, template com includes) com título e viewport; `?pagina=concorrencia` serve a página
    * do teste de concorrência real (CT-10, passo 6), que só fala com a base de TESTE.
    */
-  function pagina(evento) {
+  function pagina(evento, propsLidas) {
     var params = (evento && evento.parameter) || {};
+    var visitante = ehVisitante(propsLidas || Database.props().ler());
+    if (visitante) return paginaVisitante_(params);
     if (params.pagina === 'concorrencia') {
       return HtmlService.createHtmlOutput(TestRunner.paginaConcorrencia()).setTitle(TITULO + ' — teste de concorrência').addMetaTag('viewport', VIEWPORT);
     }
@@ -696,6 +791,26 @@ var Api = (function () {
     t.appVersion = APP_VERSION;
     t.ambiente = ambiente;
     t.urlApp = urlDoApp_(ambiente);
+    t.attrVisitante = '';
+    return t.evaluate().setTitle(TITULO).addMetaTag('viewport', VIEWPORT);
+  }
+  /**
+   * A página do modo visitante (88.7): sempre a base de demonstração (qualquer ?ambiente= é ignorado), com `data-visitante="1"` no
+   * template (a tela some com os controles de gravação já no primeiro desenho); a página do teste de concorrência não existe aqui.
+   */
+  function paginaVisitante_(params) {
+    if (params.pagina === 'concorrencia') return paginaAviso_('Página indisponível na demonstração', 'Esta página só existe no sistema do dono.');
+    var t;
+    try {
+      t = HtmlService.createTemplateFromFile(PAGINA);
+    } catch (e) {
+      console.error('doGet: ' + texto_(e));
+      return paginaAviso_('A interface ainda não foi instalada', 'Os arquivos de tela (.html) não estão no projeto do Apps Script do visitante. Envie o projeto de novo (npm run gas:push:visitante) e recarregue esta página.');
+    }
+    t.appVersion = APP_VERSION;
+    t.ambiente = 'DEMO';
+    t.urlApp = urlDoApp_('PRODUCAO');
+    t.attrVisitante = ' data-visitante="1"';
     return t.evaluate().setTitle(TITULO).addMetaTag('viewport', VIEWPORT);
   }
   /**
@@ -809,6 +924,12 @@ var Api = (function () {
     compactar: compactar,
     ROTAS_CANONICAS: ROTAS_CANONICAS,
     FAIXA_TESTE: FAIXA_TESTE,
+    FAIXA_VISITANTE: FAIXA_VISITANTE,
+    ROTAS_VISITANTE: ROTAS_VISITANTE,
+    TELAS_VISITANTE: TELAS_VISITANTE,
+    modo: modo,
+    ehVisitante: ehVisitante,
+    assertForaDoVisitante: assertForaDoVisitante,
     ambienteInfo: ambienteInfo,
     RASCUNHO: RASCUNHO,
     rotas: rotas,

@@ -300,6 +300,9 @@ var AlertService = (function () {
       if (vistos[x.item.codigo]) throw Validation.erro('INTERNAL', 'Alerta repetido entre os módulos: ' + x.item.codigo + '.');
       vistos[x.item.codigo] = true;
     });
+    // Modo visitante (CONTRATOS, 88.3 d): sem os alertas da categoria SISTEMA (backup, integridade, volumetria, importação), que
+    // falam do sistema do dono e levam a telas que o visitante não abre.
+    if (estado && estado.visitante) itens = itens.filter(function (x) { return x.item.grupo !== 'SISTEMA'; });
     itens.sort(comparar_);
     return { data: base.data, geradoEm: base.geradoEm, itens: itens };
   }

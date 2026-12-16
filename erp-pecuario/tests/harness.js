@@ -197,15 +197,16 @@ function makePropertyStore(name, amb) {
     getProperty: (k) => { const v = data.has(k) ? data.get(k) : null; amb.emitir('props.lido', { store: name, chave: k }); return v; },
     getProperties: () => { const o = amb.paraContexto(Object.fromEntries(data)); amb.emitir('props.lido', { store: name, chave: null }); return o; },
     getKeys: () => amb.paraContexto(Array.from(data.keys())),
-    setProperty: (k, v) => { amb.emitir('props.gravar', { store: name, chave: k }); gravar(k, v); return store; },
+    setProperty: (k, v) => { amb.leitor.props(name, k); amb.emitir('props.gravar', { store: name, chave: k }); gravar(k, v); return store; },
     setProperties: (obj, deleteAllOthers) => {
+      amb.leitor.props(name, null);
       amb.emitir('props.gravar', { store: name, chave: null });
       if (deleteAllOthers) data.clear();
       for (const k of Object.keys(obj)) gravar(k, obj[k]);
       return store;
     },
-    deleteProperty: (k) => { amb.emitir('props.gravar', { store: name, chave: k }); data.delete(k); return store; },
-    deleteAllProperties: () => { amb.emitir('props.gravar', { store: name, chave: null }); data.clear(); return store; },
+    deleteProperty: (k) => { amb.leitor.props(name, k); amb.emitir('props.gravar', { store: name, chave: k }); data.delete(k); return store; },
+    deleteAllProperties: () => { amb.leitor.props(name, null); amb.emitir('props.gravar', { store: name, chave: null }); data.clear(); return store; },
   };
   amb.servico(store);
   store._data = data;
@@ -227,6 +228,7 @@ function makeHttpResponse(r) {
 }
 function makeUrlFetch(http, amb) {
   function one(req) {
+    amb.leitor.servico('UrlFetchApp.fetch');
     const r = typeof req === 'string' ? { url: req } : req;
     const norm = {
       url: r.url,
@@ -282,10 +284,10 @@ function makeScriptApp(triggers, amb, projeto) {
     return { timeBased: () => tb };
   }
   return amb.servico({
-    getOAuthToken: () => TOKEN,
-    getProjectTriggers: () => triggers.slice(),
-    newTrigger: (handler) => builder(handler),
-    deleteTrigger: (t) => { const i = triggers.indexOf(t); if (i >= 0) triggers.splice(i, 1); },
+    getOAuthToken: () => { amb.leitor.servico('ScriptApp.getOAuthToken'); return TOKEN; },
+    getProjectTriggers: () => { amb.leitor.servico('ScriptApp.getProjectTriggers'); return triggers.slice(); },
+    newTrigger: (handler) => { amb.leitor.servico('ScriptApp.newTrigger'); return builder(handler); },
+    deleteTrigger: (t) => { amb.leitor.servico('ScriptApp.deleteTrigger'); const i = triggers.indexOf(t); if (i >= 0) triggers.splice(i, 1); },
     getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }),
     getScriptId: () => projeto.scriptId,
     AuthMode: { FULL: 'FULL', NONE: 'NONE', LIMITED: 'LIMITED' },
@@ -420,7 +422,27 @@ function createGas(opts) {
     if (regra.tipo && info.tipo !== regra.tipo) return false;
     return true;
   }
+  /**
+   * A conta do visitante (CONTRATOS, seção 88): a planilha compartilhada como LEITOR e um token só com spreadsheets.readonly e
+   * userinfo.email. Ligado, o fake recusa como o Google recusaria (403 "The caller does not have permission") toda gravação na
+   * planilha (Sheets batchUpdate, values.batchUpdate, SpreadsheetApp), toda chamada ao Drive, ao UrlFetchApp e aos gatilhos do
+   * ScriptApp (o manifesto não tem esses escopos), toda gravação de propriedade (do script e do usuário) e todo tryLock/waitLock,
+   * e conta cada tentativa (o teste exige ZERO, não só "não quebrou"). As leituras da Sheets API passam (e são contadas em
+   * `requisicoes`).
+   */
+  const leitor = { ligado: false, tentativas: [] };
+  function recusaDoLeitor(tipo, alvo) {
+    leitor.tentativas.push({ tipo, alvo });
+    const e = ctxErro('GoogleJsonResponseException: API call to ' + alvo + ' failed with error: The caller does not have permission');
+    e.details = { code: 403, message: 'The caller does not have permission' };
+    return e;
+  }
   const amb = {
+    leitor: {
+      props: (store, chave) => { if (leitor.ligado) throw recusaDoLeitor('props', store + ':' + chave); },
+      servico: (alvo) => { if (leitor.ligado) throw recusaDoLeitor('servico', alvo); },
+      lock: (tipo) => { if (leitor.ligado) throw recusaDoLeitor('lock', tipo); },
+    },
     opcoes: o.planilha,
     exec: () => atual,
     vivo,
@@ -440,6 +462,7 @@ function createGas(opts) {
     paraContexto: null,
     antesDeEscrever: (info) => {
       vivo();
+      if (leitor.ligado) throw recusaDoLeitor('planilha', 'SpreadsheetApp ' + (info.tipo || 'escrita') + ' em ' + info.ss);
       escritas += 1;
       info.numero = escritas;
       emitir('escrita', info);
@@ -494,6 +517,8 @@ function createGas(opts) {
    * lida no máximo uma vez por consulta).
    */
   amb.requisicao = (servico, metodo, tipo, intervalos) => {
+    if (leitor.ligado && servico === 'drive') throw recusaDoLeitor('drive', 'drive.' + metodo);
+    if (leitor.ligado && tipo !== 'leitura') throw recusaDoLeitor('planilha', servico + '.' + metodo);
     const c = cota.ligada;
     if (c && c.latenciaMs && clock.fake) clock.now += c.latenciaMs;
     const t = agora();
@@ -540,6 +565,7 @@ function createGas(opts) {
   // ------------------------------------------------------- lock ----
   function fazerLock(estado) {
     const tentar = (ms, lanca) => {
+      amb.leitor.lock(lanca ? 'waitLock' : 'tryLock');
       if (typeof ms !== 'number') throw ctxErro("The parameters don't match the method signature for LockService.Lock." + (lanca ? 'waitLock' : 'tryLock') + '.');
       emitir('lock.tentar', { ms });
       estado.tentativas.push(ms);
@@ -755,6 +781,16 @@ function createGas(opts) {
       /** null (livre), 'outra' (execução simulada) ou o número da execução do teste que o segura. */
       dono: () => (locks.script.dono === null ? null : locks.script.dono === OUTRA_EXECUCAO ? 'outra' : locks.script.dono.id),
       estatisticas: () => ({ tentativas: locks.script.tentativas.slice(), aquisicoes: locks.script.aquisicoes, liberacoes: locks.script.liberacoes }),
+    },
+    /**
+     * A conta do visitante (CONTRATOS, seção 88): `ligar()` faz o fake recusar e contar toda gravação, chamada ao Drive, ao
+     * UrlFetchApp e aos gatilhos, gravação de propriedade e lock (ver `leitor` acima); `tentativas()` lista o que foi recusado.
+     */
+    leitor: {
+      ligar: () => { leitor.ligado = true; leitor.tentativas.length = 0; },
+      desligar: () => { leitor.ligado = false; },
+      ligado: () => leitor.ligado,
+      tentativas: () => leitor.tentativas.map((t) => Object.assign({}, t)),
     },
     /** Planilhas em memória: leitura do estado, preparação de cenário e edição manual (ver tests/fakes/planilha.js). */
     planilhas: Object.assign({}, mundo.apoio, {

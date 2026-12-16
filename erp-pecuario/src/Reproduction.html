@@ -304,7 +304,7 @@ var TelaReproducao = (function () {
     el.appendChild(corpo);
     function desenhar() {
       Util.limpar(corpo);
-      corpo.appendChild(h('div', { class: 'acoes' }, UI.botao('Nova estação', { tipo: 'primario', aoClicar: function (ev) { editarEstacao(null, ev.currentTarget, desenhar); } })));
+      corpo.appendChild(h('div', { class: 'acoes' }, UI.botao('Nova estação', { grava: 1, tipo: 'primario', aoClicar: function (ev) { editarEstacao(null, ev.currentTarget, desenhar); } })));
       var lista = estacoes();
       if (!lista.length) { corpo.appendChild(UI.nota('Nenhuma estação cadastrada. A estação define as fêmeas expostas dos indicadores; sem estação (touro o ano todo), os indicadores ficam na forma anual.', 'info')); return; }
       corpo.appendChild(UI.tabela({ id: 'estacoes', rotulo: 'Estações de monta', linhas: lista, chave: function (e) { return e.estacao_id; },
@@ -313,7 +313,7 @@ var TelaReproducao = (function () {
           { id: 'periodo', rotulo: 'Período', valor: function (e) { return e.data_inicio; }, formatar: function (e) { return Fmt.data(e.data_inicio) + ' a ' + Fmt.data(e.data_fim); } },
           { id: 'tipo', rotulo: 'Tipo', valor: function (e) { return ROTULO_TIPO_ESTACAO[e.tipo] || e.tipo; } },
           { id: 'acoes', rotulo: 'Ações', ordenavel: false, formatar: function (e) {
-            return h('div', { class: 'acoes', style: 'margin-top:0' }, UI.botao('Editar', { tipo: 'texto', rotulo: 'Editar ' + e.nome, aoClicar: function (ev) { editarEstacao(e, ev.currentTarget, desenhar); } }),
+            return h('div', { class: 'acoes', style: 'margin-top:0' }, UI.botao('Editar', { grava: 1, tipo: 'texto', rotulo: 'Editar ' + e.nome, aoClicar: function (ev) { editarEstacao(e, ev.currentTarget, desenhar); } }),
               UI.botao('Indicadores', { tipo: 'texto', rotulo: 'Indicadores de ' + e.nome, aoClicar: function () { filtroInd.estacao_id = e.estacao_id; Roteador.ir('reproducao/indicadores'); } }));
           } },
         ] }).el);

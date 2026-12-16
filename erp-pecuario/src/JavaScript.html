@@ -347,7 +347,8 @@ var Cliente = (function () {
   var ESPERA_VERIFICACAO_MS = 5000;
   var MAX_VERIFICACOES = 6;
   var MAX_PRAZOS = 2;
-  var cfg = { ambiente: 'PRODUCAO', appVersion: null, aoMeta: null, aoNovaVersao: null, aoEsperar: null };
+  // rotas: no modo visitante (CONTRATOS, 88.7), as rotas que o aparelho pode pedir (a lista branca do bootstrap); null = todas.
+  var cfg = { ambiente: 'PRODUCAO', appVersion: null, aoMeta: null, aoNovaVersao: null, aoEsperar: null, rotas: null };
   var falhasSeguidas = 0;
   var esperasSeguidas = 0;
 
@@ -373,7 +374,10 @@ var Cliente = (function () {
     // A cota esgotada numa consulta: nada foi gravado nem enviado (a mensagem do servidor fala do formulário do comando; revisão da
     // Fase 4, rodada 6, achado 6).
     COTA_CONSULTA: 'O Google limitou o ritmo de acesso à planilha e as novas tentativas não bastaram. Aguarde um minuto e tente de novo: é só uma consulta, nada foi gravado.',
+    SO_LEITURA: 'Somente leitura: isto grava e não está disponível na demonstração.',
   };
+  /** Modo visitante: a rota fora da lista é recusada no próprio aparelho, sem ir ao servidor (que recusa de todo jeito). */
+  function permitida_(rota) { if (cfg.rotas && cfg.rotas.indexOf(rota) < 0) throw new ErroApi('DENIED', MSG.SO_LEITURA); }
 
   function configurar(o) { Object.keys(o || {}).forEach(function (k) { cfg[k] = o[k]; }); }
   function run_() {
@@ -438,6 +442,7 @@ var Cliente = (function () {
    * SEM_RESPOSTA.
    */
   async function consulta(rota, dados, o) {
+    permitida_(rota);
     o = o || {};
     // Sem `aoEstado` (a tela de consulta, a tela sob demanda), a espera automática aparece pelo `aoEsperar` do configurar (a faixa do
     // App), e sai quando a consulta termina, com resposta ou erro (revisão da Fase 4, rodada 6, achado 6).
@@ -508,6 +513,7 @@ var Cliente = (function () {
    * gravado, `duplicado`); FALHOU/INEXISTENTE → reenvio; EM_ANDAMENTO → consulta de novo. Demais erros: ErroApi.
    */
   async function comando(rota, dados, o) {
+    permitida_(rota);
     o = o || {};
     if (!o.chave) throw new ErroApi('INTERNAL', 'Formulário sem chave de envio.');
     var pedido = pedido_(rota, dados, o);
@@ -921,6 +927,8 @@ var Rascunhos = (function () {
   /** Escolhe onde guardar: localStorage se ele responde; senão as propriedades do usuário no servidor (SP-06). */
   function iniciar(o) {
     Object.keys(o || {}).forEach(function (k) { cfg[k] = o[k]; });
+    // Modo visitante (CONTRATOS, 88.7): nada se guarda, nem no aparelho nem no servidor (rascunho.* grava).
+    if (cfg.desligado) return (modo = 'DESLIGADO');
     modo = Util.armazem.disponivel() ? 'LOCAL' : 'SERVIDOR';
     gravarServidorAdiado = Util.adiar(function () { descarregarServidor_().catch(function (e) { Util.registrarFalha('rascunho no servidor', e); }); }, 1000);
     tentarDeNovo = Util.adiar(function () { descarregarServidor_().catch(function (e) { Util.registrarFalha('rascunho no servidor', e); }); }, 5000);
@@ -937,6 +945,7 @@ var Rascunhos = (function () {
     return { id: id, tipo: r.tipo, rotulo: r.rotulo, estado: r.estado, data: r.data || null, n: r.n || 0, salvo_em: r.salvo_em };
   }
   async function listar() {
+    if (modo === 'DESLIGADO') return [];
     if (modo === 'LOCAL') {
       var ids = Util.armazem.ler(indiceLocal_()) || [];
       return ids.map(function (id) { var r = Util.armazem.ler(prefixo_() + id); return r ? resumo_(id, r) : null; }).filter(Boolean);
@@ -946,6 +955,7 @@ var Rascunhos = (function () {
     return r.data.existe && Array.isArray(r.data.conteudo) ? r.data.conteudo : [];
   }
   async function obter(id) {
+    if (modo === 'DESLIGADO') return null;
     if (modo === 'LOCAL') return Util.armazem.ler(prefixo_() + id);
     if (pendentesServidor[id] !== undefined) return pendentesServidor[id];
     var r = await Cliente.consulta('rascunho.obter', { chave: 'r.' + id });
@@ -957,6 +967,7 @@ var Rascunhos = (function () {
    * `imediato` descarrega já (antes de enviar). Resolve {onde: LOCAL | SERVIDOR}. Falha local vira guarda no servidor.
    */
   async function salvar(id, r, o) {
+    if (modo === 'DESLIGADO') return { onde: 'NENHUM' };
     r.salvo_em = new Date(Fmt.agoraMs()).toISOString();
     if (modo === 'LOCAL') {
       var ok = Util.armazem.gravar(prefixo_() + id, r);
@@ -1023,6 +1034,7 @@ var Rascunhos = (function () {
     if (!Object.keys(situacoes).some(function (id) { return situacoes[id].estado === 'FALHOU'; })) avisar_(ouvintesGuardado, guardados);
   }
   async function remover(id) {
+    if (modo === 'DESLIGADO') return;
     if (modo === 'LOCAL') {
       Util.armazem.remover(prefixo_() + id);
       var ids = (Util.armazem.ler(indiceLocal_()) || []).filter(function (x) { return x !== id; });
@@ -1284,7 +1296,9 @@ var App = (function () {
     { modulo: 'CONFIGURACOES', rota: 'config/parametros', icone: 'config', curto: 'Configurações' },
   ];
   var ROTA_REGISTRAR = 'evento/novo';
-  var cfg = { appVersion: null, ambiente: 'PRODUCAO', urlApp: '' };
+  var cfg = { appVersion: null, ambiente: 'PRODUCAO', urlApp: '', vis: false };
+  // Modo visitante (CONTRATOS, 88.7): as rotas que gravam ou mexem no sistema não abrem (o servidor recusa de todo jeito).
+  var ROTAS_QUE_GRAVAM = /^(evento\/novo|config|importar|pesagens\/curral|reproducao\/tronco)/;
   var montada = null, limpeza = null, iniciado = false, ultimaConferencia = 0, vezDaRota = 0;
   var el = {};
 
@@ -1293,16 +1307,17 @@ var App = (function () {
     cfg.appVersion = raiz.getAttribute('data-app-version') || null;
     cfg.ambiente = raiz.getAttribute('data-ambiente') || 'PRODUCAO';
     cfg.urlApp = raiz.getAttribute('data-url-app') || '';
+    cfg.vis = raiz.hasAttribute('data-visitante');
     ['topo', 'faixas', 'menu', 'conteudo', 'barra', 'camada', 'avisos'].forEach(function (id) { el[id] = document.getElementById(id); });
   }
   function itensMenu() {
     return MENU.map(function (m, i) {
       var mod = Store.modulo(m.modulo);
-      if (!mod || mod.menu === false || !Telas.existe(m.rota)) return null;
+      if (!mod || mod.menu === false || !Telas.existe(m.rota) || (cfg.vis && ROTAS_QUE_GRAVAM.test(m.rota))) return null;
       return { modulo: m.modulo, rota: m.rota, icone: m.icone, rotulo: mod.rotulo || m.curto, curto: m.curto, ordem: i + 1 };
     }).filter(Boolean);
   }
-  function podeRegistrar() { return Telas.existe(ROTA_REGISTRAR) && (Store.catalogo().tipos || []).some(function (t) { return t.tipo !== 'ESTORNO'; }); }
+  function podeRegistrar() { return !cfg.vis && Telas.existe(ROTA_REGISTRAR) && (Store.catalogo().tipos || []).some(function (t) { return t.tipo !== 'ESTORNO'; }); }
   function rotaInicial_() { var m = itensMenu(); return m.length ? m[0].rota : ROTA_REGISTRAR; }
 
   function renderizarCasca_() {
@@ -1390,6 +1405,7 @@ var App = (function () {
   }
 
   function renderizarRota_(rota) {
+    if (cfg.vis && ROTAS_QUE_GRAVAM.test(rota || '')) { UI.aviso(Cliente.MSG.SO_LEITURA); rota = null; }
     if (!rota) { Roteador.ir(rotaInicial_(), { substituir: true }); return; }
     vezDaRota += 1;
     var alvo = Telas.resolver(rota);
@@ -1484,7 +1500,8 @@ var App = (function () {
   }
   function faixasDoSistema_() {
     var amb = Store.ambiente();
-    if (amb.base_de_teste) faixa('base-teste', { tipo: 'teste', texto: (amb.faixa || 'BASE DE TESTE') + ' — estes dados não são os da fazenda' });
+    if (amb.visitante) faixa('base-teste', { tipo: 'teste', texto: amb.faixa });
+    else if (amb.base_de_teste) faixa('base-teste', { tipo: 'teste', texto: (amb.faixa || 'BASE DE TESTE') + ' — estes dados não são os da fazenda' });
     else removerFaixa('base-teste');
     var imp = (Store.alertas().alertas || []).filter(function (a) { return a.codigo === 'IMPORTACAO_INCOMPLETA'; })[0];
     if (imp) faixa('importacao', { tipo: 'erro', texto: imp.mensagem + ' Os registros ficam bloqueados até terminar ou desfazer.', acoes: Telas.existe('importar/x') ? [{ texto: 'Ver importação', aoClicar: function () { Roteador.ir('importar/' + (imp.ids && imp.ids[0] ? imp.ids[0] : '')); } }] : [] });
@@ -1526,7 +1543,7 @@ var App = (function () {
     return Roteador.iniciar(renderizarRota_).then(function (rota) {
       renderizarRota_(rota);
       iniciado = true;
-      if (typeof Registro !== 'undefined' && Registro.conferirPendentes) Registro.conferirPendentes();
+      if (!cfg.vis && typeof Registro !== 'undefined' && Registro.conferirPendentes) Registro.conferirPendentes();
     });
   }
   /** Ponto de entrada (fim do Index): configura, carrega o store, monta a casca e a rota. */
@@ -1535,7 +1552,9 @@ var App = (function () {
     Fmt.configurar({});
     Cliente.configurar({ ambiente: cfg.ambiente, appVersion: cfg.appVersion, aoNovaVersao: novaVersao_, aoEsperar: esperaDaConsulta_ });
     Store.configurar({ ambiente: cfg.ambiente, appVersion: cfg.appVersion });
-    Rascunhos.iniciar({ ambiente: cfg.ambiente });
+    Rascunhos.iniciar({ ambiente: cfg.ambiente, desligado: cfg.vis });
+    // Visitante: antes da carga, só o bootstrap; depois, a lista branca que o servidor mandou nele.
+    if (cfg.vis) Cliente.configurar({ rotas: ['sistema.bootstrap'] });
     // Sem localStorage (SP-06), a falha do rascunho no servidor avisa em qualquer tela (§20, regra 9), não só no formulário.
     Rascunhos.aoFalhar(function (e, x) { faixa('rascunho-falhou', { tipo: 'aviso', texto: x && x.soRemocao ? 'Não foi possível apagar o rascunho no servidor (' + e.message + '): o pedido vai de novo sozinho, e até lá o rascunho continua guardado lá.' : 'Não foi possível guardar o rascunho no servidor (' + e.message + '). O que foi digitado continua nesta tela e vai de novo sozinho; não feche a tela antes de enviar.' }); });
     Rascunhos.aoGuardar(function () { removerFaixa('rascunho-falhou'); });
@@ -1550,10 +1569,12 @@ var App = (function () {
     var pular = document.getElementById('pular');
     if (pular) pular.addEventListener('click', function () { var t = el.conteudo.querySelector('h1') || el.conteudo; t.setAttribute('tabindex', '-1'); t.focus(); });
     ultimaConferencia = Fmt.agoraMs();
-    if (await carregarInicial_()) await continuar_();
+    if (!(await carregarInicial_())) return;
+    if (cfg.vis) Cliente.configurar({ rotas: (Store.dados().visitante || {}).rotas || ['sistema.bootstrap'] });
+    await continuar_();
   }
   return {
-    iniciar: iniciar, faixa: faixa, removerFaixa: removerFaixa, temFaixa: temFaixa, itensMenu: itensMenu, podeRegistrar: podeRegistrar,
+    iniciar: iniciar, visitante: function () { return cfg.vis; }, faixa: faixa, removerFaixa: removerFaixa, temFaixa: temFaixa, itensMenu: itensMenu, podeRegistrar: podeRegistrar,
     acaoRecarregar: acaoRecarregar, recasca: function () { renderizarCasca_(); faixasDoSistema_(); },
     rotaInicial: rotaInicial_, MENU: MENU, ROTA_REGISTRAR: ROTA_REGISTRAR,
     camada: function () { return el.camada; }, regiaoAvisos: function () { return el.avisos; }, raiz: function () { return document.getElementById('app'); },

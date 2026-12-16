@@ -10696,3 +10696,379 @@ defeito de comportamento: dois orçamentos com folga zero que os grupos não rod
   pela causa.
 - **Conferido** (87.o a 87.r): os 6 testes novos e os 17 arquivos de teste que usam a restauração, a lista de backups ou a
   volumetria. Depois, cada suíte sozinha: `npm test` com 1.391 de 1.391, 0 falhas; `npm run ui:check` com 336 de 336.
+
+## 88. Acesso de visitante somente leitura (desenho de 16/12/2026; implementado em 16/12/2026, 88.11) — `Api` (a guarda, a lista branca, o ambiente forçado, `ambienteInfo`, `pagina`), `Code` (as funções públicas), `UnitOfWork` (`lerValidado_`, `descarregarErros`), `Maintenance` (`estado`, `contexto`), `AlertService` (os alertas de SISTEMA), as telas; `scripts/manifesto-visitante.js` (novo); `docs/implantacao/GUIA_VISITANTE.md` (novo)
+
+Pedido do dono em `docs/DECISOES_DO_DONO.md` ("Acesso de visitante somente leitura"). Substitui a cópia provisória de 09/12
+(`docs/implantacao/resultados/2026-12-09_copia-demonstracao-visitante.md`), que roda como o dono, com `ALLOW_EMPTY_ACTIVE_USER` e
+acesso para qualquer conta Google. Esta seção é só o desenho, feito pela leitura do código. Os números de linha são os de hoje.
+Nenhum e-mail real aparece aqui nem no código: nos testes, só endereços fictícios `@example.com`; no guia, `<e-mail do visitante>`.
+
+### 88.1 O desenho em uma página
+
+- **Um projeto separado do Apps Script** (o manifesto é um só por projeto): "ERP Pecuário — visitante", na conta do dono, com o
+  **mesmo código de `src/`** e um **manifesto variante** gerado por script (88.4). A publicação roda **como quem acessa**
+  (`USER_ACCESSING`), aberta a **qualquer conta Google** (`ANYONE`). Quem entra é filtrado pelo código (88.6).
+- **A trava de escrita é dupla e é do Google**: (1) a planilha DEMO é compartilhada com o visitante **como Leitor**; (2) o token do
+  projeto do visitante só tem `spreadsheets.readonly`. Nem o dono, se abrir o app do visitante com a conta dele (que é dona da
+  planilha), consegue gravar por ele. O código (lista branca, 88.2; caminho de leitura sem gravação, 88.3) é a terceira camada, e é
+  o que faz a tela funcionar sem erro.
+- **O modo visitante liga só pela propriedade do script `MODO = VISITANTE`** no projeto do visitante. Sem ela (o principal), nada
+  muda: as mesmas rotas, a mesma guarda, a mesma tela. `src/appsscript.json` continua `USER_DEPLOYING` / `MYSELF`, e
+  `scripts/push-gas.js` continua recusando qualquer manifesto que não seja esse.
+- **Base única: a DEMO do principal** (`DEMO_SPREADSHEET_ID`, o mesmo ID, posto à mão nas propriedades do projeto do visitante). O
+  dono a mantém pelo principal (`runAcceptanceTests` com `TEST_PLAN = DEMO`, ou lançando em `?ambiente=DEMO`). O visitante nunca
+  escolhe ambiente: qualquer `?ambiente=` e o campo `ambiente` do pedido são ignorados.
+- **Sem Drive, sem gatilhos, sem propriedades gravadas.** O projeto do visitante não toca no Drive (sem pastas, backups, exportação,
+  anexos), não tem gatilhos e não grava propriedade nenhuma (nem do script, nem do usuário). Por isso o problema de 87.h (dois projetos
+  no mesmo projeto do Cloud dividem o Drive pelo `drive.file`) não existe aqui: o projeto do visitante não tem escopo de Drive.
+- **Projeto do Cloud**: o padrão (o que o Apps Script cria sozinho), separado do principal. Não precisa de `clasp run`
+  (`executionApi` fica `MYSELF` mesmo assim). Se a autorização do visitante vencer a cada ~7 dias (o que aconteceu com o principal
+  antes de publicar o app OAuth), a alternativa é ligar o projeto do visitante ao projeto do Cloud do principal, que já está "Em
+  produção". Sem escopo de Drive, isso não traz de volta o problema de 87.h.
+
+### 88.2 A lista branca das rotas (nome exato em `Api.ROTAS`)
+
+No modo visitante, `Api.tratar` confere a rota **antes** de abrir a planilha (antes de `contexto`, `src/Api.js:392`): rota fora
+desta lista → `DENIED`, com a mensagem "Modo visitante: somente leitura. Esta função grava ou mexe no sistema e não está disponível
+na demonstração." Vale também para rota desconhecida (não há `NOT_FOUND` no modo visitante, para não dizer o que existe). A lista é
+**explícita** (uma constante `ROTAS_VISITANTE` em `Api`), não "toda rota do tipo CONSULTA": rota nova fica de fora até ser posta
+nela de propósito, com teste.
+
+| Rota | Tela | Observação |
+|---|---|---|
+| `sistema.bootstrap` | todas | sem o atalho `{atual: true}` (88.3, item f); `estado` do visitante (88.3, item d) |
+| `sistema.tela` | as sob demanda | só `Events`, `Weights`, `Health`, `Reproduction`, `Financial`, `Reports`; `Settings` e `Import` → `DENIED` |
+| `relatorio.catalogo` | Relatórios | sem banco |
+| `relatorio.obter` | Relatórios | o CSV continua montado no aparelho; XLSX e PDF ficam de fora (`relatorio.exportar`) |
+| `dashboard.obter` | Início | com `com_alertas`: o `estado` do visitante |
+| `alerta.listar` | Início, Financeiro | sem os alertas de SISTEMA (88.3, item d) |
+| `animal.listar`, `animal.ficha`, `animal.resolver` | Rebanho, busca | |
+| `inventario.posicao`, `inventario.elegiveis` | Rebanho, Pesagens | `elegiveis` é leitura pura |
+| `pasto.listar`, `pasto.painel` | Pastos | |
+| `evento.listar`, `evento.obter` | Eventos, Sanidade | a lista de anexos do evento vem (metadados da aba ANEXOS), mas o arquivo não abre |
+| `peso.desempenho` | Pesagens | |
+| `sanidade.agenda` | Sanidade | |
+| `reproducao.indicadores`, `reproducao.matrizes` | Reprodução | |
+| `financeiro.lancamentos`, `financeiro.lancamento`, `financeiro.titulos`, `financeiro.fluxoCaixa`, `financeiro.resultado`, `financeiro.custosAnimal`, `financeiro.patrimonio`, `financeiro.conciliacao`, `financeiro.periodos` | Financeiro | `periodos` só mostra; os botões de fechar e reabrir somem |
+
+Ficam **fora**, além de todo `COMANDO`, `MANUTENCAO` e `RASCUNHO`, estas consultas:
+
+| Rota | Por quê |
+|---|---|
+| `sistema.estado`, `sistema.diagnostico` | tela de sistema: lista backups pelo Drive (cria pastas, 88.3 d) e lê gatilhos (`script.scriptapp`) |
+| `operacao.status` | pode recuperar uma operação e gravar (`src/UnitOfWork.js:874`); o visitante não manda comando |
+| `evento.simular`, `parcela.simular`, `preco.simularAbertura` | prévias de comando; só servem aos formulários, que somem |
+| `financeiro.vencimentos` | só serve ao formulário "Dividir em parcelas" |
+| `relatorio.exportar` | grava XLSX/PDF no Drive (`src/ReportExport.js:301-303`) |
+| `anexo.obter` | lê os bytes no Drive do dono por `UrlFetchApp` (`src/FileService.js:920`): o arquivo não é do visitante, e o manifesto não tem `drive.file` nem `script.external_request` |
+| `importacao.obter`, `importacao.previa`, `importacao.linhas`, `importacao.relatorio`, `importacao.listar`, `importacao.modelo`, `importacao.reconciliacao` | tela de importação (a `previa` lê arquivo no Drive) |
+| `auditoria.listar` | tela de Configurações; traz o e-mail de quem gravou |
+| `rascunho.obter` (e os outros `rascunho.*`) | propriedades do usuário; sem formulário não há rascunho |
+
+### 88.3 O caminho de leitura: tudo o que grava hoje e o tratamento
+
+O fake de teste simula a planilha compartilhada como Leitor: toda gravação (Sheets `batchUpdate` e `values.batchUpdate`,
+`SpreadsheetApp`, `Drive.Files.create/update/copy`, `setProperty`/`deleteProperty` de script e de usuário) lança o erro que o Google
+lança (403 "The caller does not have permission"), e o teste exige **zero tentativas**, não só "não quebrou". A regra é **pular** no
+modo visitante, não tolerar a recusa: a recusa só aparece depois de gastar requisição e lock, e mascara erro de verdade.
+
+| | Onde grava hoje | O quê | Tratamento no modo visitante |
+|---|---|---|---|
+| a | `src/UnitOfWork.js:802-808` e `:818-825` (`lerValidado_`) | com marcador, ou com operação órfã em OPERACOES, toma o lock e chama `recuperar_` (grava OPERACOES, projeções, AUDITORIA, ERROS_LOG) | **nunca recupera nem toma o lock.** OPERACOES entra sempre nas leituras (a mesma `batchGet`, sem requisição a mais); operação `INICIADA` ou `CONFIRMADA` sem `aplicada_em` → `LOCKED` "A base de demonstração está sendo atualizada pelo dono. Tente de novo em alguns segundos." (motivo: 88.7, risco 1) |
+| b | `src/UnitOfWork.js:829` (`anotarCoercoes_`) → `:846` (`descarregarOuAvisar_` no `finally` de `read`) → `:98-104` (`descarregarErros`: `lock.tentar` + `io.anexar(ERROS_LOG)` + `flush`) | a linha CELULA_COERCIDA em ERROS_LOG | `descarregarErros` não toma o lock nem grava: o que estava na fila vai para `console.warn` (um resumo por registro) e o retorno é `{gravados: 0, descartados: n, motivo: 'SOMENTE_LEITURA'}` |
+| c | `src/Api.js:347-354` (`registrarFalha_`) | a falha `INTERNAL` em ERROS_LOG, pelo mesmo `descarregarErros` | o mesmo de b: só o log de execuções |
+| d | `src/Api.js:447` (`bootstrap_`), `:173` (`alerta.listar`), `:430` (`painelComAlertas_`) → `Maintenance.estado` (`src/Maintenance.js:722`) → `listarBackups` (`:730`, `:207` `ctx.files.listar`) → `FileService` `pastas` → `garantirPastas` (`src/FileService.js:206`) | `files.list` com o token do visitante; sem pastas guardadas, **cria as cinco pastas no Drive do visitante** (`:194`, `:222`), marca uma raiz achada pelo nome (`:198` → `:165` `files.update`) e grava `DRIVE_FOLDERS` (`:229`). E `ScriptApp.getProjectTriggers` (`src/Maintenance.js:743`) | `estado` do visitante: não chama `listarBackups` nem `ScriptApp`. Devolve `backups: []`, `ultimo_backup: null`, `gatilhos: []`, `integridade: null`, `primitiva: null` e `alertas_estado` com `visitante: true` e `ciencia: null`. A porta de arquivos nem é montada (`Maintenance.contexto`, `src/Maintenance.js:98`: `files: null` no modo visitante). Os alertas da categoria SISTEMA (BACKUP_ATRASADO, que hoje sairia como "Ainda não há nenhuma cópia", `src/InventoryService.js:673`; INTEGRIDADE_COM_ERRO; VOLUMETRIA; IMPORTACAO_INCOMPLETA) saem da lista, alertas e "não avaliados" |
+| e | `src/Api.js:231` (`assertOwner`, ramo do gatilho) | não grava, mas lê gatilhos (`script.scriptapp`) | evento com `triggerUid` → `DENIED` sem chamar `ScriptApp` (o projeto do visitante não tem gatilhos) |
+| f | `src/Api.js:441-446` (`bootstrap_`, o atalho) | não grava, mas está errado no visitante: `DATA_VERSION:<demo>` e `PENDING_OP:<demo>` moram nas propriedades do **principal**; no visitante a versão é sempre 0 e o atalho `{atual: true}` congelaria o cache do aparelho | sem o atalho: o bootstrap do visitante é sempre o completo. `meta.dataVersion` sai 0 (o aparelho não usa a versão para gravar nada) |
+| g | `src/Maintenance.js:97` (`contexto`, `primitivaDoBanco`) | não grava; com `IO_PRIMITIVE:<demo> = SPREADSHEET_APP` copiado por engano, abriria a planilha pelo `SpreadsheetApp`, que pede o escopo `spreadsheets` inteiro | a primitiva do visitante é sempre `SHEETS_TYPED` (a leitura é a mesma `Values.batchGet` das duas primitivas da Sheets API, `src/Database.js:728`); `IO_PRIMITIVE:*` é ignorada |
+| h | `src/Api.js:227` (`assertOwner`, o dono) | não grava; o dono cai no usuário **efetivo** quando `OWNER_EMAIL` falta. Em `USER_ACCESSING` o efetivo é o próprio visitante: qualquer conta passaria | no modo visitante não há essa queda (88.6) |
+| i | `operacao.status`, `relatorio.exportar`, `alerta.ciencia` (`src/Maintenance.js:784`), `rascunho.*` (`src/Api.js:594-662`, propriedades do usuário), `anexo.obter` | gravam ou leem o Drive | fora da lista branca (88.2) |
+| j | `src/Code.js:45-103` (`setup`, `runAcceptanceTests`, `runDiagnostics`, `runPerformanceCheck`, `verifyIntegrity`, `trgManutencaoDiaria`, `trgIntegridadeSemanal`) | criam bases, pastas e gatilhos; e são chamáveis do navegador por `google.script.run` | cada uma confere o modo **antes** da guarda: modo visitante → `DENIED` "Este é o projeto do visitante (somente leitura): rode esta função no projeto principal." Sem a conferência, a guarda do visitante (88.6) deixaria o convidado rodar `setup` pelo console do navegador |
+| k | `src/Api.js:682-684` (`pagina`, `?pagina=concorrencia`) | a página do CT-10, que grava na base de TESTE | modo visitante: `paginaAviso_` "Página indisponível na demonstração" |
+
+O que **não** grava e fica como está: a leitura das propriedades do script (`Database.props().ler`, `src/Api.js:184`,
+`UnitOfWork` `estadoProps_`); a estrutura da planilha (só na memória da porta, `src/Database.js:402-423`); o fuso pela
+`Spreadsheets.get` (`Api.contexto`, `src/Api.js:259`); a cota da execução (`Database.iniciarExecucao`). `CacheService` não é usado
+em `src/`. `LockService` só aparece em a e b, que deixam de tomá-lo: o visitante nunca segura o lock (que, de todo jeito, é do
+projeto dele e não coordena nada com o principal).
+
+### 88.4 O manifesto variante e os escopos
+
+Gerado por `scripts/manifesto-visitante.js` a partir de `src/appsscript.json` (função pura `manifestoVisitante(principal)`, mais
+`checkManifestVisitante(m)`), numa pasta de implantação **fora do repositório** (recusa pasta dentro dele). O `src/appsscript.json`
+não muda.
+
+| Campo | Principal | Visitante | Por quê |
+|---|---|---|---|
+| `webapp.executeAs` | `USER_DEPLOYING` | `USER_ACCESSING` | roda com as permissões do visitante: a trava do compartilhamento vale, e `Session.getActiveUser` vem preenchido mesmo com Gmail pessoal (o motivo do `ALLOW_EMPTY_ACTIVE_USER` some) |
+| `webapp.access` | `MYSELF` | `ANYONE` | qualquer conta Google (exige login; não é `ANYONE_ANONYMOUS`). O filtro é a regra de 88.6 |
+| `executionApi.access` | `MYSELF` | `MYSELF` | ninguém além do dono chama funções pela API executável |
+| `spreadsheets` | sim | **não** | é o escopo que grava |
+| `spreadsheets.readonly` | não | **sim** | `Sheets.Spreadsheets.get` (fuso e abas) e `Values.batchGet` na planilha DEMO. Alcança arquivo **compartilhado** com o visitante (o `drive.file` não: só vê o que o próprio app criou ou o usuário abriu pelo seletor). E não grava, nem se o visitante fosse editor |
+| `userinfo.email` | sim | sim | `Session.getActiveUser().getEmail()` e `getEffectiveUser().getEmail()`, a regra de acesso |
+| `drive.file` | sim | **não** | Drive só serve a pastas, backups, exportação e anexos, todos fora do modo visitante |
+| `script.scriptapp` | sim | **não** | gatilhos; o projeto do visitante não tem nenhum e não os lê (88.3 d, e) |
+| `script.external_request` | sim | **não** | `UrlFetchApp` só em anexo e exportação |
+| serviço avançado Sheets v4 | sim | sim | a leitura |
+| serviço avançado Drive v3 | sim | **não** | nenhuma chamada; sem ele, uma chamada esquecida falha com `ReferenceError` (`INTERNAL`) em vez de pedir escopo |
+| `urlFetchWhitelist`, `timeZone`, `runtimeVersion`, `exceptionLogging` | — | iguais | a lista de hosts fica restritiva e inócua |
+
+`checkManifestVisitante` exige exatamente isso (os dois escopos e nenhum outro; `USER_ACCESSING`; `ANYONE`; `MYSELF` na API
+executável; sem Drive). O `checkManifest` de `push-gas.js` não muda e continua recusando esta variante: um teste novo confere as duas
+coisas.
+
+**O envio** (`npm run gas:push:visitante -- <ID do script do visitante> [--pasta <dir>]`): monta a pasta (padrão: fora do
+repositório, ao lado dele), copia `src/*.js` e `src/*.html`, grava o manifesto gerado e um `.clasp.json` próprio (`rootDir: "."`),
+**recusa** o ID igual ao do `.clasp.json` do principal, mostra a conta do clasp, pede confirmação, roda `clasp push --force` e
+`clasp create-deployment` (mesma versão fixa do clasp de `push-gas.js`) com a descrição "ERP Pecuário — visitante <commit> <data>".
+O script **não** põe propriedades: o e-mail do visitante só entra pela tela do editor (Configurações do projeto → Propriedades do
+script), digitado pelo dono.
+
+**O que não dá para provar aqui, e a saída:** não há como rodar o Apps Script de verdade nesta sessão. Três pontos ficam para a
+primeira conferência real, no guia:
+1. a Sheets API pelo serviço avançado aceitar o token só com `spreadsheets.readonly` (a documentação da API aceita o escopo nas duas
+   chamadas de leitura). Se recusar, a alternativa é `spreadsheets` inteiro: a trava fica só no compartilhamento como Leitor e na
+   lista branca. Registrar se acontecer;
+2. `ScriptApp.getService().getUrl()` (`src/Api.js:709`) sem `script.scriptapp`. Já está em `try/catch`: sem o endereço, o
+   "Recarregar" usa o recarregamento do próprio quadro;
+3. a tela de consentimento do app não verificado no projeto padrão do Cloud (88.1).
+
+### 88.5 As propriedades do projeto do visitante
+
+| Propriedade | Valor | Obrigatória |
+|---|---|---|
+| `MODO` | `VISITANTE` (sem diferença de maiúsculas, sem espaços nas pontas) | sim |
+| `VISITANTES` | os e-mails convidados, separados por vírgula (`<e-mail do visitante>`); comparados em minúsculas, sem espaços | sim (vazia = ninguém entra, só o dono se `OWNER_EMAIL` estiver posta) |
+| `DEMO_SPREADSHEET_ID` | o mesmo valor da propriedade de mesmo nome no principal | sim (sem ela: `CONFIG` "A base de demonstração não está configurada neste projeto.") |
+| `OWNER_EMAIL` | o e-mail do dono | não; sem ela só os `VISITANTES` entram |
+
+Regras de configuração, todas conferidas a cada pedido (um `getProperties`, o mesmo retrato que já se lê):
+- `MODO` com outro valor que não vazio nem `VISITANTE` → `DENIED` em tudo, "Configuração inválida (MODO)". Falha fechada, porque
+  quem pôs a propriedade quis algo diferente do normal;
+- no modo visitante, `SPREADSHEET_ID` ou `TEST_SPREADSHEET_ID` presentes → `CONFIG` "O projeto do visitante não pode apontar para a
+  base real nem para a de teste. Apague a propriedade." O projeto do visitante só conhece a DEMO;
+- `ALLOW_EMPTY_ACTIVE_USER`, `DRIVE_FOLDERS`, `IO_PRIMITIVE:*`, `DATA_VERSION:*`, `TEST_PLAN` são ignoradas no modo visitante.
+
+### 88.6 A regra de acesso no modo visitante (`Api.assertOwner`)
+
+1. Evento de gatilho (`triggerUid`) → `DENIED` sem ler gatilhos.
+2. `ativo` = `Session.getActiveUser().getEmail()` em minúsculas. **Vazio → `DENIED`** "Não foi possível identificar a sua conta
+   Google. Entre com a conta que o dono convidou." A contingência `ALLOW_EMPTY_ACTIVE_USER` não vale.
+3. `efetivo` = `Session.getEffectiveUser().getEmail()`. **Diferente de `ativo` → `DENIED`** "Este projeto do visitante foi publicado
+   para rodar como o dono. Refaça a publicação com o manifesto do visitante." Em `USER_ACCESSING` os dois são iguais. Se o projeto for
+   publicado por engano como `USER_DEPLOYING` (o caso da cópia de 09/12), o visitante usaria as permissões do dono, e esta conferência
+   fecha a porta pelo código.
+4. Passa se `ativo` está em `VISITANTES` ou é igual a `OWNER_EMAIL` (quando posta). **Sem a queda no usuário efetivo** (88.3 h).
+   Senão, `DENIED` "Acesso negado: esta demonstração é só para quem o dono convidou." A mensagem não lista os e-mails convidados.
+5. O usuário devolvido é o `ativo`. Ele vai para `info.usuario` e para `bootstrap.usuario`, só para o próprio aparelho.
+
+Sem `MODO = VISITANTE`, `assertOwner` é exatamente o de hoje: `VISITANTES` é ignorada. Um teste prova que um e-mail listado em
+`VISITANTES`, no projeto sem `MODO`, continua negado.
+
+### 88.7 A tela no modo visitante
+
+O servidor avisa a tela de duas formas: o template da página ganha `data-visitante="1"` (`Api.pagina`, já no primeiro desenho, antes
+do bootstrap) e o bootstrap traz `visitante: {somente_leitura: true, rotas: ROTAS_VISITANTE}`. `ambienteInfo` no modo visitante:
+`{codigo: 'DEMO', base_de_teste: true, visitante: true, faixa: 'Visitante — somente leitura (base de demonstração)', marca_arquivo e
+prefixo_arquivo como os da DEMO}`. O que muda:
+- **a faixa** "Visitante — somente leitura (base de demonstração)", fixa, sem botão de fechar, no lugar da faixa de base de teste;
+- **o menu e a barra** sem Configurações (e sem a tela de sistema, de backups e de cadastros dentro dela) e sem Importação; sem o
+  "Registrar evento" (`evento/novo`) e o botão flutuante;
+- **os controles de gravação não são desenhados**: cada botão, link ou formulário que leva a uma rota fora da lista branca ganha o
+  atributo `data-grava`. A regra de CSS `[data-visitante] [data-grava] { display: none }` some com eles, e as telas também deixam de
+  montá-los (editar animal, cadastrar externo, salvar pasto, propriedade, parceiro, produto, protocolo, estação, categoria, lista, conta,
+  preço, aplicar abertura, configuração, registrar, corrigir e estornar evento, baixar, desfazer e desdobrar parcela, fechar e reabrir
+  mês, "já vi" dos alertas, anexar e remover anexo, exportar XLSX e PDF). O CSV dos relatórios fica, porque é montado no aparelho e não
+  grava nada no servidor;
+- **as ações dos alertas** que levam a uma tela de gravação ou de sistema (`config/...`, `importar`) não aparecem;
+- **anexos**: a lista mostra o nome e o tipo, sem miniatura e sem abrir ("O arquivo fica só no sistema do dono.");
+- **o `Cliente`** recusa no próprio aparelho a rota fora de `visitante.rotas`, sem ir ao servidor (defesa a mais; o servidor recusa de
+  todo jeito). Endereço de formulário digitado na barra (`#evento/novo`, `#config/...`, `#importar/...`) volta ao Início com o aviso
+  "Somente leitura";
+- **rascunhos** não iniciam (`Rascunhos.iniciar` não roda);
+- **teste de tela** (novo, em `tests/ui/`): a faixa com o texto exato; nenhum `[data-grava]` visível em cada tela do menu; o menu sem
+  Configurações e Importação; Relatórios sem XLSX e PDF e com CSV; a rota proibida recusada pelo `Cliente`. E, no modo normal, cada
+  `[data-grava]` continua visível (o atributo não muda nada sem o modo).
+
+### 88.8 Os testes que a implementação escreve antes (cada um falhando pela causa)
+
+Em `tests/visitante.test.js` (novo), com o `createGas({scriptId})` e `gas.projetos.trocar` de 87.h: a base DEMO é montada no projeto
+principal (comandos normais), e o teste troca para o projeto do visitante, põe as propriedades com e-mails `@example.com` e marca a
+planilha DEMO como "compartilhada como leitor" no fake (novo no harness: toda gravação lança o 403 do Google e é contada).
+1. Sem `MODO`: `Api.rotas()` igual, a guarda igual (inclusive `VISITANTES` ignorada), `ALLOW_EMPTY_ACTIVE_USER` funcionando como hoje.
+   A suíte existente inteira passa sem mudar nenhum teste.
+2. Acesso: o convidado entra; o não convidado, o e-mail vazio (com `ALLOW_EMPTY_ACTIVE_USER = true`), o efetivo diferente do ativo e
+   o gatilho são negados; `OWNER_EMAIL` entra; sem `OWNER_EMAIL`, o efetivo não vira dono.
+3. Ambiente forçado: pedido com `ambiente: 'PRODUCAO'` e `'TESTE'` lê a DEMO; `doGet` com `?ambiente=PRODUCAO` serve `data-ambiente`
+   DEMO; `SPREADSHEET_ID` posta → `CONFIG`; `MODO` inválido → `DENIED`.
+4. Lista branca: cada rota de `Api.rotas()` fora de `ROTAS_VISITANTE` → `DENIED` **sem nenhuma leitura** da planilha (o contador do
+   fake fica em 0); cada rota da lista responde `ok` na base DEMO; `sistema.tela` de `Settings` e `Import` → `DENIED`. Uma checagem
+   fixa: toda rota da lista é `CONSULTA` (nenhum `COMANDO` entra por descuido).
+5. Zero gravações: todas as rotas da lista, inclusive com uma célula coercida (o caminho b), com um erro `INTERNAL` forçado (c) e com
+   o Drive do visitante vazio (d): zero tentativas de gravação na planilha, zero chamadas ao Drive, zero `setProperty` e
+   `deleteProperty` (script e usuário), zero `tryLock`. Com operação órfã em OPERACOES: `LOCKED`, zero gravações, e a órfã continua lá.
+6. As sete funções públicas de `Code.js` → `DENIED` no modo visitante, sem ler gatilhos nem criar arquivo. A lista das funções
+   públicas sai dos arquivos de `src/` (toda função global sem `_` no fim, menos `doGet` e `api`), e o teste falha se aparecer uma
+   nova que não recusa.
+7. Os alertas sem a categoria SISTEMA; o bootstrap sem `{atual: true}` mesmo com a mesma `dataVersion`.
+8. `scripts/manifesto-visitante.js`: o manifesto gerado tem os campos de 88.4; `checkManifestVisitante` recusa cada desvio; o
+   `checkManifest` de `push-gas.js` recusa a variante; o envio recusa o ID do principal e a pasta dentro do repositório.
+
+### 88.9 O guia (`docs/implantacao/GUIA_VISITANTE.md`), em resumo
+
+1. Criar o projeto "ERP Pecuário — visitante" em script.google.com (conta do dono) e copiar o ID do script.
+2. `npm run gas:push:visitante -- <ID do script do visitante>` (ou o passo a passo com o clasp, na pasta fora do git).
+3. Propriedades do script (88.5): `MODO`, `VISITANTES` = `<e-mail do visitante>`, `DEMO_SPREADSHEET_ID` (copiado do principal) e,
+   se quiser conferir com a própria conta, `OWNER_EMAIL`. Não pôr `SPREADSHEET_ID`, `TEST_SPREADSHEET_ID` nem
+   `ALLOW_EMPTY_ACTIVE_USER`.
+4. No Drive: compartilhar **só o arquivo** da planilha DEMO (não a pasta Testes, que tem as outras bases) com `<e-mail do visitante>`
+   como **Leitor**. Opcional: desmarcar "Leitores e comentaristas podem baixar, imprimir e copiar".
+5. Conferir em Implantar → Gerenciar implantações: "Executar como: usuário que acessa o app da Web"; "Quem pode acessar: qualquer
+   pessoa com Conta do Google".
+6. O dono abre o link `/exec` (sem `?ambiente=`), com a conta dele (`OWNER_EMAIL`), vê a faixa, confere que não há botão de gravar e
+   tenta pelo console do navegador `google.script.run.withSuccessHandler(console.log).api({rota: 'evento.registrar', idempotencyKey:
+   'conferencia', dados: {}})`: deve voltar `DENIED`. `google.script.run.setup()` deve falhar com `DENIED`.
+7. Mandar o link ao visitante. Na primeira vez ele escolhe a conta, vê "O Google não verificou este app", clica em **Avançado →
+   Acessar ERP Pecuário — visitante (não seguro)**. Depois, autoriza "Ver o seu endereço de e-mail" e "Ver todas as suas planilhas
+   do Google Planilhas", e o app abre com a faixa.
+8. Conferir que ele não grava: a tela sem controles de gravação; nas Execuções do projeto do visitante, só `api` e `doGet`; no
+   histórico de versões da planilha DEMO, nenhuma edição dele; ao abrir a planilha pelo Drive, ele vê "Somente leitura".
+9. Desligar a cópia provisória de 09/12, nesta ordem: apagar `ALLOW_EMPTY_ACTIVE_USER` da cópia (fecha a porta na hora); apagar os
+   dois gatilhos da cópia; arquivar a implantação dela; mandar o projeto da cópia para a lixeira; mandar a pasta "ERP Pecuário —
+   demonstração do visitante" (base e backups da cópia) para a lixeira, conferindo o nome para não tocar na "ERP Pecuário" do
+   principal; abrir o link antigo e ver que não responde. Registrar em `docs/implantacao/resultados/`.
+
+### 88.10 Riscos
+
+1. **Leitura sem o marcador do principal.** `DATA_VERSION` e `PENDING_OP` da DEMO ficam nas propriedades do principal. O visitante
+   não os enxerga, e a leitura otimista (`lerValidado_`) perde a conferência de "versão antes = versão depois". O tratamento de 88.3 a
+   (OPERACOES na mesma `batchGet`; operação em aberto → `LOCKED`) cobre o comando do dono em curso, porque a operação `INICIADA` é a
+   primeira coisa gravada. Resta a janela de uma `batchGet` que não é transacional entre abas: a tela pode mostrar, uma vez, um retrato
+   do meio de uma gravação. Não grava nada errado e some ao recarregar. Uma operação que falhou de verdade na DEMO deixa o visitante em
+   `LOCKED` até o dono abrir a DEMO pelo principal (`?ambiente=DEMO`), que a recupera.
+2. **Versão sempre 0 no visitante**: o aparelho não percebe mudança na DEMO sem recarregar, e todo bootstrap é completo (mais leituras,
+   na cota do próprio visitante: 60 por minuto, separada da do dono).
+3. **O escopo `spreadsheets.readonly` deixa o app ler todas as planilhas do visitante.** O código só abre o ID que está nas
+   propriedades, nenhum ID vem do navegador (a única rota que recebia, `sistema.restaurarBackup`, está fora). A tela de consentimento
+   diz isso a ele.
+4. **A planilha DEMO aberta direto**: como Leitor, o visitante também a vê no Drive, com as abas cruas, inclusive AUDITORIA e os
+   campos de autoria com o e-mail do dono, e pode copiá-la ou baixá-la (o passo 4 do guia pode tirar o download). São dados de
+   demonstração.
+5. **Erro de configuração do dono**: o projeto do visitante publicado com o manifesto principal fica "somente o dono" (seguro);
+   publicado como `USER_DEPLOYING` e `ANYONE` (o jeito da cópia de 09/12), a conferência de 88.6, passo 3, nega tudo; `MODO =
+   VISITANTE` posto no principal por engano deixa o principal só leitura na DEMO, sem vazar nada; o `gas:push:visitante` recusa o ID
+   do principal.
+6. **Os três pontos não provados** de 88.4 (o escopo de leitura no serviço avançado, o `getUrl`, a tela de consentimento), conferidos
+   no primeiro uso real.
+7. **A DEMO recriada no principal** (novo ID depois de apagada ou restaurada): atualizar `DEMO_SPREADSHEET_ID` no visitante e
+   compartilhar o arquivo novo. Restaurar um backup da DEMO no principal também troca o ID (`Maintenance.restaurar`).
+8. **Código defasado**: o projeto do visitante só muda quando o dono roda `gas:push:visitante`. Uma versão que acrescente colunas ou
+   abas na DEMO (pelo `setup` do principal) pede o envio dos dois projetos. A descrição da implantação traz o commit.
+9. **Funções públicas chamáveis pelo navegador**: toda função global sem `_` é chamável por `google.script.run`. Função pública nova
+   precisa da conferência do modo (88.3 j). O teste 6 de 88.8 lista as funções públicas a partir dos arquivos de `src/` e falha se
+   aparecer uma que não recusa no modo visitante.
+10. **App não verificado**: o Google limita a 100 usuários e mostra o aviso. Se o consentimento vencer em ~7 dias no projeto padrão do
+    Cloud, ligar o projeto do visitante ao projeto do Cloud do principal (88.1).
+
+### 88.11 A implementação (16/12/2026)
+
+Implementado como desenhado em 88.1 a 88.9. Os desvios estão listados abaixo; cada um é o caminho mais seguro, ou o que a regra
+existente obriga.
+
+**Onde ficou cada parte:**
+
+- **`Api`**:
+  - constantes `ROTAS_VISITANTE` (as 28 de 88.2), `TELAS_VISITANTE`, `FAIXA_VISITANTE` e `MSG_SO_LEITURA`;
+  - `modo(props)`: `null` ou `VISITANTE`; outro valor → `DENIED`;
+  - `ehVisitante` e `assertForaDoVisitante`;
+  - `assertVisitante_` (88.6) e `conferirConfigVisitante_` (88.5);
+  - em `tratar`: a lista branca antes de abrir a planilha, `sistema.tela` só das telas de `TELAS_VISITANTE` e o `ambiente` do
+    pedido descartado;
+  - `ambienteInfo(ambiente, visitante)`;
+  - em `bootstrap_`: sem o atalho e com `visitante: {somente_leitura, rotas}`;
+  - `pagina(evento, props)`: `data-visitante="1"`, `?ambiente=` ignorado e `?pagina=concorrencia` com o aviso.
+- **`Maintenance`**:
+  - `contexto({visitante})`: primitiva `SHEETS_TYPED`, `files: null`, as portas de propriedade e o lock recusando gravar, e
+    `ctx.somenteLeitura`;
+  - `estado`: devolve o estado do visitante (88.3 d).
+- **`UnitOfWork`**:
+  - `run`, `status`, `recoverAll` e `exclusivo` recusam com `somenteLeitura`;
+  - `lerValidado_` → `lerSoLeitura_`: OPERACOES lida na mesma `batchGet` e a órfã → `LOCKED`, sem lock nem recuperação;
+  - `descarregarErros` → `console.warn`;
+  - `estadoProps_` não lê o marcador.
+- **`AlertService.avaliar`**: tira o grupo SISTEMA quando `estado.visitante`.
+- **Telas**:
+  - `Cliente` com a lista branca (`cfg.rotas`): antes da carga, só `sistema.bootstrap`; depois, a do bootstrap;
+  - `App`: menu, `podeRegistrar`, roteador, faixa e `App.visitante()`;
+  - `Rascunhos` desligado;
+  - `UI.botao({grava})` → `data-grava`;
+  - `Anexos.lista` sem arquivo;
+  - uma regra de CSS em `Styles`.
+- **`scripts/manifesto-visitante.js`** e `npm run gas:push:visitante`.
+- **`docs/implantacao/GUIA_VISITANTE.md`**.
+- **`tests/harness.js`**: `gas.leitor`. Ligado, toda gravação lança o 403 do Google e é contada: planilha (`SpreadsheetApp` e
+  Sheets API), Drive, gatilhos, `UrlFetchApp`, propriedades e lock.
+- **Testes**: `tests/visitante.test.js` (16) e `tests/ui/visitante.test.js` (2).
+
+**Desvios do desenho (registrados de propósito):**
+
+1. **`alertas_estado.ciencia` fica ausente, não `null`** (88.3 d). Com `ciencia: null`, `AlertService` publica o aviso de leitura da
+   ciência (o `aviso_ciencia`). Esse aviso é de sistema e sem sentido para o visitante. Ausente, a ciência é "nenhuma", e o resultado
+   pedido em 88.3 d (nada de SISTEMA, nada gravado) fica igual.
+2. **A conferência do modo nas funções do editor (88.3 j) mora em `assertOwner_` de `Code.js`.** Ela não fica numa linha antes da
+   guarda, porque `tests/static.test.js` exige que a primeira linha de cada função pública seja `var guarda = assertOwner_(`.
+   `assertOwner_` lê as propriedades uma vez. Sem `semLancar`, que vale para todas as funções do editor e os gatilhos, ele chama
+   `Api.assertForaDoVisitante` antes da guarda. `doGet` e `api` passam `semLancar` e seguem para `Api.pagina` e `Api.tratar`. O
+   retrato das propriedades vai junto (`guarda.props`), sem outra leitura.
+3. **Rascunhos.** 88.7 dizia "`Rascunhos.iniciar` não roda". Sem o `iniciar`, o modo fica nulo e o formulário cairia no servidor
+   (`rascunho.*`, fora da lista). Por isso `Rascunhos.iniciar({desligado: true})` põe o modo `DESLIGADO`: `listar` → `[]`, `obter`
+   → `null`, `salvar` → `{onde: 'NENHUM'}` e `remover` não faz nada. Nada vai ao aparelho nem ao servidor.
+4. **Os controles de gravação são desenhados e escondidos pelo CSS**, em vez de as telas deixarem de montá-los (88.7). São 29
+   botões em 7 telas, e o orçamento da página inicial tinha 270 bytes de folga. A regra
+   `[data-visitante] :is([data-grava], [data-ciencia], [data-atalho-ficha], [data-rota^="evento/novo"], [data-rota^=config], [data-rota^=importar], [data-rota$=curral], [data-rota$=tronco]) { display: none !important }`
+   cobre os botões marcados com `grava`, o "Já vi" dos alertas, os atalhos de registro da ficha e todo link para formulário ou tela
+   de sistema. Os botões que já dependiam de `App.podeRegistrar()` (Cadastrar animal, Registrar a chegada, Preço novo, aplicar e
+   desfazer a abertura, os links de `evento/novo`) nem são montados. Mesmo que alguém mostre um botão pelo inspetor, o envio é
+   recusado no aparelho (`Cliente`) e no servidor (lista branca). O teste de tela confere, em cada tela do menu e nas telas de
+   detalhe, que nenhum desses controles está visível, e que eles existem escondidos (pelo menos 10). Senão o teste não provaria nada.
+5. **Rota proibida digitada na barra**: o roteador manda para a rota inicial e mostra o aviso "Somente leitura: isto grava e não
+   está disponível na demonstração." Ficam de fora `evento/novo`, `config`, `importar`, `pesagens/curral` e `reproducao/tronco`,
+   porque o curral e o tronco são telas de lançamento.
+6. **A meta da página inicial passa de 396 KB para 398 KB** (expectativa de `tests/telas.sobdemanda.test.js` mudada de propósito).
+   A página foi de 405.234 para 406.824 bytes com a lista branca no `Cliente`, o roteador, os rascunhos desligados, a faixa, os
+   anexos sem arquivo e a regra de CSS. O orçamento de 450 KB (`scripts/ui-check.js`) não muda.
+
+**Provado em Node** (os testes foram escritos antes do código). Com o `src/` de antes:
+
+- falharam pela causa os 10 testes do modo visitante de `tests/visitante.test.js` (3 a 12) e os 2 de tela;
+- o teste 1 ("sem `MODO`, nada muda") é de invariância e passa antes e depois, de propósito;
+- os testes 2, 13, 14 e 16 cobrem o script novo e o harness;
+- o teste 15 cobre os arquivos (nenhum e-mail real; o guia com `<e-mail do visitante>`).
+
+O que ficou provado:
+
+- sem `MODO`, tudo igual: a guarda (com `VISITANTES` ignorada e `ALLOW_EMPTY_ACTIVE_USER` funcionando), o atalho do bootstrap, o
+  `ambienteInfo`, as rotas de sistema e de rascunho, `?ambiente=` e `?pagina=concorrencia`, o manifesto e o `gas:push`;
+- no modo visitante:
+  - o acesso de 88.6 (lista com maiúsculas e espaços, fora da lista, e-mail vazio, efetivo ≠ ativo, gatilho, `OWNER_EMAIL`);
+  - o ambiente forçado e a configuração de 88.5;
+  - cada rota fora da lista → `DENIED` sem nenhuma requisição;
+  - cada rota da lista `ok` com zero tentativas de gravar;
+  - os caminhos a a k de 88.3;
+  - as funções do editor listadas a partir de `src/`;
+  - os alertas sem SISTEMA;
+- o manifesto variante, com `src/appsscript.json` sem mudança;
+- a montagem da pasta de envio;
+- nenhum e-mail real nos arquivos.
+
+### 88.12 Os itens finais (para o dono)
+
+1. Seguir `docs/implantacao/GUIA_VISITANTE.md`, passos 1 a 8.
+2. Na primeira conferência real, anotar os três pontos de 88.4 ("O que não dá para provar aqui") em `docs/implantacao/resultados/`:
+   - o serviço avançado Sheets com `spreadsheets.readonly`. Se recusar, a saída do guia é `spreadsheets` no manifesto da pasta de
+     envio; registrar aqui;
+   - o `getUrl` sem `script.scriptapp`;
+   - a tela de consentimento.
+3. Desligar a cópia provisória de 09/12 (guia, passo 9) e registrar.
+4. A cada versão nova enviada ao principal, rodar também `npm run gas:push:visitante` (risco 8 de 88.10).

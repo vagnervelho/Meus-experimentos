@@ -100,7 +100,7 @@ var TelaPastos = (function () {
   function montarLista(el) {
     var mostrarInativos = false, vivo = true;
     var cartoes = null;
-    var cab = h('div', { class: 'tela-cabecalho' }, h('h1', { text: 'Pastos' }), UI.botao('Novo pasto', { tipo: 'primario', icone: 'registrar', aoClicar: function (ev) { formulario(null, ev.currentTarget, function () { Roteador.ir('pastos', { forcar: true, substituir: true }); }); } }));
+    var cab = h('div', { class: 'tela-cabecalho' }, h('h1', { text: 'Pastos' }), UI.botao('Novo pasto', { grava: 1, tipo: 'primario', icone: 'registrar', aoClicar: function (ev) { formulario(null, ev.currentTarget, function () { Roteador.ir('pastos', { forcar: true, substituir: true }); }); } }));
     el.appendChild(cab);
     el.appendChild(campoPosicao('pst-lista-data', function () { carregar(); }).el);
     var cx = h('input', { type: 'checkbox', id: 'pst-inativos' });
@@ -195,11 +195,11 @@ var TelaPastos = (function () {
       Util.limpar(corpo);
       Util.limpar(acoes);
       titulo.textContent = p.nome;
-      acoes.appendChild(UI.botao('Editar pasto', { icone: 'editar', aoClicar: function (ev) { formulario(p, ev.currentTarget, function () { Roteador.ir('pasto/' + id, { forcar: true, substituir: true }); }); } }));
+      acoes.appendChild(UI.botao('Editar pasto', { grava: 1, icone: 'editar', aoClicar: function (ev) { formulario(p, ev.currentTarget, function () { Roteador.ir('pasto/' + id, { forcar: true, substituir: true }); }); } }));
       var ids = (p.animais || []).map(function (a) { return a.animal_id; });
       ATALHOS.forEach(function (x) {
         if (!Store.tipoEvento(x.tipo) || !ids.length || p.data !== Fmt.hoje()) return;
-        acoes.appendChild(UI.botao(x.rotulo, { atributos: { 'data-atalho-pasto': x.tipo }, aoClicar: function () { Registro.abrir(x.tipo, { campos: x.origem ? { pasto_origem_id: id } : {}, linhas: ids.map(function (a) { return { animal_id: a }; }), origem: 'pasto/' + id }); } }));
+        acoes.appendChild(UI.botao(x.rotulo, { grava: 1, atributos: { 'data-atalho-pasto': x.tipo }, aoClicar: function () { Registro.abrir(x.tipo, { campos: x.origem ? { pasto_origem_id: id } : {}, linhas: ids.map(function (a) { return { animal_id: a }; }), origem: 'pasto/' + id }); } }));
       });
       corpo.appendChild(UI.secao('Dados do pasto', UI.pares([
         ['Identificação', p.identificacao], ['Propriedade', p.propriedade_nome], ['Área', p.area_hectares === null ? null : Fmt.numero(p.area_hectares, 2) + ' ha'], ['Capim', p.tipo_capim],
