@@ -4340,5 +4340,8 @@ Os testes do modo visitante falharam no código de antes, cada um pela causa.
 
 **Verificado**
 
-- Em Node: as suítes afetadas.
+- Em Node: as suítes afetadas, 17 arquivos com 232/232 (inclusive `unitofwork.adversarial`, `static`, `api`, `telas.sobdemanda`) e
+  `graficos`, `regras.fase1` e `volumetria` com 25/25.
+- `npm run ui:check`: 338/338 em 10 min 51 s. A página inicial montada tem 397 KB de 450 KB.
+- O `npm test` completo fica para a sessão principal.
 - A verificar na conta do dono: os três pontos de 88.4 (guia, seção 10).
