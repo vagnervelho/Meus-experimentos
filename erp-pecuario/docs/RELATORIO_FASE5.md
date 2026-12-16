@@ -237,7 +237,8 @@ mostra as levas registradas no CONTRATOS.
   | Mortalidade até a desmama | 0 / 702 | 0 / 40 |
   | IEP | 0 / 702 | 0 / 40 |
 
-  O teste `tests/pendencias.fase5.numeros.test.js` exige os 8 conferidos e os 5 primeiros com número. A perda gestacional, a
+  O teste `tests/pendencias.fase5.numeros.test.js` exige os 8 conferidos e 5 deles com número: a cobertura do diagnóstico,
+  a prenhez, a parição, a natalidade e a desmama (CONTRATOS 87.p). A perda gestacional, a
   mortalidade até a desmama e o IEP só são conferidos vazios: o gerador não chega ao n mínimo deles (pendência em 87.l).
 - Uma leva limpa mostra que os oráculos não acham defeito no código; não mostra que não haja defeito que eles não enxerguem.
 

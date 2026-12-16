@@ -192,7 +192,8 @@ var AlertService = (function () {
    * limiar, o mesmo aviso de 80%). Um alerta só, com um item por aba perto do limiar e um para as células (a ciência vale até um
    * item entrar, sair ou mudar de situação). `estado.volumetria` ausente: quem chama não informou (não é presumido nada). null sem
    * verificação nenhuma: o não avaliado da integridade já pede a verificação. Resumo sem a volumetria, ou de antes da seção 87 (sem
-   * o limiar e as células): não avaliada, com o motivo (R-14: nunca "nada perto" sem ter medido).
+   * o limiar e as células): não avaliada, com o motivo (R-14: nunca "nada perto" sem ter medido). Sem o limiar: não avaliada se
+   * nada mais acusa; com o aviso das células, o alerta diz no texto que as abas não foram comparadas (seção 87.q).
    */
   function volumetria_(L, estado) {
     var e = estado || {};
@@ -203,16 +204,21 @@ var AlertService = (function () {
       return { nao: { codigo: 'VOLUMETRIA', motivo: 'DADOS_INSUFICIENTES', mensagem: 'A última verificação de integridade não mediu o tamanho da planilha (é de uma versão anterior): verifique a integridade de novo para saber se alguma aba está perto do limiar de arquivamento.' } };
     }
     var avisos = AuditService.avisosVolumetria(v);
+    var semLimiar = 'O limiar de arquivamento não está informado nas configurações: as abas não foram comparadas com ele.';
     if (!avisos.length) {
       if (v.limiar !== null) return {};
-      return { nao: { codigo: 'VOLUMETRIA', motivo: 'DADOS_INSUFICIENTES', mensagem: 'O limiar de arquivamento não está informado nas configurações: as abas não foram comparadas com ele.', acao: acao_('config/parametros', 'Informar o limiar de arquivamento') } };
+      return { nao: { codigo: 'VOLUMETRIA', motivo: 'DADOS_INSUFICIENTES', mensagem: semLimiar, acao: acao_('config/parametros', 'Informar o limiar de arquivamento') } };
     }
+    // Sem o limiar e com o aviso das células: o mesmo código não pode estar nas duas listas (avaliar), e a falta de comparação das abas
+    // vai no próprio texto do alerta (seção 87.q, R-14: nunca "nenhuma aba perto" sem ter comparado).
+    var textos = avisos.map(function (a) { return a.mensagem; });
+    if (v.limiar === null) textos.push(semLimiar);
     return {
       alerta: {
         codigo: 'VOLUMETRIA', nivel: 'AVISO', n: avisos.length, entidade: 'SISTEMA',
         ids: avisos.map(function (a) { return (a.tabela || 'CELULAS') + ':' + a.situacao; }),
         data_referencia: vazio_(v.verificado_em) || !Utils.instanteValido(v.verificado_em) || vazio_(L.tx.ctx && L.tx.ctx.fuso) ? null : Utils.hoje(v.verificado_em, L.tx.ctx.fuso),
-        mensagem: avisos.map(function (a) { return a.mensagem; }).join(' '),
+        mensagem: textos.join(' '),
       },
     };
   }

@@ -4253,3 +4253,24 @@ sessão principal feito durante ela, só com documentos).
   nota da cabeça sem valor (87.k) passou a página inicial da meta de 395 KB. O código dela foi enxugado em `Dashboard.html`
   (`cabecas`; 105 bytes a menos, a mesma tela), e a meta passa a 396 KB. As duas são expectativas mudadas de propósito, registradas
   em CONTRATOS 87.n.
+- Verificado, cada suíte sozinha: `npm run ui:check` 336/336 (página inicial com 396 KB de 450 KB); `npm test` 1.385/1.385.
+
+## 16/12/2026 — Pendências pós-entrega da Fase 5: os achados da revisão da leva (CONTRATOS 87.o a 87.r)
+
+- **Restauração** (87.o): a nova tentativa do mesmo pedido confere o banco em uso. Se a troca do banco não foi gravada (o
+  PropertiesService falhou ou a execução morreu entre o registro do pedido e a troca), ela é refeita, sem outra cópia e com a versão
+  de dados acima da servida. Antes, a resposta dizia "restaurado", o banco em uso continuava o original e a auditoria ia para a
+  cópia. A janela velha reenviada depois de outra restauração é recusada (`PEDIDO_REPETIDO`) em vez de responder "restaurado".
+- **Restaurar pela regra da lista** (87.r): o backup sem marca de projeto só é restaurado se o banco dele foi servido por este
+  projeto, a mesma regra de `listarBackups` (87.i). A cópia que adotou a raiz sem marca do principal (o resíduo de 87.h) não restaura
+  mais os backups de PRODUCAO dele. O resto do resíduo (o principal que roda depois perde a lista dos backups antigos) não tem
+  conserto no código, porque nada na raiz sem marca diz de quem ela é. CONTRATOS 87.r o descreve por inteiro, com a ordem de
+  implantação (primeiro o principal) e o que o dono faz se acontecer (mover os backups para a pasta Backups nova).
+- **Volumetria** (87.q, R-14): sem o limiar de arquivamento e com as células perto do limite, o alerta das células diz no texto que
+  as abas não foram comparadas. Antes, isso só aparecia com as células OK.
+- **RELATORIO_FASE5** (87.p): o parágrafo dos indicadores da reprodução lista pelo nome os 5 que o teste exige com número. O texto
+  anterior ("os 5 primeiros") incluía, pela tabela, a perda gestacional.
+- **Testes novos**: `tests/pendencias.fase5.posentrega.test.js` (6). Cinco foram conferidos falhando no código de antes, cada um pela
+  causa. O sexto é o controle da QUOTA de 86.2 e já passava.
+- Verificado, cada suíte sozinha: `npm test` 1.391/1.391, 0 falhas (18 min 43 s); `npm run ui:check` 336/336 (10 min 49 s; página
+  inicial com 396 KB de 450 KB).

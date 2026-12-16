@@ -10363,7 +10363,7 @@ arquivos fora do repositório.
   do rótulo); o resumo do filtro aplicado usa o rótulo. Unificar a lista com o rótulo fica para a revisão das telas.
 - As pendências do 85.13 seguem sem mudança.
 
-## 87. Pendências pós-entrega da Fase 5 — `FileService` (`projeto`, `PROP_PROJETO`, a raiz em `garantirPastas`), `Maintenance` (`copiar_`, `listarBackups`, `restaurar`); `tests/harness.js` (`scriptId`, `projetos.trocar`); `tests/pendencias.fase5.backups.test.js` (novo); `AlertService` (o tipo VOLUMETRIA), `AuditService` (`avisosVolumetria`; o resumo guardado com o limiar e as células), `Maintenance` (`estado`: a volumetria com o limiar e as células; `concluirRestauracao_`, `limparPedidosRestauracao`, a etapa `restauracoes` da rotina diária); `tests/pendencias.fase5.alertas.test.js` (novo) e os testes com a expectativa mudada de propósito (87.a); `InventoryService` (`somarFluxos_`, `valoresDoPrincipal_`), `DashboardService` (os itens 5 e 6 e o G7), `Dashboard.html` e `JavaScript.html` (o rótulo SEM_VALOR_NO_EVENTO); `tests/apoio-fuzz.js` (`somarFluxosModelo`; o contador dos indicadores da reprodução), `tests/pendencias.fase5.numeros.test.js` e `tests/ui/pendencias.fase5.numeros.test.js` (novos) (87.k e 87.l); `docs/fase-0/07-financeiro-e-indicadores.md` (seções 3.3 e 9; só texto) (87.b e 87.b2); `Dashboard.html` (`cabecas`; o código da 87.k enxugado), `tests/telas.sobdemanda.test.js` e `tests/cota.orcamento.test.js` (expectativas mudadas de propósito) (87.n)
+## 87. Pendências pós-entrega da Fase 5 — `FileService` (`projeto`, `PROP_PROJETO`, a raiz em `garantirPastas`), `Maintenance` (`copiar_`, `listarBackups`, `restaurar`); `tests/harness.js` (`scriptId`, `projetos.trocar`); `tests/pendencias.fase5.backups.test.js` (novo); `AlertService` (o tipo VOLUMETRIA), `AuditService` (`avisosVolumetria`; o resumo guardado com o limiar e as células), `Maintenance` (`estado`: a volumetria com o limiar e as células; `concluirRestauracao_`, `limparPedidosRestauracao`, a etapa `restauracoes` da rotina diária); `tests/pendencias.fase5.alertas.test.js` (novo) e os testes com a expectativa mudada de propósito (87.a); `InventoryService` (`somarFluxos_`, `valoresDoPrincipal_`), `DashboardService` (os itens 5 e 6 e o G7), `Dashboard.html` e `JavaScript.html` (o rótulo SEM_VALOR_NO_EVENTO); `tests/apoio-fuzz.js` (`somarFluxosModelo`; o contador dos indicadores da reprodução), `tests/pendencias.fase5.numeros.test.js` e `tests/ui/pendencias.fase5.numeros.test.js` (novos) (87.k e 87.l); `docs/fase-0/07-financeiro-e-indicadores.md` (seções 3.3 e 9; só texto) (87.b e 87.b2); `Dashboard.html` (`cabecas`; o código da 87.k enxugado), `tests/telas.sobdemanda.test.js` e `tests/cota.orcamento.test.js` (expectativas mudadas de propósito) (87.n); `Maintenance` (`restaurar`: a troca do banco conferida na nova tentativa; `backupDoSistema_`, a regra da lista também na restauração), `AlertService` (`volumetria_` sem o limiar), `docs/RELATORIO_FASE5.md` (só texto); `tests/pendencias.fase5.posentrega.test.js` (novo) (87.o a 87.r)
 
 Um item por pendência; os grupos foram feitos em paralelo e cada um acrescenta os seus itens.
 
@@ -10388,7 +10388,8 @@ Um item por pendência; os grupos foram feitos em paralelo e cada um acrescenta 
 - **Resíduo conhecido**: a raiz da instalação principal só ganha a marca quando a versão nova roda nela (o primeiro `garantirPastas`,
   na primeira manutenção diária ou na primeira exportação, anexo ou backup). Se uma cópia sem `DRIVE_FOLDERS` rodar a versão nova
   antes disso, ela pode adotar pelo nome a raiz sem marca do principal. Implantar primeiro no principal fecha o caso. A cópia de
-  09/12 já tem `DRIVE_FOLDERS` próprio (ajustado à mão pelo dono) e não passa pelo nome.
+  09/12 já tem `DRIVE_FOLDERS` próprio (ajustado à mão pelo dono) e não passa pelo nome. O mesmo vale para a cópia que guarda os IDs
+  do principal em `DRIVE_FOLDERS`. As consequências (o principal perde a lista dos backups antigos) e o que fazer estão em 87.r.
 - **Testes**: `tests/pendencias.fase5.backups.test.js`, os três testes "(h)". O harness ganhou `createGas({scriptId})` e
   `gas.projetos.trocar(id)`: o mesmo Drive e as mesmas planilhas, com as Script Properties e os gatilhos de cada projeto. O ID
   padrão continua `TEST_SCRIPT_ID`, e os testes existentes não mudam.
@@ -10613,5 +10614,85 @@ defeito de comportamento: dois orçamentos com folga zero que os grupos não rod
   G7 (87.k, R-14) somava 863 bytes. O código novo foi enxugado sem mudar o que a tela mostra: uma função `cabecas(n)` para o
   "N cabeça(s)" e `reaisMes` numa linha. Isso tirou 105 bytes. O resto é o próprio texto da nota. Tirar mais exigiria reescrever
   código antigo do Início. A meta passa a 396 KB (405.504 bytes), e o orçamento da página (450 KB, `scripts/ui-check.js`) não muda.
-- **Conferido**: os dois arquivos passam (8 testes). O `npm run ui:check` completo, depois disso, confere a tela de 87.k
-  (`tests/ui/pendencias.fase5.numeros.test.js`) e o painel com o código enxugado.
+- **Conferido**: os dois arquivos passam (8 testes). Depois, cada suíte sozinha: `npm run ui:check` com 336 de 336 (644 s; página
+  inicial montada com 396 KB de 450 KB), que inclui a tela de 87.k (`tests/ui/pendencias.fase5.numeros.test.js`) e o painel com o
+  código enxugado. Em seguida, `npm test` com 1.385 de 1.385, 0 falhas (1.084 s).
+
+### 87.o A nova tentativa da restauração confere a troca do banco
+
+- **O problema** (revisão da leva, gravidade média): `restaurar` grava o registro `RESTAURACAO_PEDIDO:<pedido_id>` (86.2) **antes** de
+  trocar o banco em uso (`ctx.props.gravar(chave, novo)`). Se essa troca falhasse (erro do PropertiesService) ou a execução morresse
+  entre as duas gravações, a nova tentativa da mesma janela achava o registro e ia pelo ramo da repetição, que não conferia o banco
+  em uso. A resposta era `ok`, `repetida: true` e `banco` igual à cópia, mas o banco em uso continuava o original. A auditoria
+  "Banco restaurado" ia para a cópia, que ninguém usa, e o registro ganhava `concluida_em`, então a limpeza de 87.m o apagava em 7
+  dias. Não havia perda de dados (o original seguia em uso e intacto), mas a tela dizia que restaurou sem ter restaurado. A janela
+  velha (menos de 7 dias) reenviada depois de outra restauração também respondia "restaurado" com um banco que já não era o em uso.
+- **O conserto** (`Maintenance.restaurar`, o ramo da repetição): o banco em uso é conferido contra o registro.
+  - O banco em uso é o novo (`feita.banco`): a QUOTA depois da troca, como em 86.2. Nada muda.
+  - O banco em uso ainda é o anterior (`feita.banco_anterior`): a troca não foi gravada. Ela é refeita sem outra cópia. A versão de
+    dados do banco novo sobe acima da do banco em uso se não estiver acima. Depois vêm o `recoverAll`, a auditoria no banco novo (agora
+    o em uso) e a conclusão do registro.
+  - Outro banco em uso: a janela é de antes de outra troca. A recusa é `VALIDATION` com o detalhe `PEDIDO_REPETIDO` no `pedido_id`
+    ("Este pedido de restauração é de antes da última troca do banco e não vale mais. Feche a janela e abra de novo."). O código do
+    detalhe é o mesmo do pedido usado para outro backup, e a tela trata os dois igual. Nada muda no banco em uso.
+- **Testes**: `tests/pendencias.fase5.posentrega.test.js`, os três testes "(o)". O primeiro usa o gancho `props.gravar` que lança uma
+  vez na chave `SPREADSHEET_ID`. O segundo cobre a janela velha. O terceiro é o controle: a QUOTA depois da troca feita segue como em
+  86.2 (este passava antes).
+
+### 87.p O RELATORIO_FASE5 diz quais indicadores o teste exige com número
+
+- **O problema**: `docs/RELATORIO_FASE5.md` (seção 3, os indicadores da reprodução, 87.l) dizia "exige os 8 conferidos e os 5
+  primeiros com número". Pela ordem da tabela, o quinto é a perda gestacional (0 com número), que o teste não exige. O teste
+  (`tests/pendencias.fase5.numeros.test.js`, `COM_NUMERO`) exige a cobertura do diagnóstico, a prenhez, a parição, a natalidade e a
+  desmama (a sexta linha). A frase seguinte já dizia que a perda gestacional só é conferida vazia, então era só erro de redação.
+- **O conserto**: o texto passa a listar os cinco pelo nome. Sem mudança de código nem de teste.
+
+### 87.q A volumetria sem o limiar com as células perto do limite (R-14)
+
+- **O problema**: em `AlertService.volumetria_`, o não avaliado "O limiar de arquivamento não está informado..." só saía quando nada
+  mais acusava (as células OK). Com o limiar `null` e as células PERTO (ou ACIMA), a lista trazia só o alerta das células. Nada dizia
+  que as abas não tinham sido comparadas, o que contradizia 87.a ("O limiar não informado também vira não avaliado").
+- **O conserto**: o mesmo código não pode estar nas duas listas (`avaliar` lança `INTERNAL` "Alerta repetido entre os módulos").
+  Por isso, sem o limiar e com o aviso das células, a frase do limiar vai no fim do texto do próprio alerta VOLUMETRIA. Os itens
+  (`ids`), a contagem e a ação continuam os das células. Com o limiar informado, o texto segue sendo só o da verificação (a fonte
+  única de 87.a). Com as células OK e sem o limiar, segue o não avaliado de antes.
+- **Testes**: `tests/pendencias.fase5.posentrega.test.js`, o teste "(q)".
+
+### 87.r A raiz sem marca adotada por outro projeto: o resíduo de 87.h por inteiro, e a restauração pela regra da lista
+
+- **O problema** (revisão da leva, duas leituras do mesmo resíduo): a raiz sem a marca `erp_projeto` é adotada e marcada pelo
+  **primeiro** projeto que roda a versão nova. O texto de 87.h só dizia que a cópia "pode adotar" a raiz pelo nome. As
+  consequências não estavam escritas:
+  - o caminho não é só o do nome. A cópia que guarda em `DRIVE_FOLDERS` os IDs do principal (a adoção de 09/12 pela versão antiga,
+    antes do ajuste à mão) aceita a raiz guardada sem marca no passo 1 de `raiz_` e a marca como sua;
+  - quando o principal roda depois, a raiz guardada dele está "marcada por outro projeto" e não há raiz marcada com o ID dele. Como há
+    algo guardado, ele não procura pelo nome e cria uma raiz nova com as cinco pastas, sem alerta (só o `console.error`). A lista de
+    backups dele deixa de trazer os backups antigos, que ficaram na pasta Backups tomada. Restaurar um deles é recusado com
+    `BACKUP_DE_OUTRO_SISTEMA`, porque o arquivo está fora da pasta Backups atual. Os arquivos não são apagados, mas o dono perde o
+    acesso a eles pela tela;
+  - a cópia restaurava o backup sem marca do principal. Ele está na pasta Backups que ela tomou e tem o mesmo ambiente (PRODUCAO), e a
+    checagem de 87.j confere só a pasta e a marca. Era o vazamento que 87.j devia fechar. A lista da cópia já não o trazia (87.i: o
+    banco dele nunca foi servido pela cópia), mas o `backup_id` vem do navegador.
+- **O conserto, na parte que o código resolve** (`Maintenance`): `restaurar` passa a exigir a mesma regra da lista
+  (`backupDoSistema_`, que saiu de dentro de `listarBackups`). O backup não pode estar marcado por outro projeto e precisa ser do
+  banco em uso, ter a marca deste projeto ou, sem marca, ser de um banco que este projeto já serviu (`DATA_VERSION:<banco>`). Senão a
+  recusa é a de 87.j (`BACKUP_DE_OUTRO_SISTEMA`). Só os backups sem marca (de antes de 87.i) são afetados. Agora restaura-se só o que
+  a lista mostraria.
+- **O que o código não resolve, e por quê**: numa raiz sem marca nada diz de quem ela é. Na pasta dividida de 09/12 os dois sistemas
+  têm o banco e backups lá dentro. Qualquer regra de adoção escolhe um dos dois. Não adotar nunca a raiz sem marca desfaria 87.h e os
+  testes "(h)" (o principal com a versão nova marca a raiz antiga pelo ID guardado). Fica como está, com estas precauções:
+  - **implantar a versão nova primeiro no principal** e rodar nele um `garantirPastas` (a manutenção diária, uma exportação, um anexo
+    ou um backup) antes de qualquer cópia. A raiz dele fica marcada, e a cópia, pelo nome ou pelo ID guardado, passa a ver uma raiz
+    "de outro projeto" e cria a sua;
+  - a cópia de 09/12 já tem `DRIVE_FOLDERS` próprio, com pastas que ela criou (ajuste à mão do dono), e não passa por nenhum dos dois
+    caminhos;
+  - **se acontecer** (o principal com uma raiz nova e a lista sem os backups antigos): os arquivos continuam na pasta Backups antiga.
+    O dono os move, pelo Drive, para a pasta Backups nova do principal. Ali eles voltam à lista e à restauração do principal, porque
+    estão sem marca e são de bancos que ele serviu. Na cópia, pela regra acima, eles nunca são restaurados.
+- **Testes**: `tests/pendencias.fase5.posentrega.test.js`, os dois testes "(r)". O primeiro mostra a cópia que adota a raiz sem marca
+  e não restaura o backup sem marca do principal, mas restaura o seu. O segundo é o controle no mesmo projeto: o backup sem marca de
+  um banco servido é restaurado (duas vezes, antes e depois da troca); o sem marca de um banco nunca servido, na própria pasta
+  Backups, é recusado. Os dois testes "(r)", os dois primeiros "(o)" e o "(q)" foram conferidos falhando no código de antes, cada um
+  pela causa.
+- **Conferido** (87.o a 87.r): os 6 testes novos e os 17 arquivos de teste que usam a restauração, a lista de backups ou a
+  volumetria. Depois, cada suíte sozinha: `npm test` com 1.391 de 1.391, 0 falhas; `npm run ui:check` com 336 de 336.

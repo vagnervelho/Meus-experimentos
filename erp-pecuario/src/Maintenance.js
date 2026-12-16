@@ -178,6 +178,17 @@ var Maintenance = (function () {
    * Apps Script (`erp_projeto`) fica fora; o do mesmo ambiente e de outro banco entra se tem a marca deste projeto ou, sem marca (de
    * antes da seção 87), se o banco dele já foi servido por este projeto (`DATA_VERSION:<banco>` nas propriedades dele).
    */
+  /**
+   * O backup (appProperties `a`) é deste sistema (seções 87.i e 87.r): não está marcado por outro projeto e é do banco em uso, ou tem a
+   * marca deste projeto, ou (sem marca, de antes da seção 87) é de um banco que este projeto já serviu (`DATA_VERSION:<banco>`). A
+   * mesma regra vale para a lista e para a restauração.
+   */
+  function backupDoSistema_(ctx, props, projeto, a) {
+    var dono = a[FileService.PROP_PROJETO];
+    if (projeto && !vazio_(dono) && dono !== projeto) return false;
+    if (a.erp_banco === ctx.banco) return true;
+    return (projeto && dono === projeto) || (!vazio_(a.erp_banco) && !vazio_(props[chaveVersao_(a.erp_banco)]));
+  }
   function listarBackups(ctx, opcoes) {
     var todos = opcoes && opcoes.todos;
     var filtros = [{ erp_tipo: 'BACKUP' }];
@@ -190,12 +201,6 @@ var Maintenance = (function () {
       var ambiente = ambienteDoBanco_(props, ctx.banco);
       if (ambiente) filtros.push({ erp_tipo: 'BACKUP', erp_ambiente: ambiente });
     }
-    function doSistema_(a) {
-      var dono = a[FileService.PROP_PROJETO];
-      if (projeto && !vazio_(dono) && dono !== projeto) return false;
-      if (a.erp_banco === ctx.banco) return true;
-      return (projeto && dono === projeto) || (!vazio_(a.erp_banco) && !vazio_(props[chaveVersao_(a.erp_banco)]));
-    }
     var vistos = {};
     var lista = [];
     filtros.forEach(function (ap) {
@@ -203,7 +208,7 @@ var Maintenance = (function () {
         if (vistos[f.id]) return;
         vistos[f.id] = true;
         var a = f.appProperties || {};
-        if (!todos && !doSistema_(a)) return;
+        if (!todos && !backupDoSistema_(ctx, props, projeto, a)) return;
         lista.push({ id: f.id, nome: f.name, data: a.erp_data || null, instante: a.erp_instante || f.createdTime, motivo: a.erp_motivo || null, banco: a.erp_banco || null, ambiente: a.erp_ambiente || null });
       });
     });
@@ -251,8 +256,13 @@ var Maintenance = (function () {
    * Drive. pedido: {dados: {backup_id, justificativa (obrigatória), pedido_id (o da janela: a nova tentativa do mesmo pedido termina
    * a restauração já feita, sem outra cópia)}}. Devolve {banco_anterior, banco, repetida, backup, recuperacao, dataVersion,
    * integridade}. Erros: NOT_FOUND, VALIDATION (sem justificativa; backup de outro ambiente: BACKUP_DE_OUTRA_BASE; arquivo fora da
-   * pasta Backups deste sistema ou marcado por outro projeto: BACKUP_DE_OUTRO_SISTEMA, seção 87.j), LOCKED, CONFIG.
+   * pasta Backups deste sistema, marcado por outro projeto ou, sem marca, de um banco que este projeto nunca serviu:
+   * BACKUP_DE_OUTRO_SISTEMA, seções 87.j e 87.r; o pedido de antes da última troca do banco: PEDIDO_REPETIDO, seção 87.o), LOCKED,
+   * CONFIG. A nova tentativa do mesmo pedido refaz a troca do banco que não chegou a ser gravada (seção 87.o).
    */
+  function backupDeOutroSistema_() {
+    return Validation.erro('VALIDATION', 'Este arquivo não está na pasta de backups deste sistema (é de outra instalação ou foi movido). Escolha um backup na lista.', [Validation.detalhe({ codigo: 'BACKUP_DE_OUTRO_SISTEMA', campo: 'backup_id', mensagem: 'Escolha um backup desta instalação na lista.' })]);
+  }
   function restaurar(ctx, pedido) {
     var d = (pedido && pedido.dados) || {};
     var files = ctx.files;
@@ -266,9 +276,12 @@ var Maintenance = (function () {
     var donoBackup = ap[FileService.PROP_PROJETO];
     var projetoAtual = FileService.projeto();
     if ((b.parents || []).indexOf(pastaBackups) < 0 || (projetoAtual && !vazio_(donoBackup) && donoBackup !== projetoAtual)) {
-      throw Validation.erro('VALIDATION', 'Este arquivo não está na pasta de backups deste sistema (é de outra instalação ou foi movido). Escolha um backup na lista.', [Validation.detalhe({ codigo: 'BACKUP_DE_OUTRO_SISTEMA', campo: 'backup_id', mensagem: 'Escolha um backup desta instalação na lista.' })]);
+      throw backupDeOutroSistema_();
     }
     var props = ctx.props.ler();
+    // A mesma regra da lista (seção 87.r): o backup sem marca de um banco que este projeto nunca serviu é de outro sistema, mesmo na
+    // pasta Backups deste (a raiz sem marca do principal adotada pela cópia, o resíduo de 87.h).
+    if (!backupDoSistema_(ctx, props, projetoAtual, ap)) throw backupDeOutroSistema_();
     var chave = CHAVES_BANCO.filter(function (k) { return props[k] === ctx.banco; })[0];
     if (!chave) throw Validation.erro('CONFIG', 'O banco em uso não está registrado nas propriedades do sistema. Execute a configuração inicial (setup).');
     // Backup de outra base (a de teste ou a de demonstração no lugar da real, ou o contrário) nunca é restaurado.
@@ -293,6 +306,17 @@ var Maintenance = (function () {
     try {
       if (feita) {
         novo = feita.banco;
+        // A troca precisa estar feita (seção 87.o): o banco em uso é o novo (a QUOTA depois da troca), ou ainda o anterior (a troca
+        // falhou ou a execução morreu entre o registro do pedido e a troca: refeita aqui, com a versão acima da última servida). Outro
+        // banco em uso: a janela é de antes de outra troca e não vale mais.
+        if (ctx.banco !== novo) {
+          if (ctx.banco !== feita.banco_anterior) {
+            throw Validation.erro('VALIDATION', 'Este pedido de restauração é de antes da última troca do banco e não vale mais. Feche a janela e abra de novo.', [Validation.detalhe({ codigo: 'PEDIDO_REPETIDO', campo: 'pedido_id', mensagem: 'Pedido de antes da última troca do banco.' })]);
+          }
+          var versaoEmUso = parseInt(props[chaveVersao_(ctx.banco)], 10) || 0;
+          if ((parseInt(props[chaveVersao_(novo)], 10) || 0) <= versaoEmUso) ctx.props.gravar(chaveVersao_(novo), String(versaoEmUso + 1));
+          ctx.props.gravar(chave, novo);
+        }
         rec = UnitOfWork.recoverAll(contextoDoBanco_(ctx, novo));
         return concluirRestauracao_(ctx, d, b, ap, anterior, novo, rec, true);
       }
