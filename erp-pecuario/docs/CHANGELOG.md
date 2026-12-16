@@ -4147,3 +4147,35 @@ nova; nenhum número mudou.
   (página inicial montada com 395 KB de 450 KB) e 335 testes de navegador, 335 aprovados, 0 falhas (eram 331). O teste aleatório: as
   300 sementes 19450000 a 19450299 com 100 passos, 0 falhas na leva final (21.768 comandos aceitos e 6.689 recusados), depois de uma
   leva parada pela semente 19450089 (86.8).
+
+## 16/12/2026 — Fase 5, DOCUMENTAÇÃO DE ENTREGA (E5.1 a E5.5, a convergência da revisão e o relatório da fase)
+
+Só documentos: `docs/RELATORIO_FASE5.md` (novo), este `CHANGELOG`, o `README.md` e o `docs/GUIA_DO_USUARIO.md`. Nenhuma mudança de
+código, de teste nem de `docs/fase-0/`; esta etapa não rodou commit nem push (o `ec537db`, "WIP", é um salvamento automático da
+sessão principal feito durante ela, só com documentos).
+
+- **`docs/RELATORIO_FASE5.md`**, no formato do relatório da Fase 4: as entregas E5.1 a E5.5 com a aceitação e o guia; os testes
+  desta etapa, contados por arquivo; o teste aleatório de cada etapa, passada e rodada, com as levas finais (2.436 sementes, 0
+  falhas) e o que as levas acharam (8 defeitos do sistema e 9 do próprio teste ou oráculo, todos consertados); o desempenho medido
+  no Node e os tamanhos das telas; o que só o dono pode executar; as decisões; a **convergência da revisão** (quatro rodadas: 14, 9,
+  13 e 6 achados confirmados, com 1, 2, 1 e 0 altos; 42 corrigidos, nenhum refutado nem adiado; a verificação independente não
+  refutou nem rebaixou nenhum nas rodadas 2 a 4) e o veredito; os riscos aceitos e as pendências.
+- **O veredito**: a convergência terminou (a rodada 4 sem achado ALTO confirmado, sem rebaixamento). A fase não fecha: falta implantar
+  esta versão na conta do dono (o `VERSAO.txt` aponta a Fase 4), o CT-16 no Drive real, a medição com `runPerformanceCheck` e o
+  painel e os relatórios no celular. Os 6 consertos da rodada 4 não passaram por outra revisão.
+- **Riscos e pendências registrados no relatório**: a página inicial com 404.476 bytes, a 4 bytes da meta de 395 KB de
+  `tests/telas.sobdemanda.test.js` (56.324 bytes abaixo do orçamento de 450 KB); o arredondamento da metade exata só coberto por
+  teste dirigido (CONTRATOS 83.10); as decisões do dono e as pendências de CONTRATOS 76.13, 80.8, 82.8 e 84.8 a 86.9.
+- **As sementes fixas do teste aleatório** (`tests/fase2.fuzz.test.js`, 46 × 60 passos) deram 1.763 aceitos e 780 recusados, 0
+  falhas. O último registro dessa linha era da etapa BASE (CONTRATOS 71.13: 1.773 e 782, os mesmos da Fase 4). A diferença vem das
+  mudanças da fase no gerador do teste aleatório e nas regras do servidor (por exemplo, a propriedade da compra e da venda, 83.7); esta
+  etapa não isolou qual.
+- **`docs/GUIA_DO_USUARIO.md`**: as seções 3.3 e 10 dizem que desfazer uma importação de transferências pede a confirmação do lugar do
+  fato (**Confira antes de desfazer**, com **Vi e confirmo**), como o estorno (rodada 4, achado 4). As outras mudanças de tela das
+  rodadas 2 a 4 já estavam no guia.
+- **`README.md`**: o estado de 16/12/2026 (as cinco fases no código; a Fase 5 não implantada), o que a Fase 5 acrescenta, a estrutura
+  (40 `.js`, 15 `.html`) e a última execução.
+- Executado nesta etapa (16/12/2026), com o código do commit `1e88e87`: `npm test` **1.370 testes, 1.370 aprovados, 0 falhas**
+  (890,7 s, sozinho). `npm run ui:check`: estática verde (página inicial montada com 395 KB de 450 KB; sob demanda, Financial 89 KB,
+  Reproduction 67 KB, Weights 64 KB, Import 48 KB, Settings 41 KB, Events 31 KB, Health 24 KB e Reports 21 KB, de 150 KB cada) e
+  **335 testes de navegador, 335 aprovados, 0 falhas** (629,1 s, sozinho, depois do `npm test`).

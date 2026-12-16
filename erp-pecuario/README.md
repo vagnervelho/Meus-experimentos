@@ -131,9 +131,9 @@ npm run gen:schema -- --check   # confere se src/Schema.js está em dia com os d
 `npm run ui:check` precisa do Playwright com o Chromium instalados no ambiente (não são dependências declaradas do
 projeto; aqui foi usado o Playwright 1.63.0). Sem eles, `npm run ui:check -- --so-estatica` faz só a parte estática.
 
-Última execução (16/12/2026, Node 22.23.5): `npm test` com @@NPM_TOTAL@@ testes, @@NPM_PASS@@ aprovados, @@NPM_FAIL@@ falhas
-(@@NPM_DUR@@ neste ambiente); `npm run ui:check` com @@UI_TOTAL@@ testes de navegador, @@UI_PASS@@ aprovados, @@UI_FAIL@@ falhas
-(@@UI_DUR@@), a página inicial com 395 KB de 450 KB e as telas sob demanda com Financial 89 KB, Reproduction 67 KB, Weights
+Última execução (16/12/2026, Node 22.23.5): `npm test` com 1.370 testes, 1.370 aprovados, 0 falhas
+(14 min 50 s neste ambiente); `npm run ui:check` com 335 testes de navegador, 335 aprovados, 0 falhas
+(10 min 29 s), a página inicial com 395 KB de 450 KB e as telas sob demanda com Financial 89 KB, Reproduction 67 KB, Weights
 64 KB, Import 48 KB, Settings 41 KB, Events 31 KB, Health 24 KB e Reports 21 KB, de 150 KB cada. Contagem por arquivo em
 [`docs/RELATORIO_FASE5.md`](docs/RELATORIO_FASE5.md).
 

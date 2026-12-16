@@ -8,9 +8,9 @@ Plano: `docs/fase-0/10-plano-de-implementacao.md`, seção 4 (entregas E5.1 a E5
 
 - **O código da Fase 5 está completo no repositório** (`erp-pecuario/src/`: 40 arquivos `.js`, 15 `.html` e o manifesto; entraram
   `ReportCatalog`, `ReportService`, `ReportSources`, `ReportSources2`, `ReportExport`, `LeitorPdf`, `DashboardService`, `AlertService` e
-  a tela `Reports`) e passou em todos os testes que rodam aqui, inclusive os das Fases 1 a 4: **`npm test` com @@NPM_TOTAL@@ testes,
-  @@NPM_PASS@@ aprovados, @@NPM_FAIL@@ falhas** e **`npm run ui:check` com @@UI_TOTAL@@ testes de navegador, @@UI_PASS@@ aprovados,
-  @@UI_FAIL@@ falhas** (execução de 16/12/2026, nesta etapa, sobre o código do commit `1e88e87`; nesta etapa só mudaram documentos). No
+  a tela `Reports`) e passou em todos os testes que rodam aqui, inclusive os das Fases 1 a 4: **`npm test` com 1.370 testes,
+  1.370 aprovados, 0 falhas** e **`npm run ui:check` com 335 testes de navegador, 335 aprovados,
+  0 falhas** (execução de 16/12/2026, nesta etapa, sobre o código do commit `1e88e87`; nesta etapa só mudaram documentos). No
   fim da Fase 4 eram 1.155 e 276.
 - **O painel do Início** tem os 16 itens, as 9 séries e os 6 filtros do 07, seção 9 (De, Até, Propriedade, Pasto, Sexo e
   Categoria), numa ida ao servidor com 2 leituras da Sheets API. **Os 17 relatórios** saem de um catálogo declarativo, com filtros,
@@ -77,7 +77,118 @@ foram executados nesta etapa (16/12/2026).
 
 ## 2. Resultados dos testes executados aqui
 
-@@SECAO2@@
+Ambiente: Node 22.23.5 (Linux, 4 núcleos), Playwright 1.63.0 com Chromium. As execuções rodaram sobre o código do
+commit `1e88e87` (o fim do conserto da rodada 4: o `src/` e os testes). Depois dele, só mudaram documentos: `docs/CONTRATOS.md` e
+`docs/CHANGELOG.md` com as seções 86.7 e 86.8 e a entrada da rodada 4, e os documentos desta etapa. O `ec537db` ("WIP"), um
+salvamento automático da sessão principal feito durante o `npm test`, levou só documentos (`git diff 1e88e87 ec537db` fora de
+`docs/` e do `README.md`: vazio). Ordem: o `npm test` completo,
+sozinho (das 03:10 às 03:26 de 16/12, UTC); depois, o `npm run ui:check`, sozinho (das 03:27 às 03:37). Durante as execuções mudaram só
+documentos: o guia (seções 3.3 e 10, durante o `npm test`), o `README.md`, o `CHANGELOG` e este relatório. Nenhum teste de Node os
+lê; no navegador, só `tests/ui/revisao1.fase5.test.js` lê o guia, a seção 7, que não mudou. A contagem por arquivo vem de um registrador de eventos do `node:test` ligado às duas execuções
+(`--test-reporter`, ao lado da saída TAP normal): cada teste aprovado ou reprovado, com o arquivo dele.
+
+| Suíte | Arquivos | Testes | Aprovados | Falhas | Cancelados | Pulados | Duração |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `npm test` (`node --test tests/*.test.js`) | 135 | 1.370 | 1.370 | 0 | 0 | 0 | 890,7 s (14 min 50 s de relógio) |
+| `npm run ui:check`, parte Playwright (`tests/ui/*.test.js`) | 56 | 335 | 335 | 0 | 0 | 0 | 629,1 s (10 min 29 s de relógio com a parte estática) |
+| `npm run ui:check`, parte estática | 15 páginas `.html` | — | verde | 0 | — | — | — |
+
+- Saída do `npm test`: `# tests 1370 · # pass 1370 · # fail 0 · # cancelled 0 · # skipped 0 · # todo 0`, saída 0. As 46 sementes
+  fixas do teste aleatório, dentro dele: `FUZZ: 46 sementes × 60 passos: 1763 aceitos, 780 recusados, 0 falhas`. O último registro
+  dessa linha era da etapa BASE (CONTRATOS 71.13: 1.773 e 782, os mesmos da Fase 4). A diferença vem das mudanças da fase no
+  gerador do teste aleatório e nas regras do servidor; esta etapa não isolou qual.
+- Saída do Playwright: `# tests 335 · # pass 335 · # fail 0 · # cancelled 0 · # skipped 0 · # todo 0`, saída 0, com as 6 sementes fixas da tela do curral e do tronco.
+- Parte estática, pela linha do `ui:check`: `15 arquivo(s) .html conferidos (a página inicial montada pelo doGet e as telas sob
+  demanda), sem recurso externo e dentro do orçamento (página inicial montada: 395 KB de 450 KB; sob demanda: Import 48 KB, Weights
+  64 KB, Health 24 KB, Reproduction 67 KB, Financial 89 KB, Reports 21 KB, Events 31 KB, Settings 41 KB, de 150 KB cada)`. Os bytes
+  estão na seção 4.
+- Pelos registros das etapas, o fim de cada uma deu, em testes de Node e de navegador: Fase 4, 1.155 e 276; BASE, 1.166 e 281;
+  relatórios 2 a 9, 1.201 e 289; E5.1, 1.203 e 289; E5.3 e relatórios 10 a 17, 1.255 e 296; E5.5 (desempenho) e E5.4, 1.279 e 301;
+  aceitação, 1.292 e 308; guia, 1.292 e 310; passadas 1, 2 e 3 do teste aleatório, 1.300, 1.312 e 1.319, e 310; rodadas 1, 2, 3 e 4
+  da revisão, 1.333 e 317, 1.345 e 325, 1.358 e 331, 1.370 e 335.
+
+### 2.1 Nível 1 — `npm test`, por arquivo
+
+Da Fase 4 para cá, o `npm test` passou de 1.155 para 1.370 testes (+215): **211 nos 20 arquivos novos** e, na soma, 4 a mais nos 30
+que mudaram. São 135 arquivos: os 115 da Fase 4 e os 20 novos. Os apoios (`apoio-*.js`, `harness.js`, `fakes/`) não declaram teste.
+
+**Os 20 arquivos novos da Fase 5** (211 testes, todos aprovados):
+
+| Arquivo | Testes | Aprovados | Falhas | O que cobre |
+|---|---:|---:|---:|---|
+| `tests/relatorios.test.js` | 11 | 11 | 0 | O catálogo, o relatório 1 e os sete oráculos em todo relatório do catálogo, com a exportação |
+| `tests/relatorios.2a9.test.js` | 23 | 23 | 0 | Os relatórios 2 a 9: as regras de cada um, os totais, os subtotais e a viagem no tempo |
+| `tests/relatorios.10a17.test.js` | 30 | 30 | 0 | Os relatórios 10 a 17 na massa de 1.017 animais: os filtros E e G, o total por grupo, os custos, o fluxo e o patrimônio |
+| `tests/relatorios.exportacao.test.js` | 19 | 19 | 0 | XLSX e PDF: as células tipadas, o saneamento, a temporária, o teto de 10 MB, os erros do Drive, o PDF comprimido |
+| `tests/exportacao.tela.fase5.test.js` | 2 | 2 | 0 | Os 17 relatórios: CSV, XLSX e PDF lido de volta = `relatorio.obter`; a célula trocada aparece |
+| `tests/leitorpdf.test.js` | 5 | 5 | 0 | O `LeitorPdf`: inflate, fluxos de objetos, ToUnicode, a ordem das páginas, o índice ilegível |
+| `tests/dashboard.test.js` | 13 | 13 | 0 | Os 16 itens, as 9 séries e os 6 filtros do painel; a partição do `recorte` no centavo |
+| `tests/alertas.consolidados.test.js` | 14 | 14 | 0 | A lista consolidada, o "não avaliado", a ciência e o painel com os alertas |
+| `tests/desempenho.indices.test.js` | 4 | 4 | 0 | Os índices em memória por aba (o gargalo dos comandos na base de 5 anos) |
+| `tests/volumetria.test.js` | 6 | 6 | 0 | A volumetria pura, a checagem VOLUMETRIA e o estado da manutenção |
+| `tests/jornada.fase5.test.js` | 1 | 1 | 0 | Um ano só pela `api()`, com o relógio andando: os cadastros, o marco zero, a compra, os salários, os partos, as pesagens, a morte, a venda e a correção dela |
+| `tests/regras.fase5.test.js` | 5 | 5 | 0 | O mapa das regras e dos critérios da fase → teste |
+| `tests/fase5.fuzz.regressoes.test.js` | 27 | 27 | 0 | As sequências mínimas das falhas do teste aleatório e as provas de que os oráculos pegam |
+| `tests/fase5.fuzz.passagem.test.js` | 2 | 2 | 0 | O centavo da passagem encerrada (passada 1) |
+| `tests/fase5.fuzz.g5.test.js` | 2 | 2 | 0 | A pesagem do dia da saída no pasto de origem (passada 2) |
+| `tests/fase5.fuzz.caixa.test.js` | 1 | 1 | 0 | O pagamento da neta no caixa de uma data passada (passada 2) |
+| `tests/revisao1.fase5.test.js` | 13 | 13 | 0 | Revisão, rodada 1 |
+| `tests/revisao2.fase5.test.js` | 11 | 11 | 0 | Revisão, rodada 2 |
+| `tests/revisao3.fase5.test.js` | 11 | 11 | 0 | Revisão, rodada 3 |
+| `tests/revisao4.fase5.test.js` | 11 | 11 | 0 | Revisão, rodada 4 |
+
+**Os 30 arquivos que mudaram desde a Fase 4** (305 testes, todos aprovados; o que mudou em cada um, inclusive as expectativas mudadas de
+propósito, está no CONTRATOS, seções 71.12, 72.11, 73.10, 74.13, 75.11, 76.12, 77.11, 78.10, 80.9, 83.8, 84.6, 85.10 e 86.6): `acceptance` (6); `api` (14); `compra` (14); `cota.orcamento` (2); `events` (21); `fase2.adversarial` (11); `fase4.fuzz.regressoes` (26); `financeiro.caixa` (15); `financeiro.custos` (8); `financeiro.rateio` (19); `graficos` (6); `harness` (26); `integrity.fase2` (11); `integrity` (7); `inventory` (4); `jornada.fase1` (1); `jornada.fase2` (1); `lotacao` (14); `maintenance` (5); `pastures` (7); `regras.fase2` (8); `regras.fase3` (5); `regras.fase4` (2); `revisao1.financeiro` (6); `revisao4.fase4.rateio` (6); `static` (19); `telas.pastos-importacao` (4); `telas.sobdemanda` (6); `tempo.regressoes` (16); `venda` (15).
+
+**Os 85 arquivos sem mudança** (854 testes, todos aprovados): `anexos` (9), `animals` (10), `cliente.naocalcula` (3), `conciliacao` (11), `config` (8), `convergencia2.r1` (12), `convergencia2.r2` (13), `correcao.contrato` (3), `correcao.regressoes` (21), `cota` (18), `database` (21), `estoque` (7), `estorno` (46), `fase2.fuzz.regressoes` (14), `fase2.fuzz` (2), `fase3.fuzz.regressoes` (3), `files` (5), `financeiro.fechamento` (14), `financeiro.lancamentos` (4), `financeiro.resultado` (4), `financeiro` (8), `identificacao` (10), `import.eventos` (7), `import.manejo` (11), `import` (9), `interface` (8), `jornada.fase3` (1), `jornada.fase4` (1), `manejo` (4), `movimentos` (12), `nascimento` (16), `patrimonio` (14), `pesagem.desempenho` (10), `pesagem` (12), `regras.fase1` (13), `repository` (10), `reproducao.indicadores` (5), `reproducao` (8), `resolvedor.unico` (2), `revisao.fase3.motor` (8), `revisao.fase3.regras` (6), `revisao.fase3.zootecnia` (8), `revisao.final.fase3` (8), `revisao1.fase4.caixa` (3), `revisao1.fase4.rateio` (8), `revisao1.fase4.telas` (8), `revisao1.motor` (14), `revisao2.fase3.motor` (7), `revisao2.fase3.zootecnia` (7), `revisao2.fase4.caixa` (5), `revisao2.fase4.rateio` (10), `revisao2.fase4.telas` (3), `revisao2.financeiro` (3), `revisao2.motor` (13), `revisao3.fase3.motor` (9), `revisao3.fase3.zootecnia` (5), `revisao3.fase4.caixa` (5), `revisao3.fase4.rateio` (8), `revisao3.fase4.telas` (6), `revisao3.financeiro` (6), `revisao3.interface` (2), `revisao3.motor` (24), `revisao4.fase4.periodo` (5), `revisao4.financeiro` (5), `revisao4.interface` (7), `revisao4.motor` (20), `revisao5.fase4.arroba` (9), `revisao5.fase4.periodo` (4), `revisao5.fase4.rateio` (7), `revisao5.financeiro` (6), `revisao5.interface` (4), `revisao5.motor` (13), `revisao6.fase4.rateio` (10), `sanidade.agenda` (5), `sanidade` (9), `schema` (13), `setup` (5), `telas.fase2` (6), `telas` (7), `timeline` (12), `trava.integridade` (16), `unitofwork.adversarial` (62), `unitofwork` (32), `utils` (18), `validation` (14).
+
+Conta: 211 + 305 + 854 = 1.370.
+
+### 2.2 Nível 3 — `npm run ui:check`, por arquivo
+
+Da Fase 4 para cá, o Playwright passou de 276 para 335 testes (+59): os 59 dos 13 arquivos novos. Nos 6
+arquivos que mudaram, a soma ficou a mesma. O `ui:check` roda os arquivos um de cada vez (`--test-concurrency=1`).
+
+**Os 13 arquivos novos da Fase 5** (59 testes, todos aprovados):
+
+| Arquivo | Testes | Aprovados | Falhas | O que cobre |
+|---|---:|---:|---:|---|
+| `tests/ui/alertas.test.js` | 5 | 5 | 0 | A faixa Pendências do Início numa ida só, a ação de cada alerta, o contador do menu, o "Já vi" e o "Mostrar de novo", a 1280 e a 360 px |
+| `tests/ui/fase5.acessibilidade.test.js` | 4 | 4 | 0 | O painel e os relatórios com a exportação: os rótulos, a ordem do Tab e o foco visível, o contraste, a 1280 e a 360 px |
+| `tests/ui/fase5.exportacao.tela.test.js` | 3 | 3 | 0 | A prévia dos 17 relatórios e o CSV da tela = `relatorio.obter`; o PDF de verdade do Chromium lido pelo `LeitorPdf` |
+| `tests/ui/guia.textos.test.js` | 2 | 2 | 0 | Os textos de tela conferidos ao escrever o guia (o lançamento avulso), a 1280 e a 360 px |
+| `tests/ui/painel.test.js` | 4 | 4 | 0 | O painel com os números contados à mão, os 9 gráficos com "Ver tabela", os filtros (E, A e N), a folha do celular, Df antes do marco zero, a falha de rede e a QUOTA |
+| `tests/ui/relatorios.10a17.test.js` | 4 | 4 | 0 | Os relatórios 10 a 17 na tela |
+| `tests/ui/relatorios.2a9.test.js` | 4 | 4 | 0 | Os relatórios 2 a 9 na tela |
+| `tests/ui/relatorios.exportacao.test.js` | 3 | 3 | 0 | XLSX e PDF pelo servidor: os botões, o "Gerando arquivo…", o CT-16 no celular e os erros (QUOTA, Drive, mais de 10 MB) |
+| `tests/ui/relatorios.test.js` | 5 | 5 | 0 | A tela dos relatórios sob demanda: a lista, o Inventário, o CT-16 nível 1 no celular, o CSV em várias partes, os filtros e os estados |
+| `tests/ui/revisao1.fase5.test.js` | 7 | 7 | 0 | Revisão, rodada 1, na tela |
+| `tests/ui/revisao2.fase5.test.js` | 8 | 8 | 0 | Revisão, rodada 2, na tela |
+| `tests/ui/revisao3.fase5.test.js` | 6 | 6 | 0 | Revisão, rodada 3, na tela |
+| `tests/ui/revisao4.fase5.test.js` | 4 | 4 | 0 | Revisão, rodada 4, na tela (o G4 e o resumo do filtro com o pasto homônimo, a restauração repetida pela cota) |
+
+**Os 6 arquivos que mudaram desde a Fase 4** (37 testes, todos aprovados; o que mudou em cada um está nas seções "Testes com a expectativa
+mudada de propósito" de cada etapa do CONTRATOS, 71 a 86, e no `CHANGELOG`): `compra` (4); `fase4.fechamento` (5); `importacao` (2); `interface` (18); `lotacao` (4); `sobdemanda` (4).
+
+**Os 37 arquivos sem mudança** (239 testes, todos aprovados): `anexos` (1), `convergencia2.r1` (11), `convergencia2.r2` (11), `curral.fuzz.regressoes` (11), `curral.fuzz` (6), `eventos.fase2` (9), `fase4.base` (5), `fase4.caixa` (7), `fase4.custos` (4), `fase4.patrimonio` (4), `fase4.rateio` (3), `graficos` (8), `importacao-manejo` (3), `importacao-periodo` (3), `movimentos` (8), `pastos-importacao` (6), `pesagem` (8), `reproducao` (2), `resolvedor` (2), `revisao.fase3` (13), `revisao.final.fase3` (13), `revisao1.fase4` (6), `revisao1` (6), `revisao2.fase3` (10), `revisao2.fase4` (8), `revisao2` (6), `revisao3.fase3` (13), `revisao3.fase4` (4), `revisao3` (4), `revisao4.fase4` (5), `revisao4` (4), `revisao5.fase4` (3), `revisao5` (4), `revisao6.fase4` (9), `sanidade` (4), `telas` (12), `venda` (3).
+
+Conta: 59 + 37 + 239 = 335.
+
+### 2.3 Cenários da Fase 5 por nível
+
+| Cenário (09-plano-de-testes.md) | Nível 1 (Node) | Nível 2 (conta do dono) | Nível 3 (navegador) |
+|---|---|---|---|
+| CT-16 (exportação XLSX e PDF) | `EXECUTADO AQUI` (`relatorios.exportacao.test.js`, `exportacao.tela.fase5.test.js`, `leitorpdf.test.js`; `acceptance.test.js`, o CT-16 do `runAcceptanceTests` no fake, com o passo 5 lido pelo `LeitorPdf`) | `PENDENTE NA CONTA DO DONO` (o conversor e o Drive do Google) | `EXECUTADO AQUI` (`ui/relatorios.exportacao.test.js`, `ui/fase5.exportacao.tela.test.js`: o PDF de verdade do Chromium) |
+| Indicadores `null` com motivo (R-14) | `EXECUTADO AQUI` (`acceptance.test.js`, cenário INDICADORES; `dashboard.test.js`; os relatórios; o oráculo `PAINEL5:R14_REAIS`) | `PENDENTE NA CONTA DO DONO` | `EXECUTADO AQUI` (`ui/painel.test.js`, `ui/revisao1.fase5.test.js`) |
+| Exportação × tela nos 17 relatórios | `EXECUTADO AQUI` (`exportacao.tela.fase5.test.js`) | `PENDENTE NA CONTA DO DONO` | `EXECUTADO AQUI` (`ui/fase5.exportacao.tela.test.js`) |
+| Testes de interface em celular e desktop (360 e 1280 px) | — | `PENDENTE NA CONTA DO DONO` (num celular de verdade) | `EXECUTADO AQUI` (`ui/fase5.acessibilidade.test.js`, `ui/painel.test.js`, `ui/relatorios*.test.js`, os de cada rodada) |
+| O painel e os relatórios pela `api()` num ano | `EXECUTADO AQUI` (`jornada.fase5.test.js`) | `NÃO SE APLICA`: roda sobre os fakes | — |
+| A base de demonstração com o painel e os 17 relatórios | `EXECUTADO AQUI` (`acceptance.test.js`, 578 comandos) | `PENDENTE NA CONTA DO DONO` (plano DEMO com a versão nova) | — |
+| A cota (2 leituras por consulta) | `EXECUTADO AQUI` (`cota.orcamento.test.js`, folga zero) | `PENDENTE NA CONTA DO DONO` (`runPerformanceCheck` conta as leituras) | — |
+| Desempenho e volumetria (R-18) | `EXECUTADO AQUI` (CPU do Node, seção 4; `volumetria.test.js`) | `PENDENTE NA CONTA DO DONO` (`runPerformanceCheck`) | — |
+| O cliente não calcula (as telas novas) | `EXECUTADO AQUI` (`cliente.naocalcula.test.js`, `static.test.js`) | `NÃO SE APLICA`: lê o código | — |
+| Cenários das Fases 1 a 4, de novo com o código da Fase 5 | `EXECUTADO AQUI` (toda a suíte) | `PENDENTE NA CONTA DO DONO` | `EXECUTADO AQUI` |
+
 
 ## 3. Teste aleatório
 
@@ -100,9 +211,9 @@ mostra as levas registradas no CONTRATOS.
 | Passada 2 (81) | 66 e 500 (1 falha) | 120 × 100 (14870000 a 14870119) | 7.815 / 3.386 | 0 | 2 do sistema: a pesagem do dia da saída fora do pasto de origem no G5 (numa sondagem) e o pagamento de uma neta fora do caixa numa data passada (14860151) |
 | Passada 3 (82) | 500 (0 falhas) | 120 × 100 (14910000 a 14910119) | 8.206 / 3.074 | 0 | — |
 | Revisão, rodada 1 (83) | 300 (1 falha) | as mesmas 300 × 100 (19140000 a 19140299), com o oráculo final | 21.005 / 7.292 | 0 | 1 do oráculo (19140149: a base estimada da venda no modelo do rateio desatualizado) |
-| Revisão, rodada 2 (84) | 59 (1 falha) | 300 × 100 (19250000 a 19250299) | 20.808 / 7.441 | 0 | 1 do sistema: a correção sem mudança de um fato com custo recusada (19250080) |
-| Revisão, rodada 3 (85) | 97 (parada: o gerador não chegava à causa), 82 e 70 (a mesma falha) | 300 × 100 (19350000 a 19350299) | 21.194 / 7.087 | 0 | 1 do sistema: o texto do aviso mandava uma correção que é recusada (19350166); o oráculo ajustado junto |
-| Revisão, rodada 4 (86) | 33 (parada, sem falha) e 133 (1 falha) | 300 × 100 (19450000 a 19450299) | 21.768 / 6.689 | 0 | 1 do próprio teste: a marca da correção sem mudança ficava no comando trocado (19450089) |
+| Revisão, rodada 2 (84) | 59 sementes, com 1 falha | 300 × 100 (19250000 a 19250299) | 20.808 / 7.441 | 0 | 1 do sistema: a correção sem mudança de um fato com custo recusada (19250080) |
+| Revisão, rodada 3 (85) | 97 limpas (parada: o gerador não chegava à causa); a leva 1 falhou na 19350166 depois de 81 limpas, e a leva 2, de novo nela, depois de 69 | 300 × 100 (19350000 a 19350299) | 21.194 / 7.087 | 0 | 1 do sistema: o texto do aviso mandava uma correção que é recusada (19350166); o oráculo ajustado junto |
+| Revisão, rodada 4 (86) | 33 limpas (parada para as suítes rodarem sozinhas); a leva 1 falhou na 19450089 depois de 132 limpas | 300 × 100 (19450000 a 19450299) | 21.768 / 6.689 | 0 | 1 do próprio teste: a marca da correção sem mudança ficava no comando trocado (19450089) |
 | **Levas finais** | | **2.436 sementes** | | **0** | **8 do sistema; 9 do teste ou do oráculo** |
 
 - **Os oráculos pegam o defeito.** Em cada etapa da revisão, o conserto desfeito numa cópia fora do repositório fez o oráculo novo
@@ -419,4 +530,57 @@ O que isso não quer dizer:
 
 ## 9. Veredito (09, seção 10)
 
-@@VEREDITO@@
+```text
+RELATÓRIO DE TESTES, FASE 5, 16/12/2026 (com as etapas E5.1 a E5.5, a aceitação, o guia, as três passadas do
+teste aleatório e as quatro rodadas da revisão): o código de comportamento e os testes são os do commit
+1e88e87, o fim do conserto da rodada 4; esta etapa só mudou documentos e não rodou commit nem push (o
+ec537db, "WIP", é um salvamento automático da sessão principal, só com documentos)
+
+1. EXECUTADO AQUI (Node)
+   comando: npm test      resultado: 1.370/1.370 (890,7 s; 46 sementes fixas do teste aleatório: 1.763
+             aceitos, 780 recusados, 0 falhas)
+   cenários: CT-16 no fake (com o PDF lido de volta) ok | indicadores null com motivo (INDICADORES) ok |
+             exportação × tela nos 17 relatórios ok | um ano pela api ok | o mapa das regras ok |
+             a demonstração com o painel e os 17 relatórios ok | a cota, 2 leituras por consulta, ok |
+             as Fases 1 a 4 ok
+   interface (Playwright): executado, 335/335 (629,1 s; 6 sementes fixas da tela do curral e do tronco);
+             página inicial 395 KB de 450 KB (404.476 bytes; a meta de teste é 404.480); Reports 21 KB e
+             Financial 89 KB de 150 KB
+   desempenho (CPU do Node, base de 5 anos): toda tela abaixo de 3 s, todo comando abaixo de 3,1 s
+   teste aleatório: as levas finais das etapas, passadas e rodadas, 2.436 sementes, 0 falhas; as levas
+             acharam 8 defeitos do sistema e 9 do próprio teste, todos consertados e fixados
+
+2. EXECUTADO PELO DONO
+   nenhum item da Fase 5 (a versão implantada é a da Fase 4, d3aaaf8)
+
+3. A EXECUTAR NA CONTA DO DONO (nível 2)
+   implantar a versão da Fase 5               PENDENTE   depois da verificação da sessão de nuvem (VERSAO.txt)
+   runAcceptanceTests() ACEITACAO e DEMO      PENDENTE   relatório JSON, até completo: true
+   CT-16 no nível 2                           PENDENTE   XLSX e PDF no Drive real, o PDF lido de volta
+   runPerformanceCheck()                      PENDENTE   o JSON de desempenho em docs/implantacao/resultados
+   painel e relatórios no celular e no PC     PENDENTE   abriu; o tempo da abertura
+   as frases novas da revisão                 PENDENTE   o que apareceu na tela
+   decisões do dono (seção 8)                 PENDENTE   ler e responder
+   itens das Fases 1 a 4                      PENDENTE   (seção 3 de cada relatório)
+
+4. HIPÓTESES NÃO CONFERIDAS NA PLATAFORMA
+   o conversor de PDF e a exportação XLSX do Drive; o tempo das consultas e da exportação no Sheets; a tela
+   sob demanda Reports no iframe (NV); as das Fases 1 a 4
+
+5. FALHAS CONHECIDAS E DECISÃO
+   nenhuma falha de teste; riscos e pendências na seção 8
+   revisão: 4 rodadas, 42 achados confirmados (4 altos, 22 médios e 16 baixos), 42 corrigidos com teste do
+   caminho vermelho no código de antes; nenhum refutado nem adiado; nas rodadas 2 a 4, a verificação
+   independente não refutou nem rebaixou nenhum
+   a última rodada (4): 0 altos, 5 médios e 1 baixo, todos corrigidos; os 6 consertos dela não foram
+   revisados (seção 7.4)
+   a página inicial a 4 bytes da meta de teste de 395 KB (seção 8)
+
+6. VEREDITO
+   a convergência da revisão terminou? sim — a rodada 4 terminou sem achado ALTO confirmado, e o zero não
+   veio de rebaixamento (seção 7.4)
+   a fase fecha? não — depende da execução na conta do dono (seção 5): implantar a versão da Fase 5, o
+   CT-16 no Drive real e a medição com runPerformanceCheck; e convém uma revisão dos 6 consertos da
+   rodada 4, sobretudo do rótulo único do pasto (o mais largo) e da restauração pelo pedido_id (estado
+   novo nas propriedades do script); a classe da propriedade do lançamento teve achado nas quatro rodadas
+```

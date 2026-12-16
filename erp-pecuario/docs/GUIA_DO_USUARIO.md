@@ -170,8 +170,8 @@ Exemplo: passar todo o gado do Pasto do Açude para o Pasto da Sede.
 Para mover um animal só, use **Transferir** na ficha dele. Para escolher alguns de vários pastos, marque-os no
 **Rebanho** e use **Registrar evento com N selecionados**.
 
-Uma transferência com data passada (ou o estorno de uma transferência, ou desfazer uma importação de transferências) pode mudar o pasto em que os animais estavam no dia
-de uma aplicação, de um manejo ou de uma ocorrência com custo já lançados. Se isso leva o registro para um pasto de outra
+Uma transferência com data passada (ou o estorno de uma transferência, ou desfazer uma importação de transferências) pode
+mudar o pasto em que os animais estavam no dia de uma aplicação, de um manejo ou de uma ocorrência com custo já lançados. Se isso leva o registro para um pasto de outra
 propriedade, o app pede confirmação (**Com esta mudança, … passa a ter os animais em …**). Confirmando, depois corrija
 aquele registro deixando **Propriedade** em branco: o custo vai para a propriedade certa. Uma transferência lançada no
 mesmo dia, depois da aplicação, não muda a aplicação.
