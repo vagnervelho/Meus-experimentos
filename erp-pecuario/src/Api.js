@@ -37,6 +37,31 @@ var Api = (function () {
   var FAIXA_VISITANTE = 'Visitante — somente leitura (base de demonstração)';
   var MSG_SO_LEITURA = 'Modo visitante: somente leitura. Esta função grava ou mexe no sistema e não está disponível na demonstração.';
   /**
+   * O escopo que falta no MANIFESTO do visitante (88.13, achado 5; 88.15, achado 2), do lado do dono: refazer a autorização não
+   * resolve. A recusa da Sheets API ("insufficient authentication scopes") e a mensagem do Apps Script quando o oauthScopes do
+   * manifesto não cobre a chamada ("Specified permissions are not sufficient to call X"; em português, "As permissões especificadas
+   * não são suficientes"). Testada no texto sem acentos e em minúsculas (Utils.normalizarTexto).
+   */
+  var ESCOPO_DO_MANIFESTO = /insufficient authentication scopes|access_token_scope_insufficient|insufficientpermissions|permissions are not sufficient|permissoes especificadas nao sao suficientes/;
+  /**
+   * O escopo que a conta do visitante não concedeu (88.14): a mensagem do Apps Script na execução, "You do not have permission to
+   * call X. Required permissions: Y" (em português, "Você não tem permissão para chamar X. Permissões necessárias: Y"), ou o nome de
+   * um escopo do Google. Testada depois de ESCOPO_DO_MANIFESTO, que também traz "Required permissions", no mesmo texto normalizado.
+   */
+  var ESCOPO_NAO_CONCEDIDO = /nao tem permissao para chamar|permissoes necessarias|do not have permission to call|required permissions|https:\/\/www\.googleapis\.com\/auth\//;
+  /**
+   * A saída do dono quando a página "Falta uma permissão" não some (88.15, achado 1): CONSULTA_AUTORIZACAO = DESLIGADA nas
+   * propriedades do projeto do visitante desliga a consulta de autorizacaoPendente_, sem mudar o código nem enviar de novo. Outro
+   * valor não desliga (a consulta roda, e o log diz o valor aceito). No principal não tem efeito: lá a consulta nunca roda.
+   */
+  var PROP_CONSULTA_AUTORIZACAO = 'CONSULTA_AUTORIZACAO';
+  var CONSULTA_DESLIGADA = 'DESLIGADA';
+  /** O nome do projeto do visitante (guia do visitante, passo 1), como aparece em myaccount.google.com/connections. */
+  var NOME_APP_VISITANTE = 'ERP Pecuário — visitante';
+  var CAIXA_PLANILHAS = 'Ver todas as suas planilhas do Google Planilhas';
+  var MSG_FALTA_AUTORIZAR = 'Falta autorizar a leitura das planilhas. Numa aba anônima, entre em myaccount.google.com/connections com a conta convidada, remova o acesso do "' + NOME_APP_VISITANTE +
+    '" e abra o link de novo na mesma aba; na tela de permissões do Google, marque "' + CAIXA_PLANILHAS + '" (ou "Selecionar tudo"). Se continuar, avise o dono.';
+  /**
    * As rotas do visitante: lista branca EXPLÍCITA (88.2), só consultas que não gravam nada. Rota nova fica de fora até ser posta
    * aqui de propósito, com teste (tests/visitante.test.js confere que toda rota daqui é CONSULTA).
    */
@@ -349,18 +374,30 @@ var Api = (function () {
   }
   /**
    * A DEMO que não abriu no projeto do visitante (88.13, achado 5): a conta é a do visitante, que não restaura backup. CONFIG com a
-   * causa provável (escopo, compartilhamento/apagada ou o Google sem resposta) e a resposta do Google na tela, para o dono diagnosticar.
+   * causa provável e a resposta do Google na tela, para o dono diagnosticar. As causas, nesta ordem, no texto sem acentos:
+   *  - o escopo que falta no manifesto (ESCOPO_DO_MANIFESTO): a recusa da Sheets API ("insufficient authentication scopes") e, desde
+   *    88.15, a mensagem do Apps Script "Specified permissions are not sufficient to call X" (guia do visitante, seção 10, ponto 1);
+   *  - o escopo NÃO CONCEDIDO pela conta na execução (88.14): a mensagem do próprio Apps Script, "Você não tem permissão para chamar
+   *    X. Permissões necessárias: Y" ("You do not have permission to call X. Required permissions: Y"), com o nome do escopo. No
+   *    consentimento granular do Google, o visitante pode deixar desmarcada a caixa das planilhas; a mensagem diz o que ELE faz. Vem
+   *    antes de planilhaSumiu_, que a tomaria pela planilha não compartilhada por causa da palavra "permissão";
+   *  - a planilha não compartilhada ou apagada (403/404 da Sheets API, planilhaSumiu_);
+   *  - o resto: o Google sem resposta.
    */
   function configVisitante_(e) {
     var d = (e && e.details) || {};
     var bruto = String(d.message || texto_(e));
     var i = bruto.indexOf('failed with error: ');
     var resposta = (i >= 0 ? bruto.slice(i + 19) : bruto).replace(/\s+/g, ' ').trim().slice(0, 200);
-    var escopo = /insufficient authentication scopes|ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficientPermissions/i.test(bruto + ' ' + texto_(e));
+    var chave = Utils.normalizarTexto(bruto + ' ' + texto_(e));
+    var escopo = ESCOPO_DO_MANIFESTO.test(chave);
+    var naoConcedido = !escopo && ESCOPO_NAO_CONCEDIDO.test(chave);
     console.error('Api.contexto (visitante): base de demonstração inacessível: ' + texto_(e));
     var msg = escopo
       ? 'A publicação do visitante não tem a permissão de leitura que o Google pediu. Avise o dono (guia do visitante, seção 10).'
-      : planilhaSumiu_(e)
+      : naoConcedido
+        ? MSG_FALTA_AUTORIZAR
+        : planilhaSumiu_(e)
         ? 'Não foi possível abrir a base de demonstração com a sua conta: ela não está compartilhada com você (como Leitor), perdeu a permissão ou foi apagada. Avise o dono.'
         : 'Não foi possível abrir a base de demonstração agora: o Google não respondeu. Tente de novo em instantes; se continuar, avise o dono.';
     var cfg = Validation.erro('CONFIG', msg + ' (Resposta do Google: ' + resposta + ')');
@@ -798,8 +835,8 @@ var Api = (function () {
    */
   function pagina(evento, propsLidas) {
     var params = (evento && evento.parameter) || {};
-    var visitante = ehVisitante(propsLidas || Database.props().ler());
-    if (visitante) return paginaVisitante_(params);
+    var props = propsLidas || Database.props().ler();
+    if (ehVisitante(props)) return paginaVisitante_(params, props);
     if (params.pagina === 'concorrencia') {
       return HtmlService.createHtmlOutput(TestRunner.paginaConcorrencia()).setTitle(TITULO + ' — teste de concorrência').addMetaTag('viewport', VIEWPORT);
     }
@@ -823,9 +860,12 @@ var Api = (function () {
   /**
    * A página do modo visitante (88.7): sempre a base de demonstração (qualquer ?ambiente= é ignorado), com `data-visitante="1"` no
    * template (a tela some com os controles de gravação já no primeiro desenho); a página do teste de concorrência não existe aqui.
+   * Antes do template, a consulta da autorização (88.14), a não ser que o dono a tenha desligado (CONSULTA_AUTORIZACAO, 88.15).
    */
-  function paginaVisitante_(params) {
+  function paginaVisitante_(params, props) {
     if (params.pagina === 'concorrencia') return paginaAviso_('Página indisponível na demonstração', 'Esta página só existe no sistema do dono.');
+    var pendente = consultaDesligada_(props) ? null : autorizacaoPendente_();
+    if (pendente) return paginaPermissao_(pendente.url);
     var t;
     try {
       t = HtmlService.createTemplateFromFile(PAGINA);
@@ -838,6 +878,72 @@ var Api = (function () {
     t.urlApp = urlDoApp_('PRODUCAO');
     t.attrVisitante = ' data-visitante="1"';
     return t.evaluate().setTitle(TITULO).addMetaTag('viewport', VIEWPORT);
+  }
+  /**
+   * Modo visitante (88.14): a conta autorizou todos os escopos do manifesto? No consentimento granular do Google, quem abre o app pode
+   * deixar desmarcada a caixa das planilhas; o app abriria e a primeira leitura falharia ("Você não tem permissão para chamar…"). Com
+   * a autorização pendente (REQUIRED), devolve {url} (o endereço de autorização do Google, só https; senão ''); senão null. Qualquer
+   * falha da consulta (o método ausente, um escopo que ela exija) → null e o fluxo normal: o erro de configVisitante_ cobre o resto.
+   * Sem ScriptApp.requireAllScopes: ele encerra a execução com uma exceção especial, que um try/catch engoliria.
+   */
+  function autorizacaoPendente_() {
+    try {
+      var info = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL);
+      var status = info.getAuthorizationStatus();
+      var exigida = ScriptApp.AuthorizationStatus.REQUIRED;
+      if (status !== exigida && String(status) !== String(exigida)) return null;
+      var url = '';
+      try {
+        url = String(info.getAuthorizationUrl() || '');
+      } catch (e2) {
+        url = '';
+      }
+      console.warn('Modo visitante: a conta ainda não autorizou todos os escopos do manifesto; página "Falta uma permissão". Se a conta já ' +
+        'marcou todas as caixas e a página continua, ponha ' + PROP_CONSULTA_AUTORIZACAO + ' = ' + CONSULTA_DESLIGADA +
+        ' nas propriedades do script do visitante (guia do visitante, seção 11).');
+      return { url: /^https:\/\/[^\s"'<>]+$/.test(url) ? url : '' };
+    } catch (e) {
+      console.warn('doGet (visitante): ScriptApp.getAuthorizationInfo indisponível, segue o fluxo normal: ' + texto_(e));
+      return null;
+    }
+  }
+  /**
+   * A consulta da autorização desligada pelo dono (88.15, achado 1): CONSULTA_AUTORIZACAO = DESLIGADA (sem diferença de maiúsculas,
+   * sem espaços nas pontas). Ausente ou vazia → false. Outro valor → false, e o log de execuções diz o valor aceito: a página
+   * continua, que é o comportamento de quem não pôs nada.
+   */
+  function consultaDesligada_(props) {
+    var bruto = (props || {})[PROP_CONSULTA_AUTORIZACAO];
+    var v = vazio_(bruto) ? '' : String(bruto).trim().toUpperCase();
+    if (v === '') return false;
+    if (v === CONSULTA_DESLIGADA) return true;
+    console.warn('Modo visitante: ' + PROP_CONSULTA_AUTORIZACAO + ' com o valor "' + String(bruto).trim() + '" não desliga a consulta da autorização: o único valor aceito é ' + CONSULTA_DESLIGADA + '.');
+    return false;
+  }
+  /**
+   * A página "Falta uma permissão" do modo visitante (88.14): o botão abre a autorização do Google na janela de cima (target _top: o
+   * quadro do HtmlService não a navega por script), o texto diz qual caixa marcar, e o caminho alternativo (remover o acesso em
+   * myaccount.google.com/connections e abrir o link de novo) serve quando o botão não vem ou não funciona. O endereço de myaccount vai
+   * como texto, não como link: o código não cita host fora da lista do manifesto (tests/static.test.js). Se a página continuar depois
+   * de marcar a caixa, o visitante avisa o dono (88.15, achado 1), que tem a saída de CONSULTA_AUTORIZACAO.
+   */
+  function paginaPermissao_(url) {
+    var marcar = 'na tela de permissões do Google, marque a caixa <strong>"' + escaparHtml_(CAIXA_PLANILHAS) + '"</strong> (ou <strong>"Selecionar tudo"</strong>) e confirme';
+    var remover = 'numa aba anônima, entre no endereço <strong>myaccount.google.com/connections</strong> com a conta convidada, remova o acesso do "' + escaparHtml_(NOME_APP_VISITANTE) + '" e abra o link do app de novo na mesma aba';
+    var html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><style>body{font:16px/1.5 system-ui,sans-serif;margin:24px;color:#1b1b1b;background:#fff}h1{font-size:22px}' +
+      '.botao{display:inline-block;min-height:44px;box-sizing:border-box;padding:10px 20px;border-radius:8px;background:#1f5f30;color:#fff;font-weight:600;text-decoration:none}' +
+      '.botao:focus{outline:3px solid #0a4fc4;outline-offset:2px}</style></head><body><main>' +
+      '<h1>Falta uma permissão</h1>' +
+      '<p>Para mostrar a base de demonstração, o app precisa ler as planilhas, e essa permissão ainda não foi dada.</p>' +
+      (url
+        ? '<p>Toque no botão abaixo e, ' + marcar + '. Depois, abra o link do app de novo.</p>' +
+          '<p><a class="botao" href="' + escaparHtml_(url) + '" target="_top">Autorizar a leitura das planilhas</a></p>' +
+          '<p>Se o botão não funcionar: ' + remover + '; na tela de permissões, marque a mesma caixa.</p>'
+        : '<p>Para dar a permissão: ' + remover + '; ' + marcar + '.</p>') +
+      '<p>Se a página continuar aparecendo depois de marcar a caixa, avise o dono.</p>' +
+      '<p>O app só lê a planilha que o dono compartilhou com você e não grava nada.</p>' +
+      '</main></body></html>';
+    return HtmlService.createHtmlOutput(html).setTitle(TITULO).addMetaTag('viewport', VIEWPORT);
   }
   /**
    * Endereço do app para o "Recarregar" e o "Entrar de novo" da página (link com target=_top: o iframe do HtmlService

@@ -10697,7 +10697,7 @@ defeito de comportamento: dois orçamentos com folga zero que os grupos não rod
 - **Conferido** (87.o a 87.r): os 6 testes novos e os 17 arquivos de teste que usam a restauração, a lista de backups ou a
   volumetria. Depois, cada suíte sozinha: `npm test` com 1.391 de 1.391, 0 falhas; `npm run ui:check` com 336 de 336.
 
-## 88. Acesso de visitante somente leitura (desenho de 16/12/2026; implementado em 16/12/2026, 88.11) — `Api` (a guarda, a lista branca, o ambiente forçado, `ambienteInfo`, `pagina`), `Code` (as funções públicas), `UnitOfWork` (`lerValidado_`, `descarregarErros`), `Maintenance` (`estado`, `contexto`), `AlertService` (os alertas de SISTEMA), as telas; `scripts/manifesto-visitante.js` (novo); `docs/implantacao/GUIA_VISITANTE.md` (novo)
+## 88. Acesso de visitante somente leitura (desenho de 16/12/2026; implementado em 16/12/2026, 88.11; primeiro acesso real em 17/12/2026, 88.14; revisão do conserto em 88.15) — `Api` (a guarda, a lista branca, o ambiente forçado, `ambienteInfo`, `pagina`; em 88.14, `configVisitante_`, `autorizacaoPendente_`, `paginaPermissao_`; em 88.15, `consultaDesligada_`), `Code` (as funções públicas), `UnitOfWork` (`lerValidado_`, `descarregarErros`), `Maintenance` (`estado`, `contexto`), `AlertService` (os alertas de SISTEMA), as telas; `scripts/manifesto-visitante.js` (novo); `docs/implantacao/GUIA_VISITANTE.md` (novo); `tests/harness.js` (`gas.leitor`; em 88.14, `gas.autorizacao`)
 
 Pedido do dono em `docs/DECISOES_DO_DONO.md` ("Acesso de visitante somente leitura"). Substitui a cópia provisória de 09/12
 (`docs/implantacao/resultados/2026-12-09_copia-demonstracao-visitante.md`), que roda como o dono, com `ALLOW_EMPTY_ACTIVE_USER` e
@@ -10830,7 +10830,8 @@ script), digitado pelo dono.
 primeira conferência real, no guia:
 1. a Sheets API pelo serviço avançado aceitar o token só com `spreadsheets.readonly` (a documentação da API aceita o escopo nas duas
    chamadas de leitura). Se recusar, a alternativa é `spreadsheets` inteiro: a trava fica só no compartilhamento como Leitor e na
-   lista branca. Registrar se acontecer;
+   lista branca. Registrar se acontecer. **Visto em 17/12/2026 (88.14):** a chamada pede `spreadsheets.readonly`; o que faltou foi a
+   caixa das planilhas no consentimento do visitante, não um escopo maior;
 2. `ScriptApp.getService().getUrl()` (`src/Api.js:709`) sem `script.scriptapp`. Já está em `try/catch`: sem o endereço, o
    "Recarregar" usa o recarregamento do próprio quadro;
 3. a tela de consentimento do app não verificado no projeto padrão do Cloud (88.1).
@@ -10843,6 +10844,7 @@ primeira conferência real, no guia:
 | `VISITANTES` | os e-mails convidados, separados por vírgula (`<e-mail do visitante>`); comparados em minúsculas, sem espaços | sim (vazia = ninguém entra, só o dono se `OWNER_EMAIL` estiver posta) |
 | `DEMO_SPREADSHEET_ID` | o mesmo valor da propriedade de mesmo nome no principal | sim (sem ela: `CONFIG` "A base de demonstração não está configurada neste projeto.") |
 | `OWNER_EMAIL` | o e-mail do dono | não para o código (sem ela só os `VISITANTES` entram); o guia manda pôr sempre, para a conferência do passo 6 (88.13) |
+| `CONSULTA_AUTORIZACAO` | `DESLIGADA` (sem diferença de maiúsculas, sem espaços nas pontas) | não; só para a solução de problemas (88.15, achado 1): desliga a consulta da autorização da página "Falta uma permissão" (88.14 b). Outro valor não desliga e vai para o log. No principal, sem efeito |
 
 Regras de configuração, todas conferidas a cada pedido (um `getProperties`, o mesmo retrato que já se lê):
 - `MODO` com outro valor que não vazio nem `VISITANTE` → `DENIED` em tudo, "Configuração inválida (MODO)". Falha fechada, porque
@@ -10963,7 +10965,7 @@ planilha DEMO como "compartilhada como leitor" no fake (novo no harness: toda gr
    VISITANTE` posto no principal por engano deixa o principal só leitura na DEMO, sem vazar nada; o `gas:push:visitante` recusa o ID
    do principal.
 6. **Os três pontos não provados** de 88.4 (o escopo de leitura no serviço avançado, o `getUrl`, a tela de consentimento), conferidos
-   no primeiro uso real.
+   no primeiro uso real. (17/12/2026: a tela de consentimento tem caixas por escopo, e a das planilhas pode ficar desmarcada; 88.14.)
 7. **A DEMO recriada no principal** (novo ID depois de apagada ou restaurada): atualizar `DEMO_SPREADSHEET_ID` no visitante e
    compartilhar o arquivo novo. Restaurar um backup da DEMO no principal também troca o ID (`Maintenance.restaurar`).
 8. **Código defasado**: o projeto do visitante só muda quando o dono roda `gas:push:visitante`. Uma versão que acrescente colunas ou
@@ -11135,3 +11137,207 @@ seção 9, testes 17 a 25). Nenhum e-mail real: os testes usam `@example.com`.
 **A publicação principal não muda:** `src/appsscript.json` continua `MYSELF` / `USER_DEPLOYING` (teste 2); `scripts/push-gas.js` não
 mudou; sem `MODO` e sem `VISITANTES`, o teste 1 prova a guarda, as rotas, o bootstrap, a página e as funções do editor de hoje.
 
+### 88.14 O primeiro acesso do visitante (17/12/2026)
+
+**O fato.** No primeiro uso real, o visitante abriu o link no celular, passou pela guarda (a conta dele está em `VISITANTES`) e
+recebeu, na tela de erro:
+
+> O sistema precisa de um ajuste — Não foi possível abrir a base de demonstração com a sua conta: ela não está compartilhada com
+> você (como Leitor), perdeu a permissão ou foi apagada. Avise o dono. (Resposta do Google: Você não tem permissão para chamar
+> sheets.spreadsheets.get. Permissões necessárias: https://www.googleapis.com/auth/spreadsheets.readonly. Para mais informações,
+> acesse https://developers.google.com/a)
+
+A resposta do Google vem cortada em 200 caracteres pelo próprio `configVisitante_`.
+
+**O diagnóstico.**
+
+- O manifesto do visitante tem `spreadsheets.readonly`: foi conferido no envio de 16/12
+  (`docs/implantacao/resultados/2026-12-16_projeto-visitante.md`).
+- "Você não tem permissão para chamar X. Permissões necessárias: Y" (em inglês, "You do not have permission to call X. Required
+  permissions: Y") é a mensagem do próprio Apps Script quando o token da execução não tem o escopo. Não é a da planilha não
+  compartilhada, que seria o 403 "The caller does not have permission" da Sheets API.
+- A causa provável é o consentimento granular do Google. Na tela de autorização, cada escopo vem com uma caixa de marcar, e o
+  visitante pode deixar desmarcada "Ver todas as suas planilhas do Google Planilhas". Sem essa caixa, o token dele não tem
+  `spreadsheets.readonly`. Isso não foi confirmado com o visitante: é o que a mensagem e o manifesto indicam.
+- **O ponto 1 de 88.4 foi visto na prática.** A chamada pede `spreadsheets.readonly`: o escopo só leitura é o que basta, e não é
+  preciso trocar para `spreadsheets`. O problema foi a caixa desmarcada. Falta ver a base abrir depois que ele marcar a caixa.
+
+**Os defeitos do código.**
+
+1. `configVisitante_` só reconhecia escopo pelos textos da Sheets API (`insufficient authentication scopes`,
+   `ACCESS_TOKEN_SCOPE_INSUFFICIENT`, `insufficientPermissions`). A mensagem do Apps Script caiu em `planilhaSumiu_` por causa da
+   palavra "permissão" e deu a causa errada: mandou avisar o dono de um compartilhamento que estava certo, quando o conserto era do
+   próprio visitante.
+2. Nada detectava, na abertura, que a conta não tinha autorizado todos os escopos. O app abria e só a primeira leitura falhava.
+
+**O conserto.**
+
+- **(a) `Api.configVisitante_`.** A constante `ESCOPO_NAO_CONCEDIDO` reconhece a mensagem do Apps Script em português e em inglês
+  ("não tem permissão para chamar", "Permissões necessárias", "permissões especificadas não são suficientes", "do not have
+  permission to call", "Required permissions", "permissions are not sufficient") e o nome de um escopo
+  (`https://www.googleapis.com/auth/…`), antes de `planilhaSumiu_`. **Alterado em 88.15 (achado 2):** "permissões especificadas
+  não são suficientes" e "permissions are not sufficient" saíram desta lista e foram para a do manifesto, e as duas listas são
+  testadas no texto sem acentos. A ordem das causas:
+  1. o escopo que a Sheets API recusa (`insufficient authentication scopes`): continua com a mensagem que manda avisar o dono,
+     porque é o manifesto (88.4, ponto 1);
+  2. o escopo não concedido (novo), com `MSG_FALTA_AUTORIZAR`: "Falta autorizar a leitura das planilhas. Abra
+     myaccount.google.com/connections, remova o acesso do "ERP Pecuário — visitante" e abra o link de novo; na tela de permissões do
+     Google, marque "Ver todas as suas planilhas do Google Planilhas" (ou "Selecionar tudo"). Se continuar, avise o dono." O "Se
+     continuar, avise o dono" cobre o manifesto sem o escopo, que dá a mesma mensagem do Apps Script (corrigido em 88.15: o
+     manifesto sem o escopo dá outra redação, "Specified permissions are not sufficient", que agora vai para a mensagem do
+     manifesto; o "avise o dono" fica para o caso de o manifesto dar também a redação do escopo não concedido);
+  3. a planilha não compartilhada ou apagada (`planilhaSumiu_`), como antes;
+  4. o Google sem resposta, como antes.
+
+  As quatro continuam com "(Resposta do Google: …)" no fim. No principal, nada muda: `contexto` só chama `configVisitante_` no modo
+  visitante, e a mesma exceção dá a mensagem de antes.
+- **(b) `Api.paginaVisitante_`.** Antes do template do app, `autorizacaoPendente_` consulta
+  `ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL)`. Se `getAuthorizationStatus()` for `REQUIRED`, a página é a de
+  `paginaPermissao_`, "Falta uma permissão", com:
+  - o texto da caixa a marcar ("Ver todas as suas planilhas do Google Planilhas", ou "Selecionar tudo");
+  - o botão "Autorizar a leitura das planilhas", um link para `getAuthorizationUrl()` com `target="_top"`. Só entra endereço
+    `https://`, escapado; sem endereço válido, a página fica só com o caminho alternativo;
+  - o caminho alternativo: remover o acesso em myaccount.google.com/connections e abrir o link de novo. O endereço de myaccount vai
+    como texto, porque `tests/static.test.js` não deixa o código citar host fora da lista do manifesto.
+
+  Regras da consulta:
+  - tudo em `try/catch`: método ausente, ou erro (por exemplo, exigir um escopo que o visitante não tem) → `console.warn` e o fluxo
+    normal. O erro de (a) cobre o resto;
+  - a guarda vem antes: o não convidado vê "Acesso negado", sem a consulta. `?pagina=concorrencia` continua com o aviso;
+  - sem `ScriptApp.requireAllScopes`, que encerra a execução com uma exceção especial que um `try/catch` engoliria;
+  - sem escopo novo no manifesto do visitante;
+  - fora do modo visitante, `pagina` não chega a `paginaVisitante_`, e a consulta não roda.
+- **(c) `tests/harness.js`.** `ScriptApp.getAuthorizationInfo(authMode, escopos)` e `ScriptApp.AuthorizationStatus`. O teste
+  configura com `gas.autorizacao.definir({status, url, lanca})`:
+  - `NOT_REQUIRED` é o padrão, com o endereço nulo, como no Google;
+  - `REQUIRED` vem com o endereço configurável;
+  - com `lanca`, a consulta lança.
+
+  `gas.autorizacao.chamadas()` lista cada consulta. A consulta não passa pela conta só leitura (`gas.leitor`).
+- **(e) O guia.** Passo 6: o dono marca todas as caixas. Passo 7: os dois pedidos ao visitante e o item 3 com a caixa. Seção 10: o
+  ponto 1 visto na prática. Seção 11: a linha da mensagem nova; a linha da planilha não compartilhada aponta para ela.
+- A página nova não tem comportamento no navegador (só um link), por isso não há teste de tela novo. O de 88.11
+  (`tests/ui/visitante.test.js`) abre o app pelo doGet real, agora com a consulta, e continua passando.
+
+**Testes** (escritos antes do código): `tests/visitante.test.js`, seção 10, com 5 testes, e `tests/harness.test.js`, com 1 teste.
+Com o `src/` e o harness de antes:
+
+- falharam pela causa:
+  - (a): a mensagem real em português dava a de compartilhamento, com o texto exato da tela de 17/12;
+  - (b): com `REQUIRED`, o doGet servia o app; com `NOT_REQUIRED`, `getAuthorizationInfo` não era chamado;
+  - (e): o guia sem a caixa;
+  - (c): o fake sem `getAuthorizationInfo`;
+- passa antes e depois, de propósito (invariância): no principal, sem `MODO`, `getAuthorizationInfo` nunca é chamado, nem com
+  `REQUIRED` no fake, e a página é a de hoje.
+
+O que ficou provado:
+
+- (a) a mensagem do Apps Script em português e em inglês (com e sem o prefixo "Exception: ", em `message` ou em `details`) e o nome
+  do escopo sozinho → `MSG_FALTA_AUTORIZAR`, com a resposta do Google no fim;
+- (a) o 403 "The caller does not have permission" e o 404 "Requested entity was not found." → a mensagem de compartilhamento, igual
+  à de antes;
+- (a) "insufficient authentication scopes" → a mensagem do manifesto, igual à de antes;
+- (a) no principal, a mesma exceção → a mensagem de antes;
+- (b) com `REQUIRED`: a página com o botão (endereço escapado, `target="_top"`), a caixa e myaccount, sem nada do app e sem e-mail;
+  com endereço `javascript:` ou nulo, sem botão. A guarda vem antes. Zero tentativas de gravar;
+- (b) com `NOT_REQUIRED`, com a consulta lançando e com o método ausente: o app;
+- (b) nenhuma chamada a `requireScopes`/`requireAllScopes` em `src/`, e o manifesto do visitante com os mesmos dois escopos;
+- (b) no principal, nenhuma consulta.
+
+**Nenhum teste existente mudou.** A publicação principal não muda: `src/appsscript.json` está intacto e, sem `MODO`, a guarda, a
+página e as mensagens são as de antes.
+
+**O que não dá para provar aqui** (fica para a conferência real):
+
+1. que `getAuthorizationInfo(FULL)` responde `REQUIRED` com a caixa desmarcada e `NOT_REQUIRED` com tudo marcado. A documentação diz
+   que ele confere os escopos do script, e o fake só segue isso. Se responder `NOT_REQUIRED` com a caixa desmarcada, ou lançar, a
+   página não aparece e vale a mensagem de (a);
+2. que o botão (`getAuthorizationUrl()` em `target="_top"`) leva à tela de permissões. Se não levar, vale o caminho de myaccount;
+3. que o projeto aparece como "ERP Pecuário — visitante" em myaccount.google.com/connections. É o nome do projeto (guia, passo 1);
+4. um `REQUIRED` falso, com tudo marcado, prenderia o visitante na página. Não é esperado. O log de execuções do visitante traz
+   "Modo visitante: a conta ainda não autorizou todos os escopos do manifesto"; se acontecer, a saída é tirar a consulta do código.
+   **Alterado em 88.15 (achado 1):** a saída é a propriedade `CONSULTA_AUTORIZACAO = DESLIGADA`, sem mudar o código, e a página
+   manda avisar o dono.
+
+**Para o dono.**
+
+1. Enviar esta versão ao projeto do visitante: `npm run gas:push:visitante -- <ID do script do visitante>`. Ao principal, quando
+   for conveniente: nada muda nele.
+2. Pedir ao visitante o conserto: em myaccount.google.com/connections, remover o acesso do "ERP Pecuário — visitante"; abrir o link
+   de novo; na tela de permissões, marcar "Ver todas as suas planilhas do Google Planilhas" (ou "Selecionar tudo").
+3. Registrar em `docs/implantacao/resultados/` se a base abriu e se a página "Falta uma permissão" apareceu.
+
+### 88.15 A revisão do conserto de 88.14 (17/12/2026)
+
+Dois achados confirmados, cada um com teste escrito antes, que falhou pela causa no código de 88.14 (`tests/visitante.test.js`, seção 11, 4
+testes). Nenhum e-mail real: os testes usam `@example.com`.
+
+1. **A página "Falta uma permissão" não tinha saída quando o `REQUIRED` não some** (MEDIA). Reproduzido em Node: com `REQUIRED` no
+   fake, toda abertura (sem parâmetro, com `?ambiente=`, com `?pagina=app`) dava a página, o texto não mandava avisar o dono (com o
+   botão ou sem ele) e só uma mudança no código desligava a consulta. Os casos: um `REQUIRED` falso com tudo marcado (risco 4 de
+   88.14, que não dá para reproduzir aqui), uma conta Google Workspace cujo administrador bloqueia o escopo de Planilhas, ou a caixa
+   desmarcada de novo. **Conserto:**
+   - a página diz, com o botão e sem ele, "Se a página continuar aparecendo depois de marcar a caixa, avise o dono.", como
+     `MSG_FALTA_AUTORIZAR`;
+   - a saída do dono, sem mudar o código nem enviar de novo: a propriedade `CONSULTA_AUTORIZACAO = DESLIGADA` no projeto do
+     visitante (88.5). `pagina` passa a `paginaVisitante_` o mesmo retrato das propriedades que a guarda já leu, e
+     `consultaDesligada_` decide. Com `DESLIGADA` (sem diferença de maiúsculas, sem espaços nas pontas), `getAuthorizationInfo` não
+     é chamado e o app abre; se a permissão faltar mesmo, a primeira leitura dá `MSG_FALTA_AUTORIZAR` com a resposta do Google
+     (88.14 a). Ausente ou vazia: a consulta roda. Outro valor (`DESLIGADO`, `NAO`, `true`): a consulta roda, e o log diz "o único
+     valor aceito é DESLIGADA". A página continua, que é o comportamento de quem não pôs nada. Não é falha fechada, como a de
+     `MODO`, porque a consulta é só uma ajuda de tela, sem papel na segurança: a guarda vem antes, e as travas são o escopo e o
+     Leitor;
+   - o aviso do log de execuções que acompanha a página (`console.warn`) diz ao dono a saída: "Se a conta já marcou todas as caixas e
+     a página continua, ponha CONSULTA_AUTORIZACAO = DESLIGADA nas propriedades do script do visitante (guia do visitante, seção
+     11).";
+   - o guia: no passo 3, a propriedade opcional, que não se põe no começo; na seção 11, a linha "A página 'Falta uma permissão'
+     continua aparecendo…", com as três causas e o que fazer (conferir a caixa; a propriedade; com a conta Workspace bloqueada, o
+     administrador dela libera o app, ou o dono convida outra conta);
+   - **propriedade, e não parâmetro na URL.** O parâmetro só ajudaria com um link na própria página, que precisa do endereço do app
+     (`ScriptApp.getService().getUrl()`, não provado no projeto do visitante, 88.4, ponto 2). E o link convidaria o visitante a
+     pular o conserto da caixa e cair na tela de erro. A propriedade fica com o dono, que recebe o aviso;
+   - no principal, a propriedade não tem efeito: lá a consulta nunca roda. O teste confere a página e as rotas de hoje com ela posta.
+2. **"Specified permissions are not sufficient" ia para a mensagem que manda o visitante refazer a autorização** (BAIXA). É a
+   redação do Apps Script quando o `oauthScopes` do manifesto não cobre a chamada: um problema do lado do dono, que refazer a
+   autorização não resolve. O visitante removeria o acesso, autorizaria de novo e veria o mesmo erro. **Conserto** em
+   `configVisitante_`:
+   - a constante nova `ESCOPO_DO_MANIFESTO` junta as de antes (`insufficient authentication scopes`,
+     `ACCESS_TOKEN_SCOPE_INSUFFICIENT`, `insufficientPermissions`) e "permissions are not sufficient" / "permissões especificadas não
+     são suficientes", tiradas de `ESCOPO_NAO_CONCEDIDO`. Ela é testada primeiro, porque a mensagem também traz "Required
+     permissions". A mensagem continua a de 88.13: "A publicação do visitante não tem a permissão de leitura que o Google pediu.
+     Avise o dono (guia do visitante, seção 10).", com a resposta do Google no fim;
+   - as duas listas são testadas no texto sem acentos e em minúsculas (`Utils.normalizarTexto`), e a redação em português com os
+     acentos decompostos (NFD) cai no mesmo balde da composta. Antes, só o endereço do escopo salvava a NFD: sem ele, "Você não tem
+     permissão para chamar X." em NFD caía em "o Google não respondeu";
+   - o resto não muda, e o teste confere: "You do not have permission to call" / "Você não tem permissão para chamar" (em inglês, em
+     português, em NFD, com e sem o endereço do escopo) → `MSG_FALTA_AUTORIZAR`; "You do not have permission to access the requested
+     document", "Você não tem permissão para acessar o documento solicitado", o 403 e o 404 → a de compartilhamento; "insufficient
+     authentication scopes" → a do manifesto; o 503 → o Google sem resposta; no principal, as mensagens de antes;
+   - o guia, seção 11: a linha da mensagem do manifesto traz as duas redações da "Resposta do Google", diz que o conserto é do dono
+     e, para "Specified permissions are not sufficient", manda conferir o manifesto e enviar de novo pelo `gas:push:visitante`;
+   - **não verificado na conta real.** Que essa redação seja só do manifesto vem do conhecimento do Apps Script ("Specified" são os
+     escopos especificados no manifesto) e de relatos públicos em que refazer a autorização não a resolve. A redação em português é
+     a tradução provável, não vista. Se ela aparecer com a caixa desmarcada, o visitante lê "Avise o dono", e o dono vê a resposta do
+     Google na tela.
+
+3. **O caminho por myaccount não dizia "aba anônima, com a conta convidada"** (BAIXA, de texto; achado não reproduzido em Node, posto
+   pelo dono da revisão). No celular com várias contas Google, myaccount.google.com/connections numa aba normal mostra a conta padrão
+   do navegador, onde o "ERP Pecuário — visitante" não aparece, e o link aberto ali cai no problema de várias contas (guia, seção 11,
+   primeira linha). **Conserto:** `MSG_FALTA_AUTORIZAR`, o caminho alternativo de `paginaPermissao_` e a linha da seção 11 dizem
+   "numa aba anônima, entre em myaccount.google.com/connections com a conta convidada … e abra o link de novo na mesma aba". O teste
+   de 88.14 (b) passou a conferir essa frase na página; a constante `MSG_FALTA_AUTORIZAR` do teste (de 88.14, ainda não publicado)
+   acompanha o texto novo. O nome fixo "ERP Pecuário — visitante" (o de myaccount muda se o dono ligar o projeto ao Cloud do
+   principal, exceção do passo 7) fica anotado, sem conserto: só vale se o dono seguir a exceção, e aí ele atualiza o guia.
+
+**Testes** (escritos antes do código; `tests/visitante.test.js`, seção 11, 4 testes). No código de 88.14, os quatro falharam pela
+causa:
+
+- achado 2: "Specified permissions are not sufficient…" dava `MSG_FALTA_AUTORIZAR`;
+- achado 1: o texto da página sem "avise o dono"; com `CONSULTA_AUTORIZACAO = DESLIGADA`, a página continuava e a consulta era
+  chamada; o guia sem a linha da página que continua.
+
+**Nenhum teste existente mudou.** A publicação principal não muda: `src/appsscript.json` está intacto e, sem `MODO`, a guarda, a
+página e as mensagens são as de antes. Nenhum escopo novo; sem `requireAllScopes`.
+
+**Para o dono:** os passos de 88.14 continuam (enviar ao projeto do visitante; pedir o conserto ao visitante). Se a página "Falta uma
+permissão" continuar depois de ele marcar a caixa: guia do visitante, seção 11.

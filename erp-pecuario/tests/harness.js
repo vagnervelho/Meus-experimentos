@@ -27,6 +27,9 @@ const ORDENS = ['alpha', 'reverse'];
 const RELOGIO_PADRAO = Date.UTC(2026, 10, 13, 14, 0, 0);
 const FUSO_PADRAO = 'America/Porto_Velho';
 const TOKEN = 'ya29.test-token';
+/** O endereço que o fake devolve em getAuthorizationUrl() com a autorização pendente, quando o teste não dá outro. */
+const URL_AUTORIZACAO_PADRAO = 'https://accounts.google.com/o/oauth2/auth?client_id=fake.apps.googleusercontent.com&scope=fake';
+const STATUS_AUTORIZACAO = ['NOT_REQUIRED', 'REQUIRED'];
 const OUTRA_EXECUCAO = { nome: 'outra execução (simulada)' };
 
 // ---------------------------------------------------------------- bytes ----
@@ -258,7 +261,7 @@ function makeUrlFetch(http, amb) {
 }
 
 // ------------------------------------------------------- ScriptApp --------
-function makeScriptApp(triggers, amb, projeto) {
+function makeScriptApp(triggers, amb, projeto, autorizacao) {
   let seq = 0;
   function builder(handler) {
     const spec = { handler, type: 'CLOCK' };
@@ -290,7 +293,20 @@ function makeScriptApp(triggers, amb, projeto) {
     deleteTrigger: (t) => { amb.leitor.servico('ScriptApp.deleteTrigger'); const i = triggers.indexOf(t); if (i >= 0) triggers.splice(i, 1); },
     getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }),
     getScriptId: () => projeto.scriptId,
+    /**
+     * A autorização da conta que roda o script (CONTRATOS 88.14; `gas.autorizacao`): NOT_REQUIRED por padrão (tudo autorizado; o
+     * endereço vem nulo, como no Google); REQUIRED com o endereço configurável; ou lança o erro configurado. Não passa pela conta só
+     * leitura (`gas.leitor`): a consulta não grava nem lê gatilhos. Cada chamada é registrada com o modo e os escopos pedidos.
+     */
+    getAuthorizationInfo: (authMode, escopos) => {
+      autorizacao.chamadas.push({ authMode: String(authMode), escopos: escopos === undefined ? null : Array.from(escopos) });
+      if (autorizacao.lanca !== null) throw amb.erro(autorizacao.lanca);
+      const status = autorizacao.status;
+      const url = status === 'REQUIRED' ? autorizacao.url : null;
+      return { getAuthorizationStatus: () => status, getAuthorizationUrl: () => url };
+    },
     AuthMode: { FULL: 'FULL', NONE: 'NONE', LIMITED: 'LIMITED' },
+    AuthorizationStatus: { REQUIRED: 'REQUIRED', NOT_REQUIRED: 'NOT_REQUIRED' },
     EventType: { CLOCK: 'CLOCK' },
     TriggerSource: { CLOCK: 'CLOCK' },
     WeekDay: { MONDAY: 'MONDAY', TUESDAY: 'TUESDAY', WEDNESDAY: 'WEDNESDAY', THURSDAY: 'THURSDAY', FRIDAY: 'FRIDAY', SATURDAY: 'SATURDAY', SUNDAY: 'SUNDAY' },
@@ -361,6 +377,8 @@ function createGas(opts) {
    * tem as suas Script Properties e os seus gatilhos: `projetos.trocar(id)` guarda os do projeto corrente e passa aos do outro.
    */
   const projeto = { scriptId: o.scriptId || 'TEST_SCRIPT_ID', guardados: new Map() };
+  /** A autorização da conta (ScriptApp.getAuthorizationInfo; `gas.autorizacao`): o padrão é tudo autorizado. */
+  const autorizacao = { status: 'NOT_REQUIRED', url: URL_AUTORIZACAO_PADRAO, lanca: null, chamadas: [] };
   const logs = [];
   const session = { activeEmail: email, effectiveEmail: email, timeZone: FUSO_PADRAO };
   const ctxRef = {};
@@ -705,7 +723,7 @@ function createGas(opts) {
       getTemporaryActiveUserKey: () => 'tmp-key',
     }),
     UrlFetchApp: makeUrlFetch(http, amb),
-    ScriptApp: makeScriptApp(triggers, amb, projeto),
+    ScriptApp: makeScriptApp(triggers, amb, projeto, autorizacao),
     HtmlService: makeHtmlService(ctxRef),
     SpreadsheetApp: mundo.SpreadsheetApp,
     Sheets: mundo.Sheets,
@@ -791,6 +809,24 @@ function createGas(opts) {
       desligar: () => { leitor.ligado = false; },
       ligado: () => leitor.ligado,
       tentativas: () => leitor.tentativas.map((t) => Object.assign({}, t)),
+    },
+    /**
+     * A autorização da conta que abre o app (ScriptApp.getAuthorizationInfo; CONTRATOS 88.14). `definir({status, url, lanca})`:
+     * `status` 'NOT_REQUIRED' (padrão) ou 'REQUIRED' (a conta não autorizou todos os escopos do manifesto, como quem deixa uma caixa
+     * desmarcada no consentimento granular do Google); `url`, o endereço de getAuthorizationUrl() com REQUIRED (padrão: um https do
+     * fake; null ou outro texto, para testar o tratamento); `lanca`, a mensagem do erro que a consulta lança (null: não lança).
+     * Sem argumento, volta ao padrão. `chamadas()`: [{authMode, escopos}] de cada consulta.
+     */
+    autorizacao: {
+      definir: (opcoes) => {
+        const a = opcoes || {};
+        const status = a.status === undefined ? 'NOT_REQUIRED' : a.status;
+        if (STATUS_AUTORIZACAO.indexOf(status) < 0) throw new Error('harness: status de autorização inválido: ' + status);
+        autorizacao.status = status;
+        autorizacao.url = a.url === undefined ? URL_AUTORIZACAO_PADRAO : a.url;
+        autorizacao.lanca = a.lanca === undefined || a.lanca === null ? null : String(a.lanca);
+      },
+      chamadas: () => autorizacao.chamadas.map((c) => ({ authMode: c.authMode, escopos: c.escopos === null ? null : c.escopos.slice() })),
     },
     /** Planilhas em memória: leitura do estado, preparação de cenário e edição manual (ver tests/fakes/planilha.js). */
     planilhas: Object.assign({}, mundo.apoio, {

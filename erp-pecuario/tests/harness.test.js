@@ -843,3 +843,42 @@ test('ScriptApp: gatilhos por função, com a cota de 20; portas falsas para o d
   assert.match(p.idGen.uuid(), /^00000000-0000-4000-8000-0000000000\d\d$/);
   assert.equal(gas.G.Validation.validarValor(gas.G.Schema.coluna('PASTOS', 'pasture_id'), p.idGen.uuid()), null, 'os IDs do harness passam como ID do Schema');
 });
+
+test('ScriptApp.getAuthorizationInfo: NOT_REQUIRED por padrão; REQUIRED com o endereço configurável; um modo que lança; cada chamada contada; a conta do visitante não a recusa (CONTRATOS 88.14)', () => {
+  const gas = createGas();
+  const { ScriptApp } = gas.G;
+  const consultar = () => gas.exec(() => {
+    const info = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL);
+    return [info.getAuthorizationStatus(), info.getAuthorizationUrl()];
+  });
+  assert.deepEqual(plano(ScriptApp.AuthorizationStatus), { REQUIRED: 'REQUIRED', NOT_REQUIRED: 'NOT_REQUIRED' });
+  // Padrão: tudo autorizado; sem autorização pendente, o Google devolve o endereço nulo.
+  assert.deepEqual(consultar(), ['NOT_REQUIRED', null]);
+  // REQUIRED: o endereço de autorização configurado (ou um padrão do fake, https).
+  gas.autorizacao.definir({ status: 'REQUIRED', url: 'https://accounts.google.com/o/oauth2/auth?client_id=c&scope=s' });
+  assert.deepEqual(consultar(), ['REQUIRED', 'https://accounts.google.com/o/oauth2/auth?client_id=c&scope=s']);
+  assert.equal(gas.exec(() => ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus() === ScriptApp.AuthorizationStatus.REQUIRED), true);
+  gas.autorizacao.definir({ status: 'REQUIRED' });
+  const [st, url] = consultar();
+  assert.equal(st, 'REQUIRED');
+  assert.match(url, /^https:\/\//);
+  // O modo que lança (ex.: o Google exigir um escopo que a conta não tem).
+  const msg = 'You do not have permission to call ScriptApp.getAuthorizationInfo. Required permissions: https://www.googleapis.com/auth/script.scriptapp';
+  gas.autorizacao.definir({ lanca: msg });
+  assert.throws(() => consultar(), (e) => e.message === msg);
+  // Status inválido é erro do teste, não do código.
+  assert.throws(() => gas.autorizacao.definir({ status: 'TALVEZ' }), /status/);
+  // Sem argumento, volta ao padrão.
+  gas.autorizacao.definir();
+  assert.deepEqual(consultar(), ['NOT_REQUIRED', null]);
+  // Cada chamada fica registrada, com o modo e os escopos pedidos (null: todos os do manifesto).
+  gas.exec(() => ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL, ['https://www.googleapis.com/auth/spreadsheets.readonly']));
+  const chamadas = gas.autorizacao.chamadas();
+  assert.equal(chamadas.length, 7);
+  assert.deepEqual(chamadas[0], { authMode: 'FULL', escopos: null });
+  assert.deepEqual(chamadas[6], { authMode: 'FULL', escopos: ['https://www.googleapis.com/auth/spreadsheets.readonly'] });
+  // A conta só leitura do visitante (gas.leitor) não recusa a consulta: ela não grava nem lê gatilhos.
+  gas.leitor.ligar();
+  assert.deepEqual(consultar(), ['NOT_REQUIRED', null]);
+  assert.deepEqual(gas.leitor.tentativas(), []);
+});

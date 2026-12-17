@@ -47,3 +47,43 @@ do guia (conferir no editor, em Gerenciar implantações) continua sendo o únic
 - Passos 7 e 8: o primeiro uso do visitante e a conferência de que ele não grava.
 - Seção 10: registrar os três pontos ainda não provados depois da primeira conferência real.
 - Seção 9: desligar a cópia de 09/12, só depois de o visitante usar o projeto novo.
+
+## 17/12: primeiro acesso do visitante
+
+Sem e-mails nem IDs.
+
+**O que aconteceu.** O visitante abriu o link `/exec` no celular e passou pela guarda: a conta dele está em `VISITANTES`. O app
+abriu e mostrou, na tela de erro:
+
+> O sistema precisa de um ajuste — Não foi possível abrir a base de demonstração com a sua conta: ela não está compartilhada com
+> você (como Leitor), perdeu a permissão ou foi apagada. Avise o dono. (Resposta do Google: Você não tem permissão para chamar
+> sheets.spreadsheets.get. Permissões necessárias: https://www.googleapis.com/auth/spreadsheets.readonly. Para mais informações,
+> acesse https://developers.google.com/a)
+
+**O que isso quer dizer** (CONTRATOS 88.14):
+
+- A "Resposta do Google" é a mensagem do Apps Script de **escopo não concedido** na execução. Não é a de planilha não
+  compartilhada, que seria "The caller does not have permission". A frase da tela, "não está compartilhada com você", deu a causa
+  errada: o código tomou a mensagem pela de compartilhamento por causa da palavra "permissão".
+- O manifesto enviado em 16/12 tem `spreadsheets.readonly` (seção B, item 4). A causa provável é o consentimento granular do Google:
+  na tela de permissões, a caixa "Ver todas as suas planilhas do Google Planilhas" ficou desmarcada, e o token dele ficou sem a
+  leitura das planilhas. Não foi confirmado com o visitante.
+- **Seção 10 do guia, ponto 1, visto na prática:** a chamada pede `spreadsheets.readonly`. O escopo só leitura é o que basta; não é
+  preciso trocar para `spreadsheets`.
+
+**O que mudou no código** (sem mudança na publicação principal):
+
+- a mensagem certa para o visitante: "Falta autorizar a leitura das planilhas…", com o que ele faz;
+- a página "Falta uma permissão" na abertura do app, quando o Google diz que a conta não autorizou tudo, com o botão para a tela de
+  permissões;
+- o guia: o passo 7 pede para marcar a caixa, e a seção 11 traz esta mensagem com o conserto.
+
+**Pendente (com o dono):**
+
+- Enviar a versão nova ao projeto do visitante (`npm run gas:push:visitante -- <ID>`).
+- Pedir ao visitante: abrir myaccount.google.com/connections, remover o acesso do "ERP Pecuário — visitante", abrir o link de novo
+  e marcar "Ver todas as suas planilhas do Google Planilhas" (ou "Selecionar tudo").
+- Registrar aqui se a base abriu, se a página "Falta uma permissão" apareceu e o que o passo 8 do guia mostrou (nenhuma gravação
+  dele).
+- Se a página "Falta uma permissão" continuar depois de ele marcar a caixa: guia do visitante, seção 11 (a propriedade
+  `CONSULTA_AUTORIZACAO` = `DESLIGADA`, sem enviar o código de novo; CONTRATOS 88.15). Registrar aqui se precisou.

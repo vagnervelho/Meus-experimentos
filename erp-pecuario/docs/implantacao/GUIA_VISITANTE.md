@@ -101,6 +101,9 @@ npm run gas:push:visitante -- <ID do script do visitante> --publicar
 
 O script mostra o link `/exec`. Guarde-o: é o que você manda ao visitante depois do passo 6.
 
+Há uma propriedade opcional, só para a solução de problemas, que não se põe no começo:
+`CONSULTA_AUTORIZACAO` = `DESLIGADA` desliga a página "Falta uma permissão" (seção 11).
+
 **Não ponha** `SPREADSHEET_ID` nem `TEST_SPREADSHEET_ID`. Com qualquer uma delas, o app responde "O projeto do visitante não pode
 apontar para a base real nem para a de teste". Estas propriedades não têm efeito no projeto do visitante: `ALLOW_EMPTY_ACTIVE_USER`,
 `DRIVE_FOLDERS`, `TEST_PLAN`, `IO_PRIMITIVE:*` e `DATA_VERSION:*`.
@@ -140,7 +143,8 @@ Para este passo, `OWNER_EMAIL` precisa estar posta. Abra o link sempre numa **ja
 testar: com mais de uma conta Google conectada no navegador, as chamadas do app saem pela conta padrão, e não pela que você escolheu
 (seção 11).
 
-1. Abra o link `/exec` da implantação, sem `?ambiente=`.
+1. Abra o link `/exec` da implantação, sem `?ambiente=`. Na tela de permissões do Google, marque todas as caixas (ou "Selecionar
+   tudo"), como o visitante fará no passo 7.
 2. Confira a tela:
    - a faixa diz "Visitante — somente leitura (base de demonstração)";
    - o menu não tem Configurações nem Importação;
@@ -158,14 +162,22 @@ testar: com mais de uma conta Google conectada no navegador, as chamadas do app 
 
 ## 7. A primeira vez do visitante
 
-Mande o link `/exec` ao visitante, com este pedido: **abrir o link numa janela anônima** (no celular, numa aba anônima) e entrar
-só com a conta convidada. Se ele usa o navegador com mais de uma conta Google conectada, o app pode abrir e depois negar ou dar erro,
-porque as chamadas saem pela conta padrão do navegador (seção 11). Na primeira vez, ele:
+Mande o link `/exec` ao visitante, com dois pedidos:
+
+- **abrir o link numa janela anônima** (no celular, numa aba anônima) e entrar só com a conta convidada. Se ele usa o navegador com
+  mais de uma conta Google conectada, o app pode abrir e depois negar ou dar erro, porque as chamadas saem pela conta padrão do
+  navegador (seção 11);
+- **na tela de permissões do Google, marcar a caixa "Ver todas as suas planilhas do Google Planilhas"** (ou "Selecionar tudo").
+
+Na primeira vez, ele:
 
 1. escolhe a conta Google (a de `<e-mail do visitante>`);
 2. vê "O Google não verificou este app" e clica em **Avançado → Acessar ERP Pecuário — visitante (não seguro)**;
-3. autoriza "Ver o seu endereço de e-mail" e "Ver todas as suas planilhas do Google Planilhas". O código só abre a planilha cujo ID
-   está nas propriedades; nenhum ID vem do navegador;
+3. na tela de permissões, **marca a caixa "Ver todas as suas planilhas do Google Planilhas" (ou "Selecionar tudo")** e continua.
+   O Google mostra cada permissão com uma caixa de marcar, e ela pode vir desmarcada. Sem essa caixa, o app abre mas não lê a base:
+   aparece a página "Falta uma permissão" (seção 11). Foi o que aconteceu no primeiro acesso, em 17/12/2026. Se aparecer uma caixa
+   para "Ver o seu endereço de e-mail", ela também fica marcada. O código só abre a planilha cujo ID está nas propriedades; nenhum
+   ID vem do navegador;
 4. vê o app abrir com a faixa de visitante.
 
 Se o Google pedir a autorização de novo a cada ~7 dias, ligue o projeto do visitante ao projeto do Cloud do principal, que já está
@@ -209,6 +221,12 @@ Esta sessão não tem como rodar o Apps Script de verdade. Os testes provam o c�
    do visitante não tem a permissão de leitura que o Google pediu", seguida de "(Resposta do Google: … insufficient authentication
    scopes …)". O texto completo também fica em **Execuções** do projeto do visitante. A saída é trocar, no manifesto da pasta de implantação, `spreadsheets.readonly` por
    `spreadsheets` e enviar de novo. As duas outras travas continuam valendo (Leitor e lista branca). Registre se precisar.
+
+   **Visto na prática em 17/12/2026**, no primeiro acesso do visitante. A resposta do Google foi "Você não tem permissão para chamar
+   sheets.spreadsheets.get. Permissões necessárias: https://www.googleapis.com/auth/spreadsheets.readonly". A chamada pede
+   `spreadsheets.readonly`: o escopo só de leitura é o que basta, e **não** é preciso trocar para `spreadsheets`. O problema foi a
+   caixa das planilhas desmarcada na tela de permissões (passo 7, item 3; seção 11). Falta só ver a base abrir depois que ele marcar
+   a caixa.
 2. **O endereço do app** (`ScriptApp.getService().getUrl()`) sem o escopo de gatilhos. Ele já está protegido: se faltar, o botão
    "Recarregar" recarrega o próprio quadro. Nada a fazer, só anotar.
 3. **A tela de consentimento** do app não verificado no projeto padrão do Cloud. Veja o passo 7: o aviso "não verificado" é
@@ -222,6 +240,8 @@ Esta sessão não tem como rodar o Apps Script de verdade. Os testes provam o c�
 | "Não foi possível identificar a sua conta Google. Entre com a conta que o dono convidou." | A implantação roda como o dono ("Executar como: eu"), ou a conta não informou o e-mail | Passo 5. Se a implantação estiver certa, janela anônima com a conta convidada |
 | "Acesso negado: esta demonstração é só para quem o dono convidou." com a conta que parece a certa | O e-mail em `VISITANTES` é diferente do que o Google informa (um ponto a mais ou a menos, um apelido, uma conta Google com e-mail que não é do Gmail) | A página não mostra e-mails. Em **Execuções** do projeto do visitante, abra a execução negada: o log traz "Modo visitante: acesso negado à conta …", com a conta que chegou. Se o log não aparecer para você, pergunte ao visitante qual conta aparece no canto da tela do Google. Corrija `VISITANTES` |
 | "Configuração incompleta: a propriedade VISITANTES só vale no projeto do visitante, com MODO = VISITANTE" | `MODO` faltando ou com o nome errado no projeto do visitante (ou `VISITANTES` posta no principal) | Passo 3 |
-| "Não foi possível abrir a base de demonstração com a sua conta: ela não está compartilhada com você (como Leitor), perdeu a permissão ou foi apagada" | Falta o passo 4, ou a DEMO foi recriada e o ID mudou | Passo 4 (e `DEMO_SPREADSHEET_ID`) |
-| "A publicação do visitante não tem a permissão de leitura que o Google pediu" | O escopo `spreadsheets.readonly` não bastou | Seção 10, ponto 1 |
+| A página "Falta uma permissão", ou "Falta autorizar a leitura das planilhas" na tela de erro. Na versão de 16/12, a tela dizia "…não está compartilhada com você (como Leitor)…" com "(Resposta do Google: Você não tem permissão para chamar sheets.spreadsheets.get. Permissões necessárias: …spreadsheets.readonly…)" | Na tela de permissões do Google, a caixa "Ver todas as suas planilhas do Google Planilhas" ficou desmarcada: a conta dele não deu ao app a leitura das planilhas (aconteceu em 17/12/2026). Não é o compartilhamento do passo 4 | Numa aba anônima, o visitante entra em myaccount.google.com/connections com a conta convidada (no celular com várias contas, numa aba normal aparece a conta padrão, onde o app não está), remove o acesso do "ERP Pecuário — visitante", abre o link de novo na mesma aba e, na tela de permissões, marca a caixa "Ver todas as suas planilhas do Google Planilhas" (ou "Selecionar tudo"). Na página "Falta uma permissão", o botão "Autorizar a leitura das planilhas" leva direto a essa tela |
+| A página "Falta uma permissão" continua aparecendo depois de o visitante marcar a caixa (ou "Selecionar tudo") e abrir o link de novo | A caixa ficou desmarcada outra vez; a conta dele é de uma organização (Google Workspace) cujo administrador não deixa apps lerem as planilhas; ou o Google diz que falta autorizar mesmo com tudo marcado (não é o esperado) | Confira com ele se a caixa ficou marcada e, se ficou, ponha a propriedade `CONSULTA_AUTORIZACAO` = `DESLIGADA` no projeto do visitante (passo 3; não precisa enviar o código de novo). O app passa a abrir sem a consulta: se a permissão faltar mesmo, aparece "Falta autorizar a leitura das planilhas" na tela de erro, com a "Resposta do Google". Com conta Workspace bloqueada, o administrador dela precisa liberar o app, ou você convida outra conta dele em `VISITANTES`. Depois que a base abrir, pode apagar a propriedade |
+| "Não foi possível abrir a base de demonstração com a sua conta: ela não está compartilhada com você (como Leitor), perdeu a permissão ou foi apagada" | Falta o passo 4, ou a DEMO foi recriada e o ID mudou. Se a "Resposta do Google" começar com "Você não tem permissão para chamar", é a caixa desmarcada (linha de cima) | Passo 4 (e `DEMO_SPREADSHEET_ID`) |
+| "A publicação do visitante não tem a permissão de leitura que o Google pediu" | O escopo `spreadsheets.readonly` não bastou ("insufficient authentication scopes" na "Resposta do Google"), ou o manifesto enviado não tem o escopo ("Specified permissions are not sufficient"). É do seu lado: o visitante refazer a autorização não resolve | Seção 10, ponto 1. Com "Specified permissions are not sufficient", confira o manifesto da pasta de implantação e envie de novo pelo `gas:push:visitante` (passo 2), que gera o manifesto certo |
 | "Não foi possível abrir a base de demonstração agora: o Google não respondeu" | Falha passageira do Google | Tentar de novo; se continuar, ver a "Resposta do Google" na tela e em Execuções |

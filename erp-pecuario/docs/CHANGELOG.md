@@ -4367,3 +4367,70 @@ Seis achados, cada um com teste escrito antes que falhou pela causa (`tests/visi
 - `src/appsscript.json` e `scripts/push-gas.js` não mudaram.
 - Verificado, uma suíte depois da outra: `npm test` 1.416/1.416, 0 falhas (19 min 4 s); `npm run ui:check` 338/338 (11 min 8 s;
   página inicial com 397 KB de 450 KB).
+
+## 17/12/2026 — Visitante: o primeiro acesso real (CONTRATOS 88.14)
+
+**O fato.** No primeiro uso, o visitante passou pela guarda e viu "…não está compartilhada com você (como Leitor)…", com a resposta
+do Google "Você não tem permissão para chamar sheets.spreadsheets.get. Permissões necessárias: …/auth/spreadsheets.readonly". É a
+mensagem do Apps Script de escopo não concedido na execução, não a de planilha não compartilhada. A causa provável é o
+consentimento granular: a caixa "Ver todas as suas planilhas do Google Planilhas" ficou desmarcada. O manifesto do visitante tem o
+escopo.
+
+**O que mudou:**
+
+- **`Api.configVisitante_`**: a mensagem do Apps Script (português e inglês) e o nome de um escopo do Google contam como escopo não
+  concedido, antes do teste de planilha sumida. A mensagem nova diz ao visitante o que ele faz: "Falta autorizar a leitura das
+  planilhas. Abra myaccount.google.com/connections, remova o acesso do "ERP Pecuário — visitante" e abra o link de novo; na tela de
+  permissões do Google, marque "Ver todas as suas planilhas do Google Planilhas" (ou "Selecionar tudo"). Se continuar, avise o
+  dono." A "(Resposta do Google: …)" continua no fim. As outras três mensagens e as do principal não mudaram.
+- **A página "Falta uma permissão"** (`Api.paginaVisitante_`, `autorizacaoPendente_`, `paginaPermissao_`): no modo visitante, antes
+  de servir o app, o doGet consulta `ScriptApp.getAuthorizationInfo(FULL)`. Com `REQUIRED`, mostra o botão para a autorização do
+  Google (`target="_top"`), a caixa a marcar e o caminho de myaccount. Consulta com falha ou ausente → o app, como antes. Sem
+  `requireAllScopes` e sem escopo novo no manifesto. Fora do modo visitante, a consulta não roda.
+- **`tests/harness.js`**: `ScriptApp.getAuthorizationInfo` e `ScriptApp.AuthorizationStatus`, configuráveis por
+  `gas.autorizacao.definir({status, url, lanca})` (`NOT_REQUIRED` por padrão), com `gas.autorizacao.chamadas()`.
+- **Guia** (`docs/implantacao/GUIA_VISITANTE.md`): passo 7 com a caixa a marcar (e o passo 6 para o dono); seção 10, o ponto 1
+  visto na prática (o escopo só leitura basta; o problema foi a caixa); seção 11, a linha desta mensagem com o conserto.
+- **Registro** em `docs/implantacao/resultados/2026-12-16_projeto-visitante.md` ("17/12: primeiro acesso do visitante").
+
+**Testes novos**, escritos antes do código: `tests/visitante.test.js`, seção 10 (5 testes), e `tests/harness.test.js` (1 teste).
+Quatro dos cinco do visitante e o do harness falharam pela causa no código de antes. O do principal ("getAuthorizationInfo nunca é
+chamado") é de invariância e passa antes e depois, de propósito. Nenhum teste existente mudou.
+
+**Verificado**
+
+- Em Node: `visitante`, `static`, `api`, `telas.sobdemanda`, `cota.orcamento`, `harness`, `cota`, `correcao.contrato` e
+  `revisao4.interface`, 126/126.
+- `tests/ui/visitante.test.js`: 2/2. `npm run ui:check -- --so-estatica`: a página inicial com 397 KB de 450 KB.
+- O `npm test` e o `npm run ui:check` completos ficam para a sessão principal.
+- `src/appsscript.json` e `scripts/push-gas.js` não mudaram.
+- A verificar na conta do dono (CONTRATOS 88.14): que `getAuthorizationInfo` responde `REQUIRED` com a caixa desmarcada; que o
+  botão leva à tela de permissões; e que a base abre depois de o visitante marcar a caixa.
+
+## 17/12/2026 — Visitante: a revisão do conserto do primeiro acesso (CONTRATOS 88.15)
+
+Dois achados da revisão do conserto de 88.14, cada um com teste escrito antes, que falhou pela causa no código de 88.14.
+
+- **A página "Falta uma permissão" não tinha saída** quando o Google continua dizendo que falta autorizar (um `REQUIRED` falso com
+  tudo marcado, uma conta Workspace com o escopo de Planilhas bloqueado, a caixa desmarcada de novo). Agora a página diz "Se a página
+  continuar aparecendo depois de marcar a caixa, avise o dono.", e o dono tem a saída sem mudar o código: a propriedade
+  `CONSULTA_AUTORIZACAO = DESLIGADA` no projeto do visitante (`Api.consultaDesligada_`). O aviso do log de execuções que acompanha a
+  página diz isso ao dono. Outro valor não desliga e vai para o log. No principal, a propriedade não tem efeito.
+- **"Specified permissions are not sufficient"** (o manifesto sem o escopo, erro do dono) ia para a mensagem que manda o visitante
+  refazer a autorização. Agora vai para a do manifesto ("A publicação do visitante não tem a permissão de leitura que o Google
+  pediu. Avise o dono"). As listas de redações (`ESCOPO_DO_MANIFESTO`, nova, e `ESCOPO_NAO_CONCEDIDO`) são testadas no texto sem
+  acentos (`Utils.normalizarTexto`). As outras classificações não mudaram. Que essa redação seja só do manifesto vem do conhecimento
+  do Apps Script, não da conta real.
+- **O caminho por myaccount** (na mensagem, na página e no guia) diz agora "numa aba anônima, com a conta convidada … abra o link de
+  novo na mesma aba": no celular com várias contas, numa aba normal aparece a conta padrão, onde o app não está.
+- **Guia**: passo 3, a propriedade opcional; seção 11, a linha da página que continua e a linha da mensagem do manifesto com as duas
+  redações. **Registro**: a saída anotada em `docs/implantacao/resultados/2026-12-16_projeto-visitante.md`.
+
+**Testes novos**, escritos antes do código: `tests/visitante.test.js`, seção 11 (4 testes). Os quatro falharam pela causa no código
+de 88.14. Nenhum teste existente mudou.
+
+**Verificado**, uma suíte depois da outra:
+
+- `npm test` 1.426/1.426, 0 falhas (17 min 15 s). Inclui os 6 testes de 88.14 e os 4 de 88.15;
+- `npm run ui:check` 338/338 (9 min 50 s; página inicial com 397 KB de 450 KB);
+- `src/appsscript.json` e `scripts/push-gas.js` não mudaram. Sem escopo novo no manifesto do visitante.
