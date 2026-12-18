@@ -87,3 +87,5 @@ abriu e mostrou, na tela de erro:
   dele).
 - Se a página "Falta uma permissão" continuar depois de ele marcar a caixa: guia do visitante, seção 11 (a propriedade
   `CONSULTA_AUTORIZACAO` = `DESLIGADA`, sem enviar o código de novo; CONTRATOS 88.15). Registrar aqui se precisou.
+
+**18/12, 04:22 UTC: versão 30abb48 enviada ao projeto do visitante.** `npm run gas:push:visitante -- <ID>`, sem `--publicar`, enviou 56 arquivos e atualizou a implantação existente da versão 1 para a 2. Nenhuma implantação nova foi criada: o projeto tem só a de 16/12 e a HEAD. O link `/exec` é o mesmo de 16/12. A descrição da implantação diz `8ba7708`, o commit de onde o comando rodou; entre ele e `30abb48` nada mudou em `src/` nem em `scripts/`. O manifesto é o mesmo de 16/12 (`USER_ACCESSING`, `ANYONE`, só os 2 escopos de leitura). O projeto principal não foi tocado e o setup não foi rodado.
