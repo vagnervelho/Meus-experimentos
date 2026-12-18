@@ -1,0 +1,532 @@
+{
+  "_implantacao": {
+    "funcao": "runPerformanceCheck",
+    "commit": "52b4312",
+    "executadoEm": "2026-12-16T17:33:53Z",
+    "via": "clasp 3.4.1 --json run runPerformanceCheck (devMode, Apps Script API)",
+    "observacao": "E-mails, IDs de arquivo/pasta/planilha/script/implantação, URLs com ID e tokens foram trocados por <omitido>."
+  },
+  "response": {
+    "ambiente": "PRODUCAO",
+    "medidas": [
+      {
+        "consultas": [
+          {
+            "rota": "sistema.bootstrap",
+            "vezes": [
+              {
+                "ms": 2645,
+                "erro": null,
+                "kb": 162.1,
+                "gravacoes": 0,
+                "leituras": 2,
+                "ok": true
+              },
+              {
+                "ok": true,
+                "leituras": 2,
+                "erro": null,
+                "kb": 162.1,
+                "gravacoes": 0,
+                "ms": 1789
+              }
+            ]
+          },
+          {
+            "vezes": [
+              {
+                "ms": 1775,
+                "kb": 17.1,
+                "ok": true,
+                "leituras": 2,
+                "erro": null,
+                "gravacoes": 0
+              },
+              {
+                "ms": 1577,
+                "kb": 17.1,
+                "gravacoes": 0,
+                "leituras": 2,
+                "ok": true,
+                "erro": null
+              }
+            ],
+            "rota": "dashboard.obter"
+          }
+        ],
+        "titulo": "Abertura do app: o sistema e o painel da tela Início com os alertas (numa ida)",
+        "id": "ABERTURA",
+        "total_ms": 4420
+      },
+      {
+        "id": "PAINEL_60_MESES",
+        "consultas": [
+          {
+            "vezes": [
+              {
+                "ms": 436,
+                "kb": 6.6,
+                "leituras": 2,
+                "gravacoes": 0,
+                "erro": null,
+                "ok": true
+              },
+              {
+                "ms": 478,
+                "gravacoes": 0,
+                "kb": 6.6,
+                "erro": null,
+                "leituras": 2,
+                "ok": true
+              }
+            ],
+            "rota": "dashboard.obter"
+          }
+        ],
+        "total_ms": 436,
+        "titulo": "Painel com 60 meses (do marco zero, se ele for mais recente)"
+      },
+      {
+        "id": "RELATORIO",
+        "consultas": [
+          {
+            "rota": "relatorio.obter",
+            "vezes": [
+              {
+                "erro": null,
+                "ok": true,
+                "kb": 2.9,
+                "leituras": 2,
+                "gravacoes": 0,
+                "ms": 398
+              },
+              {
+                "kb": 2.9,
+                "ms": 465,
+                "ok": true,
+                "leituras": 2,
+                "gravacoes": 0,
+                "erro": null
+              }
+            ]
+          }
+        ],
+        "titulo": "Relatório de pesagens (a prévia da tela Relatórios)",
+        "total_ms": 398
+      },
+      {
+        "total_ms": 432,
+        "titulo": "Relatório de pesagens numa página de 1.000 linhas (a parte do CSV montado no aparelho)",
+        "id": "RELATORIO_1000",
+        "consultas": [
+          {
+            "vezes": [
+              {
+                "erro": null,
+                "gravacoes": 0,
+                "ok": true,
+                "ms": 432,
+                "leituras": 2,
+                "kb": 2.9
+              },
+              {
+                "ok": true,
+                "erro": null,
+                "ms": 383,
+                "gravacoes": 0,
+                "kb": 2.9,
+                "leituras": 2
+              }
+            ],
+            "rota": "relatorio.obter"
+          }
+        ]
+      },
+      {
+        "total_ms": 6638,
+        "consultas": [
+          {
+            "rota": "relatorio.exportar",
+            "formato": "XLSX",
+            "vezes": [
+              {
+                "ms": 4425,
+                "arquivo_kb": 5.7,
+                "gravacoes": 1,
+                "leituras": 2,
+                "kb": 1.6,
+                "erro": null,
+                "ok": true
+              },
+              {
+                "ms": 5427,
+                "kb": 1.6,
+                "erro": null,
+                "arquivo_kb": 5.7,
+                "leituras": 2,
+                "gravacoes": 1,
+                "ok": true
+              }
+            ]
+          },
+          {
+            "formato": "PDF",
+            "vezes": [
+              {
+                "ok": true,
+                "arquivo_kb": 42,
+                "leituras": 2,
+                "kb": 1.4,
+                "gravacoes": 0,
+                "erro": null,
+                "ms": 2213
+              },
+              {
+                "ok": true,
+                "arquivo_kb": 42,
+                "gravacoes": 0,
+                "erro": null,
+                "ms": 2104,
+                "kb": 1.4,
+                "leituras": 2
+              }
+            ],
+            "rota": "relatorio.exportar"
+          }
+        ],
+        "id": "EXPORTACAO",
+        "titulo": "Relatório de pesagens exportado em planilha (XLSX) e em PDF (o arquivo vai para a lixeira logo depois)"
+      },
+      {
+        "consultas": [
+          {
+            "vezes": [
+              {
+                "kb": 8.9,
+                "gravacoes": 0,
+                "ms": 426,
+                "erro": null,
+                "ok": true,
+                "leituras": 2
+              },
+              {
+                "ms": 399,
+                "kb": 8.9,
+                "erro": null,
+                "leituras": 2,
+                "gravacoes": 0,
+                "ok": true
+              }
+            ],
+            "rota": "financeiro.patrimonio"
+          }
+        ],
+        "id": "CONSULTA_PESADA",
+        "titulo": "Patrimônio com a série de 36 meses (Financeiro)",
+        "total_ms": 426
+      }
+    ],
+    "execucoes": 1,
+    "volumetria": {
+      "outras_abas": 0,
+      "leituras": 1,
+      "abas": [
+        {
+          "por_ano": null,
+          "linhas": 69,
+          "pct": 0.1,
+          "tabela": "LISTAS",
+          "colunas": 6,
+          "situacao": "OK"
+        },
+        {
+          "linhas": 45,
+          "colunas": 6,
+          "pct": 0.1,
+          "por_ano": null,
+          "tabela": "CONFIGURACOES",
+          "situacao": "OK"
+        },
+        {
+          "linhas": 34,
+          "pct": 0.1,
+          "por_ano": null,
+          "situacao": "OK",
+          "tabela": "SCHEMA_META",
+          "colunas": 5
+        },
+        {
+          "linhas": 29,
+          "por_ano": null,
+          "pct": 0,
+          "situacao": "OK",
+          "tabela": "PLANO_CONTAS",
+          "colunas": 10
+        },
+        {
+          "pct": 0,
+          "por_ano": null,
+          "tabela": "AUDITORIA",
+          "situacao": "OK",
+          "colunas": 11,
+          "linhas": 14
+        },
+        {
+          "situacao": "OK",
+          "por_ano": null,
+          "tabela": "CATEGORIAS",
+          "colunas": 11,
+          "pct": 0,
+          "linhas": 9
+        },
+        {
+          "linhas": 7,
+          "pct": 0,
+          "colunas": 11,
+          "por_ano": null,
+          "situacao": "OK",
+          "tabela": "OPERACOES"
+        },
+        {
+          "linhas": 3,
+          "pct": 0,
+          "colunas": 14,
+          "tabela": "EVENTO_ANIMAIS",
+          "por_ano": null,
+          "situacao": "OK"
+        },
+        {
+          "linhas": 2,
+          "colunas": 39,
+          "pct": 0,
+          "por_ano": null,
+          "tabela": "ANIMAIS",
+          "situacao": "OK"
+        },
+        {
+          "linhas": 2,
+          "por_ano": null,
+          "tabela": "EVENTOS",
+          "situacao": "OK",
+          "pct": 0,
+          "colunas": 25
+        },
+        {
+          "colunas": 10,
+          "tabela": "IDENTIFICACOES",
+          "linhas": 2,
+          "situacao": "OK",
+          "pct": 0,
+          "por_ano": null
+        },
+        {
+          "tabela": "PESAGENS",
+          "situacao": "OK",
+          "por_ano": null,
+          "colunas": 8,
+          "linhas": 2,
+          "pct": 0
+        },
+        {
+          "linhas": 1,
+          "colunas": 10,
+          "tabela": "AJUSTES",
+          "por_ano": null,
+          "situacao": "OK",
+          "pct": 0
+        },
+        {
+          "linhas": 1,
+          "pct": 0,
+          "por_ano": null,
+          "situacao": "OK",
+          "colunas": 6,
+          "tabela": "ALOCACOES_FINANCEIRAS"
+        },
+        {
+          "por_ano": null,
+          "pct": 0,
+          "linhas": 1,
+          "tabela": "ANEXOS",
+          "situacao": "OK",
+          "colunas": 14
+        },
+        {
+          "por_ano": null,
+          "linhas": 1,
+          "situacao": "OK",
+          "pct": 0,
+          "tabela": "BAIXAS",
+          "colunas": 10
+        },
+        {
+          "pct": 0,
+          "tabela": "COMPRAS",
+          "colunas": 19,
+          "por_ano": null,
+          "situacao": "OK",
+          "linhas": 1
+        },
+        {
+          "linhas": 1,
+          "situacao": "OK",
+          "colunas": 8,
+          "tabela": "ERROS_LOG",
+          "por_ano": null,
+          "pct": 0
+        },
+        {
+          "tabela": "ESTACOES_MONTA",
+          "situacao": "OK",
+          "por_ano": null,
+          "pct": 0,
+          "linhas": 1,
+          "colunas": 9
+        },
+        {
+          "pct": 0,
+          "linhas": 1,
+          "colunas": 28,
+          "por_ano": null,
+          "situacao": "OK",
+          "tabela": "FINANCEIRO"
+        },
+        {
+          "colunas": 8,
+          "tabela": "IMPORTACAO_LINHAS",
+          "pct": 0,
+          "situacao": "OK",
+          "por_ano": null,
+          "linhas": 1
+        },
+        {
+          "pct": 0,
+          "por_ano": null,
+          "tabela": "IMPORTACOES",
+          "situacao": "OK",
+          "colunas": 17,
+          "linhas": 1
+        },
+        {
+          "colunas": 11,
+          "pct": 0,
+          "tabela": "MOVIMENTOS_ESTOQUE",
+          "situacao": "OK",
+          "por_ano": null,
+          "linhas": 1
+        },
+        {
+          "tabela": "PARCEIROS",
+          "situacao": "OK",
+          "colunas": 10,
+          "pct": 0,
+          "linhas": 1,
+          "por_ano": null
+        },
+        {
+          "pct": 0,
+          "por_ano": null,
+          "tabela": "PARCELAS",
+          "situacao": "OK",
+          "linhas": 1,
+          "colunas": 14
+        },
+        {
+          "linhas": 1,
+          "colunas": 14,
+          "pct": 0,
+          "por_ano": null,
+          "tabela": "PASTOS",
+          "situacao": "OK"
+        },
+        {
+          "por_ano": null,
+          "linhas": 1,
+          "situacao": "OK",
+          "pct": 0,
+          "tabela": "PRODUTOS",
+          "colunas": 20
+        },
+        {
+          "tabela": "PROPRIEDADES",
+          "pct": 0,
+          "situacao": "OK",
+          "por_ano": null,
+          "linhas": 1,
+          "colunas": 8
+        },
+        {
+          "situacao": "OK",
+          "colunas": 18,
+          "pct": 0,
+          "tabela": "PROTOCOLOS_SANITARIOS",
+          "linhas": 1,
+          "por_ano": null
+        },
+        {
+          "pct": 0,
+          "por_ano": null,
+          "linhas": 1,
+          "situacao": "OK",
+          "colunas": 14,
+          "tabela": "RATEIOS"
+        },
+        {
+          "situacao": "OK",
+          "linhas": 1,
+          "colunas": 18,
+          "por_ano": null,
+          "tabela": "REPRODUCAO",
+          "pct": 0
+        },
+        {
+          "tabela": "SANIDADE",
+          "situacao": "OK",
+          "colunas": 23,
+          "linhas": 1,
+          "pct": 0,
+          "por_ano": null
+        },
+        {
+          "colunas": 12,
+          "pct": 0,
+          "linhas": 1,
+          "situacao": "OK",
+          "por_ano": null,
+          "tabela": "TABELA_PRECOS"
+        },
+        {
+          "tabela": "VENDAS",
+          "situacao": "OK",
+          "por_ano": null,
+          "pct": 0,
+          "colunas": 21,
+          "linhas": 1
+        }
+      ],
+      "dias_de_uso": 15,
+      "celulas": {
+        "limite": 10000000,
+        "pct": 0,
+        "situacao": "OK",
+        "motivo": null,
+        "total": 2460
+      },
+      "limiar": 60000
+    },
+    "arquivo": "ERP Pecuário — desempenho 2026-12-16T17:34:58.511Z.json",
+    "cota": {
+      "perfil": "LONGA",
+      "tetoMs": 120000,
+      "recusas": 0,
+      "ultima": null,
+      "esperaSobLockMs": 0,
+      "esgotada": false,
+      "esperaMs": 0
+    },
+    "completo": true,
+    "gerado_em": "2026-12-16T17:34:58.511Z",
+    "iniciado_em": "2026-12-16T17:34:04.420Z",
+    "app_version": "0.1.0"
+  }
+}

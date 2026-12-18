@@ -1,0 +1,350 @@
+{
+  "_implantacao": {
+    "funcao": "runDiagnostics",
+    "commit": "52b4312",
+    "executadoEm": "2026-12-16T14:24:00Z",
+    "via": "clasp 3.4.1 --json run runDiagnostics (devMode, Apps Script API)",
+    "observacao": "E-mails, IDs de arquivo/pasta/planilha/script/implantação, URLs com ID e tokens foram trocados por <omitido>."
+  },
+  "response": {
+    "gerado_em": "2026-12-16T14:25:35.364Z",
+    "itens": [
+      {
+        "situacao": "OK",
+        "titulo": "Forma de gravação: corpus de tipos, coerção da célula Geral e atomicidade do batchUpdate",
+        "observacao": "coercao_geral tem o formato de tests/fixtures/coercao.json: envie-o para conferir o fake. batchUpdate atômico.",
+        "medidas": {
+          "coercao_geral": {
+            "casos": [
+              {
+                "geral": {
+                  "valor": 2,
+                  "tipo": "formula"
+                },
+                "entrada": "=1+1"
+              },
+              {
+                "geral": {
+                  "valor": "+55 69 99999-0000",
+                  "tipo": "texto"
+                },
+                "entrada": "+55 69 99999-0000"
+              },
+              {
+                "entrada": "-10 kg",
+                "geral": {
+                  "tipo": "texto",
+                  "valor": "-10 kg"
+                }
+              },
+              {
+                "geral": {
+                  "tipo": "texto",
+                  "valor": "@lote"
+                },
+                "entrada": "@lote"
+              },
+              {
+                "entrada": "0012",
+                "geral": {
+                  "valor": 12,
+                  "tipo": "numero"
+                }
+              },
+              {
+                "geral": {
+                  "valor": 100000,
+                  "tipo": "numero"
+                },
+                "entrada": "1E5"
+              },
+              {
+                "entrada": "2026-11-13",
+                "geral": {
+                  "tipo": "data",
+                  "valor": "2026-11-13"
+                }
+              },
+              {
+                "geral": {
+                  "valor": "2026-11-13",
+                  "tipo": "data"
+                },
+                "entrada": "13/11/2026"
+              },
+              {
+                "geral": {
+                  "tipo": "hora",
+                  "valor": "12:30:00"
+                },
+                "entrada": "12:30"
+              },
+              {
+                "entrada": "TRUE",
+                "geral": {
+                  "tipo": "booleano",
+                  "valor": true
+                }
+              },
+              {
+                "entrada": "1.234,56",
+                "geral": {
+                  "valor": 1234.56,
+                  "tipo": "numero"
+                }
+              },
+              {
+                "geral": {
+                  "tipo": "numero",
+                  "valor": 0.5
+                },
+                "entrada": "50%"
+              },
+              {
+                "entrada": "'0012",
+                "geral": {
+                  "valor": "0012",
+                  "tipo": "texto"
+                }
+              },
+              {
+                "geral": {
+                  "valor": "  texto com espaços nas pontas  ",
+                  "tipo": "texto"
+                },
+                "entrada": "  texto com espaços nas pontas  "
+              },
+              {
+                "entrada": "FALSE",
+                "geral": {
+                  "tipo": "booleano",
+                  "valor": false
+                }
+              },
+              {
+                "entrada": "2026-11-14T01:30:00.000Z",
+                "geral": {
+                  "valor": "2026-11-14T01:30:00.000Z",
+                  "tipo": "texto"
+                }
+              },
+              {
+                "geral": {
+                  "tipo": "texto",
+                  "valor": "3f2b8c1e-7a4d-4e9b-9c55-0d6a1f2e8b47"
+                },
+                "entrada": "3f2b8c1e-7a4d-4e9b-9c55-0d6a1f2e8b47"
+              },
+              {
+                "geral": {
+                  "valor": "S",
+                  "tipo": "texto"
+                },
+                "entrada": "S"
+              },
+              {
+                "geral": {
+                  "tipo": "texto",
+                  "valor": "A-000123"
+                },
+                "entrada": "A-000123"
+              }
+            ],
+            "locale": "pt_BR"
+          },
+          "corpus": [
+            {
+              "ok": true,
+              "primitiva": "SHEETS_TYPED",
+              "divergencias": 0,
+              "ms": 1823
+            },
+            {
+              "divergencias": 0,
+              "ok": true,
+              "primitiva": "SHEETS_RAW",
+              "ms": 2277
+            },
+            {
+              "primitiva": "SPREADSHEET_APP",
+              "ok": false,
+              "divergencias": 4,
+              "ms": 2938
+            }
+          ],
+          "atomicidade": {
+            "recusou": true,
+            "lido": "inicial",
+            "erro": "API call to sheets.spreadsheets.batchUpdate failed with error: Invalid requests[1].updateCells: No grid with id: 689278277",
+            "atomico": true
+          }
+        },
+        "id": "SP-01"
+      },
+      {
+        "titulo": "Escopo drive.file: criar, copiar, ler, listar, lixeira; planilha criada pelo Drive abre no SpreadsheetApp",
+        "observacao": null,
+        "situacao": "OK",
+        "id": "SP-02",
+        "medidas": {
+          "passos": [
+            {
+              "erro": null,
+              "passo": "criar",
+              "ok": true
+            },
+            {
+              "ok": true,
+              "passo": "copiar",
+              "erro": null
+            },
+            {
+              "ok": true,
+              "passo": "ler",
+              "erro": null
+            },
+            {
+              "erro": null,
+              "ok": true,
+              "passo": "listar"
+            },
+            {
+              "ok": true,
+              "passo": "lixeira",
+              "erro": null
+            },
+            {
+              "passo": "lixeira",
+              "erro": null,
+              "ok": true
+            }
+          ],
+          "abre_no_spreadsheetapp": true
+        }
+      },
+      {
+        "observacao": "Confere obter e soltar o lock. A disputa entre execuções paralelas se confere na página de concorrência (CT-10, passo 6); a liberação do lock quando uma execução morre por tempo não tem medida automática nesta versão.",
+        "medidas": {
+          "obteve": true,
+          "soltou": true,
+          "ms": 118
+        },
+        "titulo": "Lock: obter, conferir e soltar",
+        "situacao": "OK",
+        "id": "SP-03"
+      },
+      {
+        "medidas": {
+          "email_ativo_preenchido": true,
+          "dono_registrado": true,
+          "email_efetivo_preenchido": true,
+          "email_ativo_e_do_dono": true,
+          "contingencia_email_vazio": false
+        },
+        "situacao": "OK",
+        "observacao": "Medido no editor. No Web App, e-mail vazio aparece como \"acesso negado\" com a instrução de ALLOW_EMPTY_ACTIVE_USER.",
+        "id": "SP-04",
+        "titulo": "E-mail do usuário ativo"
+      },
+      {
+        "titulo": "Tempos de gravação e leitura com massa gerada; custo de ler as propriedades",
+        "situacao": "OK",
+        "id": "SP-05",
+        "observacao": "Orçamento do desenho: comando p95 ≤ 5 s com 10 mil linhas em EVENTO_ANIMAIS e ≤ 15 s com 100 mil. Pelo editor, a massa medida é a de 10 mil linhas.",
+        "medidas": {
+          "lidas": 10000,
+          "propriedades_ms_por_leitura": 44,
+          "leitura_ms": 405,
+          "anexar_5_ms": 178,
+          "gravacao_ms": 6748,
+          "linhas": 10000
+        }
+      },
+      {
+        "id": "SP-06",
+        "observacao": "Decidido (seção 17): localStorage com try/catch e, se indisponível, rascunho.salvar no servidor. Conferir no celular com a interface.",
+        "titulo": "Rascunho no navegador",
+        "medidas": null,
+        "situacao": "NAO_SE_APLICA"
+      },
+      {
+        "medidas": {
+          "pdf": {
+            "ms": 1464,
+            "caixas": [
+              {
+                "largura": 842,
+                "altura": 595
+              }
+            ],
+            "versao": "1.5",
+            "bytes": 42842,
+            "paisagem": true
+          },
+          "xlsx": {
+            "temporaria_na_lixeira": true,
+            "bytes": 5743,
+            "divergencias": [],
+            "ms": 3592
+          }
+        },
+        "situacao": "OK",
+        "id": "SP-07",
+        "observacao": "A abertura no celular, pelo link em nova aba, se confere à mão com um relatório exportado pela tela (08, seção 13).",
+        "titulo": "Exportação XLSX e PDF: as células tipadas do XLSX convertido pelo Drive, o PDF em paisagem, a temporária e a sonda na lixeira"
+      },
+      {
+        "medidas": null,
+        "titulo": "Gráficos",
+        "situacao": "NAO_SE_APLICA",
+        "id": "SP-08",
+        "observacao": "Decidido: gráficos SVG próprios, sem biblioteca externa."
+      },
+      {
+        "id": "SP-09",
+        "situacao": "OK",
+        "observacao": null,
+        "medidas": {
+          "funcoes": [
+            "trgIntegridadeSemanal",
+            "trgManutencaoDiaria"
+          ],
+          "total": 2
+        },
+        "titulo": "Gatilhos do sistema"
+      },
+      {
+        "situacao": "NAO_SE_APLICA",
+        "medidas": null,
+        "id": "SP-10",
+        "observacao": "Só vale com a forma SPREADSHEET_APP, que aplica o formato de texto a cada bloco gravado; o corpus do SP-01 confere.",
+        "titulo": "Formato de texto em linhas novas (SpreadsheetApp)"
+      },
+      {
+        "observacao": null,
+        "id": "RUNTIME",
+        "medidas": {
+          "fusos": [
+            {
+              "fuso": "America/Porto_Velho",
+              "igual": true
+            },
+            {
+              "igual": true,
+              "fuso": "America/Sao_Paulo"
+            },
+            {
+              "igual": true,
+              "fuso": "Etc/GMT"
+            }
+          ]
+        },
+        "titulo": "Fuso no runtime V8 (Intl) × Utilities.formatDate",
+        "situacao": "OK"
+      }
+    ],
+    "ok": true,
+    "app_version": "0.1.0",
+    "arquivo": "ERP Pecuário — diagnóstico 2026-12-16T14:25:35.364Z.json"
+  }
+}

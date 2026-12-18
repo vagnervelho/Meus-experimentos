@@ -1,0 +1,28 @@
+{
+  "_nota": "Corpus de ida e volta (06-persistencia-e-integridade.md, seção 2). 'geral' é o que uma célula de formato Geral devolve depois de setValues() com o texto de 'entrada', numa planilha pt_BR: tipo e valor, com data e hora como data de parede (yyyy-MM-dd, HH:mm:ss), sem fuso. É o que o fake (tests/fakes/planilha.js) emula. Conferido na conta real pelo SP-01 de runDiagnostics em 06/12/2026 (docs/implantacao/resultados/2026-12-06_1550_runDiagnostics.json): cada caso traz 'confirmado_na_conta_real'. 16 de 19 confirmados — inclusive os dois com sinal na frente ('+55 69 99999-0000' e '-10 kg'), que a conta real devolveu como TEXTO e corrigiram a hipótese anterior do fake (fórmula com #ERROR!). As três datas e horas divergiram ('conta_real' registra o que veio: um dia antes e 12:30 como 04:30:00), e o deslocamento de 8 h é atribuído ao próprio diagnóstico, que convertia o Date do getValues() com fuso (veja 'divergencia'); o diagnóstico agora lê o serial pela Sheets API, sem fuso. Ficam não confirmadas até a próxima rodada do SP-01. Com formato de texto (@) aplicado antes, com stringValue tipado ou com entrada RAW, toda entrada volta idêntica.",
+  "confirmado_na_conta_real": false,
+  "conferido_em": "2026-12-06",
+  "confirmados": 16,
+  "locale": "pt_BR",
+  "casos": [
+    { "entrada": "=1+1", "geral": { "tipo": "formula", "valor": 2 }, "confirmado_na_conta_real": true },
+    { "entrada": "+55 69 99999-0000", "geral": { "tipo": "texto", "valor": "+55 69 99999-0000" }, "confirmado_na_conta_real": true },
+    { "entrada": "-10 kg", "geral": { "tipo": "texto", "valor": "-10 kg" }, "confirmado_na_conta_real": true },
+    { "entrada": "@lote", "geral": { "tipo": "texto", "valor": "@lote" }, "confirmado_na_conta_real": true },
+    { "entrada": "0012", "geral": { "tipo": "numero", "valor": 12 }, "confirmado_na_conta_real": true },
+    { "entrada": "1E5", "geral": { "tipo": "numero", "valor": 100000 }, "confirmado_na_conta_real": true },
+    { "entrada": "2026-11-13", "geral": { "tipo": "data", "valor": "2026-11-13" }, "confirmado_na_conta_real": false, "conta_real": { "valor": "2026-11-12", "tipo": "data" }, "divergencia": "Deslocamento de 8 h atribuído ao diagnóstico de 06/12/2026, que convertia o Date do getValues() com fuso (no mesmo caminho Date do SpreadsheetApp o corpus SPREADSHEET_APP divergiu em 4 tipos, enquanto o SHEETS_TYPED, que lê o serial, deu 0). O diagnóstico agora lê o serial (data de parede). Confirmar na próxima rodada do SP-01." },
+    { "entrada": "13/11/2026", "geral": { "tipo": "data", "valor": "2026-11-13" }, "confirmado_na_conta_real": false, "conta_real": { "tipo": "data", "valor": "2026-11-12" }, "divergencia": "Deslocamento de 8 h atribuído ao diagnóstico de 06/12/2026, que convertia o Date do getValues() com fuso (no mesmo caminho Date do SpreadsheetApp o corpus SPREADSHEET_APP divergiu em 4 tipos, enquanto o SHEETS_TYPED, que lê o serial, deu 0). O diagnóstico agora lê o serial (data de parede). Confirmar na próxima rodada do SP-01." },
+    { "entrada": "12:30", "geral": { "tipo": "hora", "valor": "12:30:00" }, "confirmado_na_conta_real": false, "conta_real": { "valor": "04:30:00", "tipo": "hora" }, "divergencia": "Deslocamento de 8 h atribuído ao diagnóstico de 06/12/2026, que convertia o Date do getValues() com fuso (no mesmo caminho Date do SpreadsheetApp o corpus SPREADSHEET_APP divergiu em 4 tipos, enquanto o SHEETS_TYPED, que lê o serial, deu 0). O diagnóstico agora lê o serial (data de parede). Confirmar na próxima rodada do SP-01." },
+    { "entrada": "TRUE", "geral": { "tipo": "booleano", "valor": true }, "confirmado_na_conta_real": true },
+    { "entrada": "FALSE", "geral": { "tipo": "booleano", "valor": false }, "confirmado_na_conta_real": true },
+    { "entrada": "1.234,56", "geral": { "tipo": "numero", "valor": 1234.56 }, "confirmado_na_conta_real": true },
+    { "entrada": "50%", "geral": { "tipo": "numero", "valor": 0.5 }, "confirmado_na_conta_real": true },
+    { "entrada": "'0012", "geral": { "tipo": "texto", "valor": "0012" }, "confirmado_na_conta_real": true },
+    { "entrada": "  texto com espaços nas pontas  ", "geral": { "tipo": "texto", "valor": "  texto com espaços nas pontas  " }, "confirmado_na_conta_real": true },
+    { "entrada": "2026-11-14T01:30:00.000Z", "geral": { "tipo": "texto", "valor": "2026-11-14T01:30:00.000Z" }, "confirmado_na_conta_real": true },
+    { "entrada": "3f2b8c1e-7a4d-4e9b-9c55-0d6a1f2e8b47", "geral": { "tipo": "texto", "valor": "3f2b8c1e-7a4d-4e9b-9c55-0d6a1f2e8b47" }, "confirmado_na_conta_real": true },
+    { "entrada": "S", "geral": { "tipo": "texto", "valor": "S" }, "confirmado_na_conta_real": true },
+    { "entrada": "A-000123", "geral": { "tipo": "texto", "valor": "A-000123" }, "confirmado_na_conta_real": true }
+  ]
+}

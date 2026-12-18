@@ -1,0 +1,56 @@
+{
+  "_implantacao": {
+    "funcao": "runAcceptanceTests",
+    "commit": "7ef1dee",
+    "executadoEm": "2026-12-06T15:51:47Z",
+    "via": "clasp 3.4.1 --json run runAcceptanceTests (devMode, Apps Script API)",
+    "observacao": "E-mails, IDs de arquivo/pasta/planilha/script/implantação, URLs com ID e tokens foram trocados por <omitido>."
+  },
+  "error": {
+    "code": 3,
+    "message": "FalhaDeAceitacao: pasto Pasto do Córrego: esperava sucesso; veio INTERNAL — Não foi possível concluir. Tente de novo; se o problema continuar, veja a tela Sistema.",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.apps.script.v1.ExecutionError",
+        "scriptStackTraceElements": [
+          {
+            "function": "falha_",
+            "lineNumber": 33
+          },
+          {
+            "function": "verificar_",
+            "lineNumber": 38
+          },
+          {
+            "function": "t.ok",
+            "lineNumber": 112
+          },
+          {
+            "lineNumber": 2799
+          },
+          {
+            "function": "prepararDemo_",
+            "lineNumber": 2796
+          },
+          {
+            "function": "executarPlano_",
+            "lineNumber": 2886
+          },
+          {
+            "function": "runAcceptanceTests",
+            "lineNumber": 2957
+          },
+          {
+            "lineNumber": 48
+          },
+          {
+            "function": "executarNoEditor",
+            "lineNumber": 714
+          }
+        ],
+        "errorMessage": "FalhaDeAceitacao: pasto Pasto do Córrego: esperava sucesso; veio INTERNAL — Não foi possível concluir. Tente de novo; se o problema continuar, veja a tela Sistema.",
+        "errorType": "USER_ERROR"
+      }
+    ]
+  }
+}

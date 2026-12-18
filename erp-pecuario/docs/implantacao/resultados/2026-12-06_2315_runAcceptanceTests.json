@@ -1,0 +1,206 @@
+{
+  "_implantacao": {
+    "funcao": "runAcceptanceTests",
+    "commit": "7ef1dee",
+    "executadoEm": "2026-12-06T23:15:52Z",
+    "via": "clasp 3.4.1 --json run runAcceptanceTests (devMode, Apps Script API)",
+    "observacao": "E-mails, IDs de arquivo/pasta/planilha/script/implantação, URLs com ID e tokens foram trocados por <omitido>."
+  },
+  "response": {
+    "demonstracao": {
+      "cabecas": 304,
+      "integridade": "sem erro",
+      "comandos_por_tipo": {
+        "parcela.desfazerBaixa": 1,
+        "parcela.baixar": 66,
+        "MARCACAO": 2,
+        "PESAGEM": 21,
+        "RATEIO": 19,
+        "DESMAMA": 16,
+        "ENTRADA_INICIAL": 6,
+        "CASTRACAO": 2,
+        "VENDA": 20,
+        "OUTRA_ENTRADA": 1,
+        "SANIDADE": 15,
+        "MORTE": 15,
+        "COMPRA": 10,
+        "parcela.desdobrar": 1,
+        "NASCIMENTO": 262,
+        "IDENTIFICACAO": 10,
+        "DESCARTE": 5,
+        "corrigir": 2,
+        "TRANSFERENCIA": 3,
+        "estornar": 2,
+        "ESTOQUE": 15,
+        "financeiro.fechamento": 1,
+        "OCORRENCIA": 5,
+        "AJUSTE_INVENTARIO": 1,
+        "preco.salvar": 18,
+        "REPRODUCAO": 6,
+        "LANCAMENTO_FINANCEIRO": 60
+      },
+      "por_pasto": 6,
+      "fora_desta_fase": [],
+      "financeiro": {
+        "a_pagar": 826080,
+        "patrimonio": [
+          [
+            "2025-12",
+            117205664,
+            100
+          ],
+          [
+            "2026-01",
+            125901832,
+            100
+          ],
+          [
+            "2026-02",
+            122593558,
+            100
+          ],
+          [
+            "2026-03",
+            123687331,
+            100
+          ],
+          [
+            "2026-04",
+            126892709,
+            100
+          ],
+          [
+            "2026-05",
+            127868107,
+            100
+          ],
+          [
+            "2026-06",
+            127205870,
+            100
+          ],
+          [
+            "2026-07",
+            123685923,
+            100
+          ],
+          [
+            "2026-08",
+            118245541,
+            100
+          ],
+          [
+            "2026-09",
+            125448880,
+            100
+          ],
+          [
+            "2026-10",
+            125372449,
+            100
+          ],
+          [
+            "2026-11",
+            123575162,
+            100
+          ]
+        ],
+        "custeio_nao_alocado": 9727400,
+        "resultado": -7169423,
+        "caixa": 14291390,
+        "ate": "2026-11-30",
+        "meses_conciliados": 37,
+        "de": "2025-12-01",
+        "custeio": 13190960,
+        "a_receber": 4272000,
+        "fechado_ate": "2026-10-31"
+      },
+      "totais": {
+        "descartes": 5,
+        "ativos": 304,
+        "mortes": 15,
+        "compras": 70,
+        "divergencias": 1,
+        "d0": 240,
+        "nascimentos": 255,
+        "natimortos": 11,
+        "vendas": 240,
+        "partos": 262
+      },
+      "comandos": 585,
+      "saidas": {
+        "BAIXADO_AJUSTE": 1,
+        "DESCARTADO": 5,
+        "VENDIDO": 240,
+        "MORTO": 15
+      },
+      "patrimonio": {
+        "cobertura": "304 de 304 cabeças valoradas (100,0%): 304 pela tabela; 150 com pesagem recente; 73 com peso estimado.",
+        "estimado": 124047728
+      },
+      "manejo": {
+        "protocolos": [
+          {
+            "nome": "Vacina semestral (demonstração)",
+            "elegiveis": 304,
+            "em_dia": 277,
+            "cobertura": 91.1
+          },
+          {
+            "elegiveis": 125,
+            "nome": "Vermifugação da recria (demonstração)",
+            "cobertura": 89.6,
+            "em_dia": 112
+          }
+        ],
+        "estacoes": [
+          {
+            "expostas": 110,
+            "paricao": 93.1,
+            "nome": "Estação 1 (demonstração)",
+            "natalidade": 91.1,
+            "desmama": 89.1,
+            "parcial": null,
+            "diagnosticadas": 109,
+            "prenhez": 93.6
+          },
+          {
+            "desmama": 88.2,
+            "parcial": null,
+            "natalidade": 90.8,
+            "paricao": 91.6,
+            "nome": "Estação 2 (demonstração)",
+            "expostas": 136,
+            "prenhez": 92.2,
+            "diagnosticadas": 128
+          },
+          {
+            "expostas": 145,
+            "prenhez": 90,
+            "nome": "Estação 3 (demonstração)",
+            "diagnosticadas": 130,
+            "desmama": 0,
+            "parcial": "parcial",
+            "paricao": 22.4,
+            "natalidade": 21.6
+          }
+        ],
+        "gmd": {
+          "n": 400,
+          "valor": 0.437
+        }
+      }
+    },
+    "iniciado_em": "2026-12-06T15:52:02.033Z",
+    "plano": "DEMO",
+    "ok": true,
+    "completo": true,
+    "faixa": "BASE DE TESTE",
+    "terminado_em": "2026-12-06T23:16:28.343Z",
+    "app_version": "0.1.0",
+    "arquivo": {
+      "id": "<omitido>",
+      "nome": "ERP Pecuário — relatório de demonstração 2026-12-06T23:16:28.343Z.json"
+    }
+  }
+}
